@@ -3,6 +3,7 @@ import type { Project } from "@vibest/schema/project"
 import type { Waiting } from "@vibest/state/asked"
 import { oneLine } from "@vibest/state/attention"
 import { type AttentionLink, attentionLink } from "@vibest/state/attention-links"
+import type { SavedQuestion } from "@vibest/state/panel-state"
 import type { VibestAttention, VibestIssue } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import type { PullRow } from "@vibest/state/pulls"
@@ -23,7 +24,14 @@ import {
   topBar,
 } from "./attention-list.ts"
 import { questionBodyView, questionTexts } from "./attention-question.ts"
-import { answerFor, askKey, plainTitleOf, subagentOf } from "./attention-selection.ts"
+import {
+  answerFor,
+  askKey,
+  plainTitleOf,
+  sameSavedQuestion,
+  savedQuestionOf,
+  subagentOf,
+} from "./attention-selection.ts"
 import { AttentionStageViewer, openThingBack, stageView } from "./attention-stage.ts"
 import { AttentionState, listedForScope, type OpenTarget, SAID_MS, showsSidebarList } from "./attention-state.ts"
 import { emptyState, sectionLabel } from "./card.ts"
@@ -67,7 +75,7 @@ export interface ProjectRenderContext {
   readonly issues: readonly VibestIssue[]
   readonly pulls: readonly PullRow[]
   readonly panelKey: string
-  readonly savedQuestion: string | null
+  readonly savedQuestion: SavedQuestion | null
 }
 
 interface ScopedItems {
@@ -473,9 +481,10 @@ export class AttentionView {
     }
 
     const selectedKey = askKey(shown)
+    const saved = savedQuestionOf(shown)
 
-    if (!checking() && ctx && ctx.panelKey !== "" && selectedKey !== ctx.savedQuestion) {
-      updatePanel({ openQuestion: selectedKey }, ctx.panelKey)
+    if (!checking() && ctx && ctx.panelKey !== "" && !sameSavedQuestion(saved, ctx.savedQuestion)) {
+      updatePanel({ openQuestion: saved }, ctx.panelKey)
     }
 
     const scope = this.state.scopeOf(scopeKey)
@@ -850,7 +859,7 @@ export class AttentionView {
           return questionRow(t, item, this.rowInfo(state, group, item, closedKeys.has(key)), false, now, (cx) => {
             this.state.pickQuestion(scopeKey, key, true)
             this.afterQuestionSwitch(key, item)
-            showPanelAttention(key, panelKey)
+            showPanelAttention(savedQuestionOf(item), panelKey)
             this.options.onFocusContainer?.()
             cx.notify()
           })

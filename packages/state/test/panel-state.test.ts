@@ -100,7 +100,7 @@ test("a saved panel keeps the Attention tab and closing it clears the open quest
       ...initial,
       active: "attention",
       open: ["overview", "attention", "agents"],
-      openQuestion: "local:att_1",
+      openQuestion: ["local", "att_1"],
     }),
   )
 
@@ -108,7 +108,7 @@ test("a saved panel keeps the Attention tab and closing it clears the open quest
   expect(restored).toMatchObject({
     active: "attention",
     open: ["overview", "attention", "agents"],
-    openQuestion: "local:att_1",
+    openQuestion: ["local", "att_1"],
   })
   expect(isInspectorTab("attention")).toBe(true)
   expect(panelChild("attention")).toBe("agents")
@@ -124,7 +124,7 @@ test("a saved panel keeps the Attention tab and closing it clears the open quest
   expect(closed.openQuestion).toBeUndefined()
   expect("openQuestion" in closed).toBe(false)
 
-  expect(keepOnly(restored, "attention").openQuestion).toBe("local:att_1")
+  expect(keepOnly(restored, "attention").openQuestion).toEqual(["local", "att_1"])
   const onlyAgents = keepOnly(restored, "agents")
   expect(onlyAgents.openQuestion).toBeUndefined()
   expect("openQuestion" in onlyAgents).toBe(false)

@@ -12,6 +12,7 @@ import {
   patchPanel,
   projectPanel,
   replacePanel,
+  type SavedQuestion,
   selectItem,
   toggleList,
 } from "@vibest/state/panel-state"
@@ -94,15 +95,9 @@ const showItem = (item: PanelItem, keep = false, key?: string): void => {
 
 export const showPanelTab = (tab: PanelTab): void => showItem(tab)
 
-export const showPanelAttention = (questionKey?: string, key?: string): void => {
+export const showPanelAttention = (openQuestion: SavedQuestion, key: string): void => {
   setShared(SIGNAL.panelShownAt, String(Date.now()))
-  const opened = openItem(readPanel(key), "attention")
-
-  setPanel(questionKey !== undefined ? { ...opened, openQuestion: questionKey } : opened, key)
-
-  if (panelMode(liveLayout()) === "chat") setPanelMode("panel")
-
-  if (findNode(liveLayout(), RIGHT_PANEL)?.hidden) setPanelMode("split")
+  setPanel({ ...openItem(readPanel(key), "attention"), openQuestion }, key)
 }
 
 export const clickPanelTab = (tab: PanelTab, visible = true): void => {

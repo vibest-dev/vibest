@@ -14,6 +14,8 @@ export type IssuesView = "board" | "list"
 
 export type PanelItem = PanelTab | PanelFile
 
+export type SavedQuestion = readonly [string, string]
+
 export const isPanelTab = (item: PanelItem): item is PanelTab => ALL_TABS.some((tab) => tab === item)
 
 export const isListTab = (tab: PanelTab): tab is ListTab => tab === "issues" || tab === "prs" || tab === "library"
@@ -40,7 +42,7 @@ export interface PanelState {
   readonly changesListHidden?: boolean
   readonly lists?: ListPages
   readonly mdSource: boolean
-  readonly openQuestion?: string
+  readonly openQuestion?: SavedQuestion
 }
 
 export type Panels = Readonly<Record<string, PanelState>>
