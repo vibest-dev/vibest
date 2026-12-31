@@ -239,6 +239,7 @@ pub(super) fn settle(app: &mut App, id: Target, mode: Settle) {
             live.pointing = false;
             live.tool = Tool::Point;
             live.over = None;
+            live.page.run("vibest.clearOver()");
         }
         app[&WEB].marks.hovered_badge.remove(&id);
         app[&WEB].marks.exit_sent.remove(&id);

@@ -674,7 +674,7 @@ fn hover_on_kept_mark_shows_outline_without_tag() {
             let overlay = Layer::new("test-marks", &state.marks, Placement::viewport([480.0, 320.0]))
                 .active(true)
                 .hover(state.hover.as_ref())
-                .build(&k);
+                .build(cx, &k);
             el().size(480.0, 320.0).child(overlay)
         })
     }
@@ -741,4 +741,57 @@ fn hover_on_kept_mark_shows_outline_without_tag() {
     assert!(rt.elements().iter().any(
         |el| el.key.as_deref() == Some("test-marks-tag-name") && el.text.as_deref() == Some("Text “Sample 1”")
     ));
+}
+
+#[test]
+fn badge_tip_clamps_to_available_bottom_with_laid_out_height() {
+    #[derive(Default)]
+    struct TipTest(Vec<Mark>);
+    static STATE: Slot<TipTest> = Slot::new();
+    fn register(app: &mut Builder) {
+        crate::register(app);
+        app.slot(&STATE);
+    }
+    fn view(app: &App, cx: &mut Cx<App>) -> El {
+        look::wear(app, cx, |cx| {
+            let k = cx.kit();
+            let overlay = Layer::new("tip-marks", &app[&STATE].0, Placement::viewport([480.0, 420.0]))
+                .bottom_inset(136.0)
+                .hovered_badge(Some(1))
+                .build(cx, &k);
+            el().size(480.0, 420.0).child(overlay)
+        })
+    }
+
+    let _fonts = rune::text::with_fonts(&[GEIST_REGULAR, super::png::GEIST_MEDIUM], (look::SANS, look::MONO));
+    let mut mark = sample_mark(1, [24.0, 380.0, 120.0, 32.0]);
+    mark.text =
+        "Multi-line badge comment wrapping over several lines so its laid-out height clears the 54 pt fallback.".into();
+    let mut app = App::new(&[register]);
+    app[&STATE].0.push(mark);
+    let mut rt = Runtime::new(app, view, (480.0, 420.0), Env::new(false, 1.0));
+    rt.add_static_font(GEIST_REGULAR);
+    rt.add_static_font(super::png::GEIST_MEDIUM);
+    rt.set_font_families(look::SANS, look::MONO);
+    rt.core_mut().reduced_motion = true;
+    for i in 0..4 {
+        rt.frame(f64::from(i) / 60.0);
+        rt.settle_all();
+    }
+
+    let rect_of = |key| {
+        rt.elements()
+            .into_iter()
+            .find(|el| el.key.as_deref() == Some(key))
+            .expect(key)
+            .rect
+    };
+    let badge = rect_of("tip-marks-mark-1");
+    let tip = rect_of("tip-marks-tip");
+    assert!(badge[1] > 350.0, "badge must stay on its mark: {badge:?}");
+    assert!(tip[3] > 60.0, "tip should wrap past the 54 pt estimate: {tip:?}");
+    assert!(
+        tip[1] + tip[3] <= 420.0 - 136.0 + 0.5,
+        "tip must clear bottom_inset: {tip:?}"
+    );
 }

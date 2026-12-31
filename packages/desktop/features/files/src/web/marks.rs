@@ -769,5 +769,5 @@ pub(super) fn layer(
     if id != Target::Slot {
         layer = layer.on_escape(move |app, tx| escape_layer(app, id, tx));
     }
-    layer.build(k)
+    layer.build(cx, k)
 }

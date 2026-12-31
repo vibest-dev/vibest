@@ -89,9 +89,9 @@ pub(crate) fn settle_leave(app: &mut App, id: Target) {
     field::settle(app, id, field::Settle::Leave);
 }
 
-/// Keeps any in-progress page comment on Attention's standalone viewer.
+/// Keeps any in-progress page comment and ends marking on Attention's standalone viewer.
 pub(crate) fn flush_slot(app: &mut App) {
-    field::settle(app, Target::Slot, field::Settle::Keep);
+    field::settle(app, Target::Slot, field::Settle::Leave);
 }
 
 /// Clears any active mid-drag drawing draft on Attention's standalone viewer only if it belongs to `ask`.
@@ -732,6 +732,32 @@ mod slot_tests {
             .rect;
         assert!(bar_after[1] + bar_after[3] <= 600.0 - 76.0 + 0.5);
         assert!(bar_after[1] > bar[1]);
+
+        // Flushing on card unfold ends marking while keeping any words written so far.
+        let review_key = rt.state[&WEB].live[&Target::Slot].review_key.clone();
+        rt.state[&STORE].write_comment(
+            &review_key,
+            vibest_state::comments::Comment::on_page("v1.html".into(), 9, [40.0, 40.0]),
+        );
+        crate::comments::sync_target(&mut rt.state, Target::Slot);
+        Target::Slot
+            .comments_mut(&mut rt.state)
+            .words
+            .replace_text("Keep these words");
+        standalone::flush_comments(&mut rt.state);
+        t += 1.0 / 60.0;
+        rt.frame(t);
+        rt.settle_all();
+        assert!(!rt.state[&WEB].live[&Target::Slot].pointing);
+        assert!(
+            rt.elements()
+                .iter()
+                .all(|el| el.key.as_deref() != Some("hub-page-bar-0"))
+        );
+        let review = rt.state[&STORE].review(&review_key).expect("comment kept");
+        assert!(review.writing.is_none());
+        assert_eq!(review.comments.len(), 1);
+        assert_eq!(review.comments[0].text, "Keep these words");
 
         // Reloading re-applies the active inset on load.
         rt.state[&WEB].live[&Target::Slot].page.reload();

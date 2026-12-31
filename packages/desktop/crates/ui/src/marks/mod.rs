@@ -20,7 +20,7 @@ mod tests;
 
 use std::sync::Arc;
 
-use rune::{Color, Cursor, Drag, El, Key, KeyEvent, Mods, PointerEvent, Transition, Tx, WheelEvent, el};
+use rune::{Color, Cursor, Cx, Drag, El, Key, KeyEvent, Mods, PointerEvent, Transition, Tx, WheelEvent, el};
 use rune_kit::Kit;
 use vibest_kernel::App;
 
@@ -242,7 +242,7 @@ impl<'a> Layer<'a> {
         self
     }
 
-    pub fn build(self, k: &Kit) -> El {
+    pub fn build(self, cx: &Cx<App>, k: &Kit) -> El {
         if !self.placement.is_valid() {
             return el().key(self.key);
         }
@@ -443,12 +443,14 @@ impl<'a> Layer<'a> {
         }
 
         if let Some((mark, rect)) = tip_target {
+            let tip_key = format!("{}-tip", self.key);
+            let tip_h = cx.layout_size(&tip_key).map(|s| s[1]);
             let tip_clear = if self.active {
                 bottom_clearance(self.bottom_inset)
             } else {
                 self.bottom_inset.max(BAR_CLEARANCE)
             };
-            root = root.child(paint_badge_tip(self.key, mark, rect, [vw, vh], tip_clear, k, &p));
+            root = root.child(paint_badge_tip(&tip_key, mark, rect, [vw, vh], tip_clear, tip_h, k));
         }
 
         root
