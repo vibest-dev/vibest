@@ -222,6 +222,7 @@ export const harnessLayer = (options: HarnessStandIn = {}) => {
     upgrade: () => Effect.succeed(undefined),
     seen: () => Effect.void,
     setVariants: () => Effect.void,
+    invalidateModels: () => Effect.void,
     known: (id) => Effect.succeed(listed(id, null)),
     models: (id, provider) =>
       Effect.succeed(

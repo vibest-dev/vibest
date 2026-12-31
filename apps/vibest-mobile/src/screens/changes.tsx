@@ -14,7 +14,7 @@ import { fileKeyPrefix, useFileAt } from "../chat/part.ts"
 import { FilePicture } from "../chat/picture.tsx"
 import { Sideways } from "../chat/sideways.tsx"
 import { DiffLines, Fold, LineCounts } from "../chat/step.tsx"
-import { ICONS } from "../icon.tsx"
+import { FileTile, ThingTile, TILE_SM } from "../marks.tsx"
 import { Nothing } from "../nothing.tsx"
 import { space, useTheme } from "../theme.ts"
 import { Button, EmptyState, Screen, Section, StaleBanner, Txt } from "../ui.tsx"
@@ -149,8 +149,10 @@ function FileChange({ shown: { change, lines, kind, opens }, place }: { shown: S
     <Section>
       <View style={styles.file}>
         <Fold
-          icon={kind === "image" ? ICONS.photo : ICONS.file}
           label={`${word === "" ? "" : `${word} `}${file}, ${about}`}
+          leading={
+            kind === "image" ? <ThingTile id="picture" size={TILE_SM} /> : <FileTile path={file} size={TILE_SM} />
+          }
           onPress={() => setOpen(!open)}
           open={open}
           trailing={counts ? <LineCounts added={additions} removed={deletions} /> : null}
@@ -214,13 +216,13 @@ export function ChangesScreen({ environmentId, sessionId }: SessionRequest) {
       return (
         <Nothing
           computers={[environmentId]}
-          icon={ICONS.edit}
+          icon="square-pen"
           loading={read.isPending}
           missing={away}
           what="The changes"
         >
-          <EmptyState icon={ICONS.offline} title="Couldn't load the changes">
-            <Button icon={ICONS.retry} kind="secondary" onPress={() => void refresh()}>
+          <EmptyState icon="wifi-off" title="Couldn't load the changes">
+            <Button icon="refresh-cw" kind="secondary" onPress={() => void refresh()}>
               Try again
             </Button>
           </EmptyState>
@@ -230,7 +232,7 @@ export function ChangesScreen({ environmentId, sessionId }: SessionRequest) {
     if (read.data === null)
       return (
         <EmptyState
-          icon={ICONS.edit}
+          icon="square-pen"
           text="The agent's folder is gone, or it is not a Git repository."
           title="No changes to show"
         />
@@ -238,7 +240,7 @@ export function ChangesScreen({ environmentId, sessionId }: SessionRequest) {
 
     if (read.data.length === 0)
       return (
-        <EmptyState icon={ICONS.edit} text="The agent's folder is the same as the main branch." title="No changes" />
+        <EmptyState icon="square-pen" text="The agent's folder is the same as the main branch." title="No changes" />
       )
 
     return <Files changes={read.data} place={{ environmentId, sessionId }} />

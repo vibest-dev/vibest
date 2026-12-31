@@ -3,8 +3,9 @@
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "@vibest/ui/lib/utils"
-import { ChevronRight, MoreHorizontal } from "lucide-react"
 import type * as React from "react"
+
+import { Icon } from "../vibest/icon.tsx"
 
 export function Breadcrumb({ ...props }: React.ComponentProps<"nav">): React.ReactElement {
   return <nav aria-label="breadcrumb" data-slot="breadcrumb" {...props} />
@@ -60,7 +61,7 @@ export function BreadcrumbSeparator({ children, className, ...props }: React.Com
       role="presentation"
       {...props}
     >
-      {children ?? <ChevronRight className="rtl:rotate-180" />}
+      {children ?? <Icon className="rtl:rotate-180" name="chevron-right" />}
     </li>
   )
 }
@@ -68,7 +69,7 @@ export function BreadcrumbSeparator({ children, className, ...props }: React.Com
 export function BreadcrumbEllipsis({ className, ...props }: React.ComponentProps<"span">): React.ReactElement {
   return (
     <span aria-hidden="true" className={className} data-slot="breadcrumb-ellipsis" role="presentation" {...props}>
-      <MoreHorizontal className="size-4" />
+      <Icon className="size-4" name="ellipsis" />
       <span className="sr-only">More</span>
     </span>
   )

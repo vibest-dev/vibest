@@ -8,6 +8,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
 use rune::text::TextSystem;
+use rune::{AppSpec, PowerEvent, Tx};
 use serde_json::{Value, json};
 use vibest_client::fake::FakeVibestd;
 use vibest_client::saved;
@@ -25,6 +26,7 @@ const WAIT_POLL: Duration = Duration::from_millis(20);
 
 pub struct Client {
     window: Option<Window<App>>,
+    on_power: Option<fn(&mut App, PowerEvent, &mut Tx)>,
     vibestd: FakeVibestd,
     woken: Receiver<()>,
 }
@@ -75,7 +77,10 @@ impl Client {
         let (started, vibestd) =
             played_value(data, wake.clone()).unwrap_or_else(|error| panic!("start fixture {fixture}: {error}"));
 
-        let mut app = shell::build(started);
+        let spec = AppSpec::without_init("Vibest", saved::FIRST, crate::view);
+        let opened = shell::open(rune::App::new(spec), started);
+        let on_power = opened.on_power;
+        let mut app = *opened.into_parts(None).1;
         app.start(wake);
         let keymap = app.keymap();
         let text = TextSystem::new(fonts::FACES, fonts::FAMILIES);
@@ -90,6 +95,7 @@ impl Client {
 
         let mut client = Self {
             window: Some(window),
+            on_power,
             vibestd,
             woken,
         };
@@ -128,6 +134,24 @@ impl Client {
             .into_iter()
             .map(|request| request.body)
             .collect()
+    }
+
+    /// Replaces the answer returned for a route on subsequent calls.
+    pub fn set_answer(&self, route: &str, value: Value) {
+        self.vibestd.data().answers.insert(route.into(), value);
+    }
+
+    /// Emits events onto the open event stream.
+    pub fn say(&self, events: &[Value]) {
+        self.vibestd.say(events);
+    }
+
+    /// Delivers a system power/lock event through the window's `App::on_power` hook.
+    pub fn power(&mut self, event: PowerEvent) {
+        if let Some(hook) = self.on_power {
+            self.update(|app, tx| hook(app, event, tx));
+        }
+        self.advance(0.0);
     }
 }
 

@@ -1,5 +1,5 @@
 use serde_json::json;
-use vibest_state::agent_tree::{AgentFolds, Earlier, agent_tree, helpers_at_work};
+use vibest_state::agent_tree::{AgentFolds, Earlier, Helpers, agent_tree, helpers_at_work};
 use vibest_state::focus::{AgentCard, AgentCards, focus_of, working_among};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::identity::ProjectKey;
@@ -122,7 +122,13 @@ fn the_helpers_of_a_main_agent_are_told_while_one_works_or_waits() {
         };
         helpers_at_work(&group, &main.session)
     };
-    let needs = |words: &str, needs: Option<&str>| Some((words.to_string(), needs.map(String::from)));
+    let needs = |words: &str, need: Option<&str>| {
+        Some(Helpers {
+            total: 3,
+            words: words.to_string(),
+            need: need.map(String::from),
+        })
+    };
     assert_eq!(
         said([Working, Blocked, Working]),
         needs("3 agents · 2 working", Some("1 needs you"))

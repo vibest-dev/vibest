@@ -469,18 +469,15 @@ fn floating_card(
         k.scroll_bar(vibest_ui::reading::remember(scroll, card_owner.as_str(), &card_key))
     });
 
-    let card = popover::raised(
-        k,
-        col()
-            .w(card_w)
-            .max_h(card_max_h)
-            .clip_rounded(RADIUS_2XL)
-            .child(handle)
-            .children(body),
-        RADIUS_2XL,
-    )
-    .key("attention-card")
-    .hit();
+    let inner = col()
+        .w_full()
+        .max_h(card_max_h)
+        .clip_rounded(RADIUS_2XL)
+        .child(handle)
+        .children(body);
+    let card = popover::raised(k, col().w(card_w).max_h(card_max_h).child(inner), RADIUS_2XL)
+        .key("attention-card")
+        .hit();
 
     row()
         .key("attention-card-dock")

@@ -1,11 +1,12 @@
 import type { AgentChat } from "@vibest/app-api/chat"
 import type { Conversation } from "@vibest/app-api/conversation"
+import type { Waiting as WaitingItem } from "@vibest/app-api/messages"
 import type { VibestSession } from "@vibest/state/vibest-model"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import { AccessibilityInfo, Keyboard, StyleSheet, View } from "react-native"
 
 import { warn } from "../haptics.ts"
-import { Icon, ICONS } from "../icon.tsx"
+import { Icon } from "../icon.tsx"
 import { harnessName } from "../marks.tsx"
 import { radius, space, useTheme } from "../theme.ts"
 import { Button, StaleBanner, Txt } from "../ui.tsx"
@@ -13,7 +14,7 @@ import { AskedCard } from "./asked.tsx"
 import { Composer } from "./composer.tsx"
 import { Progress } from "./progress.tsx"
 import { TerminalCard } from "./terminal-card.tsx"
-import { Waiting } from "./waiting.tsx"
+import { Waiting, WaitingPopover } from "./waiting.tsx"
 
 function Says({ children }: { children: string }) {
   const theme = useTheme()
@@ -24,7 +25,7 @@ function Says({ children }: { children: string }) {
       accessibilityRole="alert"
       style={[styles.says, { backgroundColor: theme.raised }]}
     >
-      <Icon color={theme.mutedForeground} name={ICONS.details} size={15} />
+      <Icon color={theme.mutedForeground} name="info" size={15} />
       <Txt color={theme.mutedForeground} style={styles.words}>
         {children}
       </Txt>
@@ -60,6 +61,12 @@ export function Dock({
   chat,
   conversation,
   connected,
+  waiting,
+  waitingOpen,
+  waitingMaxHeight,
+  onPillY,
+  onToggleWaiting,
+  onCloseWaiting,
   onSent,
   onStop,
   onDetails,
@@ -70,6 +77,12 @@ export function Dock({
   chat: AgentChat
   conversation: Conversation
   connected: boolean
+  waiting: { readonly mine: readonly WaitingItem[]; readonly others: readonly WaitingItem[] }
+  waitingOpen: boolean
+  waitingMaxHeight: number | undefined
+  onPillY: (y: number) => void
+  onToggleWaiting: () => void
+  onCloseWaiting: () => void
   onSent: () => void
   onStop: () => void
   onDetails: () => void
@@ -77,9 +90,13 @@ export function Dock({
 }) {
   const theme = useTheme()
   const { session } = agent
-  const { doing, asks: all = [], waiting } = conversation
+  const { doing, asks: all = [] } = conversation
   const [ask] = all
   const asks = ask?.id
+  const { mine, others } = waiting
+  const showProgress = ask === undefined && agent.status !== "blocked"
+  const showWaiting = !open && others.length > 0
+  const popoverOpen = waitingOpen && showWaiting
   const known = useRef<string | null>(undefined)
   const read = conversation.asks !== undefined
 
@@ -111,10 +128,35 @@ export function Dock({
           <StaleBanner environmentId={session.environmentId} />
         </View>
       )}
-      {ask !== undefined || agent.status === "blocked" ? null : (
-        <Progress agent={agent} onPress={onDetails} todo={conversation.todo} />
+      <Progress
+        agent={agent}
+        onAnchorY={onPillY}
+        onDetails={() => {
+          onCloseWaiting()
+          onDetails()
+        }}
+        onToggleWaiting={onToggleWaiting}
+        popover={
+          popoverOpen ? (
+            <WaitingPopover
+              disabled={!connected}
+              maxHeight={waitingMaxHeight}
+              messages={others}
+              onEdit={chat.edit}
+              onNow={chat.sendNow}
+            />
+          ) : null
+        }
+        showProgress={showProgress}
+        todo={conversation.todo}
+        waitingCount={showWaiting ? others.length : 0}
+        waitingOpen={popoverOpen}
+      />
+      {open || mine.length === 0 ? null : (
+        <View onTouchStart={popoverOpen ? onCloseWaiting : undefined} style={styles.shrink}>
+          <Waiting disabled={!connected} messages={mine} onEdit={chat.edit} onNow={chat.sendNow} />
+        </View>
       )}
-      {open ? null : <Waiting disabled={!connected} messages={waiting} onEdit={chat.edit} onNow={chat.sendNow} />}
       {conversation.asksUnread && agent.status === "blocked" ? (
         <View style={[styles.says, { backgroundColor: theme.raised }]}>
           <Txt style={styles.words}>Couldn't load the agent's question</Txt>
@@ -143,15 +185,17 @@ export function Dock({
         />
       )}
       {open ? null : (
-        <Composer
-          chat={chat}
-          connected={connected}
-          conversation={conversation}
-          harness={session.harness}
-          onSent={onSent}
-          onStop={onStop}
-          title={session.title}
-        />
+        <View onTouchStart={popoverOpen ? onCloseWaiting : undefined} style={styles.composer}>
+          <Composer
+            chat={chat}
+            connected={connected}
+            conversation={conversation}
+            harness={session.harness}
+            onSent={onSent}
+            onStop={onStop}
+            title={session.title}
+          />
+        </View>
       )}
     </View>
   )
@@ -159,6 +203,8 @@ export function Dock({
 
 const styles = StyleSheet.create({
   dock: { flexShrink: 1, gap: space.sm },
+  shrink: { flexShrink: 1 },
+  composer: { gap: space.sm },
   stale: { borderRadius: radius.group, borderCurve: "continuous", overflow: "hidden" },
   words: { flex: 1 },
   says: {

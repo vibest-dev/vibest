@@ -31,4 +31,6 @@ export const ATTENTION = "/attention"
 
 export const SETTINGS = "/settings"
 
+export const DEVICES = "/devices"
+
 export const CONNECT = "/connect"

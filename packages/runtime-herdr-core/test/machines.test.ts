@@ -37,6 +37,7 @@ const fake = (
     offline?: boolean
     addFails?: string
     rmFails?: string
+    connect?: (row: Row) => Row
     beforeList?: Effect.Effect<void>
     afterList?: Effect.Effect<void>
   } = {},
@@ -81,6 +82,16 @@ const fake = (
             rows.splice(at, 1)
 
             return Effect.succeed({ removed: [params.machine] })
+          }
+
+          case "machine.connect": {
+            const at = rows.findIndex((r) => r.name === params.machine)
+
+            if (at < 0) return Effect.fail(new HcError({ method, kind: "machine_unknown", message: "unknown" }))
+            const next = options.connect ? options.connect(rows[at]!) : rows[at]!
+            rows[at] = next
+
+            return Effect.succeed(next)
           }
 
           case "terminal.get":
@@ -184,6 +195,38 @@ describe("hc mirrors vibest's environments", () => {
       yield* connect(fake([]).hc, noSession)
       assert.include(noSession.noted[0]!.message, "add it by hand")
     }),
+  )
+
+  it.effect(
+    "connect dials a row that is not connected once: no note when it answers connected, note stays when it still needs_login",
+    () =>
+      Effect.gen(function* () {
+        const healed = fake([row("mb", "core-new", { state: "needs_login" })], {
+          connect: (current) => ({ ...current, state: "connected" }),
+        })
+
+        const recovered = event(linked)
+        yield* connect(healed.hc, recovered)
+        assert.deepStrictEqual(
+          healed.calls.filter(([method]) => method === "machine.connect"),
+          [["machine.connect", { machine: "mb" }]],
+        )
+        assert.deepStrictEqual(recovered.noted, [])
+
+        const stuck = fake([row("mb", "core-new", { state: "needs_login" })], {
+          connect: (current) => ({ ...current, state: "needs_login" }),
+        })
+
+        const stillDown = event(linked)
+        yield* connect(stuck.hc, stillDown)
+        assert.deepStrictEqual(
+          stuck.calls.filter(([method]) => method === "machine.connect"),
+          [["machine.connect", { machine: "mb" }]],
+        )
+        assert.deepStrictEqual(stillDown.noted, [
+          { message: "hc here reaches mb as mb: needs_login", fix: "hc machine login mb", kept: false },
+        ])
+      }),
   )
 
   it.effect("a machine that needs a login says so only until hc is connected to it, and hc tells when that is", () =>

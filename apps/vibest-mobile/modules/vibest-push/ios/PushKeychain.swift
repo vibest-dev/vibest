@@ -22,11 +22,13 @@ public enum PushKeychain {
     return value
   }
 
-  public static func publicKeyBase64(accessGroup: String? = nil) throws -> String {
+  public static func readOrCreatePrivateKey(
+    accessGroup: String? = nil
+  ) throws -> Curve25519.KeyAgreement.PrivateKey {
     let group = try accessGroup ?? Self.accessGroup(from: Bundle.main.infoDictionary)
 
     if let existing = try readPrivateKey(accessGroup: group) {
-      return existing.publicKey.rawRepresentation.base64EncodedString()
+      return existing
     }
 
     let created = Curve25519.KeyAgreement.PrivateKey()
@@ -41,13 +43,17 @@ public enum PushKeychain {
 
     let status = SecItemAdd(query as CFDictionary, nil)
     if status == errSecDuplicateItem, let existing = try readPrivateKey(accessGroup: group) {
-      return existing.publicKey.rawRepresentation.base64EncodedString()
+      return existing
     }
     guard status == errSecSuccess else {
       throw PushKeychainError.keychain(status)
     }
 
-    return created.publicKey.rawRepresentation.base64EncodedString()
+    return created
+  }
+
+  public static func publicKeyBase64(accessGroup: String? = nil) throws -> String {
+    try readOrCreatePrivateKey(accessGroup: accessGroup).publicKey.rawRepresentation.base64EncodedString()
   }
 
   public static func readPrivateKey(

@@ -2,11 +2,12 @@ import { CONTENT_LIMIT, type ContentHit } from "@vibest/state/content-search"
 import { h_flex } from "gpui-base"
 import { div, type Element } from "gpui-kit"
 
-import { fileGlyph } from "../../shared/file-badge.ts"
+import { iconPlace } from "../../shared/card.ts"
 import { ROW_X } from "../../shared/metrics.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { RADIUS, INLINE_GAP } from "../../shared/tokens.ts"
+import { fileTile, TILE_SM } from "../../shared/tool-tile.ts"
 import { TREE_ROW_H } from "./rows.ts"
 import type { ContentSearch } from "./search.ts"
 
@@ -50,7 +51,7 @@ export const hitRows = (search: ContentSearch): Found => {
   return { above: hits.length === 0 ? "No matching lines" : "", rows }
 }
 
-export const pathRow = (t: Theme, path: string): Element =>
+export const pathRow = (path: string): Element =>
   h_flex()
     .id(`files-hits-${path}`)
     .h(TREE_ROW_H)
@@ -58,7 +59,7 @@ export const pathRow = (t: Theme, path: string): Element =>
     .px(ROW_X)
     .gap(INLINE_GAP)
     .items_center()
-    .child(fileGlyph(t, path))
+    .child(iconPlace(fileTile(path, TILE_SM)))
     .child(div().flex_1().min_w(0).truncate().text_ellipsis_start().child(path))
 
 export const hitRow = (t: Theme, { path, line, before, match, after }: ContentHit, at: number): Element =>

@@ -4,7 +4,6 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-g
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
-import { ICONS } from "../icon.tsx"
 import { motion } from "../theme.ts"
 import { IconButton } from "../ui.tsx"
 
@@ -64,7 +63,7 @@ export function PictureViewer({ url, name, onClose }: { url: string; name: strin
           </Animated.View>
         </GestureDetector>
         <View style={[styles.close, { top: insets.top + 4 }]}>
-          <IconButton color="#ffffff" label="Close" name={ICONS.close} onPress={onClose} />
+          <IconButton color="#ffffff" label="Close" name="x" onPress={onClose} />
         </View>
       </GestureHandlerRootView>
     </Modal>

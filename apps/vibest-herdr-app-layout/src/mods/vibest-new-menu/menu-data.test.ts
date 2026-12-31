@@ -18,21 +18,34 @@ const known: Program[] = [
 ]
 
 describe("menu-data", () => {
-  it("resolves harness visuals from knownAgents first, then static presets, then fallback", () => {
-    expect(harnessVisual("grok", []).icon).toBe("icons/grok.svg")
+  it("resolves harness visuals from the icon index first, then knownAgents, then fallback", () => {
+    expect(harnessVisual("grok", [])).toEqual({
+      icon: "grok",
+      label: "Grok Build",
+    })
     expect(harnessVisual("claude", [{ ...known[0]!, icon: "icons/custom-claude.svg" }])).toEqual({
-      icon: "icons/custom-claude.svg",
-      tint: false,
+      icon: "claude",
       label: "Claude Code",
     })
     expect(harnessVisual("agy", known)).toEqual({
-      icon: "icons/antigravity.svg",
-      tint: false,
+      icon: "antigravity",
       label: "Antigravity",
     })
+    expect(harnessVisual("kiro", known)).toEqual({
+      icon: "kiro",
+      label: "Kiro",
+    })
+    expect(
+      harnessVisual("custom-tool", [
+        { ...known[0]!, key: "custom-tool", name: "Custom Tool", icon: "icons/custom-tool.svg" },
+      ]),
+    ).toEqual({
+      icon: "agent",
+      picture: "icons/custom-tool.svg",
+      label: "Custom Tool",
+    })
     expect(harnessVisual("custom-bot", known)).toEqual({
-      icon: "icons/agent.svg",
-      tint: true,
+      icon: "agent",
       label: "custom-bot",
     })
   })
@@ -97,9 +110,9 @@ describe("menu-data", () => {
     expect(
       spaceAgentRows(agents, false).map((r) => ({ key: r.key, enabled: r.enabled, hint: r.hint, icon: r.icon })),
     ).toEqual([
-      { key: "claude", enabled: true, hint: "1", icon: "icons/claude.svg" },
-      { key: "codex", enabled: false, hint: "not installed", icon: "icons/codex.svg" },
-      { key: "pi", enabled: false, hint: "not installed", icon: "icons/pi.svg" },
+      { key: "claude", enabled: true, hint: "1", icon: "claude" },
+      { key: "codex", enabled: false, hint: "not installed", icon: "codex" },
+      { key: "pi", enabled: false, hint: "not installed", icon: "pi" },
     ])
     expect(spaceAgentRows(agents, true).map((r) => r.key)).toEqual(["claude"])
   })

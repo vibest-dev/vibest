@@ -3,7 +3,6 @@ import { Host } from "@vibest/plugin/host"
 import {
   connectedAction,
   type Environment,
-  Name as EnvironmentName,
   EnvironmentAlreadyAdded,
   EnvironmentFailed,
   EnvironmentIncompatible,
@@ -31,7 +30,6 @@ import {
   Duration,
   Effect,
   Exit,
-  Schema,
   Fiber,
   Layer,
   Match,
@@ -55,8 +53,11 @@ import { Runtimes } from "../runtime/registry.ts"
 import { SessionStore } from "../session/store.ts"
 import { InviteCode } from "./invite-code.ts"
 import { EXIT_WAIT, Link, EnvironmentDown, type EnvironmentRejected, unrejected } from "./link.ts"
+import { nameProblem, targetProblem } from "./validation.ts"
 
 export * as Environments from "./environments.ts"
+
+export { nameProblem, targetProblem }
 
 const ENVIRONMENT_TIMEOUT = Duration.seconds(30)
 const RESTARTED_TIMEOUT = Duration.seconds(90)
@@ -71,30 +72,6 @@ const cannotShow = (name: string, kind: string) =>
 
 const shownKind = (here: ReadonlyArray<{ readonly id: string; readonly name?: string }>, kind: string) =>
   here.find((runtime) => runtime.id === kind)?.name ?? kind
-
-const UNSAFE = /[\p{Cc}\s]/u
-
-export const nameProblem = (name: string) =>
-  Schema.is(EnvironmentName)(name)
-    ? undefined
-    : `environment name ${JSON.stringify(name)}: use only letters, digits, -, _ and ., and not . or .. alone`
-
-export const targetProblem = (target: string) => {
-  const at = target.indexOf("@")
-
-  if (target === "") return "the ssh target is empty"
-
-  if (new TextEncoder().encode(target).length > 1024) return "the ssh target is longer than 1024 bytes"
-
-  if (UNSAFE.test(target)) return "the ssh target has a space or a control character"
-
-  if (target.startsWith("-")) return "the ssh target starts with -"
-
-  if (at !== -1 && target.slice(0, at).includes(":"))
-    return "the ssh target names a password; use a key (ssh-agent or ~/.ssh/config)"
-
-  return undefined
-}
 
 const noteText = (note: PluginNote) => `${note.message}${note.fix === undefined ? "" : `; fix: ${note.fix}`}`
 
@@ -601,48 +578,45 @@ const make = Effect.gen(function* () {
 
   const states = Effect.map(remoteStore.environments, (rows) => rows.map((row) => info(entryOf(row))))
 
-  const listing = Effect.flatMap(states, (rows) =>
-    Effect.forEach(
-      rows,
-      (environment) =>
-        Effect.gen(function* () {
-          const rows = yield* reported(environment.environmentId)
+  const listedOne = (environment: Environment.Info) =>
+    Effect.gen(function* () {
+      const rows = yield* reported(environment.environmentId)
 
-          const here = yield* Effect.forEach(
-            rows,
-            (r) =>
-              (environment.status === "connected"
-                ? look(environment.environmentId, r.runtime, new Map())
-                : Effect.succeed<View>({ terminals: NONE, note: `${environment.name} is ${environment.status}` })
-              ).pipe(Effect.map((view) => EnvironmentInfo.shown(r.runtime, view))),
-            { concurrency: "unbounded" },
-          )
+      const here = yield* Effect.forEach(
+        rows,
+        (r) =>
+          (environment.status === "connected"
+            ? look(environment.environmentId, r.runtime, new Map())
+            : Effect.succeed<View>({ terminals: NONE, note: `${environment.name} is ${environment.status}` })
+          ).pipe(Effect.map((view) => EnvironmentInfo.shown(r.runtime, view))),
+        { concurrency: "unbounded" },
+      )
 
-          const notes = [...(noted.get(environment.environmentId)?.values() ?? [])].flatMap((kept) =>
-            kept.notes.map((note) => ({ ...note, at: kept.at })),
-          )
+      const notes = [...(noted.get(environment.environmentId)?.values() ?? [])].flatMap((kept) =>
+        kept.notes.map((note) => ({ ...note, at: kept.at })),
+      )
 
-          return EnvironmentInfo.listed(environment, rows, here, notes)
-        }),
-      { concurrency: "unbounded" },
-    ),
-  )
+      return EnvironmentInfo.listed(environment, rows, here, notes)
+    })
+
+  const listing = Effect.flatMap(states, (rows) => Effect.forEach(rows, listedOne, { concurrency: "unbounded" }))
+
+  const publishOne = (environmentId: Environment.Id, here: Environment.Info["here"]) => {
+    const entry = entries.get(environmentId)
+
+    return entry?.status === "connected"
+      ? PubSub.publish(
+          changes,
+          EnvironmentChanges.Updated({
+            environment: { ...info(entry), ...(here !== undefined && { here }) },
+            link: entry.link,
+          }),
+        )
+      : Effect.void
+  }
 
   const publishHere = Effect.flatMap(listing, (rows) =>
-    Effect.forEach(
-      rows,
-      ({ environmentId, here }) => {
-        const entry = entries.get(environmentId)
-
-        return entry?.status === "connected"
-          ? PubSub.publish(
-              changes,
-              EnvironmentChanges.Updated({ environment: { ...info(entry), here }, link: entry.link }),
-            )
-          : Effect.void
-      },
-      { discard: true },
-    ),
+    Effect.forEach(rows, ({ environmentId, here }) => publishOne(environmentId, here), { discard: true }),
   )
 
   const viewTerminals = (
@@ -888,11 +862,36 @@ const make = Effect.gen(function* () {
     states,
 
     connect: Effect.fn("Environments.connect")(function* (environmentId: Environment.Id) {
-      yield* known(environmentId)
+      const row = yield* known(environmentId)
 
-      if (entries.get(environmentId)?.status !== "connected") yield* reconnect(environmentId)
+      if (entries.get(environmentId)?.status !== "connected") {
+        yield* reconnect(environmentId)
 
-      return (yield* listing).find((info) => info.environmentId === environmentId)!
+        return yield* listedOne(info(entryOf(row)))
+      }
+
+      const before = yield* listedOne(info(entryOf(row)))
+      const down = (before.here ?? []).filter((shown) => shown.as !== undefined && !shown.visible)
+
+      if (down.length === 0) return before
+
+      yield* lock.withLock(environmentId)(
+        Effect.forEach(
+          down,
+          ({ runtime }) =>
+            Effect.suspend(() => {
+              const current = entries.get(environmentId)
+
+              return current?.status === "connected" ? fire(current, "connect.after", runtime) : Effect.void
+            }),
+          { discard: true },
+        ),
+      )
+
+      const after = yield* listedOne(info(entryOf(row)))
+      yield* publishOne(environmentId, after.here)
+
+      return after
     }),
 
     upgrade: Effect.fn("Environments.upgrade")(function* (environmentId: Environment.Id, restartAgents: boolean) {

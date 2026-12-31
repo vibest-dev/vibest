@@ -48,6 +48,8 @@ mod tests_comments;
 #[cfg(test)]
 mod tests_doc_comments;
 #[cfg(test)]
+mod tests_restart;
+#[cfg(test)]
 mod tests_web;
 mod view;
 

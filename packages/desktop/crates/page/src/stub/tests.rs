@@ -114,14 +114,14 @@ fn stand_in_answers_over_keep_widen_narrow_step_find_forget_and_picture() {
     assert_eq!(
         events[0],
         Event::Said(
-            r##"{"t":"kept","number":7,"about":{"path":"#team","tag":"article","nth":0,"count":1,"text":"Team $10"},"rect":[20,80,200,50],"place":{"side":"right","dx":216,"dy":0},"canWiden":true,"canNarrow":false,"view":[640,480]}"##
+            r##"{"t":"kept","number":7,"about":{"path":"#team","tag":"article","nth":0,"count":1,"text":"Team $10"},"rect":[20,80,200,50],"place":{"side":"right","dx":216,"dy":0},"canWiden":true,"canNarrow":false,"view":[640,480],"snap":{"markup":"article|id=\"team\" data-rect=\"20,80,200,50\"|Team $10","style":"id=\"team\" data-rect=\"20,80,200,50\"","size":[200,50],"vw":640}}"##
                 .into()
         )
     );
     assert_eq!(
         events[1],
         Event::Said(
-            r#"{"t":"places","at":[0,0],"view":[640,480],"marks":[{"number":7,"rect":[20,80,200,50],"canWiden":true}]}"#
+            r##"{"t":"places","at":[0,0],"view":[640,480],"marks":[{"number":7,"rect":[20,80,200,50],"canWiden":true,"snap":{"markup":"article|id=\"team\" data-rect=\"20,80,200,50\"|Team $10","style":"id=\"team\" data-rect=\"20,80,200,50\"","size":[200,50],"vw":640}}]}"##
                 .into()
         )
     );
@@ -160,7 +160,7 @@ fn stand_in_answers_over_keep_widen_narrow_step_find_forget_and_picture() {
     assert_eq!(
         page.take_events(),
         [Event::Said(
-            r#"{"t":"places","at":[0,0],"view":[640,480],"marks":[{"number":7,"rect":null,"canWiden":false},{"number":8,"rect":[20,20,200,40],"canWiden":false}]}"#
+            r##"{"t":"places","at":[0,0],"view":[640,480],"marks":[{"number":7,"rect":null,"canWiden":false,"snap":null},{"number":8,"rect":[20,20,200,40],"canWiden":false,"snap":{"markup":"p|id=\"lead\" data-rect=\"20,20,200,40\"|No card needed.","style":"id=\"lead\" data-rect=\"20,20,200,40\"","size":[200,40],"vw":640}}]}"##
                 .into()
         )]
     );
@@ -169,7 +169,7 @@ fn stand_in_answers_over_keep_widen_narrow_step_find_forget_and_picture() {
     assert_eq!(
         page.take_events(),
         [Event::Said(
-            r#"{"t":"places","at":[0,0],"view":[640,480],"marks":[{"number":8,"rect":[20,20,200,40],"canWiden":false}]}"#
+            r##"{"t":"places","at":[0,0],"view":[640,480],"marks":[{"number":8,"rect":[20,20,200,40],"canWiden":false,"snap":{"markup":"p|id=\"lead\" data-rect=\"20,20,200,40\"|No card needed.","style":"id=\"lead\" data-rect=\"20,20,200,40\"","size":[200,40],"vw":640}}]}"##
                 .into()
         )]
     );
@@ -396,4 +396,25 @@ fn web_stand_in_opens_navigates_opens_external_and_fails() {
     page.stop();
     page.answer(2, Some(("http://100.64.0.10:8765/slow", b"<title>Late</title>")));
     assert!(page.take_events().is_empty());
+}
+
+#[test]
+fn stand_in_tracks_bottom_inset_and_resets_on_reload() {
+    let slot = NativeView::new();
+    let page = Page::new(&slot, "", Arc::new(|| {})).expect("stand-in available");
+    page.open("index.html");
+    let _ = page.take_events();
+    page.answer(0, Some(("index.html", b"<html><body><p>Hello</p></body></html>")));
+    assert_eq!(page.take_events(), [Event::Loaded]);
+    assert_eq!(page.stand_in().inset, 0.0);
+
+    page.run("vibest.inset(136)");
+    assert_eq!(page.stand_in().inset, 136.0);
+    assert!(page.take_events().is_empty());
+
+    page.run("vibest.inset(76)");
+    assert_eq!(page.stand_in().inset, 76.0);
+
+    page.reload();
+    assert_eq!(page.stand_in().inset, 0.0);
 }

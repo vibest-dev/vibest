@@ -284,8 +284,8 @@ pub fn comment_button(app: &App, k: &Kit) -> Option<El> {
     web::button(app, preview::Target::Slot, k)
 }
 
-/// Keeps any in-progress page, Markdown, or code comment on Attention's open file before answering, dismissing, or
-/// listing comments.
+/// Keeps any in-progress page, Markdown, or code comment on Attention's open file and ends live-page marking before
+/// unfolding the card, answering, dismissing, or listing comments.
 pub fn flush_comments(app: &mut App) {
     web::flush_slot(app);
     let target = preview::Target::Slot;

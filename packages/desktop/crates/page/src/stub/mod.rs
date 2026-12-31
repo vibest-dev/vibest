@@ -1,7 +1,8 @@
 //! Developer-tools stand-in for non-macOS builds: asks for the page's files, emits the same load/404/snapshot events
 //! as WebKit on macOS, exposes clickable links and fixture elements (`over`, `clearOver`, `step`, `keep`, `keepOver`,
-//! `widen`, `narrow`, `find`, `forget`, `reveal`, `wheel`, `restore`), and tracks scroll position.
+//! `widen`, `narrow`, `find`, `forget`, `reveal`, `wheel`, `inset`, `restore`), and tracks scroll position.
 
+mod commands;
 mod html;
 mod parse;
 #[cfg(test)]
@@ -10,15 +11,13 @@ mod tests;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use rune::{NativeView, Waker, encode_png_rgba8};
+use rune::{NativeView, Waker};
 
 use self::html::{
-    FixtureElement, elements_of, html_title_of, links_of, local_assets, test_fail, title_of, web_links_of,
+    FixtureElement, elements_of, encloses_rect, html_title_of, links_of, local_assets, snap_json, stand_in_png,
+    test_fail, title_of, web_links_of,
 };
-use self::parse::{
-    json_escape, parse_find, parse_four_f32, parse_keep, parse_keep_drawn, parse_one_u64, parse_reveal, parse_str_arg,
-    parse_two_f32,
-};
+use self::parse::json_escape;
 use crate::{Event, Mode, allows_web_navigation, is_http_url, opens_outside};
 
 /// Snapshot rendered by the plain stand-in box on Linux in developer-tools builds.
@@ -34,6 +33,7 @@ pub struct StandIn {
     pub reloads: u32,
     pub pictures: u32,
     pub scroll: [f32; 2],
+    pub inset: f32,
 }
 
 struct KeptEntry {
@@ -63,6 +63,7 @@ struct State {
     reloads: u32,
     pictures: u32,
     scroll: [f32; 2],
+    inset: f32,
 }
 
 struct Pending {
@@ -73,6 +74,15 @@ impl State {
     fn tell(&mut self, event: Event) {
         self.events.push(event);
         (self.wake)();
+    }
+
+    fn usable_height(&self) -> f32 {
+        let extra = if self.inset > 0.0 {
+            self.inset.max(12.0) + 48.0 - 60.0
+        } else {
+            0.0
+        };
+        (self.viewport[1] - extra).max(0.0)
     }
 
     fn ask(&mut self, path: String, is_entry: bool) {
@@ -117,6 +127,7 @@ impl State {
             nth: 0,
             count: 1,
             text: String::new(),
+            attrs: String::new(),
             rect: [0.0, 0.0, self.viewport[0], self.viewport[1]],
         }
     }
@@ -216,7 +227,8 @@ impl State {
     }
 
     fn field_place_for(&self, anchor: [f32; 4], click: [f32; 2], no_beside: bool) -> (&'static str, f32, f32) {
-        let [vw, vh] = self.viewport;
+        let vw = self.viewport[0];
+        let vh = self.usable_height();
         let h_room = vh - 60.0;
         let fw = 320.0_f32.min((vw - 16.0).max(160.0));
         let fh = 74.0;
@@ -274,14 +286,15 @@ impl State {
         let path = json_escape(&elem.path);
         let tag = json_escape(&elem.tag);
         let text = json_escape(&elem.text);
+        let snap = snap_json(elem, self.viewport[0]);
         self.tell(Event::Said(format!(
-            r#"{{"t":"{kind}","number":{number},"about":{{"path":"{path}","tag":"{tag}","nth":{},"count":{},"text":"{text}"}},"rect":[{rx},{ry},{rw},{rh}],"place":{{"side":"{side}","dx":{dx},"dy":{dy}}},"canWiden":{can_widen},"canNarrow":{can_narrow},"view":[{vw},{vh}]}}"#,
+            r#"{{"t":"{kind}","number":{number},"about":{{"path":"{path}","tag":"{tag}","nth":{},"count":{},"text":"{text}"}},"rect":[{rx},{ry},{rw},{rh}],"place":{{"side":"{side}","dx":{dx},"dy":{dy}}},"canWiden":{can_widen},"canNarrow":{can_narrow},"view":[{vw},{vh}],"snap":{snap}}}"#,
             elem.nth, elem.count
         )));
     }
 
     fn keep_element(&mut self, number: u64, elem: FixtureElement, mut click: [f32; 2]) {
-        let vh = self.viewport[1];
+        let vh = self.usable_height();
         let vr = self.view_rect(elem.rect);
         let hid = vr[1] + vr[3] - (vh - 70.0);
         if hid > 0.0 && vr[3] < vh / 2.0 {
@@ -309,7 +322,7 @@ impl State {
         }
         .unwrap_or_else(|| self.body_element());
         let before = self.view_rect(elem.rect);
-        let vh = self.viewport[1];
+        let vh = self.usable_height();
         let hid = rect[1] + rect[3] - (vh - 70.0);
         if hid > 0.0 && rect[3] < vh / 2.0 {
             self.scroll[1] = (self.scroll[1] + hid).max(0.0);
@@ -332,8 +345,9 @@ impl State {
         let path = json_escape(&elem.path);
         let tag = json_escape(&elem.tag);
         let text = json_escape(&elem.text);
+        let snap = snap_json(&elem, self.viewport[0]);
         self.tell(Event::Said(format!(
-            r#"{{"t":"kept","number":{number},"about":{{"path":"{path}","tag":"{tag}","nth":{},"count":{},"text":"{text}"}},"rect":[{rx},{ry},{rw},{rh}],"place":{{"side":"{side}","dx":{dx},"dy":{dy}}},"canWiden":false,"canNarrow":false,"shift":[{sx},{sy}],"view":[{vw},{vh}]}}"#,
+            r#"{{"t":"kept","number":{number},"about":{{"path":"{path}","tag":"{tag}","nth":{},"count":{},"text":"{text}"}},"rect":[{rx},{ry},{rw},{rh}],"place":{{"side":"{side}","dx":{dx},"dy":{dy}}},"canWiden":false,"canNarrow":false,"shift":[{sx},{sy}],"view":[{vw},{vh}],"snap":{snap}}}"#,
             elem.nth, elem.count
         )));
         self.emit_places();
@@ -352,11 +366,14 @@ impl State {
                 Some(elem) => {
                     let [x, y, w, h] = self.view_rect(elem.rect);
                     let can_widen = self.wider_of(&elem).is_some();
+                    let snap = snap_json(&elem, self.viewport[0]);
                     marks.push_str(&format!(
-                        r#"{{"number":{number},"rect":[{x},{y},{w},{h}],"canWiden":{can_widen}}}"#
+                        r#"{{"number":{number},"rect":[{x},{y},{w},{h}],"canWiden":{can_widen},"snap":{snap}}}"#
                     ));
                 }
-                None => marks.push_str(&format!(r#"{{"number":{number},"rect":null,"canWiden":false}}"#)),
+                None => marks.push_str(&format!(
+                    r#"{{"number":{number},"rect":null,"canWiden":false,"snap":null}}"#
+                )),
             }
         }
         self.tell(Event::Said(format!(
@@ -408,6 +425,7 @@ impl Page {
                 reloads: 0,
                 pictures: 0,
                 scroll: [0.0, 0.0],
+                inset: 0.0,
             })),
         })
     }
@@ -531,146 +549,7 @@ impl Page {
     }
 
     pub fn run(&self, script: &str) {
-        let trimmed = script.trim();
-        let mut state = self.lock();
-        if let Some([x, y]) = parse_two_f32(trimmed, "vibest.restore(") {
-            state.scroll = [x.max(0.0), y.max(0.0)];
-            state.emit_places();
-        } else if trimmed == "vibest.clearOver()" {
-            state.hovered = None;
-        } else if let Some([x, y]) = parse_two_f32(trimmed, "vibest.over(") {
-            let elem = state.element_at(x, y);
-            state.emit_over(elem);
-        } else if let Some(dir) = parse_str_arg(trimmed, "vibest.step(") {
-            if dir == "up" {
-                let up = state
-                    .hovered
-                    .as_deref()
-                    .and_then(|path| state.element_by_path(path))
-                    .and_then(|elem| state.wider_of(elem));
-                if let Some(up) = up {
-                    state.emit_over(Some(up));
-                }
-            } else if !state.elements.is_empty() {
-                let delta: isize = if dir == "prev" { -1 } else { 1 };
-                let current = state
-                    .hovered
-                    .as_deref()
-                    .and_then(|path| state.elements.iter().position(|elem| elem.path == path));
-                let next_idx = match current {
-                    Some(i) => (i as isize + delta).clamp(0, state.elements.len() as isize - 1) as usize,
-                    None if delta > 0 => 0,
-                    None => state.elements.len() - 1,
-                };
-                let next = state.elements[next_idx].clone();
-                let vr = state.view_rect(next.rect);
-                let vh = state.viewport[1];
-                if vr[1] < 40.0 || vr[1] + vr[3] > vh - 70.0 {
-                    state.scroll[1] = (state.scroll[1] + vr[1] - vh / 3.0).max(0.0);
-                }
-                state.emit_over(Some(next));
-            }
-        } else if let Some((number, x, y)) = parse_keep(trimmed) {
-            match state.element_at(x, y) {
-                Some(elem) => state.keep_element(number, elem, [x, y]),
-                None => state.tell(Event::Said(format!(r#"{{"t":"missed","number":{number}}}"#))),
-            }
-        } else if let Some((number, kind, rect, pt)) = parse_keep_drawn(trimmed) {
-            state.keep_shape(number, kind, rect, pt);
-        } else if let Some(number) = parse_one_u64(trimmed, "vibest.keepOver(") {
-            let elem = state
-                .hovered
-                .as_deref()
-                .and_then(|path| state.element_by_path(path))
-                .cloned();
-            match elem {
-                Some(elem) => {
-                    let vr = state.view_rect(elem.rect);
-                    let click = [vr[0] + 24.0_f32.min(vr[2] / 2.0), vr[1] + vr[3].min(40.0)];
-                    state.keep_element(number, elem, click);
-                }
-                None => state.tell(Event::Said(format!(r#"{{"t":"missed","number":{number}}}"#))),
-            }
-        } else if let Some(number) = parse_one_u64(trimmed, "vibest.widen(") {
-            let current = state
-                .kept
-                .get(&number)
-                .and_then(|entry| state.element_by_path(&entry.path).cloned());
-            if let Some(curr) = current
-                && let Some(up) = state.wider_of(&curr)
-            {
-                let curr_vr = state.view_rect(curr.rect);
-                let up_vr = state.view_rect(up.rect);
-                if let Some(entry) = state.kept.get_mut(&number) {
-                    entry.was.push(curr.path);
-                    entry.at = [entry.at[0] + curr_vr[0] - up_vr[0], entry.at[1] + curr_vr[1] - up_vr[1]];
-                    entry.path = up.path.clone();
-                    let click = [up_vr[0] + entry.at[0], up_vr[1] + entry.at[1]];
-                    state.emit_mark_event("changed", number, &up, click, true);
-                    state.emit_places();
-                }
-            }
-        } else if let Some(number) = parse_one_u64(trimmed, "vibest.narrow(") {
-            let prev_path = state.kept.get_mut(&number).and_then(|entry| entry.was.pop());
-            if let Some(prev_path) = prev_path
-                && let Some(prev) = state.element_by_path(&prev_path).cloned()
-            {
-                let curr_vr = state
-                    .kept
-                    .get(&number)
-                    .and_then(|entry| state.element_by_path(&entry.path))
-                    .map(|curr| state.view_rect(curr.rect))
-                    .unwrap_or_default();
-                let prev_vr = state.view_rect(prev.rect);
-                if let Some(entry) = state.kept.get_mut(&number) {
-                    entry.at = [
-                        entry.at[0] + curr_vr[0] - prev_vr[0],
-                        entry.at[1] + curr_vr[1] - prev_vr[1],
-                    ];
-                    entry.path = prev.path.clone();
-                    let can_narrow = !entry.was.is_empty();
-                    let click = [prev_vr[0] + entry.at[0], prev_vr[1] + entry.at[1]];
-                    state.emit_mark_event("changed", number, &prev, click, can_narrow);
-                    state.emit_places();
-                }
-            }
-        } else if let Some(number) = parse_one_u64(trimmed, "vibest.forget(") {
-            state.kept.remove(&number);
-            state.emit_places();
-        } else if let Some(marks) = parse_find(trimmed) {
-            for (number, path) in marks {
-                state.kept.insert(
-                    number,
-                    KeptEntry {
-                        path,
-                        was: vec![],
-                        at: [0.0, 0.0],
-                    },
-                );
-            }
-            state.emit_places();
-        } else if let Some((number, bounds)) = parse_reveal(trimmed) {
-            if let Some(path) = state.kept.get(&number).map(|entry| entry.path.clone())
-                && let Some(elem) = state.find_element(&path)
-            {
-                let vr = state.view_rect(elem.rect);
-                let top = bounds.map_or(vr[1], |b| vr[1] + b[1]);
-                let height = bounds.map_or(vr[3], |b| b[3].max(1.0));
-                let vh = state.viewport[1];
-                if top < 40.0 || top + height > vh - 80.0 {
-                    state.scroll[1] = (state.scroll[1] + top - ((vh - height) / 2.5).max(48.0)).max(0.0);
-                }
-            }
-            state.emit_places();
-        } else if let Some([_, _, dx, dy]) = parse_four_f32(trimmed, "vibest.wheel(") {
-            if state.hovered.is_some() {
-                state.emit_over(None);
-            }
-            let x = (state.scroll[0] + dx).max(0.0).round();
-            let y = (state.scroll[1] + dy).max(0.0).round();
-            state.scroll = [x, y];
-            state.emit_places();
-        }
+        self.lock().run(script.trim());
     }
 
     pub fn picture(&self) {
@@ -753,6 +632,7 @@ impl Page {
             reloads: state.reloads,
             pictures: state.pictures,
             scroll: state.scroll,
+            inset: state.inset,
         }
     }
 }
@@ -773,19 +653,6 @@ impl State {
         self.reloads = 0;
         self.pictures = 0;
         self.scroll = [0.0, 0.0];
+        self.inset = 0.0;
     }
-}
-
-fn stand_in_png(viewport: [f32; 2]) -> Option<Vec<u8>> {
-    let w = (viewport[0].round() as u32).clamp(16, 1600);
-    let h = (viewport[1].round() as u32).clamp(16, 1600);
-    let pixels = vec![248u8; (w as usize) * (h as usize) * 4];
-    encode_png_rgba8(w, h, &pixels).ok()
-}
-
-fn encloses_rect(outer: [f32; 4], inner: [f32; 4]) -> bool {
-    outer[0] <= inner[0] + 0.5
-        && outer[1] <= inner[1] + 0.5
-        && outer[0] + outer[2] >= inner[0] + inner[2] - 0.5
-        && outer[1] + outer[3] >= inner[1] + inner[3] - 0.5
 }

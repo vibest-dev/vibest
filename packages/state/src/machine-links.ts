@@ -29,6 +29,36 @@ const upgradeOf = (why: string, name: string): Upgrade | null => {
   return argv ? { argv, target: argv[1] === "upgrade" ? "this computer" : name } : null
 }
 
+export interface ConnectionLine {
+  readonly before: string
+  readonly name: string
+  readonly after: string
+  readonly needsPerson: boolean
+}
+
+export const connectionLine = (environments: readonly VibestEnvironment[]): ConnectionLine | null => {
+  const needs = environments.filter((e) => e.status === "needs_login" || e.status === "needs_upgrade")
+
+  if (needs.length > 1)
+    return { before: "", name: "", after: `${needs.length} environments need you`, needsPerson: true }
+
+  const [one] = needs
+
+  if (one !== undefined) {
+    const after = one.status === "needs_login" ? " needs a login" : " runs another version"
+
+    return { before: "", name: one.name, after, needsPerson: true }
+  }
+
+  const connecting = environments.filter((e) => e.status === "connecting")
+
+  if (connecting.length === 0) return null
+
+  const name = connecting.length === 1 ? connecting[0]!.name : `${connecting.length} environments`
+
+  return { before: "Connecting to ", name, after: "…", needsPerson: false }
+}
+
 export const upgradeSpace = (
   spaces: readonly { readonly id: string; readonly machine: string | null; readonly active: boolean }[],
 ): string | null => {

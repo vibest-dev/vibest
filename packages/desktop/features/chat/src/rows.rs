@@ -7,13 +7,15 @@ use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use vibest_api::types::SessionStepKind as Kind;
-use vibest_state::chat::{Doing, duration};
+use vibest_state::chat::{Doing, Work, duration};
 
 use crate::cards::Card;
 use crate::turns::{File, Item, Outcome, Sender, Step, StepState, Turn, TurnResult};
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_running;
 
 /// The key of the line that says what the agent does now.
 pub const NOW: &str = "now";
@@ -33,12 +35,10 @@ pub enum Line {
     Item(Item),
     /// What the agent is writing, paired with a monotonic epoch that stays fixed across append-only updates.
     Writes(String, u64),
-    /// That the agent thinks, before the conversation has it.
-    Thinks,
-    /// Steps that only look at something, in one line.
+    /// Steps folded into one line: consecutive steps while a turn runs, or consecutive looks in an opened turn.
     Group {
         title: String,
-        is_running: bool,
+        is_looks: bool,
     },
     /// How the turn went, above its answer.
     Worked(String),
@@ -79,7 +79,20 @@ pub fn writes_epoch(was: &[Row], key: &str, next: &str) -> u64 {
 
 /// The lines of a turn. One that is over shows its answer, and what came before in one line; `open` says which folded
 /// lines the person opened.
-pub fn turn_rows(turn: &Turn, session_id: Option<&str>, open: impl Fn(&str) -> bool) -> Vec<Row> {
+#[cfg(test)]
+fn turn_rows(turn: &Turn, session_id: Option<&str>, open: impl Fn(&str) -> bool) -> Vec<Row> {
+    turn_rows_with(turn, session_id, turn.ended_at.is_none(), open, |_, _| {})
+}
+
+/// Like `turn_rows`, choosing whether to keep the running layout and reporting `(step_id, group_key)` for each grouped
+/// step.
+pub fn turn_rows_with(
+    turn: &Turn,
+    session_id: Option<&str>,
+    as_running: bool,
+    open: impl Fn(&str) -> bool,
+    mut on_group: impl FnMut(&str, &str),
+) -> Vec<Row> {
     let row = |key: String, line: Line| Row {
         key,
         is_inside: false,
@@ -130,7 +143,7 @@ pub fn turn_rows(turn: &Turn, session_id: Option<&str>, open: impl Fn(&str) -> b
         (None, took) => took,
     };
     let folded_steps = steps - usize::from(open_question.is_some());
-    let mut worked = took.filter(|_| folded_steps > 0).map(|_| {
+    let mut worked = took.filter(|_| !as_running && folded_steps > 0).map(|_| {
         // What the person decided says more than how many steps there were.
         let what = match answers.is_empty() {
             true => count(folded_steps, "step", "steps"),
@@ -146,6 +159,10 @@ pub fn turn_rows(turn: &Turn, session_id: Option<&str>, open: impl Fn(&str) -> b
     let mut rows = vec![];
     let mut at = 0;
     while at < items.len() {
+        if as_running && matches!(items[at], Item::Reasoning { .. }) {
+            at += 1;
+            continue;
+        }
         if folds(at) {
             if let Some(worked) = worked.take() {
                 let within = (at..items.len()).filter(|at| folds(*at)).map(|at| &items[at]);
@@ -159,29 +176,50 @@ pub fn turn_rows(turn: &Turn, session_id: Option<&str>, open: impl Fn(&str) -> b
                 continue;
             }
         }
-        let looks = looks(&items[at..]);
-        let together = &items[at..at + looks.max(1)];
+        let grouped = if as_running {
+            step_run(&items[at..], 1, |item| running_step(item).is_some())
+        } else {
+            step_run(&items[at..], 2, |item| look(item).is_some())
+        };
+        let together = &items[at..at + grouped.max(1)];
         at += together.len();
         let mut is_shown = true;
-        if looks > 0 {
+        if grouped > 0 {
             let key = group_key(&together[0]);
+            for item in together {
+                if matches!(item, Item::Step(_)) {
+                    on_group(item.id(), &key);
+                }
+            }
             is_shown = open(&key);
-            let is_running = together
-                .iter()
-                .any(|item| matches!(item, Item::Step(step) if step.state == StepState::Running));
-            let title = group_title(together);
+            let title = if as_running {
+                steps_title(together)
+            } else {
+                group_title(together)
+            };
             let pictures = (!is_shown)
                 .then(|| pictures(&key, together, &sent, session_id))
                 .flatten();
-            rows.push(row(key, Line::Group { title, is_running }));
+            rows.push(row(
+                key,
+                Line::Group {
+                    title,
+                    is_looks: !as_running,
+                },
+            ));
             rows.extend(pictures);
         }
         if is_shown {
-            rows.extend(together.iter().map(|item| Row {
-                key: item.id().into(),
-                is_inside: looks > 0,
-                line: Line::Item(item.clone()),
-            }));
+            rows.extend(
+                together
+                    .iter()
+                    .filter(|item| !(as_running && matches!(item, Item::Reasoning { .. })))
+                    .map(|item| Row {
+                        key: item.id().into(),
+                        is_inside: grouped > 0,
+                        line: Line::Item(item.clone()),
+                    }),
+            );
         }
     }
     // What came after the turn, as that the conversation was compacted, stands below its end.
@@ -202,7 +240,7 @@ pub fn turn_rows(turn: &Turn, session_id: Option<&str>, open: impl Fn(&str) -> b
             _ => None,
         });
         let answer = said.reduce(|(_, said), (id, more)| (id, format!("{said}\n\n{more}")));
-        let took = went.filter(|_| steps == 0 && (word.is_some() || answer.is_some()));
+        let took = went.filter(|_| (steps == 0 || as_running) && (word.is_some() || answer.is_some()));
         let result = turn.result;
         let is_empty = took.is_none() && answer.is_none() && result.files == 0 && result.failed == 0;
         let line = Line::Ended { took, result, answer };
@@ -298,9 +336,81 @@ fn pictures<'a>(
     })
 }
 
+/// What the agent is at in a running turn: a running step by its title, thinking, or plain work.
+pub fn running_work(turn: &Turn) -> Work {
+    if turn.ended_at.is_some() {
+        return Work::Any;
+    }
+    if let Some(step) = turn
+        .items
+        .iter()
+        .rev()
+        .filter_map(running_step)
+        .find(|step| step.state == StepState::Running)
+    {
+        return Work::step(&step.title);
+    }
+    let last = turn
+        .items
+        .iter()
+        .rev()
+        .find(|item| !matches!(item, Item::Message(sent) if sent.is_on_its_way));
+    match last {
+        Some(Item::Reasoning { .. }) => Work::Thinking,
+        _ => Work::Any,
+    }
+}
+
 /// The key of the group that begins with this item.
 fn group_key(first: &Item) -> String {
     format!("{}/group", first.id())
+}
+
+/// Whether this step is an open question or a plan that waits for the person.
+fn waits(step: &Step) -> bool {
+    matches!(
+        (&step.card, step.state),
+        (
+            Some(Card::Questions { .. } | Card::Plan(_)),
+            StepState::Running | StepState::Asked
+        )
+    )
+}
+
+/// A step that folds into the group while a turn runs.
+fn running_step(item: &Item) -> Option<&Step> {
+    match item {
+        Item::Step(step) if !step.is_own && !waits(step) => Some(step),
+        _ => None,
+    }
+}
+
+/// How many items from the first one on make a group: at least `min` matching steps, and any reasoning between them.
+/// 0 for none.
+fn step_run(items: &[Item], min: usize, matches: impl Fn(&Item) -> bool) -> usize {
+    let (mut count, mut end) = (0, 0);
+    for (at, item) in items.iter().enumerate() {
+        match item {
+            item if matches(item) => (count, end) = (count + 1, at + 1),
+            Item::Reasoning { .. } if at > 0 => {}
+            _ => break,
+        }
+    }
+    if count >= min { end } else { 0 }
+}
+
+/// "1 step", "6 steps", "6 steps, 1 failed".
+fn steps_title(items: &[Item]) -> String {
+    let (mut steps, mut failed) = (0, 0);
+    for step in items.iter().filter_map(running_step) {
+        steps += 1;
+        failed += usize::from(step.state == StepState::Failed);
+    }
+    let words = count(steps, "step", "steps");
+    match failed {
+        0 => words,
+        failed => format!("{words}, {failed} failed"),
+    }
 }
 
 /// The step when it only looks at something; several of them are one line. One that failed keeps its own.
@@ -309,19 +419,6 @@ fn look(item: &Item) -> Option<&Step> {
         Item::Step(step) if step.looks() && matches!(step.state, StepState::Done | StepState::Running) => Some(step),
         _ => None,
     }
-}
-
-/// How many items from the first one on make a group: two or more looks, and the reasoning between them. 0 for none.
-fn looks(items: &[Item]) -> usize {
-    let (mut looks, mut end) = (0, 0);
-    for (at, item) in items.iter().enumerate() {
-        match item {
-            item if look(item).is_some() => (looks, end) = (looks + 1, at + 1),
-            Item::Reasoning { .. } if at > 0 => {}
-            _ => break,
-        }
-    }
-    if looks > 1 { end } else { 0 }
 }
 
 /// "Read 4 files, searched 2 times, opened 1 page".

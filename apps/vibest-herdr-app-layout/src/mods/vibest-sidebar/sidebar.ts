@@ -41,7 +41,7 @@ export interface Reveal {
   readonly index: number
 }
 
-export const listReveal = ({ pinned, projects }: SidebarRows, linkCount: number, spaceActiveAt: number): Reveal => {
+export const listReveal = ({ pinned, projects }: SidebarRows, spaceActiveAt: number): Reveal => {
   const rows = [...pinned, ...projects]
   const active = rows.findIndex((row) => row.active)
   const inPinned = active >= 0 && active < pinned.length
@@ -50,7 +50,7 @@ export const listReveal = ({ pinned, projects }: SidebarRows, linkCount: number,
   return {
     key: active >= 0 ? `${inPinned}:${rows[active]!.key}` : space < 0 ? null : `space:${space}`,
     pinned: inPinned,
-    index: inPinned ? 1 + active : sidebarRevealIndex(projects.length, linkCount, active - pinned.length, space),
+    index: inPinned ? 1 + active : sidebarRevealIndex(projects.length, active - pinned.length, space),
   }
 }
 

@@ -318,6 +318,7 @@ impl Store {
         let row_ids: Vec<RowId> = rows.iter().map(|(_, row)| row.clone()).collect();
         self.leave(rows, Leave::Remove);
         self.drop_project_drafts(project, &row_ids);
+        self.drop_project_reviews(project, &row_ids);
         let retired = Page::Project(project.clone());
         if self.last_work.as_ref() == Some(&retired) {
             self.last_work = Some(Page::Home);

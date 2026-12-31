@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, View } from "react-native"
 
-import { Icon, ICONS } from "../icon.tsx"
+import { Icon } from "../icon.tsx"
 import { space, useTheme } from "../theme.ts"
 import { tap, Txt } from "../ui.tsx"
 
@@ -28,7 +28,7 @@ export function ToEnd({ fresh, onPress }: { fresh: boolean; onPress: () => void 
         ]}
       >
         <View style={styles.inner}>
-          <Icon color={color} name={ICONS.down} size={16} />
+          <Icon color={color} name="arrow-down" size={16} />
           {fresh ? (
             <Txt color={color} kind="label">
               New

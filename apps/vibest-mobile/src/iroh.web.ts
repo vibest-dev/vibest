@@ -7,3 +7,7 @@ export const phone: Phone = {
 }
 
 export const onNetworkLost = (): (() => void) => () => undefined
+
+export const readLinkKey = async (): Promise<Uint8Array> => {
+  throw new Error("The web preview has no device key")
+}

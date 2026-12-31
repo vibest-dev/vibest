@@ -27,23 +27,25 @@
 //! OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 //! SOFTWARE.
 
-use rune::{Beat, Cursor, El, LineCap, LoopSpec, Sequence, Shape, Transition, Tx, col, el, icon, row, text};
+use rune::{
+    Beat, Cursor, El, LineCap, LoopSpec, Sequence, Shape, SurfaceFit, Transition, Tx, col, el, icon, row, text,
+};
 use rune_kit::Kit;
 use vibest_kernel::App;
 
 use super::stroke::{build_outline, outline_bounds};
 use super::{
-    BadgeHoverFn, Mark, MarkShape, PenSample, Placement, PressFn, VoidFn, badge_rect_for_mark, normalize_rect,
-    outline_rect, tag_place,
+    BadgeHoverFn, BeforeOverlay, FlashOverlay, Mark, MarkShape, MarkStage, PenSample, Placement, PressFn, VoidFn,
+    badge_rect_for_mark, normalize_rect, outline_rect, tag_place,
 };
 use crate::icons;
 use crate::look::tint;
-use crate::motion::{FAST, MEDIUM, POP, glide};
-use crate::parts::written;
+use crate::motion::{FAST, GLIDE, MEDIUM, POP, glide};
+use crate::parts::{working_mark_in, written};
 use crate::style::{
-    BADGE_TYPOGRAPHY, BORDER_FOCUS, BORDER_LINE, INLINE_GAP_TIGHT, OPACITY_DISABLED, PANE_ROUNDED, RADIUS_MD,
-    RADIUS_SM, RADIUS_XS, SIZE_ICON_SM, SIZE_POPOVER, SIZE_TILE, SPACING_0_5, SPACING_1, SPACING_1_5, SPACING_2,
-    SPACING_3, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_float, shadow_row,
+    BADGE_ICON, BADGE_TYPOGRAPHY, BORDER_FOCUS, BORDER_LINE, INLINE_GAP_TIGHT, OPACITY_DISABLED, PANE_ROUNDED,
+    RADIUS_MD, RADIUS_SM, RADIUS_XS, SIZE_ICON_SM, SIZE_POPOVER, SIZE_TILE, SPACING_0_5, SPACING_1, SPACING_1_5,
+    SPACING_2, SPACING_3, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM, shadow_float, shadow_row,
 };
 use crate::theme::Palette;
 
@@ -63,8 +65,51 @@ const BADGE_POP: &[Beat] = &[
     Beat::new(0.0).scale(0.3).opacity(0.0),
     Beat::new(MEDIUM as f64).easing(POP),
 ];
+const FLASH_BEATS: &[Beat] = &[
+    Beat::new(0.0).opacity(0.0).scale(1.02),
+    Beat::new(0.21).opacity(1.0).scale(1.0).easing(GLIDE),
+    Beat::new(0.84).opacity(1.0),
+    Beat::new(1.4).opacity(0.0),
+];
 const TAG_BTN: f32 = 18.0;
-const BAR_CLEAR: f32 = 60.0;
+const WORKING_INK_OPACITY: f32 = 0.5;
+
+/// Lays the saved "Before" screenshot directly over the page at its original scroll offset without stretching.
+pub(crate) fn paint_before(key_prefix: &str, before: &BeforeOverlay) -> Option<El> {
+    if before.size[0] <= 0.0 || before.size[1] <= 0.0 {
+        return None;
+    }
+    Some(
+        el().key(format!("{key_prefix}-before"))
+            .absolute(before.at[0], before.at[1])
+            .size(before.size[0], before.size[1])
+            .pixels_fit(before.image.pixels(), SurfaceFit::Fill)
+            .occludes(false)
+            .transition(Transition::opacity())
+            .transition_motion(glide(FAST), glide(FAST)),
+    )
+}
+
+/// Paints a brief 1.4-second green highlight over a changed or revealed part.
+pub(crate) fn paint_flash(flash: &FlashOverlay, placement: Placement, p: &Palette, dark: bool) -> Option<El> {
+    if !placement.is_valid() {
+        return None;
+    }
+    let [x, y, w, h] = placement.rect_to_view(normalize_rect(flash.rect));
+    if w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    Some(
+        el().key(flash.key.clone())
+            .absolute(x, y)
+            .size(w, h)
+            .radius(RADIUS_SM)
+            .border(BORDER_FOCUS, p.done)
+            .fill(p.done.alpha(tint(dark)))
+            .looping(LoopSpec::sequence(Sequence::new(FLASH_BEATS)))
+            .occludes(false),
+    )
+}
 
 /// Full-viewport frame drawn round the visible page while marking is active.
 pub(crate) fn paint_frame(key_prefix: &str, viewport: [f32; 2], round_bottom_right: bool, p: &Palette) -> El {
@@ -115,6 +160,7 @@ pub(crate) fn paint_shape(
     shape: &MarkShape,
     placement: Placement,
     active: bool,
+    quiet_ink: bool,
     p: &Palette,
     dark: bool,
 ) -> Option<El> {
@@ -139,8 +185,20 @@ pub(crate) fn paint_shape(
                 out.border(BORDER_LINE, p.link.alpha(OPACITY_DISABLED))
             })
         }
-        MarkShape::Arrow { from, to } => paint_arrow(*from, *to, placement, p),
-        MarkShape::Pen { samples } => paint_pen(samples, placement, p),
+        MarkShape::Arrow { from, to } => paint_arrow(*from, *to, placement, p).map(|el| {
+            if quiet_ink && !active {
+                el.opacity(WORKING_INK_OPACITY)
+            } else {
+                el
+            }
+        }),
+        MarkShape::Pen { samples } => paint_pen(samples, placement, p).map(|el| {
+            if quiet_ink && !active {
+                el.opacity(WORKING_INK_OPACITY)
+            } else {
+                el
+            }
+        }),
     }
 }
 
@@ -214,13 +272,14 @@ fn paint_pen(samples: &[PenSample], placement: Placement, p: &Palette) -> Option
     Some(el().absolute(x, y).size(w, h).shape(shape).occludes(false))
 }
 
-/// Paints the round corner number badge for `mark`, centred on its outline's upper-left corner (or drawn shape anchor).
+/// Paints the round corner badge for `mark`, centred on its outline's upper-left corner (or drawn shape anchor).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn paint_badge(
     mark: &Mark,
     placement: Placement,
     occupied: &mut Vec<[f32; 2]>,
     p: &Palette,
+    dark: bool,
     interactive: bool,
     key_prefix: &str,
     on_press: Option<PressFn>,
@@ -229,27 +288,52 @@ pub(crate) fn paint_badge(
     let rect = badge_rect_for_mark(mark, placement, occupied)?;
     let [x, y, w, h] = rect;
     let s = shadow_row();
-    let mut badge = el()
-        .key(format!("{key_prefix}-mark-{}", mark.number))
-        .absolute(x, y)
-        .size(w, h)
-        .radius(SIZE_TILE / 2.0)
-        .fill(p.link)
-        .border(BORDER_FOCUS, p.background)
-        .shadow(s.y, s.blur, s.color)
-        .center()
-        .child(
+    let (fill, face) = match mark.stage {
+        MarkStage::Kept => (
+            p.link,
             text(mark.number.to_string())
                 .font(BADGE_TYPOGRAPHY)
                 .color(p.link_foreground),
-        );
+        ),
+        MarkStage::Waiting | MarkStage::Working => (
+            if dark {
+                p.working.mix(p.background, 0.35)
+            } else {
+                p.working
+            },
+            working_mark_in(p.link_foreground),
+        ),
+        MarkStage::Answered { .. } => (
+            if dark { p.done.mix(p.background, 0.40) } else { p.done },
+            icon(&icons::CHECK, BADGE_ICON).color(p.link_foreground),
+        ),
+    };
+    let mut badge = el()
+        .key(format!("{key_prefix}-{}", mark.badge_key_suffix()))
+        .absolute(x, y)
+        .size(w, h)
+        .radius(SIZE_TILE / 2.0)
+        .fill(fill)
+        .border(BORDER_FOCUS, p.background)
+        .shadow(s.y, s.blur, s.color)
+        .center()
+        .child(face);
     if interactive {
-        let label = if mark.text.is_empty() {
-            format!("Comment {}", mark.number)
-        } else {
-            format!("Comment {}: {}", mark.number, mark.text)
+        let state_note = match mark.stage {
+            MarkStage::Kept => None,
+            MarkStage::Waiting | MarkStage::Working => {
+                (!mark.tip_detail.is_empty()).then_some(mark.tip_detail.as_str())
+            }
+            MarkStage::Answered { changed: true } => Some("Changed"),
+            MarkStage::Answered { changed: false } => Some("Not changed"),
         };
-        let number = mark.number;
+        let label = match (state_note, mark.text.is_empty()) {
+            (Some(note), true) => format!("Comment {} ({note})", mark.number),
+            (Some(note), false) => format!("Comment {} ({note}): {}", mark.number, mark.text),
+            (None, true) => format!("Comment {}", mark.number),
+            (None, false) => format!("Comment {}: {}", mark.number, mark.text),
+        };
+        let target_id = mark.target_id();
         badge = badge
             .looping(LoopSpec::sequence(Sequence::new(BADGE_POP)))
             .hover_scale(1.1)
@@ -261,13 +345,15 @@ pub(crate) fn paint_badge(
             .hit()
             .cursor(Cursor::Pointer);
         if let Some(cb) = on_press {
-            badge = badge.on_press(move |app: &mut App, tx: &mut Tx| cb(app, number, tx));
+            badge = badge.on_press(move |app: &mut App, tx: &mut Tx| cb(app, target_id, tx));
         }
         if let Some(cb) = on_hover {
             let on_focus = cb.clone();
             badge = badge
-                .on_hover_change(move |app: &mut App, inside: bool, tx: &mut Tx| cb(app, number, inside, tx))
-                .on_focus_change(move |app: &mut App, focused: bool, tx: &mut Tx| on_focus(app, number, focused, tx));
+                .on_hover_change(move |app: &mut App, inside: bool, tx: &mut Tx| cb(app, target_id, inside, tx))
+                .on_focus_change(move |app: &mut App, focused: bool, tx: &mut Tx| {
+                    on_focus(app, target_id, focused, tx)
+                });
         }
     } else {
         badge = badge.transition(Transition::none());
@@ -378,29 +464,44 @@ pub(crate) fn paint_tag(
     Some(bar)
 }
 
-/// Paints the floating hover tooltip for a kept number badge: the comment text plus `"Not sent yet"`.
+/// Paints the floating hover tooltip for a badge: the comment text plus its status (`"Not sent yet"`,
+/// `"Waits for …"`, `"… is working on it"`, `"Changed"`, or `"Not changed"`).
 pub(crate) fn paint_badge_tip(
-    key_prefix: &str,
+    tip_key: &str,
     mark: &Mark,
     badge_rect: [f32; 4],
     viewport: [f32; 2],
+    bottom_clear: f32,
+    tip_h: Option<f32>,
     k: &Kit,
-    p: &Palette,
 ) -> El {
+    let p = k.ext::<Palette>();
+    let detail = if mark.tip_detail.is_empty() {
+        match mark.stage {
+            MarkStage::Kept => "Not sent yet",
+            MarkStage::Waiting | MarkStage::Working => "Working",
+            MarkStage::Answered { changed: true } => "Changed",
+            MarkStage::Answered { changed: false } => "Not changed",
+        }
+    } else {
+        mark.tip_detail.as_str()
+    };
     let [vw, vh] = viewport;
     let max_w = SIZE_POPOVER.min((vw - 2.0 * SPACING_2).max(160.0));
-    let est_w =
-        (written(&mark.text, TEXT_SM).max(written("Not sent yet", TEXT_XS)) + 2.0 * SPACING_2 + SPACING_1).min(max_w);
-    let est_h = 54.0;
+    let est_w = (written(&mark.text, TEXT_SM).max(written(detail, TEXT_XS)) + 2.0 * SPACING_2 + SPACING_1).min(max_w);
+    let est_h = tip_h.unwrap_or(54.0);
     let x = (badge_rect[0] - SPACING_1).clamp(SPACING_2, (vw - est_w - SPACING_2).max(SPACING_2));
+    let avail_bottom = (vh - bottom_clear).max(SPACING_2);
+    let max_y = (avail_bottom - est_h).max(SPACING_2);
     let below_y = badge_rect[1] + badge_rect[3] + SPACING_2;
-    let y = if below_y + est_h > vh - BAR_CLEAR {
-        (badge_rect[1] - est_h - SPACING_2).max(SPACING_2)
+    let raw_y = if below_y + est_h > avail_bottom {
+        badge_rect[1] - est_h - SPACING_2
     } else {
         below_y
     };
+    let y = raw_y.clamp(SPACING_2, max_y);
     let tip = col()
-        .key(format!("{key_prefix}-tip"))
+        .key(tip_key)
         .absolute(x, y)
         .max_w(max_w)
         .px(SPACING_2)
@@ -418,7 +519,7 @@ pub(crate) fn paint_badge_tip(
                 .wrap()
                 .w_full(),
         )
-        .child(text("Not sent yet").font(TEXT_XS).color(p.muted_foreground));
+        .child(text(detail).font(TEXT_XS).color(p.muted_foreground));
     k.elevate(tip, &shadow_float())
 }
 

@@ -20,7 +20,7 @@ use vibest_ui::beside::open_list_item;
 use vibest_ui::changed::{line_counts, pull_icon};
 use vibest_ui::clock;
 use vibest_ui::icons;
-use vibest_ui::parts::{chevron, counted_label, empty_state, icon_button, icon_place, list_row};
+use vibest_ui::parts::{chevron, counted_label, empty_state, icon_button, icon_place, list_row, pull_in_icon_place};
 use vibest_ui::style::{
     CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_TWO_LINES, SIZE_LIST, SIZE_TOOLBAR,
     SPACING_1_5, TEXT_SM, TEXT_XS,
@@ -198,11 +198,7 @@ fn scrolled(id: PageId, rows: Vec<Row>, many: bool, open: Option<String>, wide_r
             count,
             LIST_ROW_TWO_LINES,
             move |_: &App, at| keys[at].key().into(),
-            move |app: &App, at| {
-                clock::in_frame(app, || {
-                    draw(id, &rows[at], many, open.as_deref(), wide_rows, &k.ext::<Palette>())
-                })
-            },
+            move |app: &App, at| clock::in_frame(app, || draw(id, &rows[at], many, open.as_deref(), wide_rows, &k)),
         )
         .virtual_row_heights(move |_: &App, at| match &heights[at] {
             Row::Group { .. } => LIST_ROW_HEIGHT,
@@ -218,10 +214,11 @@ fn scrolled(id: PageId, rows: Vec<Row>, many: bool, open: Option<String>, wide_r
     bars.scroll_bar(vibest_ui::reading::remember(list, id.key("prs").as_str(), "prs-list"))
 }
 
-fn draw(id: PageId, drawn: &Row, many: bool, open: Option<&str>, wide_rows: bool, p: &Palette) -> El {
+fn draw(id: PageId, drawn: &Row, many: bool, open: Option<&str>, wide_rows: bool, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
     match drawn {
-        Row::Group { state, count, folded } => heading(id, *state, count, *folded, p),
-        Row::Pull(pull) => listed(id, pull, many, open == Some(pull.url.as_str()), wide_rows, p),
+        Row::Group { state, count, folded } => heading(id, *state, count, *folded, &p),
+        Row::Pull(pull) => listed(id, pull, many, open == Some(pull.url.as_str()), wide_rows, k, &p),
     }
 }
 
@@ -237,7 +234,7 @@ fn heading(id: PageId, state: PullState, count: &str, folded: bool, p: &Palette)
         .on_press(move |app: &mut App| app[&PULLS][id].page.change_list(|list| list.fold(state)))
 }
 
-fn listed(id: PageId, pull: &PullRow, many: bool, is_open: bool, wide_rows: bool, p: &Palette) -> El {
+fn listed(id: PageId, pull: &PullRow, many: bool, is_open: bool, wide_rows: bool, k: &Kit, p: &Palette) -> El {
     let is_over = matches!(pull.state, PullState::Merged | PullState::Closed);
     // In a narrow row the repository and the agent give way first, then the last state. The number keeps its room.
     let number = text(format!("#{}", pull.number))
@@ -300,7 +297,7 @@ fn listed(id: PageId, pull: &PullRow, many: bool, is_open: bool, wide_rows: bool
         .a11y_selected(is_open)
         .focus_selected(is_open)
         .help(format!("#{} · {}", pull.number, pull.title))
-        .child(icon_place(pull_icon(pull.state, p)))
+        .child(pull_in_icon_place(pull.state, k))
         .child(words)
         .children(counts)
         .children(age)

@@ -372,7 +372,7 @@ const boot = () => {
 
   const placeField = (el, clickPt, boxRect = null, noBeside = false) => {
     const [W, vh] = viewportSize()
-    const H = vh - BAR_ROOM
+    const H = vh - bottomClear()
     const w = Math.min(FIELD_MAX_W, Math.max(160, W - 2 * FIELD_GAP))
     const b = el.getBoundingClientRect()
 
@@ -475,6 +475,34 @@ const boot = () => {
     }
   }
 
+  const SNAP_PROPS =
+    "fontFamily fontSize fontWeight fontStyle lineHeight letterSpacing textAlign color backgroundColor backgroundImage borderTopColor borderRightColor borderBottomColor borderLeftColor opacity padding borderRadius zoom".split(
+      " ",
+    )
+
+  const hashStr = (s) => {
+    let h = 2166136261
+
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
+
+    return (h >>> 0).toString(36)
+  }
+
+  const snapOf = (el) => {
+    const cs = getComputedStyle(el)
+    const style = SNAP_PROPS.map((k) => cs[k]).join("|")
+    const r = el.getBoundingClientRect()
+    const [vw] = viewportSize()
+    const markup = el.shadowRoot ? `${el.outerHTML}\0${el.shadowRoot.innerHTML}` : el.outerHTML
+
+    return {
+      markup: hashStr(markup),
+      style: hashStr(style),
+      size: [Math.round(r.width), Math.round(r.height)],
+      vw: Math.round(vw),
+    }
+  }
+
   const kept = new Map()
   const address = () => location.href.split("#")[0]
   let keptAt = address()
@@ -490,6 +518,13 @@ const boot = () => {
   let last = ""
   let lastMeta = ""
   let waits = false
+  let dirtySnap = true
+  let insetRoom = 0
+  let insetBase = null
+  let insetHeight = false
+
+  const bottomClear = () => (insetRoom > 0 ? Math.max(insetRoom, 12) + 48 : BAR_ROOM)
+  const extraBottom = () => bottomClear() - BAR_ROOM
 
   const reportMeta = () => {
     if (!isWeb) return
@@ -508,15 +543,26 @@ const boot = () => {
     turn()
     reportMeta()
 
+    const refresh = dirtySnap
+
+    dirtySnap = false
+
     const marks = [...kept].map(([number, entry]) => {
       if (entry.path && !entry.el?.isConnected) entry.el = D.querySelector(entry.path)
 
-      const { el } = entry
+      const visible = isVisibleRect(entry.el)
+
+      if (refresh || entry.snap === undefined) {
+        entry.snap = visible ? snapOf(entry.el) : null
+      } else if (!visible) {
+        entry.snap = null
+      }
 
       return {
         number,
-        rect: isVisibleRect(el) ? rectOf(el) : null,
-        canWiden: isVisibleRect(el) && Boolean(wider(el)),
+        rect: visible ? rectOf(entry.el) : null,
+        canWiden: visible && Boolean(wider(entry.el)),
+        snap: entry.snap,
       }
     })
 
@@ -536,82 +582,27 @@ const boot = () => {
     requestAnimationFrame(places)
   }
 
+  const dirtySoon = () => {
+    dirtySnap = true
+    soon()
+  }
+
   addEventListener("scroll", soon, { capture: true, passive: true })
-  addEventListener("resize", soon, { passive: true })
-  addEventListener("load", soon, { capture: true })
+  addEventListener("resize", dirtySoon, { passive: true })
+  addEventListener("load", dirtySoon, { capture: true })
 
   if (isWeb) {
-    addEventListener("popstate", soon)
-    addEventListener("hashchange", soon)
+    addEventListener("popstate", dirtySoon)
+    addEventListener("hashchange", dirtySoon)
   }
 
   for (const name of ["transitionend", "animationend", "toggle"]) {
-    addEventListener(name, soon, { capture: true })
+    addEventListener(name, dirtySoon, { capture: true })
   }
 
-  new MutationObserver(soon).observe(D, { subtree: true, childList: true, attributes: true, characterData: true })
+  new MutationObserver(dirtySoon).observe(D, { subtree: true, childList: true, attributes: true, characterData: true })
 
-  if (D.documentElement) new ResizeObserver(soon).observe(D.documentElement)
-
-  const leaves = (event, link) => {
-    const target = link.getAttribute("target") ?? D.querySelector("base[target]")?.getAttribute("target") ?? ""
-    const own = !target || ["_self", "_top", "_parent"].includes(target.toLowerCase())
-
-    return event.metaKey || event.shiftKey || (!own && !D.getElementsByName(target).length)
-  }
-
-  addEventListener(
-    "click",
-    (event) => {
-      if (!event.isTrusted || event.button !== 0 || event.defaultPrevented) return
-
-      const path = event.composedPath?.() ?? []
-      let link = null
-
-      for (const node of path) {
-        if (node instanceof Element && node.matches("a[href]")) {
-          link = node
-
-          break
-        }
-      }
-
-      if (!link && event.target instanceof Element) link = event.target.closest("a[href]")
-
-      if (!link) return
-
-      const raw = (link.getAttribute("href") || "").trim()
-
-      if (!raw || (!isWeb && raw.startsWith("#"))) return
-
-      const href = link.href?.baseVal ?? link.href ?? ""
-
-      if (!href) return
-
-      try {
-        const dest = new URL(href, location.href)
-
-        if (isWeb) {
-          if (link.hasAttribute("download")) return
-
-          const inWindow = /^https?:$/.test(dest.protocol) && !leaves(event, link)
-
-          if (inWindow || !/^(https?|mailto|tel|sms):$/.test(dest.protocol)) return
-        } else if (
-          dest.origin === location.origin &&
-          dest.pathname === location.pathname &&
-          dest.search === location.search &&
-          dest.hash
-        ) {
-          return
-        }
-      } catch {}
-
-      event.preventDefault()
-      tell("link", { href })
-    },
-    { capture: true },
-  )
+  if (D.documentElement) new ResizeObserver(dirtySoon).observe(D.documentElement)
 
   const scrolls = (el, dx, dy) => {
     const style = getComputedStyle(el)
@@ -639,7 +630,8 @@ const boot = () => {
   const keepElement = (number, el, clickPt) => {
     turn()
 
-    const [, vh] = viewportSize()
+    const [, rawVh] = viewportSize()
+    const vh = Math.max(0, rawVh - extraBottom())
     const b0 = el.getBoundingClientRect()
     const hid = b0.bottom - (vh - 70)
     let pt = clickPt
@@ -653,8 +645,9 @@ const boot = () => {
 
     const r = rectOf(el)
     const place = placeField(el, pt)
+    const snap = snapOf(el)
 
-    kept.set(number, { el, was: [], at: [pt[0] - r[0], pt[1] - r[1]] })
+    kept.set(number, { el, was: [], at: [pt[0] - r[0], pt[1] - r[1]], snap })
     tell("kept", {
       number,
       about: about(el),
@@ -663,6 +656,7 @@ const boot = () => {
       canWiden: Boolean(wider(el)),
       canNarrow: false,
       view: viewportSize(),
+      snap,
     })
     soon()
   }
@@ -671,7 +665,9 @@ const boot = () => {
     const r = rectOf(entry.el)
     const pt = [r[0] + entry.at[0], r[1] + entry.at[1]]
     const place = placeField(entry.el, pt)
+    const snap = snapOf(entry.el)
 
+    entry.snap = snap
     tell("changed", {
       number,
       about: about(entry.el),
@@ -680,8 +676,69 @@ const boot = () => {
       canWiden: Boolean(wider(entry.el)),
       canNarrow: entry.was.length > 0,
       view: viewportSize(),
+      snap,
     })
     soon()
+  }
+
+  const scrollTargetIntoView = (el, bounds = null) => {
+    const targetRect = () => {
+      const r = el.getBoundingClientRect()
+
+      if (!bounds) return r
+
+      const top = r.top + bounds[1]
+      const left = r.left + bounds[0]
+      const width = Math.max(bounds[2], 1)
+      const height = Math.max(bounds[3], 1)
+
+      return { top, bottom: top + height, left, right: left + width, width, height }
+    }
+
+    for (
+      let parent = el.parentElement;
+      parent && parent !== D.documentElement && parent !== D.scrollingElement;
+      parent = parent.parentElement
+    ) {
+      const style = getComputedStyle(parent)
+
+      if (/auto|scroll/.test(style.overflowY) && parent.scrollHeight > parent.clientHeight + 1) {
+        const br = parent.getBoundingClientRect()
+        const r = targetRect()
+        const topEdge = br.top + parent.clientTop
+        const botEdge = topEdge + parent.clientHeight
+        const padTop = Math.min(40, parent.clientHeight / 4)
+        const padBot = Math.min(80, parent.clientHeight / 4)
+
+        if (r.top < topEdge + padTop || r.bottom > botEdge - padBot) {
+          parent.scrollTop += r.top - topEdge - Math.max(16, (parent.clientHeight - r.height) / 2.5)
+        }
+      }
+
+      if (/auto|scroll/.test(style.overflowX) && parent.scrollWidth > parent.clientWidth + 1) {
+        const br = parent.getBoundingClientRect()
+        const r = targetRect()
+        const leftEdge = br.left + parent.clientLeft
+        const rightEdge = leftEdge + parent.clientWidth
+        const padX = Math.min(24, parent.clientWidth / 4)
+
+        if (r.left < leftEdge + padX || r.right > rightEdge - padX) {
+          parent.scrollLeft += r.left - leftEdge - Math.max(16, (parent.clientWidth - r.width) / 2.5)
+        }
+      }
+    }
+
+    const [vw, rawVh] = viewportSize()
+    const vh = Math.max(0, rawVh - extraBottom())
+    const b = targetRect()
+
+    if (b.top < 40 || b.bottom > vh - 80) {
+      scrollTo({ top: scrollY + b.top - Math.max(48, (vh - b.height) / 2.5), behavior: "instant" })
+    }
+
+    if (b.left < 24 || b.right > vw - 24) {
+      scrollTo({ left: scrollX + b.left - Math.max(24, (vw - b.width) / 2.5), behavior: "instant" })
+    }
   }
 
   globalThis.vibest = {
@@ -714,7 +771,8 @@ const boot = () => {
 
       if (!next) return
 
-      const [, vh] = viewportSize()
+      const [, rawVh] = viewportSize()
+      const vh = Math.max(0, rawVh - extraBottom())
       const b = next.getBoundingClientRect()
 
       if (b.top < 40 || b.bottom > vh - 70) scrollBy({ top: b.top - vh / 3, behavior: "instant" })
@@ -737,7 +795,8 @@ const boot = () => {
 
       const el = (kind === "arrow" ? pick(pt[0], pt[1]) : inBox(rect)) || D.body
       const before = rectOf(el)
-      const [, vh] = viewportSize()
+      const [, rawVh] = viewportSize()
+      const vh = Math.max(0, rawVh - extraBottom())
       const hid = rect[1] + rect[3] - (vh - 70)
 
       if (hid > 0 && rect[3] < vh / 2) {
@@ -749,8 +808,9 @@ const boot = () => {
       const box = [rect[0] - shift[0], rect[1] - shift[1], rect[2], rect[3]]
       const at = [pt[0] - shift[0], pt[1] - shift[1]]
       const place = placeField(el, at, box, kind !== "box")
+      const snap = snapOf(el)
 
-      kept.set(number, { el, was: [], at: [at[0] - r[0], at[1] - r[1]] })
+      kept.set(number, { el, was: [], at: [at[0] - r[0], at[1] - r[1]], snap })
       tell("kept", {
         number,
         about: about(el),
@@ -760,6 +820,7 @@ const boot = () => {
         canNarrow: false,
         shift,
         view: viewportSize(),
+        snap,
       })
       soon()
     },
@@ -817,75 +878,38 @@ const boot = () => {
           el = D.querySelector(path)
         } catch {}
 
-        kept.set(number, { el, path, was: [], at: [0, 0] })
+        kept.set(number, { el, path, was: [], at: [0, 0], snap: undefined })
       }
 
       last = ""
-      soon()
+      dirtySoon()
     },
     reveal(number, bounds = null) {
       const entry = kept.get(number)
 
       if (entry?.el?.isConnected) {
-        const targetRect = () => {
-          const r = entry.el.getBoundingClientRect()
-
-          if (!bounds) return r
-
-          const top = r.top + bounds[1]
-          const left = r.left + bounds[0]
-          const width = Math.max(bounds[2], 1)
-          const height = Math.max(bounds[3], 1)
-
-          return { top, bottom: top + height, left, right: left + width, width, height }
-        }
-
-        for (
-          let parent = entry.el.parentElement;
-          parent && parent !== D.documentElement && parent !== D.scrollingElement;
-          parent = parent.parentElement
-        ) {
-          const style = getComputedStyle(parent)
-
-          if (/auto|scroll/.test(style.overflowY) && parent.scrollHeight > parent.clientHeight + 1) {
-            const br = parent.getBoundingClientRect()
-            const r = targetRect()
-            const topEdge = br.top + parent.clientTop
-            const botEdge = topEdge + parent.clientHeight
-            const padTop = Math.min(40, parent.clientHeight / 4)
-            const padBot = Math.min(80, parent.clientHeight / 4)
-
-            if (r.top < topEdge + padTop || r.bottom > botEdge - padBot) {
-              parent.scrollTop += r.top - topEdge - Math.max(16, (parent.clientHeight - r.height) / 2.5)
-            }
-          }
-
-          if (/auto|scroll/.test(style.overflowX) && parent.scrollWidth > parent.clientWidth + 1) {
-            const br = parent.getBoundingClientRect()
-            const r = targetRect()
-            const leftEdge = br.left + parent.clientLeft
-            const rightEdge = leftEdge + parent.clientWidth
-            const padX = Math.min(24, parent.clientWidth / 4)
-
-            if (r.left < leftEdge + padX || r.right > rightEdge - padX) {
-              parent.scrollLeft += r.left - leftEdge - Math.max(16, (parent.clientWidth - r.width) / 2.5)
-            }
-          }
-        }
-
-        const [vw, vh] = viewportSize()
-        const b = targetRect()
-
-        if (b.top < 40 || b.bottom > vh - 80) {
-          scrollTo({ top: scrollY + b.top - Math.max(48, (vh - b.height) / 2.5), behavior: "instant" })
-        }
-
-        if (b.left < 24 || b.right > vw - 24) {
-          scrollTo({ left: scrollX + b.left - Math.max(24, (vw - b.width) / 2.5), behavior: "instant" })
-        }
-
+        scrollTargetIntoView(entry.el, bounds)
         soon()
       }
+    },
+    peek(selector) {
+      let el = null
+
+      try {
+        el = D.querySelector(selector)
+      } catch {}
+
+      if (!el || !isVisibleRect(el)) {
+        tell("peek", { rect: null })
+
+        return
+      }
+
+      scrollTargetIntoView(el, null)
+      const [x, y, w, h] = rectOf(el)
+
+      tell("peek", { rect: [x + scrollX, y + scrollY, w, h] })
+      soon()
     },
     wheel(x, y, dx, dy) {
       if (hoveredEl) emitOver(null)
@@ -897,6 +921,41 @@ const boot = () => {
       if (!el || el === D.body) el = D.scrollingElement ?? D.documentElement
 
       el.scrollBy({ left: dx, top: dy, behavior: "instant" })
+    },
+    inset(px) {
+      const root = D.documentElement
+      const next = Number.isFinite(px) && px > 0 ? px : 0
+
+      insetRoom = next
+
+      if (root) {
+        if (next > 0) {
+          if (insetBase === null) {
+            insetBase = parseFloat(getComputedStyle(root).paddingBottom) || 0
+
+            if (
+              root.scrollHeight > root.clientHeight + 1 &&
+              root.scrollHeight > root.getBoundingClientRect().height + 1
+            ) {
+              root.style.setProperty("height", "auto", "important")
+              insetHeight = true
+            }
+          }
+
+          root.style.setProperty("padding-bottom", `${insetBase + next}px`, "important")
+          root.style.setProperty("scroll-padding-bottom", `${next}px`, "important")
+        } else if (insetBase !== null) {
+          root.style.removeProperty("padding-bottom")
+          root.style.removeProperty("scroll-padding-bottom")
+
+          if (insetHeight) root.style.removeProperty("height")
+
+          insetBase = null
+          insetHeight = false
+        }
+      }
+
+      soon()
     },
     restore(x, y) {
       let left = 60

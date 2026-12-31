@@ -136,3 +136,54 @@ async fn models_refresh_after_reconnect_in_chat_and_on_start_page() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn models_refresh_on_harness_updated_without_emptying_pickers() {
+    let fixture = fixture();
+    let claude = fixture["steps"][2]["lists"]["harnesses"][0].clone();
+    let (vibestd, mut store, woken, pane) = store_over(&fixture).await;
+    let shop = ProjectKey::repository("github.com/me/shop");
+    store.open_start(&shop, None);
+    let start_field = store.start_field().unwrap();
+    let chat_field = Field::Message { row: pane.clone() };
+    until(&woken, || {
+        store.poll();
+        if store.lacks_choices() {
+            store.read_choices();
+        }
+        store.runs(&start_field).and_then(|runs| runs.model).as_deref() == Some("Opus 5.6")
+            && store
+                .run_offers(&chat_field)
+                .is_some_and(|offers| offers.models.len() == 3)
+    })
+    .await;
+
+    let mut fresh = fixture["answers"]["GET /api/harness/claude/model"].clone();
+    fresh["data"][0]["default"] = json!(false);
+    fresh["data"][1]["default"] = json!(true);
+    vibestd
+        .data()
+        .answers
+        .insert("GET /api/harness/claude/model".into(), fresh);
+
+    let before = vibestd.asked("GET /api/harness/claude/model").len();
+    tell(&vibestd, &store, event("harness.updated", json!({ "harness": claude }))).await;
+    let mut saw_reload = false;
+    until(&woken, || {
+        store.poll();
+        if store.lacks_choices() {
+            saw_reload = true;
+            assert_eq!(store.run_offers(&start_field).unwrap().models.len(), 3);
+            assert_eq!(store.run_offers(&chat_field).unwrap().models.len(), 3);
+            store.read_choices();
+        }
+        assert_eq!(store.run_offers(&start_field).unwrap().models.len(), 3);
+        assert_eq!(store.run_offers(&chat_field).unwrap().models.len(), 3);
+        store
+            .runs(&start_field)
+            .is_some_and(|runs| runs.model.as_deref() == Some("Sonnet 5.6") && runs.can_change)
+            && vibestd.asked("GET /api/harness/claude/model").len() > before
+    })
+    .await;
+    assert!(saw_reload);
+}

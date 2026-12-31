@@ -22,10 +22,10 @@ use vibest_ui::comments::count_badge;
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
-use vibest_ui::parts::{chevron, file_badge, file_glyph, icon_button, icon_place, list_row, unread_tone};
+use vibest_ui::parts::{chevron, file_in_icon_place, file_tile, icon_button, icon_place, list_row, unread_tone};
 use vibest_ui::style::{
     BORDER_LINE, EDGE, GAP, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, PANEL_CARD_PADDING, PANEL_CARD_ROUNDED,
-    SPACING_3, SPACING_4, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    SIZE_TILE_LG, SPACING_3, SPACING_4, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -248,7 +248,7 @@ fn card(library: &LibraryPage, entry: &LibraryEntry, k: &Kit) -> El {
             let words = text(words).font(TEXT_XS).color(p.muted_foreground).wrap().w_full();
             page.child(words.max_lines(CARD_LINES))
         }
-        None => page.center().child(file_badge(name, k)),
+        None => page.center().child(file_tile(name, SIZE_TILE_LG, k)),
     };
     let about = format!("{kind} · {}", modified_date(entry.modified));
     let path = entry.path.clone();
@@ -329,7 +329,7 @@ fn listed(
     let row = match is_folder {
         true => row.expanded(is_open).child(icon_place(chevron(is_open, &p))),
         // As in the files: its kind stands where a folder has its chevron.
-        false => row.child(file_glyph(&entry.path, &p)),
+        false => row.child(file_in_icon_place(&entry.path, k)),
     };
     let comments = (!is_folder && !store.reviews().is_empty())
         .then(|| library.page.file(&entry.path))

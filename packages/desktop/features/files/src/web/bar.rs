@@ -11,6 +11,8 @@ use vibest_kernel::App;
 use vibest_ui::marks::{BarActions, BarState, BarView, FieldAgent, ListItem, Tool, floating_bar, is_drawing};
 
 use super::WEB;
+use super::feedback::{self, BarFeedback};
+use super::feedback_view;
 use super::field::{Settle, choose_tool, field_agent_of, focus_layer, send_all, settle, stop_marking};
 use super::marks::{is_gone, open_comment, part_name, reconcile, rest_key, visible_viewport};
 use super::page::Live;
@@ -55,6 +57,20 @@ pub(super) fn drop_target(app: &mut App, id: Target) {
 
 pub(super) fn clear_sent(app: &mut App, review_key: &str) {
     app[&WEB].bars.sent.remove(review_key);
+}
+
+/// Shows Piece 3's 4-second `"Sent to <agent>"` notice (used for non-page sends and unconfirmed sessions).
+pub(super) fn show_sent(app: &mut App, review_key: String, agent_name: String, now: f64, tx: &mut Tx) {
+    let until = now + SENT_FOR;
+    app[&WEB].bars.sent.insert(
+        review_key,
+        SentNotice {
+            agent_name: agent_name.clone(),
+            until,
+        },
+    );
+    tx.announce(format!("Sent to {agent_name}"), LiveRegion::Polite);
+    tx.wake_at_key(SENT_WAKE, until);
 }
 
 pub(super) fn note_sending(app: &mut App, review_key: String, agent_name: String) {
@@ -103,7 +119,7 @@ pub(super) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
 }
 
 /// Renders the centred floating bar and optional comment list over `live`.
-pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) -> El {
+pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], bottom_inset: f32, k: &Kit) -> El {
     let viewport = visible_viewport(live, size);
     let review_key = live.review_key.as_str();
     let review = app[&STORE].review(review_key);
@@ -138,6 +154,7 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) 
     let menu_key = (can_send && matches!(agent, FieldAgent::Unchosen)).then(|| id.key(crate::comments::AGENTS));
     let agents_open = id.comments(app).agents.is_open();
 
+    let fb_state = (!is_slot).then(|| feedback::bar_state(app, review_key)).flatten();
     let state = if live.pointing {
         if !is_slot && count > 0 {
             BarState::MarkingWithKept {
@@ -162,6 +179,28 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) 
             list_open,
             can_send,
             agents_open,
+        }
+    } else if let Some(fb) = fb_state {
+        match fb {
+            BarFeedback::Sending => BarState::Sending,
+            BarFeedback::Working {
+                agent_name,
+                count,
+                waits,
+            } => BarState::Working {
+                agent_name,
+                count,
+                waits,
+            },
+            BarFeedback::Answered {
+                changed,
+                has_before,
+                before_on,
+            } => BarState::Answered {
+                changed,
+                has_before,
+                before_on,
+            },
         }
     } else if let Some(notice) = app[&WEB].bars.sent.get(review_key) {
         BarState::Sent {
@@ -223,6 +262,26 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) 
                 focus_layer(app, id, tx);
             }
         }),
+        on_before: Some(Rc::new(move |app: &mut App, tx: &mut Tx| {
+            feedback_view::toggle_before(app, id, tx);
+        })),
+        on_show: Some(Rc::new(move |app: &mut App, tx: &mut Tx| {
+            feedback_view::show_next_changed(app, id, tx);
+        })),
+        on_close_answered: Some(Rc::new(move |app: &mut App, tx: &mut Tx| {
+            if let Some(key) = app[&WEB].live.get(&id).map(|live| live.review_key.clone()) {
+                feedback::turn_off_before(app, &key);
+                feedback::finish_answered(app, &key);
+                reconcile(app, id);
+            }
+            tx.focus_when_shown(rest_key(id), false);
+        })),
+        on_bar_hover: Some(Rc::new(move |app: &mut App, inside: bool, _| {
+            feedback::set_bar_hovered(app, id, inside);
+        })),
+        on_bar_focus: Some(Rc::new(move |app: &mut App, focused: bool, _| {
+            feedback::set_bar_focused(app, id, focused);
+        })),
     };
 
     let key = bar_key(id);
@@ -231,6 +290,7 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) 
         &BarView {
             key: &key,
             viewport,
+            bottom_inset,
             state,
             is_drawing: drawing,
             menu_key: menu_key.as_deref(),

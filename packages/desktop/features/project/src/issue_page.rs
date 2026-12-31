@@ -14,7 +14,7 @@ use vibest_state::model::{Session, agent_label, failure, millis, relative_time, 
 use vibest_state::panel_tabs::{IssueRef, PanelTab};
 use vibest_ui::beside::{PageEdge, back_button, list_button};
 use vibest_ui::changed::pull_color;
-use vibest_ui::parts::{chevron, file_glyph, icon_button, issue_badge, pane_text, pill, status_word};
+use vibest_ui::parts::{chevron, file_tile, icon_button, issue_badge, pane_text, pill, status_word};
 use vibest_ui::style::{
     CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, RADIUS_MD, SIZE_ICON_SM, SIZE_READ,
     SIZE_TILE_SM, SIZE_TOOLBAR, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
@@ -89,8 +89,8 @@ fn view_with(app: &App, cx: &mut Cx<App>, at: &IssueRef, edge: Option<PageEdge>,
             agents.extend(parts.ended.iter().map(|agent| ended(agent, &k, &p)));
         }
     }
-    let files = parts.files.iter().map(|each| file(at, each, &p)).collect();
-    let pulls = parts.pulls.iter().map(|each| pull(each, &p)).collect();
+    let files = parts.files.iter().map(|each| file(at, each, &k, &p)).collect();
+    let pulls = parts.pulls.iter().map(|each| pull(each, &k, &p)).collect();
     let links = parts.links.iter().map(|each| link(each, &p)).collect();
     let sections = [
         section("Agents", None, agents, &p),
@@ -309,7 +309,7 @@ fn ended_fold(issue_id: &str, count: usize, is_open: bool, p: &Palette) -> El {
         .expanded(is_open)
         .focusable(true)
         .child(place(chevron(is_open, p)))
-        .child(text(format!("{count} ended")).font(TEXT_SM).color(p.muted_foreground))
+        .child(text(format!("Earlier {count}")).font(TEXT_SM).color(p.muted_foreground))
         .on_press(move |app: &mut App| {
             let ended = &mut app[&ISSUES].ended;
             if !ended.remove(&toggled) {
@@ -340,12 +340,12 @@ fn ended(agent: &EndedAgent, k: &Kit, p: &Palette) -> El {
     }
 }
 
-fn file(at: &IssueRef, file: &IssueFile, p: &Palette) -> El {
+fn file(at: &IssueRef, file: &IssueFile, k: &Kit, p: &Palette) -> El {
     let (at, path, below) = (at.clone(), file.path.to_string(), format!("artifacts/{}", file.path));
     let name = format!("page-file-{path}");
     line(
         name,
-        file_glyph(file.path, p),
+        file_tile(file.path, SIZE_TILE_SM, k),
         file.title,
         Some(&below),
         p.foreground,
@@ -356,7 +356,7 @@ fn file(at: &IssueRef, file: &IssueFile, p: &Palette) -> El {
     .on_press(move |app: &mut App| app[&STORE].open_artifact(&at, &path))
 }
 
-fn pull(pull: &IssuePull, p: &Palette) -> El {
+fn pull(pull: &IssuePull, k: &Kit, p: &Palette) -> El {
     let title = pull.known.map_or("Pull request", |known| &known.title);
     let words = format!("{title} #{}", pull.number);
     let state = pull.state().map(|state| {
@@ -365,7 +365,7 @@ fn pull(pull: &IssuePull, p: &Palette) -> El {
     });
     let line = line(
         format!("page-pull-{}", pull.url),
-        pull_mark(pull, p),
+        pull_mark(pull, SIZE_TILE_SM, k),
         &words,
         None,
         p.foreground,

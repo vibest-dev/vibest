@@ -1,8 +1,8 @@
-import type { IconName } from "./icon.tsx"
+import type { ActionIcon } from "./icon.tsx"
 
 export interface HeaderAction {
   readonly label: string
-  readonly icon: Extract<IconName, object>
+  readonly icon: ActionIcon
   readonly onPress: () => void
   readonly disabled?: boolean
 }

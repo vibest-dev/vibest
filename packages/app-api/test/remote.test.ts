@@ -182,6 +182,59 @@ describe("remote client", () => {
     expect((refused as { _tag?: string })._tag).toBe("Forbidden")
   })
 
+  it("removes a device, ignores one already gone, and surfaces Forbidden", async () => {
+    const environmentId = "00000000-0000-4000-8000-000000000001"
+    const deviceId = "00000000-0000-4000-8000-000000000009"
+    const seen: { method: string; url: string }[] = []
+    let mode: "ok" | "missing" | "forbidden" = "ok"
+
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      seen.push({ method: init?.method ?? "GET", url: String(input) })
+
+      if (mode === "missing")
+        return Response.json(Schema.encodeSync(DeviceNotFound)(DeviceNotFound.of(EnvironmentId.make(deviceId), [])), {
+          status: 404,
+        })
+
+      if (mode === "forbidden")
+        return Response.json(
+          Schema.encodeSync(Forbidden)(new Forbidden({ method: "device.remove", message: "refused" })),
+          { status: 403 },
+        )
+
+      return Response.json({ deviceId, name: "iPad" })
+    }
+
+    const runtime = ManagedRuntime.make(
+      remoteLayer({ url: "http://192.168.1.5:4096", token: "secret" }, { expired: () => undefined }).pipe(
+        Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetch)),
+      ),
+    )
+
+    const api = promiseApi(runtime)
+
+    await api.removeDevice({ environmentId, deviceId })
+
+    mode = "missing"
+    await api.removeDevice({ environmentId, deviceId })
+
+    mode = "forbidden"
+
+    const refused = await api.removeDevice({ environmentId, deviceId }).then(
+      () => null,
+      (error: Error) => error,
+    )
+
+    await runtime.dispose()
+
+    expect(seen).toEqual([
+      { method: "DELETE", url: `http://192.168.1.5:4096/api/device/${deviceId}` },
+      { method: "DELETE", url: `http://192.168.1.5:4096/api/device/${deviceId}` },
+      { method: "DELETE", url: `http://192.168.1.5:4096/api/device/${deviceId}` },
+    ])
+    expect((refused as { _tag?: string })._tag).toBe("Forbidden")
+  })
+
   it("registers and removes device push tokens, and tells an older Vibest apart from an unknown device", async () => {
     const environmentId = "00000000-0000-4000-8000-000000000001"
     const deviceId = "00000000-0000-4000-8000-000000000009"

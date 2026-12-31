@@ -1,10 +1,12 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
+import { THINGS } from "./src/shared/icons.ts"
+
 const root = import.meta.dir
 const src = path.join(root, "src")
 const dist = path.join(root, "dist")
-const icons = path.resolve(root, "../../packages/desktop/crates/ui/assets/icons")
+const icons = path.resolve(root, "../../packages/ui/icons")
 
 const ABSENT_IN_HERDR_APP =
   /(?<![\w$.])(?:Intl|structuredClone|(?:set|clear)(?:Timeout|Interval)|Text(?:En|De)coder|Abort(?:Controller|Signal))\b/g
@@ -46,13 +48,24 @@ export const build = async (version?: string): Promise<void> => {
       process.exit(1)
     }
 
-    for (const file of ["mod.json", ...new Bun.Glob("*.svg").scanSync(path.join(src, mod))]) {
-      await fs.copyFile(path.join(src, mod, file), path.join(dist, mod, file))
-    }
+    await fs.copyFile(path.join(src, mod, "mod.json"), path.join(dist, mod, "mod.json"))
   }
 
-  for (const file of ["LICENSE-Hugeicons.txt", ...new Bun.Glob("*.svg").scanSync(icons)]) {
-    await fs.copyFile(path.join(icons, file), path.join(dist, "mods/vibest-sidebar", file))
+  const sidebarDist = path.join(dist, "mods/vibest-sidebar")
+
+  for (const file of ["LICENSES.md", ...new Bun.Glob("LICENSE-*.txt").scanSync(icons)]) {
+    await fs.copyFile(path.join(icons, file), path.join(sidebarDist, file))
+  }
+
+  for (const file of new Bun.Glob("*.svg").scanSync(path.join(icons, "lines"))) {
+    await fs.copyFile(path.join(icons, "lines", file), path.join(sidebarDist, file))
+  }
+
+  await fs.mkdir(path.join(sidebarDist, "marks"), { recursive: true })
+  await fs.mkdir(path.join(sidebarDist, "programs"), { recursive: true })
+
+  for (const mark of new Set(Object.values(THINGS).map((thing) => thing.mark))) {
+    await fs.copyFile(path.join(icons, mark), path.join(sidebarDist, mark))
   }
 }
 

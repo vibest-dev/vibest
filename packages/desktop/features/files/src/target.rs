@@ -160,6 +160,9 @@ impl Target {
     }
 
     pub(crate) fn set_md_source(self, app: &mut App, is_source: bool) {
+        if is_source {
+            crate::web::on_switch_to_source(app, self);
+        }
         match self {
             Self::Page(id) => app[&PAGE][id].preview.md_source = is_source,
             Self::Slot => app[&standalone::SLOT].shown.md_source = is_source,

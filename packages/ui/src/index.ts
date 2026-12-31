@@ -70,6 +70,8 @@ export * from "./vibest/chat.tsx"
 
 export * from "./vibest/composer.tsx"
 
+export * from "./vibest/icon.tsx"
+
 export * from "./vibest/layout.tsx"
 
 export * from "./vibest/list.tsx"
@@ -83,6 +85,8 @@ export * from "./vibest/reply-box.tsx"
 export * from "./vibest/text.tsx"
 
 export * from "./vibest/theme-toggle.tsx"
+
+export * from "./icons.ts"
 
 export { cn } from "./lib/utils.ts"
 

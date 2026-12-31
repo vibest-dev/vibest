@@ -14,13 +14,13 @@ use vibest_state::handoff::{Destination, Handoff, handoff_reply, interrupts_turn
 use vibest_state::harness::harness_view;
 use vibest_state::identity::RowId;
 use vibest_state::model::Session;
-use vibest_ui::apps::{harness_label, row_of, tile};
+use vibest_ui::apps::{harness_label, row_of};
 use vibest_ui::choose::{Choice, Choices, choose};
 use vibest_ui::dialog::{Dialog, ask_first};
 use vibest_ui::messages::{self, Kind, Message};
-use vibest_ui::parts::faded;
+use vibest_ui::parts::{faded, thing_in_icon_place};
 use vibest_ui::stories::{self, Story};
-use vibest_ui::style::{INLINE_GAP, SIZE_ICON, TEXT_XS};
+use vibest_ui::style::{INLINE_GAP, TEXT_XS};
 use vibest_ui::theme::Palette;
 
 enum Page {
@@ -229,7 +229,7 @@ fn ask(app: &mut App, session: &Session, name: &str, input: SessionHandoffInput)
 fn program(id: &str, why: Option<&str>, pick: impl Fn(&mut App) + 'static, k: &Kit) -> El {
     let button = Button::new(harness_label(id))
         .control_size(ControlSize::Large)
-        .leading(tile(row_of(id), SIZE_ICON, None, k))
+        .leading(thing_in_icon_place(row_of(id), k))
         .skin_with(faded)
         .disabled(why.is_some())
         .on_press(pick)

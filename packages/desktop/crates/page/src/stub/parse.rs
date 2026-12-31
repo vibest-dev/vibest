@@ -16,6 +16,11 @@ pub(super) fn json_escape(text: &str) -> String {
     out
 }
 
+pub(super) fn parse_one_f32(script: &str, prefix: &str) -> Option<f32> {
+    let value: f32 = script.strip_prefix(prefix)?.strip_suffix(')')?.trim().parse().ok()?;
+    value.is_finite().then_some(value)
+}
+
 pub(super) fn parse_two_f32(script: &str, prefix: &str) -> Option<[f32; 2]> {
     let args = script.strip_prefix(prefix)?.strip_suffix(')')?;
     let (a, b) = args.split_once(',')?;

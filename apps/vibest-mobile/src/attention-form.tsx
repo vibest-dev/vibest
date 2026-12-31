@@ -19,7 +19,7 @@ import { StyleSheet, View } from "react-native"
 
 import { Markdown } from "./chat/markdown.tsx"
 import { press, tap, warn } from "./haptics.ts"
-import { Icon, ICONS } from "./icon.tsx"
+import { type ActionIcon, Icon } from "./icon.tsx"
 import { IOS } from "./platform.ts"
 import { askHref } from "./routes.ts"
 import { radius, space, useTheme } from "./theme.ts"
@@ -70,7 +70,9 @@ function Choice({ node, host }: { node: Extract<Drawn, { kind: "choice" }>; host
     )
   }
 
-  const icons = node.many ? [ICONS.checked, ICONS.unchecked] : [ICONS.chosen, ICONS.open]
+  const icons: readonly [ActionIcon, ActionIcon] = node.many
+    ? ["check-square", "square-empty"]
+    : ["radio-checked", "status-todo"]
 
   return (
     <Section>
@@ -85,7 +87,7 @@ function Choice({ node, host }: { node: Extract<Drawn, { kind: "choice" }>; host
             pick(value)
           }}
         >
-          <Icon color={on ? theme.tint : theme.faint} name={icons[on ? 0 : 1]!} size={22} />
+          <Icon color={on ? theme.tint : theme.faint} name={on ? icons[0] : icons[1]} size={22} />
           <Txt style={styles.fill}>{label}</Txt>
         </RowPress>
       ))}
@@ -281,7 +283,7 @@ export function SessionAsks({ environmentId, sessionId }: { environmentId: strin
             onPress={() => router.push(askHref(environmentId, ask.projectId, ask.attentionId))}
             testID="session-ask"
           >
-            <Icon color={theme.tones["needs-you"].text} name={ICONS.attention} size={20} />
+            <Icon color={theme.tones["needs-you"].text} name="attention" size={20} />
             <Txt kind="label" numberOfLines={2} style={styles.fill}>
               {ask.summary}
             </Txt>

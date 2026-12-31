@@ -7,7 +7,7 @@ use vibest_client::files_page::FilesPage;
 use vibest_client::folder::Folder;
 use vibest_kernel::App;
 use vibest_state::content_search::{Hit, Matches};
-use vibest_ui::parts::{file_glyph, list_line, list_row};
+use vibest_ui::parts::{file_in_icon_place, list_line, list_row};
 use vibest_ui::stories::{Story, show};
 use vibest_ui::style::{BORDER_FOCUS, EDGE, TEXT_SM, TEXT_SM_SEMIBOLD, TEXT_XS};
 use vibest_ui::theme::Palette;
@@ -75,7 +75,7 @@ fn list(found: &Matches, chosen: usize, k: &Kit, p: &Palette, open: impl Fn(&mut
         if previous != Some(path) {
             previous = Some(path);
             list = list.child(
-                list_line().child(file_glyph(path, p)).child(
+                list_line().child(file_in_icon_place(path, k)).child(
                     text(path)
                         .font(TEXT_SM)
                         .color(p.foreground)

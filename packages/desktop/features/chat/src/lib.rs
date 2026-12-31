@@ -13,6 +13,7 @@ mod file;
 mod line;
 mod model;
 mod own_blocks;
+mod page_comments;
 mod progress;
 mod request;
 mod rows;
@@ -39,6 +40,7 @@ pub fn register(app: &mut Builder) {
     field::register(app);
     model::register(app);
     request::register(app);
+    waiting::register(app);
     conversation::register(app);
 }
 

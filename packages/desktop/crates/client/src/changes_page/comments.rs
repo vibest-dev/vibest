@@ -178,7 +178,9 @@ impl ChangesPage {
             lines: anchor.lines,
         };
         self.comments.keep_writing(store);
+        let session = self.agent(store).map(Session::key);
         store.write_comment(&self.comments.branch, comment);
+        store.note_comment_session(&self.comments.branch, session);
         self.comments.places.insert(0, place);
     }
 

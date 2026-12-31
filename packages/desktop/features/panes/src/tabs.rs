@@ -11,11 +11,11 @@ use vibest_state::project_tabs::TabEntry;
 use vibest_state::splits::Item;
 use vibest_ui::apps::{self, Row, harness_label, program, row_of};
 use vibest_ui::motion::at_once;
-use vibest_ui::parts::{Bar, icon_button};
+use vibest_ui::parts::{Bar, icon_button, thing_in_icon_place};
 use vibest_ui::split::movable;
 use vibest_ui::style::{
-    BUTTON_ICON_SM_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, SIZE_TILE_SM, TAB_HEIGHT, TEXT_SM,
-    TEXT_SM_MEDIUM, TEXT_XS,
+    BUTTON_ICON_SM_SIZE, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON_SM, SIZE_TILE_SM, TAB_HEIGHT, TEXT_SM, TEXT_SM_MEDIUM,
+    TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{hover, icons};
@@ -299,7 +299,7 @@ pub fn new_entries(app: &App, project: &ProjectKey, k: &Kit) -> Vec<MenuEntry> {
             let (project, key) = (project.to_owned(), tab.key());
             let row = MenuItem::new(about(store, group, tab))
                 .key(format!("listed-{key}"))
-                .lead(apps::tile(app_of(store, group, &key), SIZE_ICON, None, k));
+                .lead(thing_in_icon_place(app_of(store, group, &key), k));
             entries.push(MenuEntry::item(
                 row.on_select(move |app: &mut App| app[&STORE].select_tab(&project, &key)),
             ));

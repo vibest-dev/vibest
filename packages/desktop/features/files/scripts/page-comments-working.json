@@ -1,0 +1,139 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "programs": [
+    {
+      "words": ["files", "/work/"],
+      "stdout": "d\u0000site\u0000"
+    },
+    {
+      "words": ["files", "/work"],
+      "stdout": "d\u0000site\u0000"
+    },
+    {
+      "words": ["files", "/work/site"],
+      "stdout": "f\u0000index.html\u0000"
+    },
+    {
+      "words": ["files", "/work/site/index.html"],
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <h1 id=\"hero\" data-rect=\"20,20,200,60\">The open source alternative to everything</h1>\n  <p id=\"lead\" data-rect=\"20,220,200,60\">No card needed to start.</p>\n</body>\n</html>\n"
+    },
+    {
+      "words": ["page", "/work/site/", "index.html"],
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <h1 id=\"hero\" data-rect=\"20,20,200,60\">The open source alternative to everything</h1>\n  <p id=\"lead\" data-rect=\"20,220,200,60\">No card needed to start.</p>\n</body>\n</html>\n"
+    },
+    {
+      "words": ["page-sums", "/work/site/"],
+      "stdout": "1953230974 260 index.html\n"
+    },
+    {
+      "words": ["rev-parse", "--show-toplevel"],
+      "stdout": "/work\n"
+    },
+    {
+      "words": ["status", "--untracked-files=all"],
+      "stdout": ""
+    },
+    {
+      "words": ["ls-files"],
+      "stdout": "site/index.html\u0000"
+    }
+  ],
+  "answers": {
+    "POST /api/session/ses_000000000016FixtureFixture/send": {
+      "sessionId": "ses_000000000016FixtureFixture",
+      "environmentId": "00000000-0000-4000-8000-000000000001"
+    }
+  },
+  "after": {
+    "POST /api/session/ses_000000000016FixtureFixture/send": [
+      {
+        "type": "session.inbox.enqueued",
+        "eventId": "evt_000000000101FixtureFixture",
+        "createdAt": 1799999990000,
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "durable": {
+          "aggregateId": "ses_000000000016FixtureFixture",
+          "seq": 1,
+          "version": 4
+        },
+        "data": {
+          "sessionId": "ses_000000000016FixtureFixture",
+          "messageId": 42,
+          "requestId": "$requestId",
+          "sender": { "type": "user" },
+          "text": "Please go through these comments",
+          "delivery": "queue",
+          "sourceEnvironmentId": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      {
+        "type": "session.execution.completed",
+        "eventId": "evt_000000000102FixtureFixture",
+        "createdAt": 1799999991000,
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "durable": {
+          "aggregateId": "ses_000000000016FixtureFixture",
+          "seq": 2,
+          "version": 1
+        },
+        "data": {
+          "sessionId": "ses_000000000016FixtureFixture",
+          "executionId": 4
+        }
+      },
+      {
+        "type": "session.inbox.delivered",
+        "eventId": "evt_000000000103FixtureFixture",
+        "createdAt": 1799999992000,
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "durable": {
+          "aggregateId": "ses_000000000016FixtureFixture",
+          "seq": 3,
+          "version": 1
+        },
+        "data": {
+          "sessionId": "ses_000000000016FixtureFixture",
+          "messageId": 42,
+          "recipientExecutionId": 5
+        }
+      }
+    ]
+  },
+  "events": [
+    { "t": 0.1, "type": "tap", "key": "project-h/cards" },
+    { "t": 0.6, "type": "tap", "key": "panel-add-button", "wait_s": 2 },
+    { "t": 1.1, "type": "tap", "key": "panel-add-item2", "wait_s": 2 },
+    { "t": 1.6, "type": "tap", "key": "site", "wait_s": 2 },
+    { "t": 2.1, "type": "tap", "key": "site/index.html", "wait_s": 2 },
+    { "t": 2.6, "type": "tap", "key": "files-toggle-tree", "wait_s": 2 },
+    { "t": 3.0, "type": "tap", "key": "page-comment", "wait_s": 2 },
+    { "t": 3.4, "type": "tap", "x": 840, "y": 132 },
+    { "t": 3.8, "type": "type", "text": "Shorter headline." },
+    { "t": 4.6, "type": "tap", "x": 840, "y": 332 },
+    { "t": 5.0, "type": "type", "text": "Keep one line." },
+    { "t": 5.8, "type": "tap", "key": "page-field-send", "wait_s": 2 },
+    { "t": 6.2, "type": "wait", "key": "page-bar-working", "wait_s": 5 },
+    { "t": 6.6, "type": "move", "key": "page-marks-sent-1", "wait_s": 2 }
+  ],
+  "frames": {
+    "6.8": [
+      "any(.elements[]; .key == \"page-bar-working\")",
+      "any(.elements[]; (.text // \"\") == \"Helper B is working\")",
+      "any(.elements[]; (.text // \"\") == \"· 2 comments\")",
+      "any(.elements[]; .key == \"page-marks-sent-1\")",
+      "any(.elements[]; .key == \"page-marks-sent-2\")",
+      "any(.elements[]; .key == \"page-marks-tip\")",
+      "any(.elements[]; (.text // \"\") == \"Helper B is working on it\")",
+      "all(.elements[]; .key != \"page-bar-answered\")"
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .key == \"page-bar-working\")",
+    "any(.elements[]; (.text // \"\") == \"Helper B is working\")",
+    "any(.elements[]; (.text // \"\") == \"· 2 comments\")",
+    "any(.elements[]; .key == \"page-marks-sent-1\")",
+    "any(.elements[]; .key == \"page-marks-sent-2\")",
+    "all(.elements[]; .key != \"page-bar-answered\")",
+    "all(.elements[]; .key != \"page-bar-sent\")"
+  ]
+}
