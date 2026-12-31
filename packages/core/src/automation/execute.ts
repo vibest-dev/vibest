@@ -33,7 +33,9 @@ export type CheckedTarget =
       readonly type: "send"
       readonly sessionId: SessionSchema.Id
     }
-  | Automation.RunTarget
+  | (Automation.RunTarget & {
+      readonly sessionId?: SessionSchema.Id | undefined
+    })
 
 const deliverySummary = (sessionId: string, created: boolean): string =>
   `${created ? "Ran agent session" : "Sent prompt to"} ${sessionId}`
@@ -95,7 +97,9 @@ export const make = Effect.gen(function* () {
             "An agent target starts each run as a child of the session that created the automation, and a user-created automation has none; create it from a session, or give a session target",
         })
 
-      if ((yield* reusableAgentSession(projectId, agentSessionId, target)) !== undefined) return target
+      const sessionId = yield* reusableAgentSession(projectId, agentSessionId, target)
+
+      if (sessionId !== undefined) return { ...target, sessionId }
 
       const owner = Schema.is(SessionSchema.Id)(creator) ? yield* sessionStore.getSession(creator) : undefined
 
@@ -171,26 +175,21 @@ export const make = Effect.gen(function* () {
     yield* notifyPaused(info, reason, now, cause, refused)
   })
 
-  const resolveTarget = (info: Automation.Info, target: Automation.Target | undefined): Automation.Target | undefined =>
-    target ??
-    info.target ??
-    (info.actor.type === "session"
-      ? { type: "send", sessionId: SessionSchema.Selector.make(info.actor.sessionId) }
-      : undefined)
-
   const requireChecked = Effect.fn("Automation.requireChecked")(function* (
     info: Automation.Info,
-    target: Automation.Target | undefined,
-  ) {
-    const raw = resolveTarget(info, target)
+    saved: CheckedTarget | undefined,
+    override: Automation.Target | undefined,
+  ): Effect.fn.Return<CheckedTarget, Automation.InvalidError> {
+    if (override !== undefined)
+      return yield* checkTarget(Automation.actorSessionId(info.actor), info.projectId, override, info.agentSessionId)
 
-    if (raw === undefined) {
-      return yield* new Automation.InvalidError({
-        message: "An automation created by the user needs a target: { type: send, sessionId } or { type: run, agent }",
-      })
-    }
+    if (saved !== undefined) return saved
 
-    return yield* checkTarget(Automation.actorSessionId(info.actor), info.projectId, raw, info.agentSessionId)
+    if (info.actor.type === "session") return checkedSend(yield* acceptSession(info.actor.sessionId))
+
+    return yield* new Automation.InvalidError({
+      message: "An automation created by the user needs a target: { type: send, sessionId } or { type: run, agent }",
+    })
   })
 
   const deliverChecked = Effect.fn("Automation.deliverChecked")(function* (
@@ -210,14 +209,12 @@ export const make = Effect.gen(function* () {
       return { summary: deliverySummary(checked.sessionId, false), messageId }
     }
 
-    const existing = yield* reusableAgentSession(info.projectId, info.agentSessionId, checked)
-
-    if (existing !== undefined) {
+    if (checked.sessionId !== undefined) {
       yield* sessions
-        .send(existing, promptText, info.actor, messageId)
+        .send(checked.sessionId, promptText, info.actor, messageId)
         .pipe(Effect.mapError((error) => new Automation.InvalidError({ message: messageOf(error) })))
 
-      return { summary: deliverySummary(existing, false), messageId, agentSessionId: existing }
+      return { summary: deliverySummary(checked.sessionId, false), messageId, agentSessionId: checked.sessionId }
     }
 
     const root = yield* folderOf(info)
@@ -317,27 +314,25 @@ export const make = Effect.gen(function* () {
     )
   })
 
-  const checkSavedTarget = (info: Automation.Info) =>
+  const checkSavedTarget = (info: Automation.Info): Effect.Effect<CheckedTarget | undefined, Automation.InvalidError> =>
     Effect.gen(function* () {
       if (info.invalidTarget !== undefined)
         return yield* new Automation.InvalidError({
           message: "Saved target is invalid; select a local session or agent",
         })
 
-      if (info.target !== undefined)
-        yield* checkTarget(Automation.actorSessionId(info.actor), info.projectId, info.target, info.agentSessionId)
+      if (info.target === undefined) return undefined
+
+      return yield* checkTarget(Automation.actorSessionId(info.actor), info.projectId, info.target, info.agentSessionId)
     })
 
   const isRunTargetBusy = Effect.fn("Automation.isRunTargetBusy")(function* (
     row: AutomationRow,
     info: Automation.Info,
-    target: Automation.RunTarget,
+    target: Extract<CheckedTarget, { readonly type: "run" }>,
   ) {
-    if (runSessionMode(target) === "same") {
-      const existing = yield* reusableAgentSession(info.projectId, info.agentSessionId, target)
-
-      return existing !== undefined && (yield* store.isSessionBusy(existing))
-    }
+    if (runSessionMode(target) === "same")
+      return target.sessionId !== undefined && (yield* store.isSessionBusy(target.sessionId))
 
     return row.lastMessageId !== null && (yield* store.hasUnfinishedRun(info.projectId, row.lastMessageId))
   })
@@ -368,7 +363,7 @@ export const make = Effect.gen(function* () {
     if (Result.isFailure(saved)) return yield* pauseWith(row, now, saved.failure.message, { lastRunAt: now }, "target")
     const scheduled = !options?.event && !options?.manual
 
-    if (scheduled && info.target?.type === "run" && (yield* isRunTargetBusy(row, info, info.target))) {
+    if (scheduled && saved.success?.type === "run" && (yield* isRunTargetBusy(row, info, saved.success))) {
       yield* skipScheduled(row, info, now)
 
       return
@@ -390,7 +385,7 @@ export const make = Effect.gen(function* () {
         return
       }
 
-      const checked = yield* Effect.result(requireChecked(info, undefined))
+      const checked = yield* Effect.result(requireChecked(info, saved.success, undefined))
 
       if (Result.isFailure(checked)) {
         yield* pauseWith(row, now, checked.failure.message, { lastRunAt: now }, "target")
@@ -468,7 +463,7 @@ export const make = Effect.gen(function* () {
     let agentSessionId: SessionSchema.Id | undefined
 
     if (send !== undefined) {
-      const checked = yield* Effect.result(requireChecked(info, send.target))
+      const checked = yield* Effect.result(requireChecked(info, saved.success, send.target))
 
       if (Result.isFailure(checked)) {
         yield* recordCodeFailure(
@@ -549,7 +544,6 @@ export const make = Effect.gen(function* () {
     kept,
     checkSavedTarget,
     checkTarget,
-    reusableAgentSession,
     withRunLock: runLocks.withLock,
   }
 })

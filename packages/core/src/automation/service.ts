@@ -85,8 +85,7 @@ export const make = Effect.gen(function* () {
   const tickLock = yield* Semaphore.make(1)
   const tickRunning = yield* Ref.make(false)
 
-  const { pauseWith, executeRow, kept, checkSavedTarget, checkTarget, reusableAgentSession, withRunLock } =
-    yield* AutomationExecutor.Service
+  const { pauseWith, executeRow, kept, checkSavedTarget, checkTarget, withRunLock } = yield* AutomationExecutor.Service
 
   const { syncWatches, hasWatch } = yield* AutomationWatch.make(timers)
 
@@ -401,16 +400,13 @@ export const make = Effect.gen(function* () {
         return yield* refuse("Select a valid local target before editing this automation")
       const target = input.target ?? info.target
 
-      if (target !== undefined)
-        yield* checkTarget(Automation.actorSessionId(info.actor), info.projectId, target, info.agentSessionId)
+      const checked =
+        target === undefined
+          ? undefined
+          : yield* checkTarget(Automation.actorSessionId(info.actor), info.projectId, target, info.agentSessionId)
 
       const agentSessionId =
-        input.target === undefined
-          ? row.agentSessionId
-          : input.target.type === "run" &&
-              (yield* reusableAgentSession(info.projectId, info.agentSessionId, input.target)) !== undefined
-            ? row.agentSessionId
-            : null
+        input.target === undefined ? row.agentSessionId : checked?.type === "run" ? (checked.sessionId ?? null) : null
 
       const action: Automation.StoredAction =
         info.action.type === "code"
