@@ -96,6 +96,7 @@ export const claude: Harness.HarnessDefinition = {
   id: "claude",
   binary: "claude",
   ownHarnessSessionId: true,
+  promptStartsTurn: true,
   systemPromptInPrompt: false,
   interrupt: "integration",
   startup: claudeStartup,
