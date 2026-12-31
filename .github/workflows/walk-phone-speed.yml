@@ -1,0 +1,122 @@
+name: Round 45 · phone startup, 100 sessions, and 1,000-message chat (Android main + live iroh)
+on:
+  push:
+    branches: ["walk/round-45-speed-phone"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  app:
+    name: Phone app (Android main d019c04ef) · ses_d340e4487ffeuvwoM8O0wntTcL
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup
+      - run: bash walk45/app.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-main-apk-45
+          path: app/vibest.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  walk:
+    name: Android speed (main + live iroh) · ses_d340e4487ffeuvwoM8O0wntTcL
+    needs: app
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/e2e-tools
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg zbar-tools python3-pil lsof jq procps util-linux
+      - name: Build vibest CLI and server from main
+        run: |
+          git log -1 --format='%h %s'
+          pnpm exec turbo run build --filter=@vibest/cli --filter=vibest-herdr-app-layout
+          ls -la packages/cli/dist/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: android-main-apk-45
+          path: kit
+      - name: Set up shop & notice with Dispatch + Counter + QR invite
+        run: |
+          export PATH="$PWD/packages/cli/dist:$HOME/.local/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
+          python3 -u walk45/setup-computer.py
+      - name: Prepare KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
+          script: |
+            PATH="$PWD/packages/cli/dist:$HOME/.local/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH" PI_SKIP_VERSION_CHECK=1 PI_OFFLINE=1 NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost OUT="$PWD/walk-out" APK="$PWD/kit/vibest.apk" sh -c 'adb shell settings put system show_touches 1 && node walk45/walk-phone.mjs'
+      - if: always()
+        name: Extract 4fps sheets, exact scene timestamps, and resize screenshots
+        run: |
+          export PATH="$PWD/packages/cli/dist:$HOME/.local/bin:$(dirname "$(mise which node)"):$PATH"
+          mkdir -p walk-out/sheets
+          for label in light-home light-home-2 heavy-home long-chat switch-counter switch-dispatch earlier-more; do
+            vid="walk-out/${label}.mp4"
+            [ -f "$vid" ] || continue
+            ffmpeg -y -nostdin -loglevel error -i "$vid" -vf 'fps=4,scale=220:-2,tile=5x4' -q:v 3 "walk-out/sheets/${label}-%02d.jpg" || true
+            ffprobe -v error -select_streams v:0 -show_entries frame=pts_time -of csv=p=0 "$vid" > "walk-out/sheets/${label}-pts.txt" || true
+            mkdir -p "walk-out/sheets/${label}-frames"
+            ffmpeg -y -nostdin -hide_banner -i "$vid" -vf "select='eq(n,0)+gt(scene,0.015)',showinfo,scale=270:-2" -vsync vfr -q:v 3 "walk-out/sheets/${label}-frames/f%03d.jpg" 2>&1 | grep -E "pts_time:" > "walk-out/sheets/${label}-scene.txt" || true
+          done
+          find walk-out/pics -name '*.png' 2>/dev/null | sort | while read -r f; do
+            base=$(basename "$f" .png)
+            ffmpeg -y -nostdin -loglevel error -i "$f" -vf scale=540:-2 -q:v 3 "walk-out/sheets/${base}.jpg" || true
+          done
+          {
+            echo "=== shop: vibest ls --stopped --limit 100 summary ==="
+            (cd "$HOME/shop" && vibest ls --stopped --limit 100 | jq -cM '.data | [length,(map(.sessionId)|unique|length),(group_by(.state)[]|[.[0].state,length])]') || true
+            echo "=== shop: vibest result lead ==="
+            (cd "$HOME/shop" && vibest result "$(cat /tmp/shop-lead)") || true
+            echo "=== shop: vibest attention ls ==="
+            (cd "$HOME/shop" && vibest attention ls) || true
+            echo "=== shop: vibest environment ls ==="
+            (cd "$HOME/shop" && vibest environment ls) || true
+          } > walk-out/terminal-final.txt 2>&1 || true
+          rm -f walk-out/invite-secret.txt
+          "$HOME/.local/bin/hc" server stop 2>/dev/null || true
+          vibest server stop 2>/dev/null || true
+          ls -lh walk-out/ walk-out/sheets/ 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: phone-speed-45
+          path: |
+            walk-out/sheets/
+            walk-out/*.txt
+            walk-out/*.json
+            walk-out/light-home.mp4
+            walk-out/light-home-2.mp4
+            walk-out/heavy-home.mp4
+            walk-out/long-chat.mp4
+            walk-out/switch-counter.mp4
+            walk-out/switch-dispatch.mp4
+            walk-out/earlier-more.mp4
+          if-no-files-found: ignore
+          retention-days: 7
