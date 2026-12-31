@@ -3,6 +3,7 @@ import { InvalidRequest, Unknown } from "@vibest/protocol/errors"
 import { SchemaErrorMiddleware } from "@vibest/protocol/middleware"
 import { Automation } from "@vibest/schema/automation"
 import { Effect, Layer, Result, Schema } from "effect"
+import { HttpRouter, HttpServer } from "effect/http"
 import { HttpApi, HttpApiBuilder, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 
 import { schemaErrorLayer } from "../src/middleware/schema-error.ts"
@@ -54,13 +55,18 @@ describe("older vibestd receiving RunTarget.session", () => {
           Effect.sync(() => {
             received.push(payload)
 
-            return { target: payload.target }
+            return payload.target === undefined ? {} : { target: payload.target }
           }),
         ),
       )
 
-      const apiLayer = HttpApiBuilder.layer(OlderApi).pipe(Layer.provide(handlers), Layer.provide(schemaErrorLayer))
-      const { handler, dispose } = HttpApiBuilder.toWebHandler(apiLayer)
+      const apiLayer = HttpApiBuilder.layer(OlderApi).pipe(
+        Layer.provide(handlers),
+        Layer.provide(schemaErrorLayer),
+        Layer.provide(HttpServer.layerServices),
+      )
+
+      const { handler, dispose } = HttpRouter.toWebHandler(apiLayer)
 
       try {
         const response = yield* Effect.promise(() =>
