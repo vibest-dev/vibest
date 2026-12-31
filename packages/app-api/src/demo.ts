@@ -255,10 +255,17 @@ export const makeDemo = () => {
 
       case "POST session/:id":
         return launch(projectId, body)
-      case "POST session/:id/mark-seen":
-        setNeeds(key!, null)
+      case "POST session/:id/mark-seen": {
+        const found = infoOf(key!)
+
+        if (found !== undefined) {
+          found.needs = null
+          push(found.environmentId, { type: "session.updated", data: { session: { ...found } } })
+        }
 
         return [200, { sessionId: key!, environmentId }]
+      }
+
       case "GET harness":
         return [200, page(demoHarnesses(environmentId))]
       case "GET agent":

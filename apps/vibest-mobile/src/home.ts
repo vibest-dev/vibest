@@ -1,3 +1,5 @@
+import { cardOf, memberOf } from "@vibest/app-api/project-data"
+import type { Session } from "@vibest/schema/session"
 import { isAsking, type OpenAsk, type VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { agentInbox, type InboxGroup } from "@vibest/state/project-status"
@@ -89,11 +91,23 @@ export const placeIn = (state: WatchedState, group: ProjectGroup, environmentId:
   return computer === null ? group.label : `${group.label} · ${computer}`
 }
 
+export const endedLine = (state: WatchedState, group: ProjectGroup, info: Session.Info, reply?: string): AgentLine => {
+  const { session } = cardOf(info, info.environmentId === state.localEnvironmentId, [])
+
+  return {
+    session,
+    text: lineOf(session, undefined, reply),
+    place: placeIn(state, group, info.environmentId),
+    helpers: 0,
+  }
+}
+
 export const homeOf = (
   state: WatchedState,
   groups: readonly ProjectGroup[],
   open: readonly OpenAsk[],
   unsent: ReadonlySet<string>,
+  ended: readonly Session.Info[] = [],
 ): Home => {
   const listed = new Map(state.sessions.map((each) => [sessionKey(each.session), each]))
   const newest = [...open].sort((a, b) => b.ask.updatedAt - a.ask.updatedAt)
@@ -169,13 +183,38 @@ export const homeOf = (
 
   for (const line of waiting) needsYou.push({ kind: "agent", line })
 
+  const seen = new Set(listed.keys())
+
+  const stoppedFinished = ended.flatMap((info): readonly AgentLine[] => {
+    const key = sessionKey(info)
+
+    if (
+      info.state !== "stopped" ||
+      info.needs !== "look" ||
+      seen.has(key) ||
+      awayIds.has(info.environmentId) ||
+      asks.has(key)
+    )
+      return []
+
+    seen.add(key)
+
+    const group = groups.find((each) => memberOf(each, info.projectId, info.environmentId) !== undefined)
+
+    if (group === undefined) return []
+
+    const line = endedLine(state, group, info, replies.get(key))
+
+    return isShown(line) && inboxOf(line) === "done" ? [line] : []
+  })
+
   return {
     all: [...lines].sort(recent),
     asks: live,
     needsYou,
     waiting,
     working: quiet("working"),
-    finished: quiet("done"),
+    finished: [...quiet("done"), ...stoppedFinished].sort(recent),
     earlier: [...quiet("idle")].sort(unsentFirst),
     away: away.map((environment) => ({
       environment,
