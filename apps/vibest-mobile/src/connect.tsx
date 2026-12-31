@@ -194,11 +194,7 @@ export function Connect({
             </Section>
           ) : null}
           {devices.offered && devices.snapshot.account !== null && isFirst ? (
-            <Section
-              bare
-              footer="Your other device then lets this one in to your computers."
-              title="Already use Vibest on another phone?"
-            >
+            <Section bare title="Already use Vibest on another phone?">
               <Button kind="secondary" onPress={askAgain} testID="ask-again">
                 Ask again
               </Button>
