@@ -86,7 +86,7 @@ describe("Home and Overview", () => {
 
     await screen.findByText("Needs you")
     const rows = [...document.querySelectorAll<HTMLElement>("[data-sidebar=menu-item]")]
-    const row = rows.find((li) => li.querySelector("[data-slot=color-dot]"))!
+    const row = rows.find((li) => li.querySelector("[data-thing=project]"))!
 
     expect(row.textContent).toContain("vibest")
     expect(within(row).getByText("Needs you")).toBeDefined()
