@@ -165,8 +165,8 @@ Never held:
 
 An answer in Attention starts no quiet, and neither does the text Vibest itself opens Antigravity with. Subagents get
 their messages at once, and so does a main agent the person has not written to for five minutes or that has to be
-started. What waits is counted as before, in the line of S70 and in the desktop client; "Send now" there is only for the
-person's own messages. There is no setting, and the sender is not told.
+started. What waits is counted as before, in the line of S70 and in the clients; "Send now" there sends any waiting
+message. There is no setting, and the sender is not told.
 
 ## S45. A session sends to a root session
 
