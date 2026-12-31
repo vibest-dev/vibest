@@ -3,7 +3,7 @@ import { helpersAtWork, helpersOf, isMain, type OpenTodo } from "@vibest/app-api
 import type { VibestSession } from "@vibest/state/vibest-model"
 import { Pressable, StyleSheet, Text, View } from "react-native"
 
-import { Icon, ICONS } from "../icon.tsx"
+import { Icon } from "../icon.tsx"
 import { IOS } from "../platform.ts"
 import { space, useTheme } from "../theme.ts"
 import { tap, Txt } from "../ui.tsx"
@@ -61,7 +61,7 @@ export function Progress({
             </View>
           )}
         </View>
-        <Icon color={theme.faint} name={ICONS.chevron} size={13} />
+        <Icon color={theme.faint} name="chevron-right" size={13} />
       </Pressable>
     </Surface>
   )

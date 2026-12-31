@@ -3,11 +3,10 @@ import { useGroups } from "@vibest/app-api/project-data"
 import { useRouter } from "expo-router"
 import { Alert, StyleSheet, View } from "react-native"
 
-import { computerIcon, computerLook, seenAgo } from "../computer-state.ts"
+import { computerLook, seenAgo } from "../computer-state.ts"
 import { useComputers, useWay } from "../computers.ts"
 import { useEndedSessions } from "../ended.ts"
-import { Icon, ICONS } from "../icon.tsx"
-import { ProjectMark, StatusPill } from "../marks.tsx"
+import { ProjectMark, StatusPill, ThingTile, TILE_LG } from "../marks.tsx"
 import { useNotifications } from "../notifications.tsx"
 import { useNow } from "../now.ts"
 import { CONNECT, projectHref } from "../routes.ts"
@@ -45,7 +44,7 @@ export function ComputerScreen({ environmentId }: { environmentId: string }) {
   if (environment === undefined) {
     return (
       <Screen>
-        <EmptyState icon={ICONS.computer} title="This environment was removed" />
+        <EmptyState icon="monitor" title="This environment was removed" />
       </Screen>
     )
   }
@@ -78,9 +77,7 @@ export function ComputerScreen({ environmentId }: { environmentId: string }) {
   return (
     <Screen>
       <View style={styles.head}>
-        <View style={[styles.icon, { backgroundColor: theme.fill }]}>
-          <Icon color={theme.foreground} name={computerIcon(environment.kind)} size={32} />
-        </View>
+        <ThingTile id="machine" size={TILE_LG} />
         <Txt accessibilityRole="header" kind="title" style={styles.centered}>
           {environment.name}
         </Txt>
@@ -125,6 +122,5 @@ export function ComputerScreen({ environmentId }: { environmentId: string }) {
 
 const styles = StyleSheet.create({
   head: { alignItems: "center", gap: space.sm, paddingVertical: space.lg },
-  icon: { width: 72, height: 72, borderRadius: 36, alignItems: "center", justifyContent: "center" },
   centered: { textAlign: "center" },
 })

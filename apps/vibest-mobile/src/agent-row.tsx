@@ -7,9 +7,9 @@ import { StyleSheet, View } from "react-native"
 
 import { DRAFTS } from "./chat/drafts.ts"
 import { type AgentLine, firstLine, inboxOf } from "./home.ts"
-import { Icon, ICONS } from "./icon.tsx"
+import { Icon } from "./icon.tsx"
 import { useRowLink } from "./list-place.ts"
-import { HarnessIcon, harnessName, toneOf } from "./marks.tsx"
+import { HarnessIcon, harnessName, TILE_LG, toneOf } from "./marks.tsx"
 import { agentHref } from "./routes.ts"
 import { space, type ToneName, useTheme } from "./theme.ts"
 import { RowPress, Txt } from "./ui.tsx"
@@ -134,13 +134,13 @@ export function AgentRow({
       before={
         depth === 0 ? null : (
           <View style={{ marginLeft: (depth - 1) * INDENT, width: 14 }}>
-            <Icon color={theme.faint} name={ICONS.helper} size={14} />
+            <Icon color={theme.faint} name="corner-down-right" size={14} />
           </View>
         )
       }
       draft={draft}
       facts={facts}
-      icon={<HarnessIcon harness={harness} size={depth === 0 ? 36 : 30} tone={tone} />}
+      icon={<HarnessIcon harness={harness} size={TILE_LG} tone={tone} />}
       now={now}
       state={old ? undefined : statusLabel(shown)}
       testID={`agent-${title}`}

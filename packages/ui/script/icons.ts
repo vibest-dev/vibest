@@ -10,6 +10,7 @@ export interface ActionEntry {
   readonly hugeicon: string
   readonly note: string | undefined
   readonly ios: string | undefined
+  readonly iosSelected: string | undefined
   readonly android: string | undefined
 }
 
@@ -133,6 +134,7 @@ export const parseIcons = (source: string): IconIndex => {
       hugeicon: scalarString(value, "hugeicon", context),
       note: optionalScalarString(value, "note", context),
       ios: optionalScalarString(value, "ios", context),
+      iosSelected: optionalScalarString(value, "ios_selected", context),
       android: optionalScalarString(value, "android", context),
     })
   }
@@ -482,6 +484,8 @@ const renderTsThings = (
     return `${JSON.stringify(thing.name)}: { ${props.join(", ")} },`
   })
 
+  const harnesses = index.things.flatMap((thing) => (thing.harness ? [JSON.stringify(thing.name)] : []))
+
   const namePairs = index.things.flatMap((thing) =>
     thing.names.map((name) => `[${JSON.stringify(name.toLowerCase())}, ${JSON.stringify(thing.name)}],`),
   )
@@ -508,6 +512,8 @@ export const THINGS = {
 } as const satisfies Record<string, ${interfaceName}>
 
 export type ThingId = keyof typeof THINGS
+
+export const HARNESSES = [${harnesses.join(", ")}] as const satisfies readonly ThingId[]
 
 const FILE_NAMES = new Map<string, ThingId>([
   ${namePairs.join("\n")}
@@ -665,15 +671,25 @@ export type ActionIcon = (typeof ACTION_ICONS)[number]`
       : [],
   )
 
+  const mobileSelected = index.actions.flatMap((action) =>
+    action.iosSelected !== undefined ? [`${JSON.stringify(action.name)}: ${JSON.stringify(action.iosSelected)},`] : [],
+  )
+
   const mobileHeader = `import type { SymbolViewProps } from "expo-symbols"
 
 export type SystemIcon = SymbolViewProps["name"]
+
+export type IosSymbol = Extract<SystemIcon, string>
 
 export const ACTION_ICONS = {
   ${mobileActions.join("\n")}
 } as const satisfies Record<string, SystemIcon>
 
-export type ActionIcon = keyof typeof ACTION_ICONS`
+export type ActionIcon = keyof typeof ACTION_ICONS
+
+export const ACTION_IOS_SELECTED = {
+  ${mobileSelected.join("\n")}
+} as const satisfies Partial<Record<ActionIcon, IosSymbol>>`
 
   const uiActions = index.actions.map((action) => {
     const raw = fs.readFileSync(path.join(root, ICONS_DIR, "lines", `${action.name}.svg`), "utf8")

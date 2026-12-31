@@ -11,8 +11,7 @@ import { AgentRow } from "../agent-row.tsx"
 import { useEnded } from "../ended.ts"
 import { HeaderActions } from "../header-actions"
 import { askKey } from "../home.ts"
-import { ICONS } from "../icon.tsx"
-import { ProjectMark, StatusDot } from "../marks.tsx"
+import { ProjectMark, StatusDot, TILE_LG } from "../marks.tsx"
 import { Nothing } from "../nothing.tsx"
 import { useNow } from "../now.ts"
 import { IOS } from "../platform.ts"
@@ -67,13 +66,13 @@ function Agents({ place, onStart, connected }: { place: ProjectPlace; onStart: (
     return (
       <Nothing
         computers={computersIn(group)}
-        icon={ICONS.agents}
+        icon="layers"
         loading={ended.loading}
         missing={ended.missing}
         what="Agents"
       >
-        <EmptyState icon={ICONS.agents} text="Give an agent its first task in this project." title="No agents yet">
-          <Button disabled={!connected} icon={ICONS.add} onPress={onStart}>
+        <EmptyState icon="layers" text="Give an agent its first task in this project." title="No agents yet">
+          <Button disabled={!connected} icon="plus" onPress={onStart}>
             New agent
           </Button>
         </EmptyState>
@@ -146,12 +145,12 @@ function Issues({ place }: { place: ProjectPlace }) {
     return (
       <Nothing
         computers={computersIn(place.group)}
-        icon={ICONS.issue}
+        icon="circle-check"
         loading={loading}
         missing={missing}
         what="Issues"
       >
-        <EmptyState icon={ICONS.issue} text="Issues filed in this project show up here." title="No issues yet" />
+        <EmptyState icon="circle-check" text="Issues filed in this project show up here." title="No issues yet" />
       </Nothing>
     )
   }
@@ -181,7 +180,7 @@ export function ProjectScreen({ projectId, environmentId }: { projectId: string;
     return (
       <Screen>
         <StaleBanner environmentId={environmentId} />
-        {state.projects.length === 0 ? <Loading /> : <EmptyState icon={ICONS.projects} title="Project not found" />}
+        {state.projects.length === 0 ? <Loading /> : <EmptyState icon="folder" title="Project not found" />}
       </Screen>
     )
   }
@@ -194,19 +193,17 @@ export function ProjectScreen({ projectId, environmentId }: { projectId: string;
   return (
     <>
       {IOS ? (
-        <HeaderActions right={{ label: "New agent", icon: ICONS.add, onPress: start, disabled: !connected }} />
+        <HeaderActions right={{ label: "New agent", icon: "plus", onPress: start, disabled: !connected }} />
       ) : null}
       <Screen
-        fab={
-          tab === "agents" ? { icon: ICONS.add, label: "New agent", onPress: start, disabled: !connected } : undefined
-        }
+        fab={tab === "agents" ? { icon: "plus", label: "New agent", onPress: start, disabled: !connected } : undefined}
         onRefresh={refresh}
       >
         {group.members.map((member) => (
           <StaleBanner environmentId={member.environmentId} key={member.environmentId} />
         ))}
         <View style={styles.head}>
-          <ProjectMark name={group.label} size={48} />
+          <ProjectMark name={group.label} size={TILE_LG} />
           <View style={styles.fill}>
             <Txt accessibilityRole="header" kind="title" numberOfLines={2}>
               {group.label}

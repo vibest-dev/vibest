@@ -3,7 +3,7 @@ import { count } from "@vibest/app-api/rows"
 import { useState } from "react"
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
 
-import { Icon, ICONS } from "../icon.tsx"
+import { Icon } from "../icon.tsx"
 import { space, useTheme } from "../theme.ts"
 import { Button, Txt } from "../ui.tsx"
 import { LARGE_TYPE } from "./card.tsx"
@@ -41,7 +41,7 @@ function WaitingMessage({ message, disabled, onEdit, onNow }: WaitingActions & {
         </Txt>
         {failed === undefined ? null : (
           <View style={styles.failed}>
-            <Icon color={theme.destructive} name={ICONS.error} size={13} />
+            <Icon color={theme.destructive} name="warning" size={13} />
             <Txt color={theme.destructive} kind="small" style={styles.words}>
               {`Not delivered: ${failed}`}
             </Txt>
@@ -107,7 +107,7 @@ export function Waiting({ messages, ...actions }: WaitingActions & { messages: r
     <Surface shrinks>
       {others.length === 0 ? null : (
         <View style={styles.line}>
-          <Fold icon={ICONS.waiting} label={title} onPress={() => setOpen(!open)} open={open}>
+          <Fold icon="clock" label={title} onPress={() => setOpen(!open)} open={open}>
             {title}
           </Fold>
         </View>

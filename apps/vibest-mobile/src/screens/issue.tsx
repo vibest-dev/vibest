@@ -9,8 +9,7 @@ import { useEffect, useState } from "react"
 import { StyleSheet, View } from "react-native"
 
 import { AgentRow } from "../agent-row.tsx"
-import { ICONS } from "../icon.tsx"
-import { StatusDot } from "../marks.tsx"
+import { FileTile, StatusDot, TILE_SM } from "../marks.tsx"
 import { Nothing } from "../nothing.tsx"
 import { useNow } from "../now.ts"
 import { useRefresh } from "../refresh.ts"
@@ -22,6 +21,7 @@ import {
   ListRow,
   MARK_ROW_INSET,
   RowIcon,
+  RowMark,
   Screen,
   Section,
   StaleBanner,
@@ -89,12 +89,12 @@ export function IssueScreen({
         <StaleBanner environmentId={environmentId} />
         <Nothing
           computers={[environmentId]}
-          icon={ICONS.issue}
+          icon="circle-check"
           loading={detail.isPending}
           missing={away}
           what="This issue"
         >
-          <EmptyState icon={ICONS.issue} text="It isn't here." title="No issue here" />
+          <EmptyState icon="circle-check" text="It isn't here." title="No issue here" />
         </Nothing>
       </Screen>
     )
@@ -140,7 +140,7 @@ export function IssueScreen({
         {issue.status === "done" || issue.status === "canceled" ? null : (
           <ListRow
             disabled={away}
-            leading={<RowIcon name={ICONS.add} />}
+            leading={<RowIcon name="plus" />}
             onPress={() => router.push(newAgentHref({ environmentId, projectId }, issueId))}
             testID="start-on-issue"
             title="Start an agent"
@@ -150,7 +150,15 @@ export function IssueScreen({
       {issue.artifacts.length === 0 ? null : (
         <Section inset={ICON_ROW_INSET} title="Files">
           {issue.artifacts.map((artifact) => (
-            <ListRow key={artifact} leading={<RowIcon name={ICONS.file} />} title={artifact} />
+            <ListRow
+              key={artifact}
+              leading={
+                <RowMark>
+                  <FileTile path={artifact} size={TILE_SM} />
+                </RowMark>
+              }
+              title={artifact}
+            />
           ))}
         </Section>
       )}

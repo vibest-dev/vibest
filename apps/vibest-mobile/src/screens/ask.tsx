@@ -12,15 +12,13 @@ import { useRouter } from "expo-router"
 import { StyleSheet, View } from "react-native"
 
 import { AskForm } from "../attention-form.tsx"
-import { ICONS } from "../icon.tsx"
-import { HarnessIcon, ProjectMark, StatusDot } from "../marks.tsx"
+import { HarnessIcon, ProjectMark, ThingTile, TILE_LG, TILE_SM } from "../marks.tsx"
 import { Nothing } from "../nothing.tsx"
 import { agentHref, issueHref } from "../routes.ts"
 import { space, useTheme } from "../theme.ts"
-import { Button, EmptyState, ListRow, RowPress, Screen, Section, StaleBanner, Txt } from "../ui.tsx"
+import { Button, EmptyState, ListRow, MARK_ROW_INSET, RowPress, Screen, Section, StaleBanner, Txt } from "../ui.tsx"
 import { useHome } from "../use-home.ts"
 import { askerOf, placeOf } from "./attention.tsx"
-import { ISSUE_TONE } from "./project.tsx"
 
 function IssueRow({ issue }: { issue: PlacedIssue }) {
   const router = useRouter()
@@ -29,11 +27,7 @@ function IssueRow({ issue }: { issue: PlacedIssue }) {
     <ListRow
       chevron
       label={`Open I-${issue.number} ${issue.title}`}
-      leading={
-        <View style={styles.dot}>
-          <StatusDot size={10} tone={ISSUE_TONE[issue.status]} />
-        </View>
-      }
+      leading={<ThingTile id="issue" size={TILE_LG} />}
       onPress={() => router.push(issueHref(issue.environmentId, issue.projectId, issue.issueId))}
       subtitle={`I-${issue.number}`}
       testID="ask-issue"
@@ -54,10 +48,10 @@ function From({ item, issue }: { item: OpenAsk; issue: PlacedIssue | undefined }
     return (
       <>
         <View style={styles.from}>
-          <ProjectMark name={item.group.label} size={30} />
+          <ProjectMark name={item.group.label} size={TILE_SM} />
           <Txt kind="small">{fullName(item.group)}</Txt>
         </View>
-        {about === null ? null : <Section>{about}</Section>}
+        {about === null ? null : <Section inset={MARK_ROW_INSET}>{about}</Section>}
       </>
     )
   }
@@ -65,13 +59,13 @@ function From({ item, issue }: { item: OpenAsk; issue: PlacedIssue | undefined }
   const { environmentId, projectId, sessionId, title, harness } = asker
 
   return (
-    <Section>
+    <Section inset={MARK_ROW_INSET}>
       <RowPress
         label={`Open ${title}`}
         onPress={() => router.push(agentHref(environmentId, projectId, sessionId))}
         testID="ask-agent"
       >
-        <HarnessIcon harness={harness} size={30} />
+        <HarnessIcon harness={harness} size={TILE_LG} />
         <View style={styles.text}>
           <Txt numberOfLines={1}>{title}</Txt>
           <Txt kind="small" numberOfLines={1}>
@@ -110,13 +104,13 @@ export function AskScreen({
         <StaleBanner environmentId={environmentId} />
         <Nothing
           computers={[environmentId]}
-          icon={ICONS.attention}
+          icon="attention"
           loading={resolve.isPending || pending.includes(environmentId) || place === null}
           missing={away && resolve.isIdle}
           what="This request"
         >
           <EmptyState
-            icon={ICONS.answered}
+            icon="circle-check"
             text={resolve.isSuccess ? undefined : "It was answered somewhere else, or the agent took it back."}
             title={resolve.isSuccess ? "Answer sent" : "Already answered"}
           >
@@ -154,5 +148,4 @@ const styles = StyleSheet.create({
   head: { gap: space.lg },
   from: { flexDirection: "row", alignItems: "center", gap: space.sm },
   text: { flex: 1 },
-  dot: { width: 30, alignItems: "center" },
 })
