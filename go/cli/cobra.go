@@ -21,6 +21,7 @@ func Run(args []string) int {
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.SetErr(plainWriter{os.Stderr})
 	root.SetArgs(args)
+	outputLast(root)
 	if err := root.Execute(); err != nil {
 		return 2
 	}
@@ -153,9 +154,6 @@ func longText(spec *Command) string {
 			text += "\n  " + usageName(arg) + "  " + describeArg(arg)
 		}
 	}
-	if output := outputHelp(spec); output != "" {
-		text += "\n\n" + output
-	}
 	if spec.AfterHelp != "" {
 		text += "\n\n" + spec.AfterHelp
 	}
@@ -196,6 +194,20 @@ func addFlag(c *cobra.Command, arg *Arg) {
 	}
 }
 
+const outputAnnotation = "output"
+
+// outputLast prints a command's output types after cobra's own help page, so
+// that the usage and flags are not pushed down by a long type.
+func outputLast(root *cobra.Command) {
+	page := root.HelpFunc()
+	root.SetHelpFunc(func(c *cobra.Command, args []string) {
+		page(c, args)
+		if output := c.Annotations[outputAnnotation]; output != "" {
+			fmt.Fprintf(c.OutOrStdout(), "\n%s\n", output)
+		}
+	})
+}
+
 func toCobra(spec *Command, path []string, code *int) *cobra.Command {
 	c := &cobra.Command{
 		Use:               useLine(spec),
@@ -205,6 +217,7 @@ func toCobra(spec *Command, path []string, code *int) *cobra.Command {
 		Hidden:            spec.Hide,
 		GroupID:           spec.Group,
 		DisableAutoGenTag: true,
+		Annotations:       map[string]string{outputAnnotation: outputHelp(spec)},
 	}
 	for _, arg := range spec.options() {
 		addFlag(c, arg)
