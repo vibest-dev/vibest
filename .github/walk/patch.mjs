@@ -11,6 +11,10 @@ const patch = (file, pairs) => {
 
 const app = "apps/vibest-mobile/"
 
+patch(app + "src/devices/context.tsx", [
+  ["export const YOUR_DEVICES_OFFERED = false", "export const YOUR_DEVICES_OFFERED = true"],
+])
+
 patch(app + "src/devices/demo.ts", [
   [
     'import { listeners } from "@vibest/app-api/listeners"',

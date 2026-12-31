@@ -38,8 +38,8 @@ take() {
   done
 }
 
-take again /connect
-take missed /devices
+take waiting /connect
+take digits-new /connect
 
 shasum "$out"/*.png | sort | tee "$out/sums.txt"
 test "$(cut -d' ' -f1 "$out/sums.txt" | sort -u | wc -l)" -eq "$(ls "$out"/*.png | wc -l)"
