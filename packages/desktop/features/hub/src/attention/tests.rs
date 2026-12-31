@@ -604,17 +604,15 @@ async fn closing_duplicate_link_returns_to_pressed_occurrence_and_thumb_uses_fir
 }
 
 #[test]
-fn in_place_links_filter_out_web_addresses_and_keep_order() {
-    let links: Vec<_> = attention_links([
+fn in_place_links_include_web_addresses_and_keep_order() {
+    let links = attention_links([
         "See [v1](artifacts/first-screen.html), [docs](https://example.com/install), [phone](artifacts/phone.png), and [PR](https://github.com/acme/vibest/pull/218).",
-    ])
-    .into_iter()
-    .filter(|link| link.kind != AttentionLinkKind::Web)
-    .collect();
+    ]);
     assert_eq!(
         links.iter().map(|l| l.kind).collect::<Vec<_>>(),
         [
             AttentionLinkKind::Page,
+            AttentionLinkKind::Web,
             AttentionLinkKind::Picture,
             AttentionLinkKind::Pull,
         ]
@@ -716,7 +714,7 @@ async fn answering_appends_kept_page_comments_from_multiple_pages_once_and_dismi
         comments::CollectedPage {
             review_key: key_a.clone(),
             label: "v1.html".into(),
-            file: file_a.clone(),
+            source: comments::OpenedSource::File(file_a.clone()),
             loaded_text: Some((html_a.into(), None)),
             comments: store
                 .review(&key_a)
@@ -729,7 +727,7 @@ async fn answering_appends_kept_page_comments_from_multiple_pages_once_and_dismi
         comments::CollectedPage {
             review_key: key_b.clone(),
             label: "v2.html".into(),
-            file: file_b.clone(),
+            source: comments::OpenedSource::File(file_b.clone()),
             loaded_text: None,
             comments: store
                 .review(&key_b)

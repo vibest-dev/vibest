@@ -131,7 +131,9 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) 
     let list_open = count > 0 && is_list_open(app, id);
     let is_slot = id == Target::Slot;
     let is_sending = !is_slot && app[&STORE].is_sending_comments(review_key);
-    let agent = field_agent_of(app, id, &live.file);
+    let agent = live
+        .file()
+        .map_or(FieldAgent::None, |file| field_agent_of(app, id, file));
     let can_send = !is_slot && !is_sending && !matches!(agent, FieldAgent::None);
     let menu_key = (can_send && matches!(agent, FieldAgent::Unchosen)).then(|| id.key(crate::comments::AGENTS));
     let agents_open = id.comments(app).agents.is_open();

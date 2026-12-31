@@ -1,5 +1,5 @@
-//! Markdown links in Attention: soft chips with an icon chosen from the link address, opening files, pull requests and
-//! issues in place and web addresses in the browser.
+//! Markdown links in Attention: soft chips with an icon chosen from the link address, opening files, web addresses,
+//! pull requests and issues in place (and Command-clicked web addresses in the browser).
 
 use rune::{El, Icon, PillStyle, Tx};
 use rune_kit::Kit;
@@ -7,7 +7,8 @@ use vibest_client::store::{AskKey, STORE};
 use vibest_kernel::App;
 use vibest_state::attention::one_line;
 use vibest_state::attention_links::{
-    AttentionLink, AttentionLinkKind, attention_link, attention_links, plain_preview, raw_link_href,
+    AttentionLink, AttentionLinkAction, AttentionLinkKind, attention_link, attention_link_action, attention_links,
+    plain_preview, raw_link_href,
 };
 use vibest_state::focus::Waiting;
 use vibest_ui::icons;
@@ -73,16 +74,15 @@ pub(crate) fn attention_markdown(
 }
 
 fn open_href(app: &mut App, place: &Place, ask: &AskKey, md_key: &str, url: &str, tx: &mut Tx) {
-    let Some(link) = attention_link(url) else {
-        if url.starts_with("http://") || url.starts_with("https://") || url.starts_with("mailto:") {
-            prose::open_url(app, url, tx);
+    let cmd_held = tx.mods().logo || tx.mods().cmd;
+    let link = match attention_link_action(url, cmd_held) {
+        AttentionLinkAction::InPlace(link) => link,
+        AttentionLinkAction::Browser(target) => {
+            prose::open_url(app, &target, tx);
+            return;
         }
-        return;
+        AttentionLinkAction::Ignore => return,
     };
-    if link.kind == AttentionLinkKind::Web {
-        prose::open_url(app, &link.target, tx);
-        return;
-    }
     let from_question = app[&ATTENTION].scopes.get(place).is_none_or(|s| s.open.is_none());
     let block_path = (from_question && tx.by_keys())
         .then(|| tx.focused_path().map(str::to_owned))
@@ -121,11 +121,11 @@ pub(crate) fn fallback_return_link(
 ) -> ReturnLink {
     let key = match (target, among_link) {
         (OpenTarget::Issue(_), _) => "attention-issue-link".into(),
-        (OpenTarget::Link(link), _) | (OpenTarget::File(_), Some(link)) => {
+        (OpenTarget::Link(link), _) | (OpenTarget::File(_) | OpenTarget::Web(_), Some(link)) => {
             let texts = question_texts(app, waiting);
             raw_link_href(texts.iter().map(String::as_str), link).unwrap_or_else(|| link.target.clone())
         }
-        (OpenTarget::File(_), None) => "attention-card-comments".into(),
+        (OpenTarget::File(_) | OpenTarget::Web(_), None) => "attention-card-comments".into(),
     };
     ReturnLink::key("attention-question", key)
 }
@@ -145,14 +145,11 @@ pub(crate) fn question_texts(app: &App, waiting: &Waiting) -> Vec<String> {
     }
 }
 
-/// Links in the question that open in place in this release (everything except web addresses), in order and
+/// Links in the question that open in place (files, web addresses, pull requests, and issues), in order and
 /// deduplicated.
 pub(crate) fn in_place_links(app: &App, waiting: &Waiting) -> Vec<AttentionLink> {
     let texts = question_texts(app, waiting);
     attention_links(texts.iter().map(String::as_str))
-        .into_iter()
-        .filter(|link| link.kind != AttentionLinkKind::Web)
-        .collect()
 }
 
 /// First plain words of the question's body text, shown in the folded floating card bar.

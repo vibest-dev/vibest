@@ -13,13 +13,13 @@ use rune::{Cx, El, KeyEvent, ScrollSpec, Tx, col, row, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::github::GitHub;
 use vibest_client::pulls_page::Pull;
-use vibest_client::store::{AskKey, Page, STORE};
+use vibest_client::store::{AskKey, Page, STORE, StandaloneNavigated, StandaloneTarget};
 use vibest_kernel::{App, Builder, Command};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::markdown_files::Scope;
 use vibest_state::panel_data::LOADING;
-use vibest_state::panel_tabs::{FileMark, IssueRef, PanelFile};
+use vibest_state::panel_tabs::IssueRef;
 use vibest_state::pulls::PullRow;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::beside::{ListWidth, Side, beside};
@@ -72,20 +72,22 @@ pub struct Asking {
     pub follow: fn(&mut App, &RowId, &mut Tx) -> Option<String>,
 }
 
-/// File target passed to Attention's standalone viewer.
-pub type StandaloneFile = (AskKey, PanelFile, Option<FileMark>);
 /// Pull request target passed to Attention's standalone viewer.
 pub type StandalonePull = (ProjectKey, String, String, GitHub, Pull);
 
 /// Reads the currently loaded body (and optional raw Markdown document) for `review_key` from Attention's file viewer.
 pub type LoadedTextFn = fn(&App, &str) -> Option<(String, Option<String>)>;
 
-/// Standalone viewers for files, pull requests and issues shown in place under Attention's header, wired from the real
-/// `files`, `pulls` and `project` features via [`join`].
+/// Reads the current URL and optional `<title>` of a web page open in Attention's standalone viewer.
+pub type WebMetaFn = fn(&App) -> Option<(String, Option<String>)>;
+
+/// Standalone viewers for files, web pages, pull requests and issues shown in place under Attention's header, wired
+/// from the real `files`, `pulls` and `project` features via [`join`].
 #[derive(Clone, Copy)]
 pub struct Viewers {
-    pub sync_file: fn(&mut App, Option<StandaloneFile>) -> bool,
-    pub take_navigated_file: fn(&mut App) -> Option<(AskKey, PanelFile)>,
+    pub sync_file: fn(&mut App, Option<StandaloneTarget>) -> bool,
+    pub take_navigated_file: fn(&mut App) -> Option<StandaloneNavigated>,
+    pub web_meta: WebMetaFn,
     pub view_file: fn(&App, &mut Cx<App>, f32) -> El,
     pub file_comment_button: fn(&App, &Kit) -> Option<El>,
     pub flush_file_comments: fn(&mut App),

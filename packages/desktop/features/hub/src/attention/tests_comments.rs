@@ -10,7 +10,7 @@ use rune::{Cx, El, Key, Mods, col, row};
 use serde_json::json;
 use vibest_client::exec::Exec;
 use vibest_client::prose_files::FoundFile;
-use vibest_client::store::{AskKey, STORE, attention_review_key};
+use vibest_client::store::{AskKey, STORE, attention_review_key, attention_web_review_key};
 use vibest_kernel::{App, Slot};
 use vibest_state::comments::{Comment, PageElement, PageShape};
 use vibest_state::panel_tabs::PanelFile;
@@ -25,9 +25,10 @@ use crate::Viewers;
 
 #[derive(Default)]
 pub(super) struct StubViewerState {
-    pub(super) synced: Option<crate::StandaloneFile>,
+    pub(super) synced: Option<vibest_client::store::StandaloneTarget>,
     pub(super) sync_log: Vec<Option<PanelFile>>,
-    pub(super) navigated: Option<(AskKey, PanelFile)>,
+    pub(super) navigated: Option<vibest_client::store::StandaloneNavigated>,
+    pub(super) web_meta: Option<(String, Option<String>)>,
     pub(super) marking: bool,
     pub(super) drawing_ask: Option<AskKey>,
     pub(super) reconciled: Vec<AskKey>,
@@ -35,20 +36,44 @@ pub(super) struct StubViewerState {
     pub(super) loaded: HashMap<String, (String, Option<String>)>,
 }
 
+impl StubViewerState {
+    pub(super) fn synced_file(&self) -> Option<&PanelFile> {
+        match &self.synced {
+            Some(vibest_client::store::StandaloneTarget::File { file, .. }) => Some(file),
+            _ => None,
+        }
+    }
+
+    pub(super) fn synced_web(&self) -> Option<&str> {
+        match &self.synced {
+            Some(vibest_client::store::StandaloneTarget::Web { url, .. }) => Some(url.as_str()),
+            _ => None,
+        }
+    }
+}
+
 static STUB: Slot<Arc<Mutex<StubViewerState>>> = Slot::new();
 
 fn stub_viewers() -> Viewers {
     Viewers {
-        sync_file: |app, file| {
+        sync_file: |app, target| {
             let mut s = app[&STUB].lock().unwrap();
-            if s.synced == file {
+            if s.synced == target {
                 return false;
             }
-            s.sync_log.push(file.as_ref().map(|(_, f, _)| f.clone()));
-            s.synced = file;
+            s.sync_log.push(match &target {
+                Some(vibest_client::store::StandaloneTarget::File { file, .. }) => Some(file.clone()),
+                _ => None,
+            });
+            s.web_meta = match &target {
+                Some(vibest_client::store::StandaloneTarget::Web { url, .. }) => Some((url.clone(), None)),
+                _ => None,
+            };
+            s.synced = target;
             true
         },
         take_navigated_file: |app| app[&STUB].lock().unwrap().navigated.take(),
+        web_meta: |app| app[&STUB].lock().unwrap().web_meta.clone(),
         view_file: |_, _, _| col().key("stub-file-view").w_full().h_full(),
         file_comment_button: |_, _| None,
         flush_file_comments: |_| {},
@@ -83,7 +108,15 @@ fn stub_viewers() -> Viewers {
         file_captures_keys: |app| app[&STUB].lock().unwrap().marking,
         reveal_file_comment: |app, review_key, comment_id, _| {
             let mut s = app[&STUB].lock().unwrap();
-            let current = s.synced.as_ref().map(|(ask, file, _)| attention_review_key(ask, file));
+            let current = match &s.synced {
+                Some(vibest_client::store::StandaloneTarget::File { ask, file, .. }) => {
+                    Some(attention_review_key(ask, file))
+                }
+                Some(vibest_client::store::StandaloneTarget::Web { ask, url }) => {
+                    Some(attention_web_review_key(ask, url))
+                }
+                None => None,
+            };
             if current.as_deref() != Some(review_key) {
                 return false;
             }
@@ -272,7 +305,7 @@ async fn navigated_page_is_recorded_and_reopened_from_comment_list_with_distinct
         result: Some(FoundFile::Ready(file_a.clone(), None)),
     });
     step_frames(&mut rt, 2);
-    assert_eq!(stub.lock().unwrap().synced.as_ref().map(|(_, f, _)| f), Some(&file_a));
+    assert_eq!(stub.lock().unwrap().synced_file(), Some(&file_a));
 
     // Keep comment #1 on v1/index.html.
     rt.state[&STORE].write_comment(
@@ -284,8 +317,15 @@ async fn navigated_page_is_recorded_and_reopened_from_comment_list_with_distinct
     // Follow an in-page link from v1/index.html to v2/index.html (which is not in the question's links).
     {
         let mut s = stub.lock().unwrap();
-        s.synced = Some((key.clone(), file_b.clone(), None));
-        s.navigated = Some((key.clone(), file_b.clone()));
+        s.synced = Some(vibest_client::store::StandaloneTarget::File {
+            ask: key.clone(),
+            file: file_b.clone(),
+            mark: None,
+        });
+        s.navigated = Some(vibest_client::store::StandaloneNavigated::File {
+            ask: key.clone(),
+            file: file_b.clone(),
+        });
     }
     step_frames(&mut rt, 2);
     assert_eq!(
@@ -321,14 +361,14 @@ async fn navigated_page_is_recorded_and_reopened_from_comment_list_with_distinct
     assert!(has_el(&rt, "attention-comments-list"));
     tap(&mut rt, "attention-comment-open-2");
     step_frames(&mut rt, 2);
-    assert_eq!(stub.lock().unwrap().synced.as_ref().map(|(_, f, _)| f), Some(&file_b));
+    assert_eq!(stub.lock().unwrap().synced_file(), Some(&file_b));
     assert!(stub.lock().unwrap().revealed.contains(&(key_b.clone(), c2_id)));
 
     // Open the comment list on the stage and press comment #1 -> reopens v1/index.html directly and reveals it!
     tap(&mut rt, "attention-card-comments");
     tap(&mut rt, "attention-comment-open-1");
     step_frames(&mut rt, 2);
-    assert_eq!(stub.lock().unwrap().synced.as_ref().map(|(_, f, _)| f), Some(&file_a));
+    assert_eq!(stub.lock().unwrap().synced_file(), Some(&file_a));
     assert!(stub.lock().unwrap().revealed.contains(&(key_a, c1_id)));
 }
 
