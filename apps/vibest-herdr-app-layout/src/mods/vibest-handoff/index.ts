@@ -7,7 +7,7 @@ import { type AsyncContext, type Context, div, type Element, View } from "gpui-k
 import { checking, closeOverlay, knownAgents, notify, type Program, props } from "herdr"
 
 import { dialogButton, dialogFooter } from "../../shared/dialog-footer.ts"
-import { harnessVisual } from "../../shared/harness-visual.ts"
+import { type HarnessVisual, harnessVisual } from "../../shared/harness-visual.ts"
 import { harnessRowIcon } from "../../shared/icon-button.ts"
 import { menuHint, menuLabel, menuRow } from "../../shared/menu.ts"
 import { noAgentTitle } from "../../shared/no-agent-notice.ts"
@@ -143,10 +143,17 @@ export default class Handoff extends View {
     })
   }
 
-  row(t: Theme, id: string, label: string, icon: string | null, hint: string, pick: ((cx: Context) => void) | null) {
+  row(
+    t: Theme,
+    id: string,
+    label: string,
+    look: Pick<HarnessVisual, "icon" | "picture"> | null,
+    hint: string,
+    pick: ((cx: Context) => void) | null,
+  ) {
     return menuRow(t, id, label, false, pick !== null)
       .when(pick !== null, (el) => el.on_click((_e, cx) => pick!(cx)))
-      .when(icon !== null, (el) => el.child(harnessRowIcon(icon!, pick !== null)))
+      .when(look !== null, (el) => el.child(harnessRowIcon(look!.icon, pick !== null, look!.picture)))
       .child(menuLabel(label))
       .when(hint !== "", (el) => el.child(menuHint(t, hint)))
   }
@@ -178,7 +185,7 @@ export default class Handoff extends View {
         t,
         `handoff-${harness.id}`,
         look.label,
-        look.icon,
+        look,
         refused ?? offer.why,
         to === null ? null : (cx) => this.pickProgram(to, session, cx),
       )

@@ -307,10 +307,10 @@ const normalizeThingSvg = (raw: string) => {
   return `${withFill}${cleanedBody}`
 }
 
-export const thingSvgPath = (thing: ThingEntry): string =>
-  thing.mark.startsWith("program:")
-    ? `${ICONS_DIR}/programs/${thing.mark.slice("program:".length)}.svg`
-    : `${ICONS_DIR}/marks/${thing.name}.svg`
+export const thingMarkPath = (thing: ThingEntry): string =>
+  thing.mark.startsWith("program:") ? `programs/${thing.mark.slice("program:".length)}.svg` : `marks/${thing.name}.svg`
+
+export const thingSvgPath = (thing: ThingEntry): string => `${ICONS_DIR}/${thingMarkPath(thing)}`
 
 const formatTs = (root: string, file: string, source: string): string =>
   childProcess.execFileSync(path.join(root, "node_modules/.bin/oxfmt"), [`--stdin-filepath=${file}`], {
@@ -461,11 +461,11 @@ const renderTsThings = (
   svgs?: ReadonlyMap<string, string>,
 ): string => {
   const entries = index.things.map((thing) => {
-    const props = [
-      `label: ${JSON.stringify(thing.label)}`,
-      `tile: ${JSON.stringify(thing.tile)}`,
-      `ink: ${JSON.stringify(thing.ink)}`,
-    ]
+    const props = [`label: ${JSON.stringify(thing.label)}`]
+
+    if (svgs === undefined) props.push(`mark: ${JSON.stringify(thingMarkPath(thing))}`)
+
+    props.push(`tile: ${JSON.stringify(thing.tile)}`, `ink: ${JSON.stringify(thing.ink)}`)
 
     if (thing.full) props.push("full: true")
 
@@ -490,11 +490,19 @@ const renderTsThings = (
     thing.extensions.map((ext) => `[${JSON.stringify(ext.toLowerCase())}, ${JSON.stringify(thing.name)}],`),
   )
 
+  const markField = svgs === undefined ? "readonly mark: string\n" : ""
   const svgField = svgs === undefined ? "" : "readonly svg: string\n"
+
+  const herdrExtras =
+    svgs === undefined
+      ? `\n\nexport const HARNESSES: readonly ThingId[] = [${index.things
+          .flatMap((thing) => (thing.harness ? [JSON.stringify(thing.name)] : []))
+          .join(", ")}]\n\nexport const markPath = (id: ThingId): string => \`mods/vibest-sidebar/\${THINGS[id].mark}\``
+      : ""
 
   return `export interface ${interfaceName} {
   readonly label: string
-  readonly tile: \`#\${string}\`
+  ${markField}readonly tile: \`#\${string}\`
   readonly ink: \`#\${string}\`
   readonly full?: true
   readonly commands?: readonly string[]
@@ -507,7 +515,7 @@ export const THINGS = {
   ${entries.join("\n")}
 } as const satisfies Record<string, ${interfaceName}>
 
-export type ThingId = keyof typeof THINGS
+export type ThingId = keyof typeof THINGS${herdrExtras}
 
 const FILE_NAMES = new Map<string, ThingId>([
   ${namePairs.join("\n")}

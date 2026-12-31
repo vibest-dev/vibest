@@ -14,9 +14,9 @@ use vibest_state::issues::{FoundIn, IssueFound, IssuePull, IssueRow, IssueText};
 use vibest_state::model::{Session, agent_label, millis, relative_time, shown_status, status_label_of};
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{IssueRef, PanelFile, PanelTab};
+use vibest_state::pulls::PullState;
 use vibest_ui::beside::open_list_item;
-use vibest_ui::changed::pull_icon;
-use vibest_ui::parts::{pill, raised, status_icon, status_mark_tone, tone, working_mark};
+use vibest_ui::parts::{pill, pull_tile, raised, status_icon, status_mark_tone, tone, working_mark};
 use vibest_ui::style::{
     BUTTON_SM_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, PANEL_CARD_PADDING, RADIUS_SM,
     SIZE_DOT, SIZE_ICON, SIZE_ICON_SM, SPACING_0_5, SPACING_1, SPACING_3, TEXT_SM, TEXT_XS,
@@ -271,7 +271,7 @@ impl Cards<'_> {
             .hover_group()
             .label(name.as_str())
             .help(title)
-            .child(pull_mark(pull, p))
+            .child(pull_mark(pull, SIZE_ICON_SM, self.k))
             .child(
                 text(name)
                     .font(TEXT_XS)
@@ -283,12 +283,9 @@ impl Cards<'_> {
     }
 }
 
-/// The state of a pull request as an icon, a plain one where GitHub did not tell of it.
-pub(crate) fn pull_mark(pull: &IssuePull, p: &Palette) -> El {
-    match pull.state() {
-        Some(state) => pull_icon(state, p),
-        None => icon(&icons::PULL_REQUEST, SIZE_ICON_SM).color(p.muted_foreground),
-    }
+/// The state of a pull request as a tile, open where GitHub did not tell of it.
+pub(crate) fn pull_mark(pull: &IssuePull, size: f32, k: &Kit) -> El {
+    pull_tile(pull.state().unwrap_or(PullState::Open), size, k)
 }
 
 /// Opens a pull request in the panel, and any other link in the browser.

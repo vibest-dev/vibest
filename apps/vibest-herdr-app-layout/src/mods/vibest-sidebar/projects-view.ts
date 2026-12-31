@@ -44,7 +44,7 @@ import {
 import { BODY, META } from "../../shared/text-size.ts"
 import { agentStatusColor, hoverOnGround, isLight, type Theme } from "../../shared/theme-colors.ts"
 import { INLINE_GAP, INLINE_GAP_TIGHT, RADIUS } from "../../shared/tokens.ts"
-import { toolTile } from "../../shared/tool-tile.ts"
+import { thingTile } from "../../shared/tool-tile.ts"
 import { CARD_DELAY, CARD_STAY } from "./row-card.ts"
 
 export interface ProjectsUi {
@@ -179,10 +179,7 @@ export class ProjectsView {
   }
 
   tile(row: MemberRow): Element {
-    return toolTile(
-      row.kind === "terminal" ? "icons/shell.svg" : harnessVisual(row.harness ?? "", []).icon,
-      SIDEBAR_TILE,
-    )
+    return thingTile(row.kind === "terminal" ? "shell" : harnessVisual(row.harness ?? "", []).icon, SIDEBAR_TILE)
   }
 
   rowCard(row: MemberRow, pinnedFrom: ProjectGroup | null): Element {

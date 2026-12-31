@@ -9,7 +9,7 @@ import { type Context, div, type Element, svg } from "gpui-kit"
 
 import { answerFor, askKey } from "./attention-selection.ts"
 import type { OpenThing } from "./attention-state.ts"
-import { sectionLabel } from "./card.ts"
+import { iconPlace, sectionLabel } from "./card.ts"
 import { environmentName } from "./control-name.ts"
 import { button } from "./controls.ts"
 import { harnessVisual } from "./harness-visual.ts"
@@ -20,10 +20,9 @@ import { BAR_HEIGHT, BAR_PAD, showSidebarButton } from "./sidebar-toggle.ts"
 import { BODY, BODY_LINE, BODY_LINE_PX, META, TITLE } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { BUTTON_SM_HEIGHT, INLINE_GAP, INLINE_GAP_TIGHT, PANE_RADIUS, RADIUS } from "./tokens.ts"
-import { toolTile } from "./tool-tile.ts"
+import { thingTile, TILE_SM, TILE_XS } from "./tool-tile.ts"
 
-export const LEAD_TILE = 18
-export const HEAD_TILE = 16
+export const LEAD_TILE = TILE_SM
 
 export interface RowInfo {
   readonly key: string
@@ -50,7 +49,7 @@ export const leadGlyph = (t: Theme, info: RowInfo, size: number): Element =>
     .justify_center()
     .child(
       info.asker !== null
-        ? toolTile(harnessVisual(info.asker.harness, []).icon, size)
+        ? thingTile(harnessVisual(info.asker.harness, []).icon, size)
         : svg(icon("attention")).size(Math.min(CHROME_ICON, size)).flex_none().text_color(t.blocked),
     )
 
@@ -453,7 +452,7 @@ export const questionHead = (t: Theme, props: QuestionHeadProps): Element => {
                 .min_w(0)
                 .items_center()
                 .gap(6)
-                .child(leadGlyph(t, info, HEAD_TILE))
+                .child(iconPlace(leadGlyph(t, info, TILE_XS)))
                 .child(who),
             )
             .when(info.subagent !== null, (el) =>

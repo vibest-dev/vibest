@@ -1,10 +1,11 @@
+import { h_flex } from "gpui-base"
 import { type Context, type Element, svg } from "gpui-kit"
 
 import { button } from "./controls.ts"
-import type { ActionIcon } from "./icons.ts"
+import type { ActionIcon, ThingId } from "./icons.ts"
 import { pressedColor, type Theme } from "./theme-colors.ts"
 import { BUTTON_ICON_SM, BUTTON_ICON_XS, CARD_RADIUS, RADIUS } from "./tokens.ts"
-import { toolTile } from "./tool-tile.ts"
+import { thingTile, TILE_SM } from "./tool-tile.ts"
 
 export const HIT_BOX = BUTTON_ICON_SM
 export const INLINE_HIT_BOX = BUTTON_ICON_XS
@@ -15,10 +16,15 @@ export const EMPTY_STATE_ICON = 20
 
 export const icon = (name: ActionIcon): string => `mods/vibest-sidebar/${name}.svg`
 
-const HARNESS_TILE = 20
+const HARNESS_SLOT = 20
 
-export const harnessRowIcon = (path: string, enabled: boolean): Element =>
-  toolTile(path, HARNESS_TILE).when(!enabled, (el) => el.opacity(0.45))
+export const harnessRowIcon = (id: ThingId, enabled: boolean, picture?: string): Element =>
+  h_flex()
+    .w(HARNESS_SLOT)
+    .flex_none()
+    .items_center()
+    .justify_center()
+    .child(thingTile(id, TILE_SM, picture).when(!enabled, (el) => el.opacity(0.45)))
 
 const makeIconButton = (
   t: Theme,

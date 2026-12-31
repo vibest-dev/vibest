@@ -6,7 +6,7 @@ import { actionPill, chevron, iconPlace } from "./card.ts"
 import { button, oneLine, readable } from "./controls.ts"
 import type { DiffLines } from "./diff-view.ts"
 import { harnessVisual } from "./harness-visual.ts"
-import { CHROME_ICON, icon, INLINE_ICON, inlineIconButton } from "./icon-button.ts"
+import { icon, INLINE_ICON, inlineIconButton } from "./icon-button.ts"
 import { describedMenuRow, menuLabel, menuPopover, menuRow } from "./menu.ts"
 import type { CommentLineMarks, CommentsUi, PlacedComment } from "./review-controller.ts"
 import { BODY, META, monoFont } from "./text-size.ts"
@@ -21,7 +21,7 @@ import {
   INLINE_GAP_TIGHT,
   RADIUS,
 } from "./tokens.ts"
-import { toolTile } from "./tool-tile.ts"
+import { thingTile, TILE_SM } from "./tool-tile.ts"
 
 export type { CommentsUi, PlacedComment }
 
@@ -234,7 +234,7 @@ const agentPicker = (t: Theme, ui: CommentsUi): Element => {
         ui.setAgentsOpen(false, cx)
         ui.chooseAgent(option.key, cx)
       })
-      .child(toolTile(harnessVisual(option.harness, []).icon, CHROME_ICON))
+      .child(iconPlace(thingTile(harnessVisual(option.harness, []).icon, TILE_SM)))
 
     const content =
       option.hint === null

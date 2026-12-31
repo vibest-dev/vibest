@@ -39,7 +39,7 @@ export interface TopbarStateInput {
 }
 
 const NEW_SESSION = "New session"
-const SHELL: HarnessVisual = { icon: "icons/shell.svg", tint: true, label: "Terminal" }
+const SHELL: HarnessVisual = { icon: "shell", label: "Terminal" }
 
 const topbarTitle = (input: TopbarStateInput): TopbarTitle | null => {
   if (input.activeProjectKey === null || input.page === "home") return null
