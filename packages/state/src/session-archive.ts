@@ -33,8 +33,8 @@ export const archivePrompt = (
   helpers: readonly VibestSession[],
 ) => {
   const who = isLive(session) ? "agent" : "session"
-  const kept = hasRepositories ? " and its branch is kept" : ""
-  const first = `The ${who} ends for good and leaves the lists. Its messages stay readable${kept}.`
+  const kept = hasRepositories ? " and its branch" : ""
+  const first = `The ${who} ends for good and leaves the lists. Its messages${kept} are kept.`
 
   const folder = removesWorktree
     ? "Before removing its worktree, Vibest saves unsaved files in Git for 90 days."

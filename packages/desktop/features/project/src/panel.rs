@@ -444,6 +444,7 @@ fn overview_tab(count: usize, is_on: bool, p: &Palette) -> El {
         }),
         parts,
         note: None,
+        count: None,
         close: None,
         is_on,
     };
@@ -464,6 +465,7 @@ fn conversation(store: &Store, is_on: bool, p: &Palette) -> Tab {
             name(&title, TAB_TYPOGRAPHY, tone(is_on, p), p),
         ],
         note: None,
+        count: None,
         close: None,
         is_on,
     }
@@ -487,8 +489,8 @@ fn item_tab(app: &App, item: PanelItem, is_on: bool, k: &Kit, p: &Palette) -> Ta
         PanelItem::Tab(PanelTab::Attention) => p.blocked,
         _ => p.muted_foreground,
     };
-    let mut parts = vec![label.glyph, name(&label.title, style, tone(bright, p), p)];
-    parts.extend((label.count > 0).then(|| small(&label.count.to_string(), count_color)));
+    let parts = vec![label.glyph, name(&label.title, style, tone(bright, p), p)];
+    let count = (label.count > 0).then(|| small(&label.count.to_string(), count_color));
     let hint = match &item {
         PanelItem::File(file) if file.is_on_disk() => "Close file",
         _ => "Close tab",
@@ -510,6 +512,7 @@ fn item_tab(app: &App, item: PanelItem, is_on: bool, k: &Kit, p: &Palette) -> Ta
         card: movable(card, Moved::Tab(item), &label.title),
         parts,
         note: label.is_preview.then(|| small("Preview", p.muted_foreground)),
+        count,
         close: Some(close),
         is_on,
     }

@@ -4,7 +4,7 @@
     {
       "t": 0.05,
       "type": "resize",
-      "dw": -160,
+      "dw": -80,
       "dh": 0,
       "dur": 0.05
     },
@@ -34,7 +34,7 @@
     {
       "t": 3.4,
       "type": "resize",
-      "dw": 400,
+      "dw": 320,
       "dh": 0,
       "dur": 0.05
     },
@@ -93,27 +93,32 @@
   },
   "frames": {
     "1.1": [
-      "any(.elements[]; .key == \"panel-bar\" and (.rect[2] - 380 | fabs) < 1)",
+      "any(.elements[]; .key == \"panel-bar\" and (.rect[2] - 420 | fabs) < 1)",
       "any(.elements[]; .key == \"tab-agents\" and .itemSelected and .opacity == 1)",
       "any(.elements[]; .key == \"tab-issues\" and .opacity == 1)",
-      "first(.elements[] | select(.key == \"tab-agents\") | .rect) as $tab | any(.elements[]; .key == \"tab-agents-close\" and .opacity == 1 and .rect == [$tab[0] + $tab[2] - 24, $tab[1] + 4, 20, 20])"
+      "first(.elements[] | select(.key == \"tab-agents\") | .rect) as $tab | any(.elements[]; .key == \"tab-agents-close\" and .opacity == 1 and .rect == [$tab[0] + $tab[2] - 24, $tab[1] + 4, 20, 20])",
+      "first(.elements[] | select(.key == \"tab-agents\") | .path + \"/\") as $in | first(.elements[] | select((.path | startswith($in)) and .text == \"Agents\") | .rect) as $name | first(.elements[] | select(.key == \"tab-agents-close\") | .rect) as $close | $name[0] + $name[2] <= $close[0]"
     ],
     "2.5": [
-      "any(.elements[]; .key == \"panel-bar\" and (.rect[2] - 380 | fabs) < 1)",
+      "any(.elements[]; .key == \"panel-bar\" and (.rect[2] - 420 | fabs) < 1)",
       "any(.elements[]; .key == \"tab-issues\" and .itemSelected and .opacity == 1)",
-      "any(.elements[]; .key == \"tab-agents\" and .opacity == 1)"
+      "any(.elements[]; .key == \"tab-agents\" and .opacity == 1)",
+      "first(.elements[] | select(.key == \"tab-issues\") | .rect) as $tab | any(.elements[]; .key == \"tab-issues-close\" and .opacity == 1 and .rect == [$tab[0] + $tab[2] - 24, $tab[1] + 4, 20, 20])",
+      "first(.elements[] | select(.key == \"tab-issues\") | .path + \"/\") as $in | all(.elements[]; ((.path | startswith($in)) and .text == \"3\") | not)"
     ],
     "5.9": [
       "any(.elements[]; .key == \"tab-prs\" and .itemSelected and .opacity == 1)",
       "any(.elements[]; .key == \"tab-agents\" and .opacity == 1)",
       "any(.elements[]; .key == \"tab-issues\" and .opacity == 1)",
-      "first(.elements[] | select(.key == \"tab-prs\") | .rect) as $tab | any(.elements[]; .key == \"tab-prs-close\" and .opacity == 1 and .rect == [$tab[0] + $tab[2] - 24, $tab[1] + 4, 20, 20])"
+      "first(.elements[] | select(.key == \"tab-prs\") | .rect) as $tab | any(.elements[]; .key == \"tab-prs-close\" and .opacity == 1 and .rect == [$tab[0] + $tab[2] - 24, $tab[1] + 4, 20, 20])",
+      "first(.elements[] | select(.key == \"tab-prs\") | .path + \"/\") as $in | first(.elements[] | select((.path | startswith($in)) and .text == \"PRs\") | .rect) as $name | first(.elements[] | select(.key == \"tab-prs-close\") | .rect) as $close | $name[0] + $name[2] <= $close[0]"
     ]
   },
   "expect": [
     "any(.elements[]; .key == \"tab-prs\" and .itemSelected and .opacity == 1)",
     "any(.elements[]; .key == \"tab-agents\" and .opacity == 1)",
     "any(.elements[]; .key == \"tab-issues\" and .opacity == 1)",
-    "first(.elements[] | select(.key == \"tab-prs\") | .rect) as $tab | any(.elements[]; .key == \"tab-prs-close\" and .opacity == 1 and .rect == [$tab[0] + $tab[2] - 24, $tab[1] + 4, 20, 20])"
+    "first(.elements[] | select(.key == \"tab-prs\") | .rect) as $tab | any(.elements[]; .key == \"tab-prs-close\" and .opacity == 1 and .rect == [$tab[0] + $tab[2] - 24, $tab[1] + 4, 20, 20])",
+    "first(.elements[] | select(.key == \"tab-prs\") | .path + \"/\") as $in | first(.elements[] | select((.path | startswith($in)) and .text == \"PRs\") | .rect) as $name | first(.elements[] | select(.key == \"tab-prs-close\") | .rect) as $close | $name[0] + $name[2] <= $close[0]"
   ]
 }

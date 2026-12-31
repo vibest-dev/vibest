@@ -48,14 +48,10 @@ pub fn archive_prompt(
     let title = Some(session.session.title.as_str()).filter(|title| !title.is_empty());
     let title = confirm_title("Archive", title.unwrap_or("this session"));
     let first = match (session.is_live(), has_repositories) {
-        (true, true) => {
-            "The agent ends for good and leaves the lists. Its messages stay readable and its branch is kept."
-        }
-        (true, false) => "The agent ends for good and leaves the lists. Its messages stay readable.",
-        (false, true) => {
-            "The session ends for good and leaves the lists. Its messages stay readable and its branch is kept."
-        }
-        (false, false) => "The session ends for good and leaves the lists. Its messages stay readable.",
+        (true, true) => "The agent ends for good and leaves the lists. Its messages and its branch are kept.",
+        (true, false) => "The agent ends for good and leaves the lists. Its messages are kept.",
+        (false, true) => "The session ends for good and leaves the lists. Its messages and its branch are kept.",
+        (false, false) => "The session ends for good and leaves the lists. Its messages are kept.",
     };
     let folder = match removes_worktree {
         true => "Before removing its worktree, Vibest saves unsaved files in Git for 90 days.",
@@ -212,7 +208,7 @@ mod tests {
         assert_eq!(prompt.title, "Archive Reviewer?");
         assert_eq!(
             prompt.words,
-            "The agent ends for good and leaves the lists. Its messages stay readable and its branch is kept. Before removing its worktree, Vibest saves unsaved files in Git for 90 days."
+            "The agent ends for good and leaves the lists. Its messages and its branch are kept. Before removing its worktree, Vibest saves unsaved files in Git for 90 days."
         );
 
         let root = sample_session(ID, "Main", "/work/cards/", "running", live_terminal());
@@ -238,12 +234,22 @@ mod tests {
         assert_eq!(prompt.title, "Archive this session?");
         assert_eq!(
             prompt.words,
-            "The agent ends for good and leaves the lists. Its messages stay readable. The project folder is left alone."
+            "The agent ends for good and leaves the lists. Its messages are kept. The project folder is left alone."
         );
 
         let ended = sample_session(ID, "Old", "/trees/old", "stopped", Value::Null);
         let prompt = archive_prompt(&ended, true, true, &[]);
-        assert!(prompt.words.starts_with("The session ends for good"));
+        assert!(
+            prompt
+                .words
+                .starts_with("The session ends for good and leaves the lists. Its messages and its branch are kept.")
+        );
+        let prompt = archive_prompt(&ended, false, false, &[]);
+        assert!(
+            prompt
+                .words
+                .starts_with("The session ends for good and leaves the lists. Its messages are kept.")
+        );
     }
 
     #[test]

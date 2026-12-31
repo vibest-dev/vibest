@@ -144,14 +144,10 @@
       {
         "from": 3.2,
         "to": 3.9,
-        "note": "1040 wide, open another file in Files (full panel, 766 >= 400): everything stays",
+        "note": "1040 wide, open another file in Files (full panel, 766 >= 400): tab-agents, tab-issues, tab-prs and tab-files omitted because shorter notes.txt fits with no hidden tab instead of one and scrolls the strip right",
         "keys": [
           "panel-bar",
           "tab-overview",
-          "tab-agents",
-          "tab-issues",
-          "tab-prs",
-          "tab-files",
           "panel-add-button",
           "panel-restore",
           "files-toolbar",
