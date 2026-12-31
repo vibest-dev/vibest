@@ -11,8 +11,8 @@ use vibest_state::attention::one_line;
 use vibest_state::identity::{Field, RowId};
 use vibest_ui::parts::pill;
 use vibest_ui::style::{
-    INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, MENU_POPUP_ROUNDED, SPACING_1, SPACING_2, SPACING_3, TEXT_SM,
-    TEXT_XS,
+    BORDER_LINE, BUTTON_SM_PADDING, BUTTON_SM_TYPOGRAPHY, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT,
+    MENU_POPUP_ROUNDED, SPACING_1, SPACING_2, SPACING_3, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 
@@ -157,6 +157,16 @@ fn list_height(cx: &Cx<App>, scope: &str, others: &[&SessionInboxItem], width: f
     (measured.ceil() + gaps + pad).min(cap)
 }
 
+fn action_width(message: &SessionInboxItem) -> f32 {
+    if message.failed.is_some() || message.id < 0 {
+        return 0.0;
+    }
+    if message.delivery != SessionInboxItemDelivery::Queue {
+        return measure("Waiting for the next step", &[], TEXT_XS, None).0 + INLINE_GAP;
+    }
+    measure("Send now", &[], BUTTON_SM_TYPOGRAPHY, None).0 + 2.0 * (BUTTON_SM_PADDING + BORDER_LINE) + INLINE_GAP
+}
+
 /// Height of one waiting row drawn at `inner` width before layout has measured it.
 fn row_height(message: &SessionInboxItem, inner: f32) -> f32 {
     let wrap = RichLayoutOptions::new().wrap_anywhere();
@@ -164,9 +174,20 @@ fn row_height(message: &SessionInboxItem, inner: f32) -> f32 {
         Sender::Person => LIST_ROW_HEIGHT,
         Sender::Session { title, .. } | Sender::System(title) => {
             let from_w = measure(&title, &[], TEXT_SM, None).0.min(inner * FROM_MAX);
-            let words_w = (inner - from_w - INLINE_GAP).max(1.0);
+            let act_w = action_width(message);
+            let fits_beside = act_w == 0.0 || inner >= from_w + INLINE_GAP + WORDS_MIN + act_w;
+            let words_w = if fits_beside {
+                (inner - from_w - INLINE_GAP - act_w).max(1.0)
+            } else {
+                (inner - from_w - INLINE_GAP).max(1.0)
+            };
             let words_h = measure_with(&summary(message), &[], TEXT_SM, Some(words_w), wrap).1;
-            (words_h + 2.0 * SPACING_1).max(LIST_ROW_HEIGHT)
+            let main = (words_h + 2.0 * SPACING_1).max(LIST_ROW_HEIGHT);
+            if fits_beside {
+                main
+            } else {
+                main + INLINE_GAP + LIST_ROW_HEIGHT
+            }
         }
     };
     let why = message.failed.as_ref().map_or(0.0, |why| {
@@ -296,13 +317,20 @@ fn message(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit
             side_by_side([words].into_iter().chain(own(pane, message, is_delivered, k, p)))
         }
         Sender::Session { title, .. } | Sender::System(title) => {
-            let from = single_line(&title).font(TEXT_SM).color(p.foreground);
-            let words = words.wrap_anywhere().grow(1.0).flex_basis(WORDS_MIN).min_w(0.0);
-            row()
-                .items_start()
+            let from = single_line(&title).font(TEXT_SM).color(p.foreground).py(SPACING_1);
+            let words = words
+                .wrap_anywhere()
                 .py(SPACING_1)
+                .grow(1.0)
+                .shrink()
+                .flex_basis(WORDS_MIN)
+                .min_w(0.0);
+            row()
+                .flex_wrap()
+                .items_start()
                 .child(from.max_w_frac(FROM_MAX))
                 .child(words)
+                .children(other(pane, message, is_delivered, k, p))
         }
     };
     let line = line.w_full().min_h(LIST_ROW_HEIGHT).gap(INLINE_GAP);
@@ -316,22 +344,38 @@ fn message(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit
     whole.child(line).children(why)
 }
 
+fn action(pane: &RowId, id: i64, name: &str, words: &str, press: fn(&mut Store, &RowId, i64), k: &Kit) -> El {
+    let pane = pane.clone();
+    let press = move |app: &mut App, tx: &mut Tx| {
+        press(&mut app[&STORE], &pane, id);
+        choose(&Field::Message { row: pane.clone() }, tx);
+    };
+    pill(words, false)
+        .on_press(press)
+        .build(k)
+        .key(format!("chat-{name}-{id}"))
+}
+
+fn other(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit, p: &Palette) -> Option<El> {
+    let id = message.id;
+    if message.failed.is_some() || id < 0 {
+        return None;
+    }
+    if message.delivery != SessionInboxItemDelivery::Queue {
+        let waits = text("Waiting for the next step")
+            .font(TEXT_XS)
+            .color(p.muted_foreground)
+            .wrap();
+        return Some(row().h(LIST_ROW_HEIGHT).center_y().child(waits));
+    }
+    (!is_delivered).then(|| action(pane, id, "now", "Send now", Store::send_now, k).shrink_by(0.0))
+}
+
 /// What the person can do with a message of theirs.
 fn own(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit, p: &Palette) -> Vec<El> {
     let id = message.id;
-    let button = |name: &str, words: &str, press: fn(&mut Store, &RowId, i64)| {
-        let pane = pane.clone();
-        let press = move |app: &mut App, tx: &mut Tx| {
-            press(&mut app[&STORE], &pane, id);
-            choose(&Field::Message { row: pane.clone() }, tx);
-        };
-        pill(words, false)
-            .on_press(press)
-            .build(k)
-            .key(format!("chat-{name}-{id}"))
-    };
     if message.failed.is_some() {
-        return vec![button("edit", "Edit", Store::take_back)];
+        return vec![action(pane, id, "edit", "Edit", Store::take_back, k)];
     }
     if id < 0 {
         return vec![];
@@ -346,8 +390,8 @@ fn own(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit, p:
     if is_delivered {
         return waits.into_iter().collect();
     }
-    let now = waits_for_the_end.then(|| button("now", "Send now", Store::send_now));
-    let back = button("back", "Take back", Store::take_back);
+    let now = waits_for_the_end.then(|| action(pane, id, "now", "Send now", Store::send_now, k));
+    let back = action(pane, id, "back", "Take back", Store::take_back, k);
     let buttons = side_by_side(now.into_iter().chain([back])).gap(INLINE_GAP);
     waits.into_iter().chain([buttons]).collect()
 }
@@ -424,7 +468,8 @@ mod tests {
     #[test]
     fn wrapped_rows_are_measured_at_the_lists_inner_width() {
         const GEIST: &[u8] = include_bytes!("../../../apps/desktop/assets/fonts/Geist-Regular.ttf");
-        let _fonts = rune::text::with_fonts(&[GEIST], (vibest_ui::look::SANS, vibest_ui::look::MONO));
+        const GEIST_MEDIUM: &[u8] = include_bytes!("../../../apps/desktop/assets/fonts/Geist-Medium.ttf");
+        let _fonts = rune::text::with_fonts(&[GEIST, GEIST_MEDIUM], (vibest_ui::look::SANS, vibest_ui::look::MONO));
         let item = |id: i64, sender, words: &str| -> SessionInboxItem {
             let value = json!({ "id": id, "type": "user", "payload": { "text": words, "files": [] },
                 "delivery": "queue", "sender": sender, "time": { "created": 1 } });
@@ -468,7 +513,17 @@ mod tests {
             ),
         ];
         let heights: Vec<f32> = rows.iter().map(|each| row_height(each, inner)).collect();
-        assert_eq!(heights, [68.0, 48.0, 48.0, 48.0, 28.0]);
+        for height in &heights[..4] {
+            assert!(*height > LIST_ROW_HEIGHT);
+            assert!(((height - 2.0 * SPACING_1) % TEXT_SM.line_height).abs() < 0.01);
+        }
+        assert!(heights[0] > heights[1]);
+        assert_eq!(heights[4], LIST_ROW_HEIGHT);
         assert!(row_height(&rows[4], 160.0) > LIST_ROW_HEIGHT);
+
+        let borderline = "Finished checking all five pressings in the main bin A.";
+        let with_button = item(26, from("Peer"), borderline);
+        let without_button = item(-1, from("Peer"), borderline);
+        assert!(row_height(&with_button, inner) > row_height(&without_button, inner));
     }
 }

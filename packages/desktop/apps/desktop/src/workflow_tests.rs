@@ -614,3 +614,61 @@ fn unlock_and_unlocked_wake_reconnect_only_disconnected_environments() {
     assert!(client.request_bodies(&connect_connected).is_empty());
     assert!(client.request_bodies(&connect_herdr).is_empty());
 }
+
+#[test]
+fn colleague_waiting_message_offers_send_now_and_steers_on_press() {
+    let row = shop_row();
+    let others_key = format!("chat-others-{row}");
+    let opened_key = format!("chat-opened-{row}");
+    let field_key = format!("chat-field-{row}");
+    let inbox_route = format!("GET /api/experimental/session/{SHOP_LEAD}/inbox");
+    let steer_route = format!("PATCH /api/experimental/session/{SHOP_LEAD}/inbox/21");
+    let colleague_item = |delivery: &str| {
+        json!({
+            "id": 21,
+            "type": "user",
+            "payload": { "text": "Handoff complete.", "files": [] },
+            "delivery": delivery,
+            "sender": {
+                "type": "session",
+                "environmentId": LOCAL_ENV,
+                "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+                "agent": "reviewer",
+                "title": "Check the retry"
+            },
+            "time": { "created": 1_799_999_930_000_i64 }
+        })
+    };
+    let overrides = json!({
+        "answers": {
+            inbox_route.clone(): { "data": [colleague_item("queue")], "cursor": {} },
+            steer_route.clone(): "",
+        },
+        "after": {
+            steer_route.clone(): [{
+                "answers": {
+                    inbox_route: { "data": [colleague_item("steer")], "cursor": {} }
+                }
+            }]
+        }
+    });
+    let (mut client, _) = open_shop_chat(overrides);
+    client.wait_until(|c| c.has_element(&others_key));
+
+    client.click(&others_key);
+    client.wait_until(|c| c.has_element(&opened_key));
+    assert!(client.has_element("chat-now-21"));
+    assert!(!client.has_element("chat-back-21"));
+
+    client.click("chat-now-21");
+    client.wait_until(|c| {
+        !c.request_bodies(&steer_route).is_empty()
+            && !c.has_element("chat-now-21")
+            && c.has_text("Waiting for the next step")
+    });
+    assert_eq!(
+        client.request_bodies(&steer_route),
+        [Some(json!({ "delivery": "steer" }))]
+    );
+    assert!(client.has_focus(&field_key));
+}
