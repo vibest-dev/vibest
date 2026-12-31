@@ -141,7 +141,7 @@ fn a_saved_panel_with_the_attention_tab_keeps_it_and_closing_clears_open_questio
     assert_eq!(old.focused().active(), &ATTENTION);
 
     let mut panel = single;
-    panel.layout.move_tab(&ATTENTION, FIRST, TabDrop::Row(2));
+    panel.layout.move_tab(&ATTENTION, FIRST, TabDrop::Row(3));
     assert_eq!(panel.focused().tabs, [OVERVIEW, AGENTS, ATTENTION]);
     panel.close_item(&ATTENTION);
     assert_eq!(panel.layout.place_of(&ATTENTION), None);
