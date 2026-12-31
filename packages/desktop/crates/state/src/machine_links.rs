@@ -149,6 +149,71 @@ pub fn machine_link_rows(environments: &[EnvironmentInfo]) -> Vec<MachineLinkRow
     environments.iter().filter_map(row).collect()
 }
 
+/// What stands beside Settings about connections: the words before a name, the name, which alone may be cut, and the
+/// words after it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConnectionLine {
+    pub before: &'static str,
+    pub name: String,
+    pub after: &'static str,
+    /// It waits for the person.
+    pub needs_person: bool,
+}
+
+impl ConnectionLine {
+    /// What the client says about its own connection; none while it says nothing.
+    pub fn own(note: &str) -> Option<Self> {
+        (!note.is_empty()).then(|| Self {
+            before: "",
+            name: note.into(),
+            after: "",
+            needs_person: false,
+        })
+    }
+
+    pub fn whole(&self) -> String {
+        format!("{}{}{}", self.before, self.name, self.after)
+    }
+}
+
+/// One line for all machines: those that need the person before those that are connecting.
+pub fn connection_line(environments: &[EnvironmentInfo]) -> Option<ConnectionLine> {
+    use EnvironmentInfoStatus::{Connecting, NeedsLogin, NeedsUpgrade};
+    let of = |wanted: &[EnvironmentInfoStatus]| -> Vec<&EnvironmentInfo> {
+        environments
+            .iter()
+            .filter(|each| wanted.contains(&each.status))
+            .collect()
+    };
+    let needs = of(&[NeedsLogin, NeedsUpgrade]);
+    let line = |before, name: String, after, needs_person| {
+        Some(ConnectionLine {
+            before,
+            name,
+            after,
+            needs_person,
+        })
+    };
+    match needs.as_slice() {
+        [one] => {
+            let after = match one.status {
+                NeedsLogin => " needs a login",
+                _ => " runs another version",
+            };
+            line("", one.name.to_string(), after, true)
+        }
+        [] => {
+            let name = match of(&[Connecting]).as_slice() {
+                [] => return None,
+                [one] => one.name.to_string(),
+                many => format!("{} environments", many.len()),
+            };
+            line("Connecting to ", name, "…", false)
+        }
+        many => line("", format!("{} environments need you", many.len()), "", true),
+    }
+}
+
 /// What the person can do about a machine when no command helps.
 pub fn advice(environment: &EnvironmentInfo) -> Option<String> {
     let why = environment.why.as_deref().unwrap_or_default();
@@ -254,6 +319,39 @@ mod tests {
             Some((format!("Upgrade {HERE_WITHIN}"), "vibest upgrade".into()))
         );
         assert_eq!(help("install one release on both environments"), None);
+    }
+
+    #[test]
+    fn one_line_says_what_needs_the_person_before_what_is_connecting() {
+        let said = |statuses: &[(&str, &str)]| {
+            let environments: Vec<EnvironmentInfo> = statuses
+                .iter()
+                .map(|(name, status)| {
+                    let environment = json!({
+                        "name": name, "environmentId": "00000000-0000-4000-8000-000000000002", "status": status,
+                        "target": { "type": "ssh", "destination": name },
+                    });
+                    serde_json::from_value(environment).unwrap()
+                })
+                .collect();
+            connection_line(&environments).map(|line| (line.whole(), line.needs_person))
+        };
+        let text = |said: &str, needs: bool| Some((said.to_string(), needs));
+        assert_eq!(said(&[("M1", "connected"), ("box", "unreachable")]), None);
+        assert_eq!(said(&[("M1", "connecting")]), text("Connecting to M1…", false));
+        assert_eq!(
+            said(&[("M1", "connecting"), ("box", "connecting")]),
+            text("Connecting to 2 environments…", false)
+        );
+        assert_eq!(
+            said(&[("box", "connecting"), ("M1", "needs_login")]),
+            text("M1 needs a login", true)
+        );
+        assert_eq!(said(&[("M1", "needs_upgrade")]), text("M1 runs another version", true));
+        assert_eq!(
+            said(&[("M1", "needs_upgrade"), ("box", "needs_login")]),
+            text("2 environments need you", true)
+        );
     }
 
     #[test]

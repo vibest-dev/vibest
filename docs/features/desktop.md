@@ -57,8 +57,9 @@ then every three seconds.
 
 ## Sidebar
 
-Every project once, merged across the machines it is on, with its status, and each machine that needs something: one
-that needs a login offers the command. The list of its sessions and terminals is in sight until a press on the project
+Every project once, merged across the machines it is on, with its status. A connection never adds a row: one line
+beside the Settings button says that an environment is connecting, needs a login or runs another vibest version, or
+that the client is reconnecting, and a press on it opens Settings at Environments, where the command to run is. The list of its sessions and terminals is in sight until a press on the project
 folds it; another press unfolds it, and the window goes on showing what it showed. A project with only one entry in its
 list — a session, a terminal, or a joined row — is a single line and opens it as it was left; when a second comes, or
 its panels are separated, the project opens as a group with all of them in sight. Resting the pointer on that line shows

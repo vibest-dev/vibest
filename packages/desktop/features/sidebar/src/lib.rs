@@ -1,14 +1,13 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/sidebar/mod.rs at 281337fb5; changed: Rune's elements,
 //! and the project on screen is scrolled to by a tick.
 //!
-//! The sidebar: Attention and Automation with their counts, the projects, the machines that need something, and the
-//! settings button.
+//! The sidebar: Attention and Automation with their counts, the projects, and the settings button with what there is to
+//! say about connections.
 
 #![forbid(unsafe_code)]
 
 mod chooser;
 mod drag;
-mod machines;
 mod pins;
 mod projects;
 mod rows;
@@ -24,16 +23,16 @@ use vibest_client::store::{Page, STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::groups::ProjectGroup;
 use vibest_state::identity::{ProjectKey, RowId};
-use vibest_state::machine_links::machine_link_rows;
+use vibest_state::machine_links::{ConnectionLine, connection_line};
 use vibest_state::splits::Item;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::icons;
 use vibest_ui::look::for_menu;
-use vibest_ui::parts::{bar, icon_button, list_line, sidebar_row, sidebar_selected, sidebar_selected_ink};
+use vibest_ui::parts::{bar, icon_button, list_line, ringed, sidebar_row, sidebar_selected, sidebar_selected_ink};
 use vibest_ui::style::{
     BORDER_LINE, BUTTON_ICON_SM_SIZE, INLINE_GAP, PANE_GAP, SIDEBAR_MENU_BUTTON_HEIGHT as ROW,
-    SIDEBAR_MENU_BUTTON_PADDING as PAD, SIZE_ICON, SIZE_TILE_SM, SPACING_1 as ROW_GAP, SPACING_4, TEXT_SM, TEXT_XS,
-    TEXT_XS_MEDIUM,
+    SIDEBAR_MENU_BUTTON_PADDING as PAD, SIZE_ICON, SIZE_TILE_SM, SPACING_1, SPACING_1 as ROW_GAP, SPACING_4, TEXT_SM,
+    TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -123,13 +122,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .px(PAD)
             .pt(PAD)
     });
-    let links = match is_connected {
-        true => machine_link_rows(&state.environments),
-        false => vec![],
+    let line = match is_connected {
+        true => connection_line(&state.environments),
+        false => ConnectionLine::own(store.snapshot().note()),
     };
     let SidebarRows { pinned, projects } = store.sidebar_rows();
     let window = cx.window_size();
-    let rows = rows::projects(app, projects, links, unread, window, &k);
+    let rows = rows::projects(app, projects, unread, window, &k);
     let list = col()
         .key("sidebar-lists")
         .label("Projects")
@@ -148,7 +147,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             }
         })
         .on_secondary_press(|app: &mut App, at: PointerPress, _: &mut Tx| app[&SIDEBAR].list_menu = Some(at))
-        .child(heading(store.snapshot().note(), &k))
+        .child(heading(&k))
         .children(empty)
         .child(rows);
     let rule = |at: usize| {
@@ -179,7 +178,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(rule(0))
         .child(list)
         .child(rule(1))
-        .child(footer(&k))
+        .child(footer(line, &k))
 }
 
 /// An icon in the place of a tile, so that the words beside it begin where those beside a tile do.
@@ -228,8 +227,8 @@ fn hub(app: &App, page: Page, label: &'static str, count: usize, k: &Kit) -> El 
         .children(count)
 }
 
-/// The heading of the projects, with what the client says about its connection and the button that adds one.
-fn heading(note: &str, k: &Kit) -> El {
+/// The heading of the projects, with the button that adds one.
+fn heading(k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let add = icon_button(&icons::PLUS, "Add project", false).on_press(chooser::open);
     list_line()
@@ -237,20 +236,11 @@ fn heading(note: &str, k: &Kit) -> El {
         .pl(PAD)
         .pr(PAD - (BUTTON_ICON_SM_SIZE - SIZE_ICON) / 2.)
         .child(text("Projects").font(TEXT_XS_MEDIUM).color(p.muted_foreground))
-        .child(
-            row().grow(1.0).shrink().min_w(0.0).justify_end().child(
-                text(note)
-                    .font(TEXT_XS)
-                    .color(p.muted_foreground)
-                    .truncate()
-                    .shrink()
-                    .min_w(0.0),
-            ),
-        )
+        .child(el().grow(1.0))
         .child(add.build(k).key("add-project"))
 }
 
-fn footer(k: &Kit) -> El {
+fn footer(line: Option<ConnectionLine>, k: &Kit) -> El {
     let settings = icon_button(&icons::SETTINGS, "Settings", false)
         .on_press(|app: &mut App, _: &mut Tx| app[&STORE].open(Page::Settings));
     // The glyph stands under those of the rows; the bottom keeps the same room to the edge.
@@ -263,6 +253,40 @@ fn footer(k: &Kit) -> El {
         .gap(INLINE_GAP)
         .center_y()
         .child(settings.build(k).key("settings"))
+        .children(line.map(|line| connection(line, k)))
+}
+
+/// The line beside Settings. A press on it shows the environments.
+fn connection(line: ConnectionLine, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let whole = line.whole();
+    let tone = if line.needs_person {
+        p.foreground
+    } else {
+        p.muted_foreground
+    };
+    let words = |words: &str| text(words).font(TEXT_XS).color(tone);
+    // A space at the edge of a text has no width: it stands as a margin.
+    let before = (!line.before.is_empty()).then(|| words(line.before.trim_end()).mr(SPACING_1));
+    let after = words(line.after.trim_start());
+    let after = if line.after.starts_with(' ') {
+        after.ml(SPACING_1)
+    } else {
+        after
+    };
+    ringed(row(), &p)
+        .key("connection")
+        .focusable(true)
+        .label(whole.clone())
+        .help(whole)
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .center_y()
+        .on_press(|app: &mut App, tx: &mut Tx| app.run("settings.open:environments", tx))
+        .children(before)
+        .child(words(&line.name).truncate().shrink().min_w(0.0))
+        .child(after)
 }
 
 /// The menu of the right mouse button beside the projects.

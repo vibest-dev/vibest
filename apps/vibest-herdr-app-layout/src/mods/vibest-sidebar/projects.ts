@@ -1,24 +1,20 @@
 import { archiveFailure, archiveOffer } from "@vibest/state/archive-failure"
 import { confirmTitle } from "@vibest/state/confirm-text"
-import { machineLinkRows, upgradeSpace } from "@vibest/state/machine-links"
 import { fullName, type ProjectGroup } from "@vibest/state/project-groups"
 import { type MemberRow, sidebarRows } from "@vibest/state/sidebar-rows"
 import { downEnvironments, hiddenTerminalNote, sameSession } from "@vibest/state/vibest-model"
 import { pendingEnvironments } from "@vibest/state/watch-state"
 import { InputState } from "gpui-base"
 import { type AsyncContext, type Context } from "gpui-kit"
-import { checking, focused, notify, openOverlay, run, setShared, shared, spaces, terminals } from "herdr"
+import { checking, focused, notify, openOverlay, run, setShared, shared, terminals } from "herdr"
 
 import { awayLine } from "../../shared/away-line.ts"
 import { confirmSessionArchive, confirmStop } from "../../shared/context-menu.ts"
-import { firstStartNow, inTheMiddle } from "../../shared/first-start-now.ts"
-import { noteLeadsToPage, pageSaysNote } from "../../shared/first-start.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { pinnedTerminals } from "../../shared/pinned-terminals.ts"
 import { liveProjectTabs, type LiveProjectTabsInput, renameSessionTab } from "../../shared/project-tabs-store.ts"
 import { ProjectTiles } from "../../shared/project-tile.ts"
 import {
-  askStartVibest,
   closeActiveTab,
   focusProjectTab,
   openProject,
@@ -79,7 +75,6 @@ export class Projects implements ProjectsUi {
   tiles: ProjectTiles
   pendingArchiveKey: string | null = null
   addedProject: { readonly environmentId: string; readonly projectId: string } | null = null
-  copiedLogin: string | null = null
   editing: EditingSession | null = null
   renameInput: InputState | null = null
   private renameFocused = false
@@ -96,7 +91,6 @@ export class Projects implements ProjectsUi {
     this.tiles = new ProjectTiles(cx)
     this.pendingArchiveKey = null
     this.addedProject = null
-    this.copiedLogin = null
     this.editing = null
     this.renameFocused = false
     this.renameInput = InputState.new()
@@ -211,25 +205,6 @@ export class Projects implements ProjectsUi {
       width: COMMAND_DIALOG_WIDTH,
       height: 656,
     })
-  }
-
-  showPage(): void {
-    askStartVibest()
-  }
-
-  copyLogin(command: string, cx: Context): void {
-    cx.write_to_clipboard(command)
-    this.copiedLogin = command
-    cx.notify()
-  }
-
-  upgrade(argv: readonly string[]): void {
-    showTabs()
-    const space = upgradeSpace(spaces())
-    const name = argv.join(" ")
-
-    if (space === null) run("space.new", { machine: "", tab: name, argv: [...argv] })
-    else run("tab.new", { space, name, argv: [...argv] })
   }
 
   fold(projectKey: string, folded: boolean): void {
@@ -516,7 +491,6 @@ export class Projects implements ProjectsUi {
     const state = this.feed.state
     const groups = projectGroups(state)
 
-    const watching = state.note === "" && !checking()
     this.selected = viewMode() === "project" ? selected(groups) : null
 
     if (!checking()) {
@@ -530,8 +504,6 @@ export class Projects implements ProjectsUi {
       if (page !== null && state.note === "" && !groups.some((g) => g.key === page)) showTabs()
     }
 
-    const linkRows = watching ? machineLinkRows(state.environments) : []
-
     const rows = sidebarRows({
       state,
       groups,
@@ -542,15 +514,6 @@ export class Projects implements ProjectsUi {
       selected: this.selected,
     })
 
-    const connected = state.note === ""
-    const start = connected || checking() ? null : firstStartNow(state, inTheMiddle())
-
-    return {
-      rows,
-      linkRows,
-      note: start && pageSaysNote(start) ? "" : state.note,
-      connected,
-      noteLeadsToPage: start !== null && noteLeadsToPage(start),
-    }
+    return { rows, connected: state.note === "" }
   }
 }
