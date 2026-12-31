@@ -119,7 +119,7 @@ pub(super) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
 }
 
 /// Renders the centred floating bar and optional comment list over `live`.
-pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) -> El {
+pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], bottom_inset: f32, k: &Kit) -> El {
     let viewport = visible_viewport(live, size);
     let review_key = live.review_key.as_str();
     let review = app[&STORE].review(review_key);
@@ -290,6 +290,7 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) 
         &BarView {
             key: &key,
             viewport,
+            bottom_inset,
             state,
             is_drawing: drawing,
             menu_key: menu_key.as_deref(),

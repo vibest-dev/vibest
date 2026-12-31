@@ -220,7 +220,7 @@ fn open_arrow_tag_stands_at_start_not_tip() {
             el().size(640.0, 420.0).child(
                 Layer::new("page-marks", marks, Placement::viewport([640.0, 420.0]))
                     .active(true)
-                    .build(&k),
+                    .build(cx, &k),
             )
         })
     }
@@ -253,7 +253,7 @@ fn side_by_side_layers_keep_unfinished_drafts_per_file() {
                         .draft_key(draft_key)
                         .active(true)
                         .preview(active_preview(app, draft_key))
-                        .build(&k),
+                        .build(cx, &k),
                 )
             };
             row()

@@ -20,7 +20,7 @@ mod tests;
 
 use std::sync::Arc;
 
-use rune::{Color, Cursor, Drag, El, Key, KeyEvent, Mods, PointerEvent, Transition, Tx, WheelEvent, el};
+use rune::{Color, Cursor, Cx, Drag, El, Key, KeyEvent, Mods, PointerEvent, Transition, Tx, WheelEvent, el};
 use rune_kit::Kit;
 use vibest_kernel::App;
 
@@ -35,7 +35,7 @@ pub use self::field::{
 };
 pub use self::geometry::{
     BAR_CLEARANCE, BeforeOverlay, FlashOverlay, HoverTarget, Mark, MarkShape, MarkStage, PenSample, Placement, StepKey,
-    Tool, badge_rect_at, badge_rect_for_mark, field_place, is_visible, outline_rect, tag_place,
+    Tool, badge_rect_at, badge_rect_for_mark, bottom_clearance, field_place, is_visible, outline_rect, tag_place,
 };
 pub(crate) use self::geometry::{normalize_rect, rects_intersect, rects_match};
 use self::paint::{
@@ -66,6 +66,7 @@ pub struct Layer<'a> {
     tool: Tool,
     preview: Option<MarkShape>,
     round_bottom_right: bool,
+    bottom_inset: f32,
     hover: Option<&'a HoverTarget>,
     hovered_badge: Option<usize>,
     before: Option<&'a BeforeOverlay>,
@@ -95,6 +96,7 @@ impl<'a> Layer<'a> {
             tool: Tool::Point,
             preview: None,
             round_bottom_right: true,
+            bottom_inset: 0.0,
             hover: None,
             hovered_badge: None,
             before: None,
@@ -141,6 +143,12 @@ impl<'a> Layer<'a> {
     /// Whether the marking frame rounds its bottom-right corner (`false` when a list stands beside the page).
     pub fn round_bottom_right(mut self, round: bool) -> Self {
         self.round_bottom_right = round;
+        self
+    }
+
+    /// Extra bottom clearance for floating chrome below badge hover tooltips (such as Attention's floating card).
+    pub fn bottom_inset(mut self, bottom_inset: f32) -> Self {
+        self.bottom_inset = bottom_inset.max(0.0);
         self
     }
 
@@ -234,7 +242,7 @@ impl<'a> Layer<'a> {
         self
     }
 
-    pub fn build(self, k: &Kit) -> El {
+    pub fn build(self, cx: &Cx<App>, k: &Kit) -> El {
         if !self.placement.is_valid() {
             return el().key(self.key);
         }
@@ -435,7 +443,14 @@ impl<'a> Layer<'a> {
         }
 
         if let Some((mark, rect)) = tip_target {
-            root = root.child(paint_badge_tip(self.key, mark, rect, [vw, vh], k, &p));
+            let tip_key = format!("{}-tip", self.key);
+            let tip_h = cx.layout_size(&tip_key).map(|s| s[1]);
+            let tip_clear = if self.active {
+                bottom_clearance(self.bottom_inset)
+            } else {
+                self.bottom_inset.max(BAR_CLEARANCE)
+            };
+            root = root.child(paint_badge_tip(&tip_key, mark, rect, [vw, vh], tip_clear, tip_h, k));
         }
 
         root

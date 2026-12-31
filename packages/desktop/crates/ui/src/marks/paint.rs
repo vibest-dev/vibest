@@ -72,7 +72,6 @@ const FLASH_BEATS: &[Beat] = &[
     Beat::new(1.4).opacity(0.0),
 ];
 const TAG_BTN: f32 = 18.0;
-const BAR_CLEAR: f32 = 60.0;
 const WORKING_INK_OPACITY: f32 = 0.5;
 
 /// Lays the saved "Before" screenshot directly over the page at its original scroll offset without stretching.
@@ -468,13 +467,15 @@ pub(crate) fn paint_tag(
 /// Paints the floating hover tooltip for a badge: the comment text plus its status (`"Not sent yet"`,
 /// `"Waits for …"`, `"… is working on it"`, `"Changed"`, or `"Not changed"`).
 pub(crate) fn paint_badge_tip(
-    key_prefix: &str,
+    tip_key: &str,
     mark: &Mark,
     badge_rect: [f32; 4],
     viewport: [f32; 2],
+    bottom_clear: f32,
+    tip_h: Option<f32>,
     k: &Kit,
-    p: &Palette,
 ) -> El {
+    let p = k.ext::<Palette>();
     let detail = if mark.tip_detail.is_empty() {
         match mark.stage {
             MarkStage::Kept => "Not sent yet",
@@ -488,16 +489,19 @@ pub(crate) fn paint_badge_tip(
     let [vw, vh] = viewport;
     let max_w = SIZE_POPOVER.min((vw - 2.0 * SPACING_2).max(160.0));
     let est_w = (written(&mark.text, TEXT_SM).max(written(detail, TEXT_XS)) + 2.0 * SPACING_2 + SPACING_1).min(max_w);
-    let est_h = 54.0;
+    let est_h = tip_h.unwrap_or(54.0);
     let x = (badge_rect[0] - SPACING_1).clamp(SPACING_2, (vw - est_w - SPACING_2).max(SPACING_2));
+    let avail_bottom = (vh - bottom_clear).max(SPACING_2);
+    let max_y = (avail_bottom - est_h).max(SPACING_2);
     let below_y = badge_rect[1] + badge_rect[3] + SPACING_2;
-    let y = if below_y + est_h > vh - BAR_CLEAR {
-        (badge_rect[1] - est_h - SPACING_2).max(SPACING_2)
+    let raw_y = if below_y + est_h > avail_bottom {
+        badge_rect[1] - est_h - SPACING_2
     } else {
         below_y
     };
+    let y = raw_y.clamp(SPACING_2, max_y);
     let tip = col()
-        .key(format!("{key_prefix}-tip"))
+        .key(tip_key)
         .absolute(x, y)
         .max_w(max_w)
         .px(SPACING_2)

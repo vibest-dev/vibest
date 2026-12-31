@@ -5,10 +5,15 @@ use vibest_state::comments::{FieldPlace, FieldSide, PageDrawing, PagePoint, Page
 
 use super::paint::PEN_WIDTH;
 use super::stroke::{build_outline, outline_bounds};
-use crate::style::{SIZE_TILE, SPACING_0_5, SPACING_1, SPACING_2};
+use crate::style::{SIZE_BAR, SIZE_TILE, SPACING_0_5, SPACING_1, SPACING_2, SPACING_3};
 
 /// Clearance reserved at the bottom of the viewport for the floating bar (`SIZE_BAR + SPACING_3 + SPACING_2`).
 pub const BAR_CLEARANCE: f32 = 60.0;
+
+/// Total clearance reserved at the bottom of the viewport above any floating card/switcher and comment bar.
+pub fn bottom_clearance(bottom_inset: f32) -> f32 {
+    bottom_inset.max(SPACING_3) + SIZE_BAR + SPACING_2
+}
 
 /// Clearance above an outline reserved for the name tag when a field opens above the part.
 const NAME_TAG_CLEARANCE: f32 = 32.0;
@@ -453,12 +458,14 @@ pub fn tag_place(outline: [f32; 4], placement: Placement, max_width: f32) -> Opt
 }
 
 /// Computes the clamped viewport top-left `[x, y]` of a floating comment field of `field_size`, following `outline`
-/// with the `place` offset chosen by `page.js` (or centred above the bar when `outline` is `None`, i.e. gone part).
+/// with the `place` offset chosen by `page.js` (or centred above the bar when `outline` is `None`, i.e. gone part),
+/// keeping clear of `bottom_inset` (such as Attention's floating card) in addition to the comment bar.
 pub fn field_place(
     outline: Option<[f32; 4]>,
     place: Option<FieldPlace>,
     placement: Placement,
     field_size: [f32; 2],
+    bottom_inset: f32,
 ) -> Option<[f32; 2]> {
     if !placement.is_valid() {
         return None;
@@ -466,7 +473,7 @@ pub fn field_place(
     let [vw, vh] = placement.viewport;
     let [fw, fh] = [field_size[0].max(0.0), field_size[1].max(0.0)];
     let max_x = (vw - fw - SPACING_2).max(SPACING_2);
-    let max_y = (vh - BAR_CLEARANCE - fh).max(SPACING_2);
+    let max_y = (vh - bottom_clearance(bottom_inset) - fh).max(SPACING_2);
     let Some(outline) = outline else {
         return Some([((vw - fw) / 2.0).clamp(SPACING_2, max_x), max_y]);
     };

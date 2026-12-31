@@ -204,7 +204,7 @@ pub(crate) fn show_page(app: &App, cx: &mut Cx<App>, _over: &mut Vec<El>) -> El 
             app[&DEMO].hover_idx = at.and_then(part_at);
         })
         .on_escape(stop_marking)
-        .build(&k);
+        .build(cx, &k);
 
     let stage = el()
         .key("marks-stage")

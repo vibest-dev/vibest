@@ -271,7 +271,8 @@
     "1.7": [
       "any(.elements[]; .key == \"file-page\")",
       "any(.elements[]; .key == \"page-standin\")",
-      "any(.elements[]; .key == \"page-bottom-inset\" and .rect[3] >= 135)",
+      "all(.elements[]; .key != \"page-bottom-inset\")",
+      "first(.elements[] | select(.key == \"attention-stage\") | .rect) as $stage | first(.elements[] | select(.key == \"page-room-s0\") | .rect) as $room | first(.elements[] | select(.key == \"page-standin\") | .rect) as $page | first(.elements[] | select(.key == \"attention-card\") | .rect) as $card | ($room[1] + $room[3] - ($stage[1] + $stage[3])) as $d | $d >= -1 and $d <= 1 and $card[0] > $page[0] and $card[0] + $card[2] < $page[0] + $page[2] and $card[1] >= $page[1] and $card[1] + $card[3] < $page[1] + $page[3]",
       "all(.elements[]; .key != \"page-comment\")",
       "any(.elements[]; .key == \"hub-page-comment-0\")"
     ],

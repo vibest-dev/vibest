@@ -602,11 +602,13 @@ fn press_badge(app: &mut App, id: Target, target_id: usize, tx: &mut Tx) {
 }
 
 /// The marks overlay drawn above the live page.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn layer(
     app: &App,
     id: Target,
     live: &Live,
     size: [f32; 2],
+    bottom_inset: f32,
     round_bottom_right: bool,
     cx: &Cx<App>,
     k: &Kit,
@@ -632,7 +634,8 @@ pub(super) fn layer(
                 let est_h = cx
                     .layout_size(&fk)
                     .map_or(if has_words { FIELD_OPEN_HEIGHT } else { FIELD_MIN_HEIGHT }, |s| s[1]);
-                if let Some(pos) = marks::field_place(None, None, placement, [field_width(viewport), est_h])
+                if let Some(pos) =
+                    marks::field_place(None, None, placement, [field_width(viewport), est_h], bottom_inset)
                     && let Some(number) = review.message_number(comment)
                 {
                     gone_open = Some((number, GONE_PART.to_owned(), pos));
@@ -665,6 +668,7 @@ pub(super) fn layer(
         .tool(live.tool)
         .preview(active_preview(app, &live.draft_key))
         .round_bottom_right(round_bottom_right)
+        .bottom_inset(bottom_inset)
         .hover(live.over.as_ref())
         .hovered_badge(hovered_badge)
         .before(before.as_ref())
@@ -717,5 +721,5 @@ pub(super) fn layer(
     if id != Target::Slot {
         layer = layer.on_escape(move |app, tx| escape_layer(app, id, tx));
     }
-    layer.build(k)
+    layer.build(cx, k)
 }
