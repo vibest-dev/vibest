@@ -196,36 +196,12 @@ fn follow(app: &mut App, pane: &RowId) -> bool {
     let mut unread = page.unread_parts();
     unread.retain(|part| store.chat_part(pane, part).is_none());
     let has_part = page.take_parts(|part| store.chat_part(pane, part));
-    let mut past = vec![];
-    for row in &page.rows {
-        let target = match &row.line {
-            Line::Item(Item::Message(message)) => match &message.from {
-                Sender::Session {
-                    environment_id,
-                    session_id,
-                    ..
-                } => Some((environment_id.as_str(), session_id.as_str())),
-                _ => None,
-            },
-            Line::Item(Item::Step(step)) => step.agent.as_ref().map(|(env, id)| (env.as_str(), id.as_str())),
-            _ => None,
-        };
-        if let Some((env, id)) = target {
-            let env = if env.is_empty() { pane.environment_id() } else { env };
-            if store.needs_past_session(env, id, false) {
-                past.push((env.to_owned(), id.to_owned()));
-            }
-        }
-    }
     app[&CHATS].pages.insert(pane.clone(), page);
     if wants_older {
         app[&STORE].read_older_chat(pane);
     }
     for part in unread {
         app[&STORE].read_chat_part(pane, &part);
-    }
-    for (env, id) in past {
-        app[&STORE].read_past_session(&env, &id, false);
     }
     is_new | has_part | show_pictures(app, pane)
 }
@@ -240,7 +216,7 @@ fn show_opened(app: &mut App, pane: &RowId, tx: &mut Tx) -> bool {
     is_new
 }
 
-/// Reads the pictures in sight; true when one is there now.
+/// Reads the pictures and past colleague sessions in sight; true when a picture is there now.
 fn show_pictures(app: &mut App, pane: &RowId) -> bool {
     let Some(mut page) = app[&CHATS].pages.remove(pane) else {
         return false;
@@ -249,12 +225,18 @@ fn show_pictures(app: &mut App, pane: &RowId) -> bool {
     let unread = page.unread_pictures(|part| store.chat_file(pane, part).is_some());
     let is_new = page.take_pictures(|part| picture(app, store.chat_file(pane, part)?.clone()));
     let has_read = store.has_chat_files(pane);
+    let past = page.missing_past(pane.environment_id(), |env, id| {
+        store.needs_past_session(env, id, false)
+    });
     app[&CHATS].pages.insert(pane.clone(), page);
     if has_read {
         app[&STORE].drop_chat_files(pane);
     }
     for part in unread {
         app[&STORE].read_chat_part(pane, &part);
+    }
+    for (env, id) in past {
+        app[&STORE].read_past_session(&env, &id, false);
     }
     is_new
 }
@@ -428,6 +410,31 @@ impl Page {
             pictures.extend(files.map(|file| file.part.clone()));
         }
         pictures
+    }
+
+    fn missing_past(&self, own_env: &str, needs: impl Fn(&str, &str) -> bool) -> Vec<(String, String)> {
+        let mut past = vec![];
+        for row in self.rows.iter().skip(self.sight.start).take(self.sight.len()) {
+            let target = match &row.line {
+                Line::Item(Item::Message(message)) => match &message.from {
+                    Sender::Session {
+                        environment_id,
+                        session_id,
+                        ..
+                    } => Some((environment_id.as_str(), session_id.as_str())),
+                    _ => None,
+                },
+                Line::Item(Item::Step(step)) => step.agent.as_ref().map(|(env, id)| (env.as_str(), id.as_str())),
+                _ => None,
+            };
+            if let Some((env, id)) = target {
+                let env = if env.is_empty() { own_env } else { env };
+                if needs(env, id) {
+                    past.push((env.to_owned(), id.to_owned()));
+                }
+            }
+        }
+        past
     }
 
     /// Takes the pictures that were read since; false when there are none.

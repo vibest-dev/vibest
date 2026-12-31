@@ -221,12 +221,17 @@ impl Drawing<'_> {
         let mut sessions = store.snapshot().state.sessions.iter();
         let session = sessions.find(|session| session.is(machine, id) || (machine.is_empty() && session.id() == id));
         let status = session.map(shown_status);
-        let env = if machine.is_empty() {
-            self.pane.environment_id()
-        } else {
-            machine
-        };
-        let harness = store.session_harness(env, id).unwrap_or("");
+        let harness = session
+            .map(|session| session.session.harness.as_str())
+            .or_else(|| {
+                let env = if machine.is_empty() {
+                    self.pane.environment_id()
+                } else {
+                    machine
+                };
+                store.past_harness(env, id)
+            })
+            .unwrap_or("");
         let badge = status.filter(|status| status_label_of(*status).is_some());
         let badge = badge.map(|status| Badge {
             state: status_mark_tone(status, p),

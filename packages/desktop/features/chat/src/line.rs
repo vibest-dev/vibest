@@ -329,7 +329,10 @@ impl Drawing<'_> {
         let store = &self.app[&STORE];
         let mut sessions = store.snapshot().state.sessions.iter();
         let session = sessions.find(|session| session.is(machine, id));
-        let harness = store.session_harness(machine, id).unwrap_or("");
+        let harness = session
+            .map(|session| session.session.harness.as_str())
+            .or_else(|| store.past_harness(machine, id))
+            .unwrap_or("");
         let name = single_line(title).font(TEXT_SM_MEDIUM).color(p.foreground);
         let is_own = *self.pane == RowId::session(machine, id);
         let name = match session {

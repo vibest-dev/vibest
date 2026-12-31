@@ -74,28 +74,14 @@ impl Store {
         self.automations = count;
     }
 
-    pub fn session_harness(&self, environment_id: &str, session_id: &str) -> Option<&str> {
-        let state = &self.snapshot.state;
-        if let Some(session) = state
-            .sessions
-            .iter()
-            .find(|s| s.is(environment_id, session_id) || (environment_id.is_empty() && s.id() == session_id))
-        {
-            return Some(session.session.harness.as_str());
-        }
-        if !environment_id.is_empty() {
-            let key = RowId::session(environment_id, session_id);
-            if let Some(session) = state.earlier.get(&key) {
-                return Some(session.session.harness.as_str());
-            }
-            return self.past.known.get(&key).map(|past| past.harness.as_str());
-        }
-        if let Some(session) = state.earlier.values().find(|s| s.id() == session_id) {
-            return Some(session.session.harness.as_str());
-        }
-        self.past.known.iter().find_map(|(key, past)| {
-            (key.session_ids().map(|(_, id)| id) == Some(session_id)).then_some(past.harness.as_str())
-        })
+    pub fn past_harness(&self, environment_id: &str, session_id: &str) -> Option<&str> {
+        let key = RowId::session(environment_id, session_id);
+        self.snapshot
+            .state
+            .earlier
+            .get(&key)
+            .map(|session| session.session.harness.as_str())
+            .or_else(|| self.past.known.get(&key).map(|past| past.harness.as_str()))
     }
 
     pub fn needs_past_session(&self, environment_id: &str, session_id: &str, refresh: bool) -> bool {
