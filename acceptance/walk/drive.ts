@@ -482,7 +482,13 @@ const go = async (): Promise<number> => {
 
       await ensureCommentOn()
       const lead = await locateBox(/Simple monthly billing/i, [0.06, 0.16, 0.55, 0.035])
-      await act("drag", Math.round(lead.x - 10), Math.round(lead.y - 8), Math.round(lead.x + lead.w + 10), Math.round(lead.y + lead.h + 8))
+      await act(
+        "drag",
+        Math.round(lead.x - 10),
+        Math.round(lead.y - 8),
+        Math.round(lead.x + lead.w + 10),
+        Math.round(lead.y + lead.h + 8),
+      )
       await keep("Keep this line as it is.", 2)
 
       await ensureCommentOn()
