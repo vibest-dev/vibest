@@ -3,7 +3,7 @@ import { Bus, HarnessChanged } from "@vibest/core/bus"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { session, testIdentityLayer } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
-import { fileInfo, pathsLayer } from "@vibest/core/fakes/files"
+import { pathsLayer } from "@vibest/core/fakes/files"
 import { harnessesLayer } from "@vibest/core/fakes/harnesses"
 import { fakeRandom } from "@vibest/core/fakes/secure-random"
 import * as FakeSpawner from "@vibest/core/fakes/spawner"
@@ -29,7 +29,7 @@ import { EmbeddedAssets, Layout } from "@vibest/schema/layout"
 import { Session } from "@vibest/schema/session"
 import type { SessionModel } from "@vibest/schema/session-model"
 import { LayerNode } from "@vibest/util/layer-node"
-import { ConfigProvider, Effect, Fiber, FileSystem, Layer, Path, Predicate, PubSub, Queue, Stream } from "effect"
+import { ConfigProvider, Effect, Fiber, Layer, Path, Predicate, PubSub, Queue, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
 const fake = (id: string): HarnessPlugin.HarnessDefinition => ({
@@ -44,7 +44,7 @@ const fake = (id: string): HarnessPlugin.HarnessDefinition => ({
   models: {
     args: () => [],
     answer: (lines) =>
-      lines.length === 0 ? undefined : lines.map((model) => ({ model, name: model, default: false })),
+      lines.length === 0 ? undefined : lines.map((model, index) => ({ model, name: model, default: index === 0 })),
   },
 })
 
@@ -343,32 +343,25 @@ describe("harness availability and models", () => {
           if (call.command === "claude") {
             claudeProbes += 1
 
-            return { stdout: `opus\nsonnet\ndefault:${currentDefault}\n` }
+            return { stdout: currentDefault === "opus" ? "opus\nsonnet\n" : "sonnet\nopus\n" }
           }
 
           if (call.command === "pi") {
             piProbes += 1
 
-            return { stdout: "alpha\nbeta\ndefault:alpha\n" }
+            return { stdout: "alpha\nbeta\n" }
           }
 
           return { exitCode: 127 }
         })
 
-        const parseModels = (lines: ReadonlyArray<string>) => {
-          const picked = lines.find((line) => line.startsWith("default:"))?.slice("default:".length)
-
-          return lines.flatMap((model) =>
-            model === "" || model.startsWith("default:") ? [] : [{ model, name: model, default: model === picked }],
-          )
-        }
-
         const defs: ReadonlyArray<HarnessPlugin.HarnessDefinition> = [
-          { ...fake("claude"), switchModel: "default", models: { args: () => [], answer: parseModels } },
-          { ...fake("pi"), switchModel: "session", models: { args: () => [], answer: parseModels } },
+          { ...fake("claude"), switchModel: "default" },
+          { ...fake("pi"), switchModel: "session" },
         ]
 
         const handed = yield* Queue.unbounded<SessionModel.Switch>()
+        const paths = pathsLayer(files)
 
         const env = LayerNode.compile(
           LayerNode.group([SessionChat.node, Harness.node, SessionStore.node, ProjectStore.node, Bus.node]),
@@ -381,16 +374,8 @@ describe("harness availability and models", () => {
               PlatformNode.secureRandom.replace(fakeRandom),
               Harnesses.node.replace(harnessesLayer(defs)),
               PlatformNode.childProcessSpawner.replace(spawner.layer),
-              PlatformNode.fileSystem.replace(
-                FileSystem.layerNoop({
-                  exists: (p) => Effect.sync(() => files.has(p)),
-                  realPath: (p) => Effect.succeed(p),
-                  stat: (p) => Effect.succeed(fileInfo(files.get(p) ?? 0)),
-                }),
-              ),
-              PlatformNode.fileExecutable.replace(
-                Layer.succeed(PlatformNode.FileExecutable, (p) => Effect.sync(() => files.has(p))),
-              ),
+              PlatformNode.fileSystem.replace(paths),
+              PlatformNode.fileExecutable.replace(paths),
               PlatformNode.path.replace(Path.layer),
               Inbox.node.replace(
                 Layer.mock(Inbox.Service, {
