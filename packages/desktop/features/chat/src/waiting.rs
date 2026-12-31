@@ -1,9 +1,7 @@
 //! The messages that the agent has not taken yet, the next one on top. The person's last three stay as rows over the
 //! field, to take back or send at once; older ones and those of others open as a floating list from the pill above them.
 
-#[cfg(feature = "tooling")]
-use rune::el;
-use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
+use rune::{Cx, El, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{Kit, KitCx as _, Placement, Popover};
 use vibest_api::types::{SessionInboxItem, SessionInboxItemDelivery};
 use vibest_client::store::{STORE, Store};
@@ -190,7 +188,6 @@ pub(crate) fn popover(
     pop.build_overlay(k, over);
 }
 
-#[cfg(feature = "tooling")]
 pub(crate) fn story_block(
     row_id: &RowId,
     waiting: &[SessionInboxItem],
