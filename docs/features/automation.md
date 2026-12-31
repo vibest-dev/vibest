@@ -36,15 +36,18 @@ runs or receives a message. A script can still call a decision model (AUTO8). Wi
 Write the prompt after `--`. Choose a target for the automation:
 
 - With no target, a run sends to the creating session. A user creating a prompt automation outside a session must name a target.
-- `--send-to <session>` (`target: { type: "send", sessionId }`) sends to an existing session in the same project (AUTO13).
-- `--run-agent <agent>` (`target: { type: "run", agent }`) starts one child per run (AUTO11).
+- `--session <session>` (`target: { type: "send", sessionId }`) sends to an existing session in the same project (AUTO13).
+- `--agent <agent>` (`--agent <agent> --session same`, `target: { type: "run", agent, session: "same" }`) keeps one lasting child session for the automation, storing its id in `agentSessionId`, and wakes it on every later run, also after it was stopped; it starts a new one only when none is stored, it was archived, or another agent is named (AUTO11).
+- `--agent <agent> --session new` (`target: { type: "run", agent, session: "new" }`, or omitted `session` in the API) starts one child per run (AUTO11).
 
 A script’s `send.target` overrides the choice for that run. Each delivery has a request id: `aut:<id>:<run>`, with
 `:send` appended for a script.
 
-A scheduled prompt is skipped while the run before it is not finished: with `--send-to` its message is still pending; with
-`--run-agent` its agent still works, waits for a place or has not taken its task. The run records
-`lastOutcome: "skipped"` and advances the schedule. This check does not apply to `run-now`, event triggers or scripts.
+A scheduled run is skipped while the run before it is not finished: for a prompt with `--session`, its message is still
+pending; with `--agent` (prompts and scripts, checked before the script runs), its lasting session still works or has a
+pending message, or with `new` its agent still works, waits for a place or has not taken its task. The run records
+`lastOutcome: "skipped"` and advances the schedule. This check does not apply to `run-now` or event triggers; with
+`same` the message waits for the end of the turn.
 
 ## AUTO4. Operational single-table SQLite persistence and optimistic CAS `settle`
 
@@ -103,16 +106,16 @@ Vibest never rewrites a script. An automatic pause sends one notice with the aut
 repair steps. A manual run while paused does not repeat it.
 
 For both prompts and scripts, Vibest notifies the creating session first. If it cannot receive messages, Vibest tries
-an existing `--send-to` session in the same project. If neither can take the notice, Vibest opens an attention item
+an existing `--session` target in the same project. If neither can take the notice, Vibest opens an attention item
 for the user. One case is quiet: a session created the automation, a send failed because the session it was meant for (the
-`--send-to` session, the target the script returned, or else the creator) is archived, and the creator is archived too.
+`--session` target, the target the script returned, or else the creator) is archived, and the creator is archived too.
 Then the automation only pauses, with the reason in its last output. A refused agent start still asks. A pause never
-starts a new agent, even with `--run-agent`.
+starts a new agent, even with `--agent`.
 
 - For a script error, inspect `vibest mcp types` and `vibest automation get <id>`. Replace the script with
   `vibest automation update <id> --code-file <file name>`. A valid replacement clears the failure count and retry delay
   and resumes the automation.
-- For an unreachable target, use `vibest automation update <id> --send-to <session>` then `vibest automation resume <id>`,
+- For an unreachable target, use `vibest automation update <id> --session <session>` then `vibest automation resume <id>`,
   or recreate the automation from a live session. Remove it with `vibest automation remove <id>` if no longer needed.
 
 `update` keeps the id, name, creator, state and run history. Only supplied fields change: the target, script or
@@ -136,17 +139,19 @@ A session target keeps the supplied id or unique local prefix. Vibest resolves i
 An unknown, ambiguous or cross-project target fails validation with `InvalidAutomation` and nothing is saved. Delivery
 and the unread check use the resolved id. A missing, archived or cross-project target pauses the automation (AUTO10).
 
-`--run-agent` requires a creating session. Each run checks that the creator still exists in the same project, is not
-archived and has a worktree. Otherwise it pauses with the reason. As with `vibest run` (S1), the child gets a new
-worktree of its own.
+`--agent` requires a creating session. When a session has to be started (the first run of `same`, after it is archived,
+when another agent is named, or every run of `new`), Vibest checks that the creator still exists in the same project, is
+not archived and has a worktree. Otherwise it pauses with the reason. Once a `same` session exists, later runs wake it
+even if the creator was archived. As with `vibest run` (S1), a started child gets a new worktree of its own. `vibest.idle-stop`
+spares a `same` session from archiving while its automation is not done (G20).
 
 A send names its creator, even after that session is archived, or the user if no session created it. Only Vibest’s
 own notices come from Vibest. No notice goes to a session in another project.
 
 ## AUTO14. Nobody is asked while a scheduled agent works
 
-While an agent that `--run-agent` started works on the execution the automation started (its task has the request id
-`aut:<automation>:<run>`), Vibest refuses each permission, question and plan at once, never says yes and chooses no
+While an agent that `--agent` started works on the execution the automation started (its task has the request id
+`aut:<automation>:<run>`) or on a later round the automation sent to its own `same` session, Vibest refuses each permission, question and plan at once, never says yes and chooses no
 option. Where the harness can carry words, the model reads:
 
 ```
@@ -160,7 +165,7 @@ words as a message, and the turn that reads it belongs to the same run. Pi's dia
 extension only sees the dialog dismissed. Leaving Grok Build's plan mode is refused with Grok's own text. A block that
 no answer can end (a sign-in, a menu of the terminal) ends the execution as failed after three seconds, and the starter
 is told that the run failed. A person who writes to the same agent afterwards starts a new execution, whose questions
-wait for them. `--send-to` and workflow runs are unchanged.
+wait for them. `--session <session>` and workflow runs are unchanged.
 
 Working means an automation's agent asks, reads the refusal, ends its turn by itself and no request is listed; the next
 run is skipped while it works; a question in a later execution that a person started is listed.

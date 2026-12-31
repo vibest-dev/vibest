@@ -48,6 +48,7 @@ const observe = Effect.fnUntraced(function* (
   sessions: ReadonlyArray<Session.Info>,
   options: Context["options"],
   issues: ReadonlyMap<string, ReadonlyArray<Pick<Issue.Info, "status" | "updatedAt">>> = new Map(),
+  kept: ReadonlySet<string> = new Set(),
 ) {
   const stopped: Array<string> = []
   const archived: Array<[string, number]> = []
@@ -73,6 +74,7 @@ const observe = Effect.fnUntraced(function* (
       sentIn: () => Effect.succeed(0),
       workflowStatus: (id) => Effect.succeed(steps.get(id)),
       issuesOf: () => Effect.succeed(issues),
+      keptByAutomation: () => Effect.succeed(kept),
       send: (id) => Effect.sync(() => void told.push(id)),
       stop: (id) => Effect.sync(() => stopped.push(id) > 0),
       archive: (id, { idleSinceAt }) => Effect.sync(() => void archived.push([id, idleSinceAt])),
@@ -172,5 +174,14 @@ describe("vibest.idle-stop", () => {
         const result = yield* observe(sessions, enabled, new Map(sessions.map((s) => [s.sessionId, [closed]])))
         assert.deepStrictEqual(result, { stopped: [], archived: [], told: [] })
       }),
+  )
+
+  it.effect("stops an automation's lasting session when idle and never archives it while kept", () =>
+    Effect.gen(function* () {
+      const open = idle(PLAIN)
+      const stopped = { ...idle(DONE), state: "stopped" } as const
+      const result = yield* observe([open, stopped], enabled, new Map(), new Set([PLAIN, DONE]))
+      assert.deepStrictEqual(result, { stopped: [PLAIN], archived: [], told: [] })
+    }),
   )
 })

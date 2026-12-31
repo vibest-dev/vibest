@@ -40215,6 +40215,10 @@
           "invalidTarget": {
             "type": "string"
           },
+          "agentSessionId": {
+            "type": "string",
+            "pattern": "^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$"
+          },
           "expiresAt": {
             "anyOf": [
               {
@@ -40405,6 +40409,9 @@
           "agent": {
             "type": "string",
             "minLength": 1
+          },
+          "session": {
+            "$ref": "#/components/schemas/AutomationRunSession"
           }
         },
         "required": [
@@ -40412,7 +40419,15 @@
           "agent"
         ],
         "additionalProperties": false,
-        "description": "Each run starts a new session of this agent, as a child of the session that created the automation, as vibest run --agent does"
+        "description": "Each run wakes a session of this agent that belongs to this automation, started as a child of the session that created the automation"
+      },
+      "AutomationRunSession": {
+        "type": "string",
+        "enum": [
+          "same",
+          "new"
+        ],
+        "description": "Whether each run wakes the automation's own session (\"same\") or starts a new one (\"new\"). Defaults to \"new\" in the API; the CLI always sets it."
       },
       "AutomationTargetSend": {
         "type": "object",

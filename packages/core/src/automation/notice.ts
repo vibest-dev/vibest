@@ -37,7 +37,7 @@ const repairSteps = (id: string) =>
 const targetSteps = (id: string) =>
   [
     `- Its target and last output: vibest automation get ${id}`,
-    `- Point it at a session of this project, then resume it: vibest automation update ${id} --send-to <session>, then vibest automation resume ${id}`,
+    `- Point it at a session of this project, then resume it: vibest automation update ${id} --session <session>, then vibest automation resume ${id}`,
     `- Or remove it, and create it again from a living session if it is still wanted: vibest automation remove ${id}`,
   ].join("\n")
 

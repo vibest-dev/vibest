@@ -230,11 +230,22 @@ export const openExecution = (sql: SqlClient.SqlClient, sessionId: string) =>
   )
 
 export const unattended = (sql: SqlClient.SqlClient, sessionId: string) =>
-  sql<{ request: string; execution: number }>`SELECT substr(request_id, instr(request_id, 'aut:')) AS request,
-      recipient_execution_id AS execution FROM inbox
-    WHERE recipient_session_id = ${sessionId}
-      AND ((run_project_id IS NOT NULL AND request_id LIKE 'aut:%') OR request_id LIKE 'plan:%:aut:%')
-      AND recipient_execution_id = (SELECT max(id) FROM execution WHERE session_id = ${sessionId})
+  sql<{ request: string; execution: number }>`SELECT substr(m.request_id, instr(m.request_id, 'aut:')) AS request,
+      m.recipient_execution_id AS execution FROM inbox m
+    WHERE m.recipient_session_id = ${sessionId}
+      AND (
+        (m.run_project_id IS NOT NULL AND m.request_id LIKE 'aut:%')
+        OR m.request_id LIKE 'plan:%:aut:%'
+        OR (
+          m.request_id LIKE 'aut:%'
+          AND EXISTS (
+            SELECT 1 FROM automation a
+            WHERE a.agent_session_id = m.recipient_session_id
+              AND substr(m.request_id, 1, length(a.id) + 5) = 'aut:' || a.id || ':'
+          )
+        )
+      )
+      AND m.recipient_execution_id = (SELECT max(id) FROM execution WHERE session_id = ${sessionId})
     LIMIT 1`.pipe(Effect.map((rows) => rows[0]))
 
 export const wasTaken = (sql: SqlClient.SqlClient, id: string, execution: number) =>

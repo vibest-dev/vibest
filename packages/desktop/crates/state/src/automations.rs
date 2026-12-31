@@ -3,8 +3,8 @@
 use jiff::Timestamp;
 use serde::Serialize;
 use vibest_api::types::{
-    AutomationActor, AutomationInfo, AutomationOutcome, AutomationStatus, AutomationStoredAction, AutomationTarget,
-    AutomationTrigger, SessionInfo, SessionState,
+    AutomationActor, AutomationInfo, AutomationOutcome, AutomationRunSession, AutomationStatus, AutomationStoredAction,
+    AutomationTarget, AutomationTrigger, SessionInfo, SessionState,
 };
 
 use crate::attention::attention_target;
@@ -368,10 +368,13 @@ pub fn resolve_session(state: &Watched, environment_id: &str, selector: &str) ->
     }
 }
 
-/// The session id this automation sends to: its send target when set, otherwise its creator.
+/// The session id this automation sends to: its send target, lasting agent session, or creator.
 pub fn automation_target_id(automation: &AutomationInfo) -> Option<&str> {
     match (&automation.target, &automation.actor) {
         (Some(AutomationTarget::Send(send)), _) => Some(send.session_id.as_str()),
+        (Some(AutomationTarget::Run(_)), _) if automation.agent_session_id.is_some() => {
+            automation.agent_session_id.as_ref().map(|id| id.as_str())
+        }
         (_, AutomationActor::Session(actor)) => Some(actor.session_id.as_str()),
         _ => None,
     }
@@ -414,12 +417,24 @@ pub fn resolve_automation_sessions(
         _ => None,
     };
     let creator = creator_id.map(&mut resolve);
-    let recipient = match &automation.target {
-        Some(AutomationTarget::Send(send)) if creator_id == Some(send.session_id.as_str()) => creator.clone(),
-        Some(AutomationTarget::Send(send)) => Some(resolve(send.session_id.as_str())),
-        _ => None,
+    let recipient_id = match &automation.target {
+        Some(AutomationTarget::Send(send)) => Some(send.session_id.as_str()),
+        Some(AutomationTarget::Run(_)) => automation.agent_session_id.as_ref().map(|id| id.as_str()),
+        None => None,
     };
-    AutomationSessions { creator, recipient }
+    let recipient = recipient_id.map(|id| {
+        if creator_id == Some(id) {
+            creator.clone().unwrap_or_else(|| resolve(id))
+        } else {
+            resolve(id)
+        }
+    });
+    let own_archived = matches!(automation.target, Some(AutomationTarget::Run(_)))
+        && recipient.as_ref().is_some_and(|r| r.is_archived);
+    AutomationSessions {
+        creator,
+        recipient: if own_archived { None } else { recipient },
+    }
 }
 
 /// The session that created an automation.
@@ -535,7 +550,10 @@ pub fn target_text(
         return Some(format!("Can't send: {why}"));
     }
     let target = match &automation.target {
-        Some(AutomationTarget::Run(run)) => Some(format!("starts a new {} session each time", run.agent)),
+        Some(AutomationTarget::Run(run)) => Some(match run.session {
+            Some(AutomationRunSession::Same) => format!("keeps one {} session", run.agent),
+            _ => format!("starts a new {} session each time", run.agent),
+        }),
         Some(AutomationTarget::Send(_)) => Some(format!(
             "sends to {}",
             recipient.map_or(ANOTHER_AGENT, ResolvedSession::label)

@@ -24,7 +24,7 @@ const checks: ReadonlyArray<Check> = [
         "cross-project",
         "--every",
         "1 hour",
-        "--send-to",
+        "--session",
         foreign,
         "--",
         "hello",
@@ -270,7 +270,7 @@ const checks: ReadonlyArray<Check> = [
           (
             JSON.parse(
               await w.okViaEntry(
-                ["automation", "create", name, "--at", "in 1 hour", "--run-agent", agent, "--", "auto9 task"],
+                ["automation", "create", name, "--at", "in 1 hour", "--agent", agent, "--", "auto9 task"],
                 opts,
               ),
             ) as { automationId: string }
@@ -320,7 +320,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "AUTO10-target",
     title:
-      "when the creating session is archived, a paused automation's target session gets the notice; a --run-agent target, which has no session to start it under, and an archived target session are attention items",
+      "when the creating session is archived, a paused automation's target session gets the notice; an --agent target, which has no session to start it under, and an archived target session are attention items",
     run: async (w) => {
       const p = await piProject(w, "auto10")
       const opts = { cwd: p.repo, env: p.env }
@@ -341,9 +341,9 @@ const checks: ReadonlyArray<Check> = [
             .join(" ")
 
         const commands = [
-          create("to-session", "--send-to", entry),
-          create("to-agent", "--run-agent", "general"),
-          create("to-archived", "--send-to", creator),
+          create("to-session", "--session", entry),
+          create("to-agent", "--agent", "general"),
+          create("to-archived", "--session", creator),
         ].join(" && ")
 
         const command = `{ ${commands}; } > ${quote(out)} 2>&1; echo $? > ${quote(`${out}.tmp`)} && mv ${quote(`${out}.tmp`)} ${quote(`${out}.exit`)}`

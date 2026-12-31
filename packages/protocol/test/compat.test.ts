@@ -537,6 +537,37 @@ describe("contract diff: the verdict", () => {
     assert.isFalse(check(base, contract({}, { id: "issue.list" })).fails)
   })
 
+  it("adding optional session on RunTarget and agentSessionId on AutomationInfo passes with PROTOCOL and GENERATION unchanged", () => {
+    const targetUnion = (run: Schema): Schema => ({
+      anyOf: [object({ type: choice("send"), sessionId: text }), run],
+    })
+
+    const old = contract({
+      id: "automation.create",
+      access: ["agent", "remote"],
+      protocol: 71,
+      generation: 1,
+      input: object({ target: targetUnion(object({ type: choice("run"), agent: text })) }, []),
+      output: object({ automationId: text, target: targetUnion(object({ type: choice("run"), agent: text })) }, [
+        "automationId",
+      ]),
+    })
+
+    const nextRun = object({ type: choice("run"), agent: text, session: choice("same", "new") }, ["type", "agent"])
+
+    const next = contract({
+      id: "automation.create",
+      access: ["agent", "remote"],
+      protocol: 71,
+      generation: 1,
+      input: object({ target: targetUnion(nextRun) }, []),
+      output: object({ automationId: text, target: targetUnion(nextRun), agentSessionId: text }, ["automationId"]),
+    })
+
+    assert.isFalse(check(old, next).fails)
+    assert.deepStrictEqual(breaking(old, next), [])
+  })
+
   it("the report names the endpoint, the field, the change and why, remote-callable endpoints apart", () => {
     const remote = contract({ access: ["agent", "remote"], input: object({ prompt: text, share: text }) })
 

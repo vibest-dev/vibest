@@ -66,6 +66,7 @@ export const environmentHooks = (
         sentIn: () => Effect.succeed(0),
         workflowStatus: () => Effect.succeed(undefined),
         issuesOf: () => Effect.succeed(new Map()),
+        keptByAutomation: () => Effect.succeed(new Set()),
         archive: () => Effect.void,
         send: () => Effect.void,
         stop: () => Effect.succeed(false),

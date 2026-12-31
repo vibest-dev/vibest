@@ -379,7 +379,7 @@ export const AUTOMATION_SCHEMA = [
     event_position   TEXT,
     time_created     INTEGER NOT NULL,
     time_updated     INTEGER NOT NULL
-  ) STRICT`,
+  , agent_session_id TEXT) STRICT`,
   `CREATE INDEX automation_project ON automation (project_id)`,
   `CREATE INDEX automation_session ON automation (actor_session_id) WHERE actor_session_id IS NOT NULL`,
   `CREATE INDEX automation_active_due ON automation (next_due_at) WHERE status = 'active'`,

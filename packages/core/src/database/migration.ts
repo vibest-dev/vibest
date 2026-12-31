@@ -12,6 +12,7 @@ import { workflowMigration } from "./migration/20261225000000-workflow.ts"
 import { deviceMigration } from "./migration/20261227000000-device.ts"
 import { environmentOneRowMigration } from "./migration/20261229000000-environment-one-row.ts"
 import { devicePushMigration } from "./migration/20261230000000-device-push.ts"
+import { automationAgentSessionMigration } from "./migration/20261231000000-automation-agent-session.ts"
 import {
   AUTOMATION_SCHEMA,
   BASELINE_MIGRATIONS,
@@ -39,6 +40,7 @@ export const migrations: ReadonlyArray<Migration> = [
   deviceMigration,
   environmentOneRowMigration,
   devicePushMigration,
+  automationAgentSessionMigration,
 ]
 
 export const knownMigrations = (input: ReadonlyArray<Migration> = migrations): ReadonlySet<string> =>

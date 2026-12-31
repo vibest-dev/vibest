@@ -95,7 +95,7 @@ export const InsideSection = () => (
         <p className="code">
           <code>
             {"vibest automation create Nightly "}
-            <span>--cron &apos;0 3 * * *&apos;</span> <span>--send-to ses_7f3a</span>{" "}
+            <span>--cron &apos;0 3 * * *&apos;</span> <span>--session ses_7f3a</span>{" "}
             <span>-- &apos;Run the tests&apos;</span>
           </code>
         </p>

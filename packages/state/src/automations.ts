@@ -273,9 +273,19 @@ export interface AutomationSessionRefs {
   readonly recipient: SessionRef | null
 }
 
-export const automationSessionRefs = ({ actor, target, environmentId }: HubAutomation): AutomationSessionRefs => ({
+export const automationSessionRefs = ({
+  actor,
+  target,
+  agentSessionId,
+  environmentId,
+}: HubAutomation): AutomationSessionRefs => ({
   creator: actor.type === "session" ? { environmentId, sessionId: actor.sessionId } : null,
-  recipient: target?.type === "send" ? { environmentId, sessionId: target.sessionId } : null,
+  recipient:
+    target?.type === "send"
+      ? { environmentId, sessionId: target.sessionId }
+      : target?.type === "run" && agentSessionId !== undefined
+        ? { environmentId, sessionId: agentSessionId }
+        : null,
 })
 
 export const resolveAutomationSessions = (
@@ -292,7 +302,9 @@ export const resolveAutomationSessions = (
         ? creator
         : resolve(recipientRef)
 
-  return { creator, recipient, target: recipient ?? creator }
+  const ownArchived = automation.target?.type === "run" && recipient?.archived === true
+
+  return { creator, recipient: ownArchived ? null : recipient, target: (ownArchived ? null : recipient) ?? creator }
 }
 
 export interface Creator {
@@ -394,7 +406,10 @@ const destination = (
   recipient: ResolvedSession | null,
   creator: Creator | null,
 ): string | null => {
-  if (target?.type === "run") return `starts a new ${target.agent} session each time`
+  if (target?.type === "run")
+    return target.session === "same"
+      ? `keeps one ${target.agent} session`
+      : `starts a new ${target.agent} session each time`
 
   if (target?.type === "send") return `sends to ${recipient === null ? ANOTHER_AGENT : sessionLabel(recipient)}`
 

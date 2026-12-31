@@ -4,7 +4,7 @@ import { CodeMode } from "./codemode.ts"
 import { GuidedError } from "./error.ts"
 import { ephemeral, SessionActor, UserActor } from "./event.ts"
 import { generatedId } from "./id.ts"
-import { Selector as SessionSelector } from "./session-id.ts"
+import { Id as SessionId, Selector as SessionSelector } from "./session-id.ts"
 
 export * as Automation from "./automation.ts"
 
@@ -107,13 +107,23 @@ export const SendTarget = Schema.Struct({
 
 export type SendTarget = typeof SendTarget.Type
 
+export const RunSession = Schema.Literals(["same", "new"]).annotate({
+  identifier: "AutomationRunSession",
+})
+
+export type RunSession = typeof RunSession.Type
+
 export const RunTarget = Schema.Struct({
   type: Schema.tag("run"),
   agent: Schema.NonEmptyString,
+  session: optional(RunSession).annotate({
+    description:
+      'Whether each run wakes the automation\'s own session ("same") or starts a new one ("new"). Defaults to "new" in the API; the CLI always sets it.',
+  }),
 }).annotate({
   identifier: "AutomationTargetRun",
   description:
-    "Each run starts a new session of this agent, as a child of the session that created the automation, as vibest run --agent does",
+    "Each run wakes a session of this agent that belongs to this automation, started as a child of the session that created the automation",
 })
 
 export type RunTarget = typeof RunTarget.Type
@@ -220,6 +230,7 @@ export const Info = Schema.Struct({
   action: StoredAction,
   target: optional(Target),
   invalidTarget: optional(Schema.String),
+  agentSessionId: optional(SessionId),
   expiresAt: optional(Schema.Number),
   status: Status,
   nextDueAt: optional(Schema.Number),

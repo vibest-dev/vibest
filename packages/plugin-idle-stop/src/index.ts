@@ -27,7 +27,9 @@ export default Plugin.define({
           s.execution?.outcome !== null,
       )
 
-      const issues = archive === undefined ? undefined : yield* ctx.session.issuesOf(candidates.map((s) => s.sessionId))
+      const candidateIds = candidates.map((s) => s.sessionId)
+      const issues = archive === undefined ? undefined : yield* ctx.session.issuesOf(candidateIds)
+      const kept = archive === undefined ? undefined : yield* ctx.session.keptByAutomation(candidateIds)
 
       yield* Effect.forEach(
         candidates,
@@ -39,6 +41,7 @@ export default Plugin.define({
             const due =
               archive !== undefined &&
               session.remoteParent === undefined &&
+              !kept?.has(sessionId) &&
               now - activeAt >= archive &&
               session.needs !== "answer" &&
               linked.every(

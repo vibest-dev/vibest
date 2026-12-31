@@ -1080,28 +1080,29 @@ func (v AutomationEventPosition) MarshalJSON() ([]byte, error) {
 type AutomationId = string
 
 type AutomationInfo struct {
-	AutomationId  AutomationId             `json:"automationId"`
-	Name          string                   `json:"name"`
-	ProjectId     string                   `json:"projectId"`
-	Actor         AutomationActor          `json:"actor"`
-	Trigger       AutomationTrigger        `json:"trigger"`
-	TimeZone      string                   `json:"timeZone"`
-	Action        AutomationStoredAction   `json:"action"`
-	Target        *AutomationTarget        `json:"target,omitzero"`
-	InvalidTarget *string                  `json:"invalidTarget,omitzero"`
-	ExpiresAt     *Float                   `json:"expiresAt,omitzero"`
-	Status        AutomationStatus         `json:"status"`
-	NextDueAt     *Float                   `json:"nextDueAt,omitzero"`
-	RunCount      int64                    `json:"runCount"`
-	Failures      int64                    `json:"failures"`
-	LastRunAt     *Float                   `json:"lastRunAt,omitzero"`
-	LastOutcome   *AutomationOutcome       `json:"lastOutcome,omitzero"`
-	LastOutput    *string                  `json:"lastOutput,omitzero"`
-	RetryAt       *Float                   `json:"retryAt,omitzero"`
-	State         json.RawMessage          `json:"state,omitzero"`
-	EventPosition *AutomationEventPosition `json:"eventPosition,omitzero"`
-	CreatedAt     Float                    `json:"createdAt"`
-	UpdatedAt     Float                    `json:"updatedAt"`
+	AutomationId   AutomationId             `json:"automationId"`
+	Name           string                   `json:"name"`
+	ProjectId      string                   `json:"projectId"`
+	Actor          AutomationActor          `json:"actor"`
+	Trigger        AutomationTrigger        `json:"trigger"`
+	TimeZone       string                   `json:"timeZone"`
+	Action         AutomationStoredAction   `json:"action"`
+	Target         *AutomationTarget        `json:"target,omitzero"`
+	InvalidTarget  *string                  `json:"invalidTarget,omitzero"`
+	AgentSessionId *string                  `json:"agentSessionId,omitzero"`
+	ExpiresAt      *Float                   `json:"expiresAt,omitzero"`
+	Status         AutomationStatus         `json:"status"`
+	NextDueAt      *Float                   `json:"nextDueAt,omitzero"`
+	RunCount       int64                    `json:"runCount"`
+	Failures       int64                    `json:"failures"`
+	LastRunAt      *Float                   `json:"lastRunAt,omitzero"`
+	LastOutcome    *AutomationOutcome       `json:"lastOutcome,omitzero"`
+	LastOutput     *string                  `json:"lastOutput,omitzero"`
+	RetryAt        *Float                   `json:"retryAt,omitzero"`
+	State          json.RawMessage          `json:"state,omitzero"`
+	EventPosition  *AutomationEventPosition `json:"eventPosition,omitzero"`
+	CreatedAt      Float                    `json:"createdAt"`
+	UpdatedAt      Float                    `json:"updatedAt"`
 }
 
 func (v AutomationInfo) MarshalJSON() ([]byte, error) {
@@ -1144,6 +1145,19 @@ type AutomationPage struct {
 
 func (v AutomationPage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
+}
+
+type AutomationRunSession string
+
+const AutomationRunSessionSame AutomationRunSession = "same"
+const AutomationRunSessionNew AutomationRunSession = "new"
+
+func (v AutomationRunSession) union() union {
+	return union{variants: []string{"same", "new"}}
+}
+
+func (v *AutomationRunSession) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
 }
 
 type AutomationScheduleTriggerAt struct {
@@ -1274,7 +1288,8 @@ func (v AutomationTargetSendVariant) MarshalJSON() ([]byte, error) {
 }
 
 type AutomationTargetRunVariant struct {
-	Agent string `json:"agent"`
+	Agent   string                `json:"agent"`
+	Session *AutomationRunSession `json:"session,omitzero"`
 }
 
 func (v AutomationTargetRunVariant) MarshalJSON() ([]byte, error) {
@@ -1305,8 +1320,9 @@ func (v *AutomationTarget) UnmarshalJSON(data []byte) error {
 }
 
 type AutomationTargetRun struct {
-	Type  string `json:"type"`
-	Agent string `json:"agent"`
+	Type    string                `json:"type"`
+	Agent   string                `json:"agent"`
+	Session *AutomationRunSession `json:"session,omitzero"`
 }
 
 func (v AutomationTargetRun) MarshalJSON() ([]byte, error) {

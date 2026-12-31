@@ -85,7 +85,9 @@ export const make = Effect.gen(function* () {
   const tickLock = yield* Semaphore.make(1)
   const tickRunning = yield* Ref.make(false)
 
-  const { pauseWith, executeRow, kept, checkSavedTarget, checkTarget, withRunLock } = yield* AutomationExecutor.Service
+  const { pauseWith, executeRow, kept, checkSavedTarget, checkTarget, reusableAgentSession, withRunLock } =
+    yield* AutomationExecutor.Service
+
   const { syncWatches, hasWatch } = yield* AutomationWatch.make(timers)
 
   const tickCore = Effect.fn("Automation.tick")(function* () {
@@ -399,7 +401,16 @@ export const make = Effect.gen(function* () {
         return yield* refuse("Select a valid local target before editing this automation")
       const target = input.target ?? info.target
 
-      if (target !== undefined) yield* checkTarget(Automation.actorSessionId(info.actor), info.projectId, target)
+      if (target !== undefined)
+        yield* checkTarget(Automation.actorSessionId(info.actor), info.projectId, target, info.agentSessionId)
+
+      const agentSessionId =
+        input.target === undefined
+          ? row.agentSessionId
+          : input.target.type === "run" &&
+              (yield* reusableAgentSession(info.projectId, info.agentSessionId, input.target)) !== undefined
+            ? row.agentSessionId
+            : null
 
       const action: Automation.StoredAction =
         info.action.type === "code"
@@ -419,6 +430,7 @@ export const make = Effect.gen(function* () {
           timeZone: schedule?.timeZone ?? info.timeZone,
           action,
           target: target ?? null,
+          agentSessionId,
           nextDueAt: schedule === undefined ? row.nextDueAt : schedule.nextDueAt,
           failures: repaired ? 0 : row.failures,
           retryAt: repaired ? null : row.retryAt,

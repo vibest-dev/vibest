@@ -116,6 +116,8 @@ export const make = Effect.gen(function* () {
       queries.hasPendingInboxMessage,
       Effect.orDie,
     ),
+    isSessionBusy: Effect.fn("AutomationStore.isSessionBusy")(queries.isSessionBusy, Effect.orDie),
+    keptSessions: Effect.fn("AutomationStore.keptSessions")(queries.keptSessions, Effect.orDie),
   }
 })
 

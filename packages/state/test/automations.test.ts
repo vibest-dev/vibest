@@ -163,6 +163,9 @@ describe("automation detail text", () => {
     expect(targetText(automation({ target: { type: "run", agent: "reviewer" } }), null, creator)).toBe(
       "Starts a new reviewer session each time",
     )
+    expect(targetText(automation({ target: { type: "run", agent: "reviewer", session: "same" } }), null, creator)).toBe(
+      "Keeps one reviewer session",
+    )
     expect(targetText(automation({}), null, creator)).toBe("Sends to Triage bugs, the session that created it")
     expect(targetText(automation({}), null, null)).toBeNull()
   })
@@ -287,6 +290,7 @@ describe("automation detail text", () => {
     const toTarget = { type: "send", sessionId: "ses_target" } as const
     const toEnded = { type: "send", sessionId: "ses_ended" } as const
     const toRun = { type: "run", agent: "general" } as const
+    const toSame = { type: "run", agent: "general", session: "same" } as const
 
     expect(openId({ actor: bySession, target: toTarget })).toBe("ses_target")
     expect(openId({ actor: byUser, target: toTarget })).toBe("ses_target")
@@ -294,6 +298,7 @@ describe("automation detail text", () => {
     expect(openId({ actor: bySession })).toBe("ses_creator")
     expect(openId({ actor: byUser, target: toRun })).toBeNull()
     expect(openId({ actor: bySession, target: toRun })).toBe("ses_creator")
+    expect(openId({ actor: bySession, target: toSame, agentSessionId: "ses_target" })).toBe("ses_target")
     expect(openId({ actor: bySession, target: toTarget }, null)).toBeNull()
   })
 

@@ -62,12 +62,12 @@ const toneOf = (automation: HubAutomation, now: number, targetArchived = false):
   return automation.status === "active" && !targetArchived ? "working" : "idle"
 }
 
-const activeTargetOf = (item: HubAutomation): SessionRef | null => {
-  if (item.status !== "active") return null
+const activeRefsOf = (item: HubAutomation): readonly SessionRef[] => {
+  if (item.status !== "active") return []
 
   const refs = automationSessionRefs(item)
 
-  return refs.recipient ?? refs.creator
+  return [refs.creator, refs.recipient].filter((ref): ref is SessionRef => ref !== null)
 }
 
 const useSessionLookups = (refs: readonly SessionRef[], state: WatchedState) => {
@@ -150,20 +150,10 @@ export function AutomationList() {
   const now = useNow()
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
 
-  const resolve = useSessionLookups(
-    automations.flatMap((item) => {
-      const target = activeTargetOf(item)
+  const resolve = useSessionLookups(automations.flatMap(activeRefsOf), state)
 
-      return target === null ? [] : [target]
-    }),
-    state,
-  )
-
-  const targetArchivedOf = (item: HubAutomation): boolean => {
-    const target = activeTargetOf(item)
-
-    return target !== null && resolve(target).archived
-  }
+  const targetArchivedOf = (item: HubAutomation): boolean =>
+    item.status === "active" && (resolveAutomationSessions(item, resolve).target?.archived ?? false)
 
   return (
     <Screen onRefresh={refresh}>

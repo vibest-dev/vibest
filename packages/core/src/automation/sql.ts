@@ -19,6 +19,7 @@ export interface AutomationRow {
   readonly timeZone: string
   readonly action: string
   readonly target: string | null
+  readonly agentSessionId: string | null
   readonly status: Automation.Status
   readonly nextDueAt: number | null
   readonly expiresAt: number | null
@@ -56,6 +57,7 @@ export interface Edit {
   readonly timeZone: string
   readonly action: Automation.StoredAction
   readonly target: Automation.Target | null
+  readonly agentSessionId: string | null
   readonly nextDueAt: number | null
   readonly failures: number
   readonly retryAt: number | null
@@ -73,6 +75,7 @@ export interface SettlePatch {
   readonly retryAt?: number | null | undefined
   readonly state?: Schema.Json | null | undefined
   readonly eventPosition?: Automation.EventPosition | null | undefined
+  readonly agentSessionId?: string | null | undefined
   readonly timeUpdated?: number | undefined
 }
 
@@ -117,6 +120,7 @@ export const toInfo = (row: AutomationRow): Automation.Info => {
     timeZone: row.timeZone,
     action: decodeAction(JSON.parse(row.action)),
     ...(target !== undefined ? { target } : row.target !== null && { invalidTarget: row.target }),
+    ...(row.agentSessionId !== null && { agentSessionId: SessionId.make(row.agentSessionId) }),
     ...(row.expiresAt !== null && { expiresAt: row.expiresAt }),
     status: row.status,
     ...(row.nextDueAt !== null && { nextDueAt: row.nextDueAt }),
@@ -210,6 +214,7 @@ export const automationSql = (sql: SqlClient.SqlClient) => ({
           time_zone = ${patch.timeZone},
           action = ${JSON.stringify(patch.action)},
           target = ${patch.target === null ? null : JSON.stringify(patch.target)},
+          agent_session_id = ${patch.agentSessionId},
           next_due_at = ${patch.nextDueAt},
           failures = ${patch.failures},
           retry_at = ${patch.retryAt},
@@ -247,4 +252,20 @@ export const automationSql = (sql: SqlClient.SqlClient) => ({
       WHERE recipient_session_id = ${sessionId} AND request_id = ${requestId} AND run_project_id IS NULL AND status = 'pending'
         AND sender_type=${actor.type} ${actor.type === "session" ? sql`AND source_environment_id=${actor.environmentId} AND sender_session_id=${actor.sessionId}` : sql``}
       LIMIT 1`.pipe(Effect.map((rows) => rows.length > 0)),
+
+  isSessionBusy: (sessionId: string) =>
+    sql<{ found: number }>`SELECT 1 AS found FROM session s
+      WHERE s.id = ${sessionId} AND s.ended_at IS NULL AND (
+        EXISTS (SELECT 1 FROM execution e WHERE e.session_id = s.id AND e.owner = 1)
+        OR EXISTS (SELECT 1 FROM inbox m WHERE m.recipient_session_id = s.id AND m.status IN ('pending', 'delivering'))
+      )
+      LIMIT 1`.pipe(Effect.map((rows) => rows.length > 0)),
+
+  keptSessions: (sessionIds: ReadonlyArray<string>) =>
+    sessionIds.length === 0
+      ? Effect.succeed(new Set<string>())
+      : sql<{ agentSessionId: string }>`SELECT DISTINCT agent_session_id FROM automation
+          WHERE status <> 'done' AND agent_session_id IN (SELECT value FROM json_each(${JSON.stringify(sessionIds)}))`.pipe(
+          Effect.map((rows) => new Set(rows.map((row) => row.agentSessionId))),
+        ),
 })

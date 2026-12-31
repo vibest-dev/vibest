@@ -309,7 +309,7 @@ const automation: ReadonlyArray<Check> = [
 
         const prompt = JSON.parse(
           await w.ok(
-            ["automation", "create", "ping", "--every", "1 second", "--send-to", entryId, "--", "auto-three"],
+            ["automation", "create", "ping", "--every", "1 second", "--session", entryId, "--", "auto-three"],
             {
               cwd: m.repo,
             },
