@@ -118,6 +118,11 @@ export const make = Effect.gen(function* () {
     ),
     isSessionBusy: Effect.fn("AutomationStore.isSessionBusy")(queries.isSessionBusy, Effect.orDie),
     keptSessions: Effect.fn("AutomationStore.keptSessions")(queries.keptSessions, Effect.orDie),
+    previousRunSession: Effect.fn("AutomationStore.previousRunSession")(queries.previousRunSession, Effect.orDie),
+    isPreviousRunRetained: Effect.fn("AutomationStore.isPreviousRunRetained")(
+      queries.isPreviousRunRetained,
+      Effect.orDie,
+    ),
   }
 })
 

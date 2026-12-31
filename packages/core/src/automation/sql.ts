@@ -7,6 +7,8 @@ import { Effect, Option, Schema } from "effect"
 import type { SqlClient } from "effect/sql"
 
 import { pageAfter, pageLimit } from "../database/page.ts"
+import { SPILLED } from "../inbox/spill.ts"
+import { typedByPerson } from "../inbox/sql.ts"
 
 export interface AutomationRow {
   readonly id: string
@@ -268,4 +270,53 @@ export const automationSql = (sql: SqlClient.SqlClient) => ({
           WHERE status <> 'done' AND agent_session_id IN (SELECT value FROM json_each(${JSON.stringify(sessionIds)}))`.pipe(
           Effect.map((rows) => new Set(rows.map((row) => row.agentSessionId))),
         ),
+
+  previousRunSession: (projectId: string, requestId: string) =>
+    sql<{ sessionId: string }>`SELECT recipient_session_id AS session_id FROM inbox
+      WHERE run_project_id = ${projectId} AND request_id = ${requestId}
+      LIMIT 1`.pipe(Effect.map((rows) => (rows[0] === undefined ? undefined : SessionId.make(rows[0].sessionId)))),
+
+  isPreviousRunRetained: (projectId: string, sessionId: string, requestId: string) => {
+    const planSuffix = `:${requestId}`
+
+    return sql<{ found: number }>`SELECT 1 AS found FROM session s
+      WHERE s.id = ${sessionId} AND s.ended_at IS NULL AND (
+        EXISTS (SELECT 1 FROM execution e WHERE e.session_id = s.id AND e.owner = 1)
+        OR EXISTS (SELECT 1 FROM inbox m WHERE m.recipient_session_id = s.id AND m.status IN ('pending', 'delivering'))
+        OR EXISTS (SELECT 1 FROM attention a WHERE a.session_id = s.id AND a.resolved_at IS NULL)
+        OR EXISTS (
+          SELECT 1 FROM issue i, json_each(i.sessions) j
+          WHERE i.status NOT IN ('done', 'canceled')
+            AND j.value ->> 'environmentId' = (SELECT value FROM kv WHERE key = 'environment_id')
+            AND j.value ->> 'sessionId' = s.id
+        )
+        OR EXISTS (SELECT 1 FROM workflow_step w WHERE w.session_id = s.id AND w.status = 'running')
+        OR EXISTS (
+          SELECT 1 FROM inbox m
+          WHERE m.recipient_session_id = s.id
+            AND NOT (m.run_project_id IS ${projectId} AND m.request_id IS ${requestId})
+            AND NOT (
+              m.request_id IS NOT NULL
+              AND substr(m.request_id, 1, 5) = 'plan:'
+              AND length(m.request_id) > ${5 + planSuffix.length}
+              AND substr(m.request_id, -${planSuffix.length}) = ${planSuffix}
+            )
+        )
+        OR EXISTS (
+          SELECT 1 FROM execution e
+          WHERE e.session_id = s.id AND (
+            (${typedByPerson(sql)} AND instr(e.typed, ${SPILLED}) = 0)
+            OR (
+              e.typed IS NULL
+              AND e.started_at IS NOT NULL
+              AND NOT EXISTS (
+                SELECT 1 FROM inbox m
+                WHERE m.recipient_session_id = e.session_id AND m.recipient_execution_id = e.id
+              )
+            )
+          )
+        )
+      )
+      LIMIT 1`.pipe(Effect.map((rows) => rows.length > 0))
+  },
 })
