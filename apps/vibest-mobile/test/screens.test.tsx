@@ -972,4 +972,18 @@ describe("phone app", () => {
       addListener.mockRestore()
     }
   })
+
+  it("omits a bare program line on a single-computer project while keeping it for screen readers, and keeps computer names on multi-computer projects", async () => {
+    const app = open()
+    const single = app.show(<ProjectScreen environmentId={DEMO_MACHINE} projectId={DEMO.website} />)
+    const docs = await button("Docs")
+
+    expect(screen.queryByText("Grok Build")).toBeNull()
+    expect(docs.getAttribute("aria-valuetext")).toBe("Idle, Grok Build, The install page is live.")
+    single.unmount()
+
+    app.show(<ProjectScreen environmentId={DEMO_MACHINE} projectId={DEMO.vibest} />)
+    expect((await button("Ship 1.4")).textContent).toContain("Mac mini")
+    expect((await button("Benchmarks")).textContent).toContain("Build server")
+  })
 })
