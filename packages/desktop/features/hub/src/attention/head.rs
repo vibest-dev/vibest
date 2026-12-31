@@ -8,7 +8,7 @@ use vibest_client::live::now;
 use vibest_client::model::issue_of;
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::App;
-use vibest_state::attention_links::{AttentionLinkKind, attention_link};
+use vibest_state::attention_links::{AttentionLinkKind, attention_link, web_host};
 use vibest_state::focus::{OpenAsk, Waiting};
 use vibest_state::model::{HERE_WITHIN, environment_place, relative_time};
 use vibest_state::panel_tabs::{IssueRef, file_name};
@@ -356,6 +356,16 @@ fn open_or_said(
         .center_y()
         .gap(SPACING_1);
     if let Some(open) = open {
+        let web_head = |fallback_url: &str| {
+            let live = app[&ATTENTION].viewers.and_then(|viewers| (viewers.web_meta)(app));
+            let (url, title) = match live {
+                Some((url, title)) => (url, title),
+                None => (fallback_url.to_owned(), None),
+            };
+            let name = title.unwrap_or_else(|| web_host(&url).unwrap_or_else(|| url.clone()));
+            let glyph = icon(kind_icon(AttentionLinkKind::Web), SIZE_ICON_SM).color(p.muted_foreground);
+            (glyph, name, Some(url))
+        };
         let (glyph, name, external_url) = match &open.target {
             OpenTarget::Issue(at) => {
                 let glyph = app[&STORE]
@@ -369,6 +379,8 @@ fn open_or_said(
                 let glyph = icon(kind_icon(kind), SIZE_ICON_SM).color(p.muted_foreground);
                 (glyph, file_name(&file.path).to_owned(), None)
             }
+            OpenTarget::Web(url) => web_head(url),
+            OpenTarget::Link(link) if link.kind == AttentionLinkKind::Web => web_head(&link.target),
             OpenTarget::Link(link) => {
                 let glyph = open_link_icon(app, waiting, link, p);
                 let name = display_name(app, link);

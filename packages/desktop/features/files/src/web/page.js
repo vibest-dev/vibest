@@ -5,6 +5,7 @@ const boot = () => {
 
   const tell = (t, data) => webkit.messageHandlers.vibest.postMessage(JSON.stringify({ t, ...data }))
   const D = document
+  const isWeb = location.protocol === "http:" || location.protocol === "https:"
 
   const NO_TEXT = new Set(["script", "style", "noscript", "template", "textarea", "select", "input", "iframe"])
   const SKIP_BOX = new Set(["script", "style", "noscript", "template"])
@@ -475,18 +476,49 @@ const boot = () => {
   }
 
   const kept = new Map()
+  const address = () => location.href.split("#")[0]
+  let keptAt = address()
+
+  const turn = () => {
+    if (!isWeb || keptAt === address()) return
+
+    keptAt = address()
+    kept.clear()
+  }
+
   let hoveredEl = null
   let last = ""
+  let lastMeta = ""
   let waits = false
+
+  const reportMeta = () => {
+    if (!isWeb) return
+
+    const said = { url: location.href, title: D.title || "" }
+    const words = JSON.stringify(said)
+
+    if (words === lastMeta) return
+
+    lastMeta = words
+    tell("meta", said)
+  }
 
   const places = () => {
     waits = false
+    turn()
+    reportMeta()
 
-    const marks = [...kept].map(([number, { el }]) => ({
-      number,
-      rect: isVisibleRect(el) ? rectOf(el) : null,
-      canWiden: isVisibleRect(el) && Boolean(wider(el)),
-    }))
+    const marks = [...kept].map(([number, entry]) => {
+      if (entry.path && !entry.el?.isConnected) entry.el = D.querySelector(entry.path)
+
+      const { el } = entry
+
+      return {
+        number,
+        rect: isVisibleRect(el) ? rectOf(el) : null,
+        canWiden: isVisibleRect(el) && Boolean(wider(el)),
+      }
+    })
 
     const said = { at: [scrollX, scrollY], view: viewportSize(), marks }
     const words = JSON.stringify(said)
@@ -508,12 +540,25 @@ const boot = () => {
   addEventListener("resize", soon, { passive: true })
   addEventListener("load", soon, { capture: true })
 
+  if (isWeb) {
+    addEventListener("popstate", soon)
+    addEventListener("hashchange", soon)
+  }
+
   for (const name of ["transitionend", "animationend", "toggle"]) {
     addEventListener(name, soon, { capture: true })
   }
 
   new MutationObserver(soon).observe(D, { subtree: true, childList: true, attributes: true, characterData: true })
-  new ResizeObserver(soon).observe(D.documentElement)
+
+  if (D.documentElement) new ResizeObserver(soon).observe(D.documentElement)
+
+  const leaves = (event, link) => {
+    const target = link.getAttribute("target") ?? D.querySelector("base[target]")?.getAttribute("target") ?? ""
+    const own = !target || ["_self", "_top", "_parent"].includes(target.toLowerCase())
+
+    return event.metaKey || event.shiftKey || (!own && !D.getElementsByName(target).length)
+  }
 
   addEventListener(
     "click",
@@ -537,7 +582,7 @@ const boot = () => {
 
       const raw = (link.getAttribute("href") || "").trim()
 
-      if (!raw || raw.startsWith("#")) return
+      if (!raw || (!isWeb && raw.startsWith("#"))) return
 
       const href = link.href?.baseVal ?? link.href ?? ""
 
@@ -546,7 +591,13 @@ const boot = () => {
       try {
         const dest = new URL(href, location.href)
 
-        if (
+        if (isWeb) {
+          if (link.hasAttribute("download")) return
+
+          const inWindow = /^https?:$/.test(dest.protocol) && !leaves(event, link)
+
+          if (inWindow || !/^(https?|mailto|tel|sms):$/.test(dest.protocol)) return
+        } else if (
           dest.origin === location.origin &&
           dest.pathname === location.pathname &&
           dest.search === location.search &&
@@ -586,6 +637,8 @@ const boot = () => {
   }
 
   const keepElement = (number, el, clickPt) => {
+    turn()
+
     const [, vh] = viewportSize()
     const b0 = el.getBoundingClientRect()
     const hid = b0.bottom - (vh - 70)
@@ -649,7 +702,7 @@ const boot = () => {
 
       const delta = dir === "prev" ? -1 : 1
 
-      const all = [...D.body.querySelectorAll(STEP_SELECTOR)].filter((el) => isVisibleRect(el))
+      const all = [...(D.body?.querySelectorAll(STEP_SELECTOR) ?? [])].filter((el) => isVisibleRect(el))
 
       if (!all.length) return
 
@@ -680,6 +733,8 @@ const boot = () => {
       keepElement(number, el, place)
     },
     keepDrawn(number, kind, rect, pt) {
+      turn()
+
       const el = (kind === "arrow" ? pick(pt[0], pt[1]) : inBox(rect)) || D.body
       const before = rectOf(el)
       const [, vh] = viewportSize()
@@ -729,6 +784,7 @@ const boot = () => {
       const b = up.getBoundingClientRect()
 
       entry.was.push(entry.el)
+      entry.path = null
       entry.at = [entry.at[0] + a.x - b.x, entry.at[1] + a.y - b.y]
       entry.el = up
       emitChanged(number, entry)
@@ -744,6 +800,7 @@ const boot = () => {
 
       entry.at = [entry.at[0] + a.x - b.x, entry.at[1] + a.y - b.y]
       entry.el = prev
+      entry.path = null
       emitChanged(number, entry)
     },
     forget(number) {
@@ -751,6 +808,8 @@ const boot = () => {
       soon()
     },
     find(marks) {
+      turn()
+
       for (const { number, path } of marks) {
         let el = null
 
@@ -758,7 +817,7 @@ const boot = () => {
           el = D.querySelector(path)
         } catch {}
 
-        kept.set(number, { el, was: [], at: [0, 0] })
+        kept.set(number, { el, path, was: [], at: [0, 0] })
       }
 
       last = ""
@@ -860,6 +919,7 @@ const boot = () => {
     },
   }
 
+  reportMeta()
   soon()
 }
 

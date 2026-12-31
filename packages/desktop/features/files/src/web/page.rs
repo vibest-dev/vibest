@@ -12,7 +12,7 @@ use vibest_client::store::{Page as StorePage, STORE};
 use vibest_kernel::App;
 use vibest_page::{Event, Page};
 use vibest_state::panel_state::PanelItem;
-use vibest_state::panel_tabs::{PanelFile, PanelTab};
+use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
 use vibest_ui::marks::{HoverTarget, Tool};
 use vibest_ui::parts::unread_tone;
 use vibest_ui::prose::selectable;
@@ -23,14 +23,15 @@ use super::bar;
 use super::field::{self, Settle};
 use super::marks::{self, PendingPicture};
 use super::protocol::{MarkSnapshot, Said, parse_said};
-use super::{WEB, key, shown};
+use super::remote::{self, WebSource};
+use super::{Key, WEB, key, shown};
 use crate::preview::Target;
 use crate::{PAGE, standalone};
 
 /// Isolated-world script injected into live HTML pages. `textOf` with its two tag sets is adapted from Prototypie,
 /// `apps/native/crates/proto-web/src/mac/annotate.js` at `fae719262` (MIT); changed to skip form fields, editable
 /// elements, and hidden nodes and to treat non-inline computed display values as block boundaries.
-const PAGE_SCRIPT: &str = include_str!("page.js");
+pub(super) const PAGE_SCRIPT: &str = include_str!("page.js");
 
 /// The room the page is in, whose size says what is seen of it.
 pub(super) const ROOM: &str = "page-room";
@@ -52,21 +53,29 @@ pub(super) enum Phase {
     Failed(Problem),
 }
 
+/// Whether a live page serves confined local files or a remote web address.
+pub(super) enum Source {
+    File {
+        file: PanelFile,
+        entry: String,
+        files: Box<PageFiles>,
+    },
+    Web(WebSource),
+}
+
 /// A live page currently mounted for one preview target.
 pub(super) struct Live {
-    pub(super) file: PanelFile,
+    pub(super) source: Source,
     pub(super) review_key: String,
     /// Per-target and per-review key for unfinished drag drafts in `vibest_ui::marks::DRAFTS`.
     pub(super) draft_key: String,
-    entry: String,
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub(super) slot: NativeView,
     pub(super) page: Page,
-    files: PageFiles,
     /// The look, palette, zoom, and viewport size last sent to the web view.
     pub(super) worn: RefCell<Option<Worn>>,
     /// True only once the current load's entry file succeeded, so an empty 404 `Event::Loaded` never clears an error.
-    entry_ok: bool,
+    pub(super) entry_ok: bool,
     /// True once the page has finished loading at least once (preserved across in-place reloads to avoid flicker).
     pub(super) is_settled: bool,
     pub(super) phase: Phase,
@@ -83,7 +92,54 @@ pub(super) struct Live {
     /// Pending `page.picture()` snapshots in FIFO order.
     pub(super) pictured: VecDeque<PendingPicture>,
     /// `Asked` and `Loaded` events that arrived alongside a background picture drain and wait until the page is shown.
-    deferred: Vec<Event>,
+    pub(super) deferred: Vec<Event>,
+}
+
+impl Live {
+    pub(super) fn file(&self) -> Option<&PanelFile> {
+        match &self.source {
+            Source::File { file, .. } => Some(file),
+            Source::Web(_) => None,
+        }
+    }
+
+    pub(super) fn is_web(&self) -> bool {
+        matches!(self.source, Source::Web(_))
+    }
+
+    pub(super) fn web_url(&self) -> Option<&str> {
+        match &self.source {
+            Source::Web(web) => Some(&web.url),
+            Source::File { .. } => None,
+        }
+    }
+
+    pub(super) fn comment_label(&self) -> String {
+        match &self.source {
+            Source::File { file, .. } => file_name(&file.path).into(),
+            Source::Web(web) => web.canonical_url.clone(),
+        }
+    }
+
+    fn scroll_key(&self) -> Key {
+        match &self.source {
+            Source::File { file, .. } => key(file),
+            Source::Web(web) => (None, web.canonical_url.clone()),
+        }
+    }
+
+    fn set_visible(&mut self, visible: bool) {
+        if let Source::File { files, .. } = &mut self.source {
+            files.set_visible(visible);
+        }
+    }
+
+    fn has_source_news(&self) -> bool {
+        match &self.source {
+            Source::File { files, .. } => files.has_news(),
+            Source::Web(web) => web.has_news(),
+        }
+    }
 }
 
 /// How the page is drawn: its composited screenshots follow these too.
@@ -96,7 +152,7 @@ pub(super) struct Worn {
 }
 
 struct MarkUpdate {
-    file: PanelFile,
+    review_key: String,
     snap: MarkSnapshot,
     is_change: bool,
 }
@@ -127,12 +183,12 @@ fn unmount(app: &mut App, id: Target) {
         field::settle(app, id, Settle::Leave);
         app[&WEB].mounted.remove(&id);
         if let Some(live) = app[&WEB].live.get_mut(&id) {
-            live.files.set_visible(false);
+            live.set_visible(false);
         }
     }
 }
 
-pub(super) fn poll(app: &mut App, ids: &[Target], tx: &mut Tx) -> bool {
+pub(super) fn poll(app: &mut App, ids: &[Target], now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     let stale: Vec<Target> = app[&WEB].live.keys().copied().filter(|id| !ids.contains(id)).collect();
     for id in stale {
@@ -142,7 +198,7 @@ pub(super) fn poll(app: &mut App, ids: &[Target], tx: &mut Tx) -> bool {
     app[&WEB].mounted.retain(|id, _| ids.contains(id));
     for id in ids.iter().copied() {
         changed |= sync_target(app, id);
-        changed |= hear(app, id, is_drawn(app, id), tx);
+        changed |= hear(app, id, is_drawn(app, id), now, tx);
     }
     changed
 }
@@ -153,13 +209,12 @@ fn create_live(app: &App, id: Target, file: PanelFile) -> Option<Live> {
     let review_key = id.review_key_for(app, &file);
     let entry = folder_of(&file).1.to_owned();
     let draft_key = marks::draft_key(id, &review_key);
+    let files = Box::new(PageFiles::new(&app[&STORE], &file));
     page.open(&entry);
     Some(Live {
-        files: PageFiles::new(&app[&STORE], &file),
-        file,
+        source: Source::File { file, entry, files },
         review_key,
         draft_key,
-        entry,
         slot,
         page,
         worn: RefCell::new(None),
@@ -176,7 +231,7 @@ fn create_live(app: &App, id: Target, file: PanelFile) -> Option<Live> {
     })
 }
 
-fn drop_live(app: &mut App, id: Target) -> bool {
+pub(super) fn drop_live(app: &mut App, id: Target) -> bool {
     field::settle(app, id, Settle::Leave);
     let Some(mut live) = app[&WEB].live.remove(&id) else {
         return false;
@@ -188,22 +243,23 @@ fn drop_live(app: &mut App, id: Target) -> bool {
     true
 }
 
-/// Aligns `live[id]` with `shown(app, id)` only while drawn; an undrawn target is paused without asking for its
-/// preview or panel place.
+/// Aligns `live[id]` with `shown(app, id)` or `standalone::web_target(app)` only while drawn; an undrawn target is
+/// paused without asking for its preview or panel place.
 fn sync_target(app: &mut App, id: Target) -> bool {
     if !is_drawn(app, id) {
         if let Some(live) = app[&WEB].live.get_mut(&id) {
-            live.files.set_visible(false);
+            live.set_visible(false);
         }
         return false;
     }
+    if let Some(changed) = remote::sync_web(app, id) {
+        return changed;
+    }
     let wanted = shown(app, id);
     let matches_current = match (&wanted, app[&WEB].live.get(&id)) {
-        (Some(wanted), Some(live)) => {
-            wanted.same(&live.file)
-                && wanted.project == live.file.project
-                && live.review_key == id.review_key_for(app, wanted)
-        }
+        (Some(wanted), Some(live)) => live.file().is_some_and(|file| {
+            wanted.same(file) && wanted.project == file.project && live.review_key == id.review_key_for(app, wanted)
+        }),
         (None, None) => true,
         _ => false,
     };
@@ -220,34 +276,36 @@ fn sync_target(app: &mut App, id: Target) -> bool {
         };
     }
     if let Some(live) = app[&WEB].live.get_mut(&id) {
-        live.files.set_visible(true);
+        live.set_visible(true);
     }
     changed
 }
 
 /// Processes file and page callbacks when `drawn`, or drains only pending screenshot / mark-snapshot callbacks when
 /// off-screen while deferring `Asked` and `Loaded` until the page is shown again.
-fn hear(app: &mut App, id: Target, drawn: bool, tx: &mut Tx) -> bool {
+fn hear(app: &mut App, id: Target, drawn: bool, now: f64, tx: &mut Tx) -> bool {
     let has_news = {
         let webs = &app[&WEB];
         webs.live.get(&id).is_some_and(|live| {
             if drawn {
-                !live.deferred.is_empty() || live.page.has_events() || live.files.has_news()
+                !live.deferred.is_empty() || live.page.has_events() || live.has_source_news()
             } else {
                 marks::has_pending_pictures(&webs.marks, live) && live.page.has_events()
             }
         })
     };
     if !has_news {
-        return false;
+        return remote::check_timeout(app, id, drawn, now, tx);
     }
     let mut links = vec![];
     let mut resolved_links = vec![];
     let mut reloaded_slot = false;
     let mut mark_updates: Vec<MarkUpdate> = vec![];
-    let mut missed_marks: Vec<(PanelFile, u64)> = vec![];
+    let mut missed_marks: Vec<(String, u64)> = vec![];
+    let mut web_navs: Vec<(String, Option<String>, bool)> = vec![];
+    let mut web_asks: Vec<(u64, String)> = vec![];
     let mut places_changed = false;
-    let mut loaded_file: Option<PanelFile> = None;
+    let mut loaded = false;
     let mut animate = false;
 
     {
@@ -256,64 +314,62 @@ fn hear(app: &mut App, id: Target, drawn: bool, tx: &mut Tx) -> bool {
             return false;
         };
         if drawn {
-            for (number, path, result) in live.files.take() {
-                let is_entry = path == live.entry;
-                match result {
-                    ReadResult::Ready(bytes) => {
-                        if is_entry {
-                            live.entry_ok = true;
+            let mut fail_pics = false;
+            match &mut live.source {
+                Source::File { entry, files, .. } => {
+                    for (number, path, result) in files.take() {
+                        let is_entry = path == *entry;
+                        match result {
+                            ReadResult::Ready(bytes) => {
+                                if is_entry {
+                                    live.entry_ok = true;
+                                }
+                                live.page.answer(number, Some((path.as_str(), &bytes)));
+                            }
+                            ReadResult::TooLarge | ReadResult::Missing | ReadResult::Unread(_) => {
+                                if is_entry {
+                                    let problem = match result {
+                                        ReadResult::TooLarge => {
+                                            Problem::Message("This page is too large to preview (8 MB or more)".into())
+                                        }
+                                        ReadResult::Missing => {
+                                            Problem::Unread("Cannot preview this file (it cannot be read)".into())
+                                        }
+                                        ReadResult::Unread(why) => Problem::Unread(why),
+                                        ReadResult::Ready(_) => unreachable!(),
+                                    };
+                                    live.entry_ok = false;
+                                    live.phase = Phase::Failed(problem);
+                                    fail_pics = true;
+                                    files.loaded();
+                                }
+                                live.page.answer(number, None);
+                            }
                         }
-                        live.page.answer(number, Some((path.as_str(), &bytes)));
                     }
-                    ReadResult::TooLarge => {
-                        if is_entry {
-                            live.entry_ok = false;
-                            live.phase = Phase::Failed(Problem::Message(
-                                "This page is too large to preview (8 MB or more)".into(),
-                            ));
-                            marks::fail_pending_pictures(&mut webs.marks, live);
-                            live.files.loaded();
+                    resolved_links.extend(files.take_links());
+                    if files.have_changed() {
+                        live.entry_ok = false;
+                        live.phase = Phase::Loading;
+                        live.over = None;
+                        files.reloading();
+                        if live.is_settled {
+                            live.page.reload();
+                        } else {
+                            live.page.open(entry);
                         }
-                        live.page.answer(number, None);
-                    }
-                    ReadResult::Missing => {
-                        if is_entry {
-                            live.entry_ok = false;
-                            live.phase =
-                                Phase::Failed(Problem::Unread("Cannot preview this file (it cannot be read)".into()));
-                            marks::fail_pending_pictures(&mut webs.marks, live);
-                            live.files.loaded();
+                        if id == Target::Slot {
+                            reloaded_slot = true;
                         }
-                        live.page.answer(number, None);
-                    }
-                    ReadResult::Unread(why) => {
-                        if is_entry {
-                            live.entry_ok = false;
-                            live.phase = Phase::Failed(Problem::Unread(why));
-                            marks::fail_pending_pictures(&mut webs.marks, live);
-                            live.files.loaded();
-                        }
-                        live.page.answer(number, None);
                     }
                 }
+                Source::Web(web) => web.drain_fetches(&live.page),
             }
-            resolved_links.extend(live.files.take_links());
-            if live.files.have_changed() {
-                live.entry_ok = false;
-                live.phase = Phase::Loading;
-                live.over = None;
-                live.files.reloading();
-                if live.is_settled {
-                    live.page.reload();
-                } else {
-                    live.page.open(&live.entry);
-                }
-                if id == Target::Slot {
-                    reloaded_slot = true;
-                }
+            if fail_pics {
+                marks::fail_pending_pictures(&mut webs.marks, live);
             }
         }
-        let scroll = webs.scroll.entry(key(&live.file)).or_default();
+        let scroll = webs.scroll.entry(live.scroll_key()).or_default();
         let events = if drawn {
             std::mem::take(&mut live.deferred)
         } else {
@@ -324,18 +380,42 @@ fn hear(app: &mut App, id: Target, drawn: bool, tx: &mut Tx) -> bool {
         for event in events {
             match event {
                 Event::Asked { .. } | Event::Loaded if !drawn => live.deferred.push(event),
-                Event::Asked { id, path } => live.files.read(id, path),
+                Event::Asked { id: req_id, path } => match &mut live.source {
+                    Source::File { files, .. } => files.read(req_id, path),
+                    Source::Web(_) => web_asks.push((req_id, path)),
+                },
+                Event::Started(url) if drawn => {
+                    if let Source::Web(web) = &mut live.source {
+                        web.on_started(url, now, tx);
+                    }
+                }
+                Event::Navigated { url, title } if drawn && live.is_web() => web_navs.push((url, title, false)),
+                Event::Cancelled => {
+                    if let Source::Web(web) = &mut live.source {
+                        web.mark_done();
+                    }
+                }
+                Event::Started(_) | Event::Navigated { .. } => {}
                 Event::Loaded => {
-                    if !live.entry_ok {
-                        continue;
+                    match &mut live.source {
+                        Source::File { files, .. } => {
+                            if !live.entry_ok {
+                                continue;
+                            }
+                            files.loaded();
+                        }
+                        Source::Web(web) => {
+                            live.entry_ok = true;
+                            web.mark_done();
+                        }
                     }
                     live.phase = Phase::Loaded;
                     live.is_settled = true;
                     live.over = None;
-                    live.files.loaded();
-                    loaded_file = Some(live.file.clone());
+                    loaded = true;
                     let [x, y] = *scroll;
-                    if (x, y) != (0.0, 0.0) {
+                    // An anchor in the address wins over the place the reader had scrolled to.
+                    if (x, y) != (0.0, 0.0) && !live.web_url().is_some_and(|url| url.contains('#')) {
                         live.page.run(&format!("vibest.restore({x}, {y})"));
                     }
                 }
@@ -344,13 +424,21 @@ fn hear(app: &mut App, id: Target, drawn: bool, tx: &mut Tx) -> bool {
                     live.entry_ok = false;
                     live.phase = Phase::Failed(Problem::Unread(why));
                     marks::fail_pending_pictures(&mut webs.marks, live);
-                    live.files.loaded();
+                    match &mut live.source {
+                        Source::File { files, .. } => files.loaded(),
+                        Source::Web(web) => {
+                            live.is_settled = false;
+                            if let Some(pending) = web.on_failed() {
+                                web_navs.push((pending, None, false));
+                            }
+                        }
+                    }
                 }
                 Event::Said(words) => match parse_said(&words) {
                     Some(Said::Kept(snap)) => {
                         live.view = snap.view.or(live.view);
                         mark_updates.push(MarkUpdate {
-                            file: live.file.clone(),
+                            review_key: live.review_key.clone(),
                             snap,
                             is_change: false,
                         });
@@ -359,14 +447,14 @@ fn hear(app: &mut App, id: Target, drawn: bool, tx: &mut Tx) -> bool {
                     Some(Said::Changed(snap)) => {
                         live.view = snap.view.or(live.view);
                         mark_updates.push(MarkUpdate {
-                            file: live.file.clone(),
+                            review_key: live.review_key.clone(),
                             snap,
                             is_change: true,
                         });
                         animate = true;
                     }
                     Some(Said::Missed { number }) => {
-                        missed_marks.push((live.file.clone(), number));
+                        missed_marks.push((live.review_key.clone(), number));
                         animate = true;
                     }
                     Some(Said::Over { target }) if drawn => {
@@ -387,24 +475,33 @@ fn hear(app: &mut App, id: Target, drawn: bool, tx: &mut Tx) -> bool {
                         }
                     }
                     Some(Said::Link { href }) if drawn => links.push(href),
+                    Some(Said::Meta { url, title }) if drawn && live.is_web() => {
+                        web_navs.push((url, title, true));
+                    }
                     _ => {}
                 },
             }
         }
     }
 
-    if loaded_file.is_some()
-        && let Some(review_key) = app[&WEB].live.get(&id).map(|live| live.review_key.clone())
-    {
+    remote::start_fetches(app, id, web_asks);
+
+    for (url, title, is_spa) in web_navs {
+        if remote::apply_navigation(app, id, url, title, is_spa) {
+            loaded = true;
+        }
+    }
+
+    if loaded && let Some(review_key) = app[&WEB].live.get(&id).map(|live| live.review_key.clone()) {
         marks::find_on_load(app, id, &review_key);
     }
     for update in mark_updates {
-        marks::on_mark_snapshot(app, id, &update.file, update.snap, update.is_change);
+        marks::on_mark_snapshot(app, id, &update.review_key, update.snap, update.is_change);
         places_changed = true;
     }
-    for (file, mark_id) in missed_marks {
+    for (review_key, mark_id) in missed_marks {
         if drawn {
-            marks::on_missed(app, id, &file, mark_id, tx);
+            marks::on_missed(app, id, &review_key, mark_id, tx);
             places_changed = true;
         } else {
             marks::fail_picture(&mut app[&WEB].marks, mark_id);
@@ -430,25 +527,35 @@ fn hear(app: &mut App, id: Target, drawn: bool, tx: &mut Tx) -> bool {
     for path in resolved_links {
         open_resolved_link(app, id, path);
     }
+    let _ = remote::check_timeout(app, id, drawn, now, tx);
     true
 }
 
 /// External links open in the default browser; internal folder links are checked with the same confinement check as
 /// reading and watching before opening.
 fn follow_link(app: &mut App, id: Target, url: &str, tx: &mut Tx) {
+    // A web page has no folder: nothing it links to is read from the project.
+    if app[&WEB].live.get(&id).is_some_and(Live::is_web) {
+        if vibest_page::opens_outside(url) {
+            vibest_ui::prose::open_url(app, url, tx);
+        }
+        return;
+    }
     if url.starts_with("http://") || url.starts_with("https://") || url.starts_with("mailto:") {
         return vibest_ui::prose::open_url(app, url, tx);
     }
     let Some(path) = vibest_page::path_of(url).filter(|path| is_inside(path)) else {
         return;
     };
-    if let Some(live) = app[&WEB].live.get_mut(&id) {
-        live.files.resolve_link(path);
+    if let Some(live) = app[&WEB].live.get_mut(&id)
+        && let Source::File { files, .. } = &mut live.source
+    {
+        files.resolve_link(path);
     }
 }
 
 fn open_resolved_link(app: &mut App, id: Target, path: String) {
-    let Some(file) = app[&WEB].live.get(&id).map(|live| live.file.clone()) else {
+    let Some(file) = app[&WEB].live.get(&id).and_then(Live::file).cloned() else {
         return;
     };
     let next = PanelFile { path, ..file };
@@ -472,10 +579,14 @@ pub(crate) fn view(
     if !super::is_shown(app, id) {
         return None;
     }
+    let is_web = id == Target::Slot && standalone::is_web(app);
     let inner = match app[&WEB].live.get(&id) {
-        None => loading_message(p),
+        None => loading_message(is_web, p),
         Some(live) => match &live.phase {
-            Phase::Failed(problem) => problem_message(app, live, problem, p),
+            Phase::Failed(problem) => match live.web_url() {
+                Some(url) => remote::error_view(url.to_owned(), p, k),
+                None => problem_message(app, live, problem, p),
+            },
             Phase::Loading | Phase::Loaded => {
                 let size = cx.layout_size(&id.key(ROOM)).unwrap_or_default();
                 let worn = Worn {
@@ -526,7 +637,8 @@ pub(crate) fn view(
     )
 }
 
-fn loading_message(p: &Palette) -> El {
+fn loading_message(is_web: bool, p: &Palette) -> El {
+    let words = if is_web { "Loading page…" } else { "Loading file…" };
     col()
         .key("file-message")
         .w_full()
@@ -535,18 +647,15 @@ fn loading_message(p: &Palette) -> El {
         .min_h(0.0)
         .padding(EDGE)
         .child(selectable(
-            text("Loading file…")
-                .font(TEXT_SM)
-                .color(p.muted_foreground)
-                .wrap()
-                .w_full(),
+            text(words).font(TEXT_SM).color(p.muted_foreground).wrap().w_full(),
         ))
 }
 
 fn problem_message(app: &App, live: &Live, problem: &Problem, p: &Palette) -> El {
+    let on = live.file().and_then(|file| file.on.as_deref());
     let tone = match problem {
         Problem::Message(_) => p.muted_foreground,
-        Problem::Unread(_) => unread_tone(app[&STORE].is_away(live.file.on.as_deref()), p),
+        Problem::Unread(_) => unread_tone(app[&STORE].is_away(on), p),
     };
     let words = match problem {
         Problem::Message(words) | Problem::Unread(words) => words.as_str(),
@@ -576,6 +685,11 @@ fn body(id: Target, live: &Live, size: [f32; 2], p: &Palette) -> El {
         .native_view_under(&live.slot);
     let host = if live.pointing { host.inert() } else { host };
     let loading = (!live.is_settled).then(|| {
+        let words = if live.is_web() {
+            "Loading page…"
+        } else {
+            "Loading file…"
+        };
         col()
             .key("file-message")
             .absolute(0.0, 0.0)
@@ -583,11 +697,7 @@ fn body(id: Target, live: &Live, size: [f32; 2], p: &Palette) -> El {
             .fill(p.background)
             .padding(EDGE)
             .child(selectable(
-                text("Loading file…")
-                    .font(TEXT_SM)
-                    .color(p.muted_foreground)
-                    .wrap()
-                    .w_full(),
+                text(words).font(TEXT_SM).color(p.muted_foreground).wrap().w_full(),
             ))
     });
     col().w_full().h_full().child(host).children(loading)
@@ -599,8 +709,11 @@ fn body(id: Target, live: &Live, _size: [f32; 2], p: &Palette) -> El {
     use vibest_ui::parts::card;
     use vibest_ui::style::{INLINE_GAP, TEXT_XS};
 
+    if live.is_web() {
+        return remote::stand_in_body(id, live, p);
+    }
     if !live.is_settled {
-        return loading_message(p);
+        return loading_message(false, p);
     }
     let snap = live.page.stand_in();
     let heading = snap.title.as_deref().unwrap_or(snap.path.as_str()).to_owned();

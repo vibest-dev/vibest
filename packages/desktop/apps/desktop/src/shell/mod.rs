@@ -138,6 +138,7 @@ pub(crate) fn build(started: Started) -> App {
     let viewers = vibest_feature_hub::Viewers {
         sync_file: vibest_feature_files::sync_standalone,
         take_navigated_file: vibest_feature_files::standalone_take_navigated,
+        web_meta: vibest_feature_files::standalone_web_meta,
         view_file: vibest_feature_files::view_standalone,
         file_comment_button: vibest_feature_files::standalone_comment_button,
         flush_file_comments: vibest_feature_files::flush_standalone_comments,

@@ -12,20 +12,24 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use rune::{NativeView, Waker, encode_png_rgba8};
 
-use self::html::{FixtureElement, elements_of, links_of, local_assets, test_fail, title_of};
+use self::html::{
+    FixtureElement, elements_of, html_title_of, links_of, local_assets, test_fail, title_of, web_links_of,
+};
 use self::parse::{
     json_escape, parse_find, parse_four_f32, parse_keep, parse_keep_drawn, parse_one_u64, parse_reveal, parse_str_arg,
     parse_two_f32,
 };
-use crate::Event;
+use crate::{Event, Mode, allows_web_navigation, is_http_url, opens_outside};
 
 /// Snapshot rendered by the plain stand-in box on Linux in developer-tools builds.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct StandIn {
+    pub mode: Mode,
     pub path: String,
     pub title: Option<String>,
     pub files: Vec<String>,
     pub links: Vec<(String, String)>,
+    pub web_links: Vec<(String, String, bool)>,
     pub loaded: bool,
     pub reloads: u32,
     pub pictures: u32,
@@ -39,6 +43,7 @@ struct KeptEntry {
 }
 
 struct State {
+    mode: Mode,
     wake: Waker,
     events: Vec<Event>,
     next_id: u64,
@@ -47,6 +52,7 @@ struct State {
     title: Option<String>,
     files: Vec<String>,
     links: Vec<(String, String)>,
+    web_links: Vec<(String, String, bool)>,
     elements: Vec<FixtureElement>,
     /// Marked elements keyed by mark number.
     kept: BTreeMap<u64, KeptEntry>,
@@ -368,9 +374,18 @@ impl Page {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub fn new(_: &NativeView, _: &str, wake: Waker) -> Option<Self> {
+    pub fn new(slot: &NativeView, script: &str, wake: Waker) -> Option<Self> {
+        Self::create(slot, script, wake, Mode::Local)
+    }
+
+    pub fn new_web(slot: &NativeView, script: &str, wake: Waker) -> Option<Self> {
+        Self::create(slot, script, wake, Mode::Web)
+    }
+
+    fn create(_: &NativeView, _: &str, wake: Waker, mode: Mode) -> Option<Self> {
         Some(Self {
             state: Arc::new(Mutex::new(State {
+                mode,
                 wake,
                 events: vec![],
                 next_id: 0,
@@ -379,6 +394,7 @@ impl Page {
                 title: None,
                 files: vec![],
                 links: vec![],
+                web_links: vec![],
                 elements: vec![],
                 kept: BTreeMap::new(),
                 hovered: None,
@@ -394,20 +410,24 @@ impl Page {
 
     pub fn open(&self, path: &str) {
         let mut state = self.lock();
-        state.showing = path.to_owned();
-        state.pending.clear();
-        state.title = None;
-        state.files.clear();
-        state.links.clear();
-        state.elements.clear();
-        state.kept.clear();
-        state.hovered = None;
-        state.loaded = false;
-        state.failed = false;
-        state.reloads = 0;
-        state.pictures = 0;
-        state.scroll = [0.0, 0.0];
+        state.reset(path);
         state.ask(path.to_owned(), true);
+    }
+
+    pub fn open_url(&self, url: &str) {
+        let mut state = self.lock();
+        if !is_http_url(url) {
+            state.failed = true;
+            state.tell(Event::Failed("This page did not open.".into()));
+            return;
+        }
+        state.reset(url);
+        state.tell(Event::Started(Some(url.to_owned())));
+        state.ask(url.to_owned(), true);
+    }
+
+    pub fn stop(&self) {
+        self.lock().pending.clear();
     }
 
     pub fn reload(&self) {
@@ -416,16 +436,12 @@ impl Page {
         if path.is_empty() {
             return;
         }
-        state.pending.clear();
-        state.files.clear();
-        state.links.clear();
-        state.elements.clear();
-        state.kept.clear();
-        state.hovered = None;
-        state.loaded = false;
-        state.failed = false;
-        state.reloads += 1;
-        state.scroll = [0.0, 0.0];
+        let reloads = state.reloads + 1;
+        state.reset(&path);
+        state.reloads = reloads;
+        if state.mode == Mode::Web {
+            state.tell(Event::Started(Some(path.clone())));
+        }
         state.ask(path, true);
     }
 
@@ -434,6 +450,40 @@ impl Page {
         let Some(req) = state.pending.remove(&id) else {
             return;
         };
+        if state.mode == Mode::Web {
+            match file {
+                Some((path, bytes)) if req.is_entry => {
+                    let html = String::from_utf8_lossy(bytes);
+                    if let Some(reason) = test_fail(&html) {
+                        state.pending.clear();
+                        state.failed = true;
+                        state.tell(Event::Failed(reason));
+                        return;
+                    }
+                    let url = if is_http_url(path) {
+                        path.to_owned()
+                    } else {
+                        state.showing.clone()
+                    };
+                    let title = html_title_of(&html);
+                    state.showing = url.clone();
+                    state.title = title.clone();
+                    state.web_links = web_links_of(&url, &html);
+                    state.links = state.web_links.iter().map(|(l, h, _)| (l.clone(), h.clone())).collect();
+                    state.elements = elements_of(&html);
+                    state.loaded = true;
+                    state.tell(Event::Navigated { url, title });
+                    state.tell(Event::Loaded);
+                }
+                None if req.is_entry => {
+                    state.pending.clear();
+                    state.failed = true;
+                    state.tell(Event::Failed("This page did not open.".into()));
+                }
+                _ => {}
+            }
+            return;
+        }
         match file {
             Some((path, bytes)) => {
                 if !state.files.iter().any(|existing| existing == path) {
@@ -651,19 +701,74 @@ impl Page {
             .tell(Event::Said(format!(r#"{{"t":"link","href":"{escaped}"}}"#)));
     }
 
+    /// A press on a link of a `Mode::Web` stand-in page: what `page.js` reports to the app, and what the view does itself.
+    pub fn click_web_link(&self, href: &str, new_window: bool) {
+        if opens_outside(href) && (new_window || !is_http_url(href)) {
+            return self.click_link(href);
+        }
+        if !allows_web_navigation(href, true, new_window, false) {
+            return;
+        }
+        let same_doc = {
+            let state = self.lock();
+            let cur = state.showing.split('#').next().unwrap_or_default();
+            let next = href.split('#').next().unwrap_or_default();
+            !cur.is_empty() && cur == next
+        };
+        if same_doc {
+            let mut state = self.lock();
+            state.showing = href.to_owned();
+            let title = state.title.clone();
+            state.tell(Event::Navigated {
+                url: href.to_owned(),
+                title,
+            });
+        } else {
+            self.open_url(href);
+        }
+    }
+
+    /// A load the view refused after it began, as for a link that answers with a download.
+    pub fn cancel_load(&self, url: &str) {
+        let mut state = self.lock();
+        state.tell(Event::Started(Some(url.to_owned())));
+        state.tell(Event::Cancelled);
+    }
+
     /// Snapshot of what the stand-in has loaded and kept, for drawing the plain box.
     pub fn stand_in(&self) -> StandIn {
         let state = self.lock();
         StandIn {
+            mode: state.mode,
             path: state.showing.clone(),
             title: state.title.clone(),
             files: state.files.clone(),
             links: state.links.clone(),
+            web_links: state.web_links.clone(),
             loaded: state.loaded,
             reloads: state.reloads,
             pictures: state.pictures,
             scroll: state.scroll,
         }
+    }
+}
+
+impl State {
+    fn reset(&mut self, path: &str) {
+        self.showing = path.to_owned();
+        self.pending.clear();
+        self.title = None;
+        self.files.clear();
+        self.links.clear();
+        self.web_links.clear();
+        self.elements.clear();
+        self.kept.clear();
+        self.hovered = None;
+        self.loaded = false;
+        self.failed = false;
+        self.reloads = 0;
+        self.pictures = 0;
+        self.scroll = [0.0, 0.0];
     }
 }
 

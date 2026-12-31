@@ -8,9 +8,11 @@ use rune::{Cursor, El, ScrollSpec, Tx, col, el, icon, row, text};
 use rune_kit::{Kit, popover};
 use vibest_client::exec::Exec;
 use vibest_client::preview::{Content, read_file};
-use vibest_client::store::{AskKey, STORE, attention_review_key};
+use vibest_client::store::{AskKey, STORE, attention_review_key, attention_web_review_key};
 use vibest_kernel::App;
-use vibest_state::attention_links::{AttentionLink, AttentionLinkKind};
+use vibest_state::attention_links::{
+    AttentionLink, AttentionLinkKind, canonical_web_url, is_web_url, web_display_name,
+};
 use vibest_state::comments::{
     Anchor, Comment, GONE_PART, attention_file_comments_message, distinct_file_names, format_line_range, short_quote,
 };
@@ -31,10 +33,16 @@ use super::state::{Place, clean_link_target, known_roots, relative_in_roots, wai
 const MIN_LIST_W: f32 = 180.0;
 const MIN_LIST_H: f32 = 80.0;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum OpenedSource {
+    File(PanelFile),
+    Web(String),
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct OpenedPage {
     pub review_key: String,
-    pub file: PanelFile,
+    pub source: OpenedSource,
     pub link: Option<AttentionLink>,
 }
 
@@ -50,14 +58,14 @@ pub(crate) struct CardComment {
     pub number: usize,
     pub text: String,
     pub subtitle: String,
-    pub file: PanelFile,
+    pub source: OpenedSource,
     pub link: Option<AttentionLink>,
 }
 
 pub(crate) struct CollectedPage {
     pub review_key: String,
     pub label: String,
-    pub file: PanelFile,
+    pub source: OpenedSource,
     pub loaded_text: Option<(String, Option<String>)>,
     pub comments: Vec<(Comment, bool)>,
 }
@@ -94,31 +102,74 @@ pub(crate) fn is_gone(app: &App, mark_id: u64) -> bool {
 /// Records the link and resolved file for a page opened from `ask` so multi-page comments stay ordered and jumpable.
 pub(crate) fn record_opened_page(app: &mut App, ask: &AskKey, file: &PanelFile, link: &AttentionLink) {
     let review_key = attention_review_key(ask, file);
-    let pages = app[&ATTENTION].opened_pages.entry(ask.clone()).or_default();
-    if let Some(existing) = pages.iter_mut().find(|page| page.review_key == review_key) {
-        existing.file = file.clone();
-        existing.link = Some(link.clone());
-    } else {
-        pages.push(OpenedPage {
-            review_key,
-            file: file.clone(),
-            link: Some(link.clone()),
-        });
-    }
+    record_opened_source(
+        app,
+        ask,
+        review_key,
+        OpenedSource::File(file.clone()),
+        Some(link.clone()),
+    );
 }
 
 /// Records a file reached by following an in-page link inside Attention's viewer, preserving any original question
 /// link if that file was previously opened from the question.
 pub(crate) fn record_navigated_page(app: &mut App, ask: &AskKey, file: &PanelFile) -> Option<AttentionLink> {
     let review_key = attention_review_key(ask, file);
+    record_navigated_source(app, ask, review_key, OpenedSource::File(file.clone()))
+}
+
+/// Records a web address opened from a question link so multi-page comments stay ordered and jumpable.
+pub(crate) fn record_opened_web_page(app: &mut App, ask: &AskKey, url: &str, link: &AttentionLink) {
+    let review_key = attention_web_review_key(ask, url);
+    record_opened_source(
+        app,
+        ask,
+        review_key,
+        OpenedSource::Web(canonical_web_url(url)),
+        Some(link.clone()),
+    );
+}
+
+/// Records a web address reached by following a link inside Attention's web view, preserving any original question link.
+pub(crate) fn record_navigated_web_page(app: &mut App, ask: &AskKey, url: &str) -> Option<AttentionLink> {
+    let review_key = attention_web_review_key(ask, url);
+    record_navigated_source(app, ask, review_key, OpenedSource::Web(canonical_web_url(url)))
+}
+
+fn record_opened_source(
+    app: &mut App,
+    ask: &AskKey,
+    review_key: String,
+    source: OpenedSource,
+    link: Option<AttentionLink>,
+) {
     let pages = app[&ATTENTION].opened_pages.entry(ask.clone()).or_default();
     if let Some(existing) = pages.iter_mut().find(|page| page.review_key == review_key) {
-        existing.file = file.clone();
+        existing.source = source;
+        existing.link = link;
+    } else {
+        pages.push(OpenedPage {
+            review_key,
+            source,
+            link,
+        });
+    }
+}
+
+fn record_navigated_source(
+    app: &mut App,
+    ask: &AskKey,
+    review_key: String,
+    source: OpenedSource,
+) -> Option<AttentionLink> {
+    let pages = app[&ATTENTION].opened_pages.entry(ask.clone()).or_default();
+    if let Some(existing) = pages.iter_mut().find(|page| page.review_key == review_key) {
+        existing.source = source;
         return existing.link.clone();
     }
     pages.push(OpenedPage {
         review_key,
-        file: file.clone(),
+        source,
         link: None,
     });
     None
@@ -126,7 +177,7 @@ pub(crate) fn record_navigated_page(app: &mut App, ask: &AskKey, file: &PanelFil
 
 struct OrderedReview<'a> {
     review_key: String,
-    file: PanelFile,
+    source: OpenedSource,
     link: Option<AttentionLink>,
     review: &'a vibest_state::comments::Review,
 }
@@ -143,7 +194,7 @@ fn ordered_reviews<'a>(app: &'a App, ask: &AskKey) -> Vec<OrderedReview<'a>> {
             if let Some(&(_, _, _, review)) = raw.iter().find(|(key, ..)| *key == page.review_key) {
                 out.push(OrderedReview {
                     review_key: page.review_key.clone(),
-                    file: page.file.clone(),
+                    source: page.source.clone(),
                     link: page.link.clone(),
                     review,
                 });
@@ -154,14 +205,18 @@ fn ordered_reviews<'a>(app: &'a App, ask: &AskKey) -> Vec<OrderedReview<'a>> {
         if out.iter().any(|existing| existing.review_key == key) {
             continue;
         }
-        let file = PanelFile {
-            path: path.to_owned(),
-            on: on.map(str::to_owned),
-            ..PanelFile::default()
+        let source = if on.is_none() && is_web_url(path) {
+            OpenedSource::Web(canonical_web_url(path))
+        } else {
+            OpenedSource::File(PanelFile {
+                path: path.to_owned(),
+                on: on.map(str::to_owned),
+                ..PanelFile::default()
+            })
         };
         out.push(OrderedReview {
             review_key: key.to_owned(),
-            file,
+            source,
             link: None,
             review,
         });
@@ -169,14 +224,28 @@ fn ordered_reviews<'a>(app: &'a App, ask: &AskKey) -> Vec<OrderedReview<'a>> {
     out
 }
 
-/// All unsent comments across every HTML page, Markdown document, and code file opened from `ask`, numbered `1..=N`.
+/// All unsent comments across every HTML page, web page, Markdown document, and code file opened from `ask`, numbered
+/// `1..=N`.
 pub(crate) fn items(app: &App, ask: &AskKey) -> Vec<CardComment> {
     let reviews: Vec<_> = ordered_reviews(app, ask)
         .into_iter()
         .filter(|entry| entry.review.comments.iter().any(Comment::is_unsent))
         .collect();
-    let paths: Vec<&str> = reviews.iter().map(|entry| entry.file.path.as_str()).collect();
-    let labels = distinct_file_names(&paths);
+    let file_paths: Vec<&str> = reviews
+        .iter()
+        .filter_map(|entry| match &entry.source {
+            OpenedSource::File(file) => Some(file.path.as_str()),
+            OpenedSource::Web(_) => None,
+        })
+        .collect();
+    let mut file_names = distinct_file_names(&file_paths).into_iter();
+    let labels: Vec<String> = reviews
+        .iter()
+        .map(|entry| match &entry.source {
+            OpenedSource::File(_) => file_names.next().unwrap_or_default(),
+            OpenedSource::Web(url) => web_display_name(url),
+        })
+        .collect();
     let multi_page = reviews.len() > 1;
     let place_fn = app[&ATTENTION].viewers.map(|viewers| viewers.comment_place);
     let mut out = vec![];
@@ -218,7 +287,7 @@ pub(crate) fn items(app: &App, ask: &AskKey) -> Vec<CardComment> {
                 number,
                 text: comment.text.clone(),
                 subtitle,
-                file: entry.file.clone(),
+                source: entry.source.clone(),
                 link: entry.link.clone(),
             });
         }
@@ -226,7 +295,35 @@ pub(crate) fn items(app: &App, ask: &AskKey) -> Vec<CardComment> {
     out
 }
 
-fn answer_labels(app: &App, ask: &AskKey, entries: &[(&PanelFile, Option<&AttentionLink>)]) -> Vec<String> {
+fn answer_labels(app: &App, ask: &AskKey, entries: &[(&OpenedSource, Option<&AttentionLink>)]) -> Vec<String> {
+    let file_entries: Vec<(usize, &PanelFile, Option<&AttentionLink>)> = entries
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, (source, link))| match source {
+            OpenedSource::File(file) => Some((idx, file, *link)),
+            OpenedSource::Web(_) => None,
+        })
+        .collect();
+    let file_inputs: Vec<(&PanelFile, Option<&AttentionLink>)> =
+        file_entries.iter().map(|(_, file, link)| (*file, *link)).collect();
+    let file_labels = if file_inputs.is_empty() {
+        vec![]
+    } else {
+        file_answer_labels(app, ask, &file_inputs)
+    };
+    let mut out = vec![String::new(); entries.len()];
+    for ((idx, _, _), label) in file_entries.into_iter().zip(file_labels) {
+        out[idx] = label;
+    }
+    for (idx, (source, _)) in entries.iter().enumerate() {
+        if let OpenedSource::Web(url) = source {
+            out[idx] = canonical_web_url(url);
+        }
+    }
+    out
+}
+
+fn file_answer_labels(app: &App, ask: &AskKey, entries: &[(&PanelFile, Option<&AttentionLink>)]) -> Vec<String> {
     let waiting = app[&STORE].waiting().into_iter().find(|item| waiting_key(item) == *ask);
     let roots = known_roots(app, ask, waiting.as_ref());
     let question_targets: Vec<String> = waiting
@@ -328,19 +425,22 @@ pub(crate) fn collect_for_answer(app: &mut App, ask: &AskKey) -> Vec<CollectedPa
             (!unsent.is_empty()).then_some((entry, unsent))
         })
         .collect();
-    let label_inputs: Vec<(&PanelFile, Option<&AttentionLink>)> = raw
+    let label_inputs: Vec<(&OpenedSource, Option<&AttentionLink>)> = raw
         .iter()
-        .map(|(entry, _)| (&entry.file, entry.link.as_ref()))
+        .map(|(entry, _)| (&entry.source, entry.link.as_ref()))
         .collect();
     let labels = answer_labels(app, ask, &label_inputs);
     raw.into_iter()
         .zip(labels)
         .map(|((entry, unsent), label)| {
-            let text = loaded.and_then(|f| f(app, &entry.review_key));
+            let text = match &entry.source {
+                OpenedSource::File(_) => loaded.and_then(|f| f(app, &entry.review_key)),
+                OpenedSource::Web(_) => None,
+            };
             CollectedPage {
                 review_key: entry.review_key,
                 label,
-                file: entry.file,
+                source: entry.source,
                 loaded_text: text,
                 comments: unsent,
             }
@@ -353,11 +453,14 @@ pub(crate) fn collect_for_answer(app: &mut App, ask: &AskKey) -> Vec<CollectedPa
 pub(crate) async fn format_collected(exec: Exec, pages: &[CollectedPage]) -> String {
     let mut out = String::new();
     for page in pages {
-        let (body, doc): (Cow<'_, str>, Option<Cow<'_, str>>) = match &page.loaded_text {
-            Some((text, document)) => (Cow::Borrowed(text.as_str()), document.as_deref().map(Cow::Borrowed)),
-            None => match read_file(&exec, &page.file).await {
-                Content::Text { text, document } => (Cow::Owned(text), document.map(Cow::Owned)),
-                _ => (Cow::Borrowed(""), None),
+        let (body, doc): (Cow<'_, str>, Option<Cow<'_, str>>) = match &page.source {
+            OpenedSource::Web(_) => (Cow::Borrowed(""), None),
+            OpenedSource::File(file) => match &page.loaded_text {
+                Some((text, document)) => (Cow::Borrowed(text.as_str()), document.as_deref().map(Cow::Borrowed)),
+                None => match read_file(&exec, file).await {
+                    Content::Text { text, document } => (Cow::Owned(text), document.map(Cow::Owned)),
+                    _ => (Cow::Borrowed(""), None),
+                },
             },
         };
         let entries: Vec<(&Comment, bool)> = page.comments.iter().map(|(comment, gone)| (comment, *gone)).collect();
@@ -418,7 +521,7 @@ pub(crate) fn open_place(
     ask: &AskKey,
     review_key: String,
     comment_id: u64,
-    file: PanelFile,
+    source: OpenedSource,
     link: Option<AttentionLink>,
     tx: &mut Tx,
 ) {
@@ -432,7 +535,10 @@ pub(crate) fn open_place(
         super::fold_card_if_open(app, place);
         return;
     }
-    super::open_file(app, place, ask, file, link);
+    match source {
+        OpenedSource::File(file) => super::open_file(app, place, ask, file, link),
+        OpenedSource::Web(url) => super::open_web(app, place, ask, url, link),
+    }
     app[&ATTENTION].pending_reveal = Some(PendingReveal { review_key, comment_id });
 }
 
@@ -511,7 +617,7 @@ pub(crate) fn list_popover(
         let open_ask = ask.clone();
         let open_key = item.review_key.clone();
         let open_id = item.comment_id;
-        let open_file = item.file.clone();
+        let open_source = item.source.clone();
         let open_link = item.link.clone();
         let rem_place = place.clone();
         let rem_ask = ask.clone();
@@ -567,7 +673,7 @@ pub(crate) fn list_popover(
                     &open_ask,
                     open_key.clone(),
                     open_id,
-                    open_file.clone(),
+                    open_source.clone(),
                     open_link.clone(),
                     tx,
                 );

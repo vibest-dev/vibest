@@ -172,7 +172,7 @@ fn open_content(
 
     match target {
         OpenTarget::Issue(at) => (viewers.view_issue)(app, cx, at, bottom_inset),
-        OpenTarget::File(_) => (viewers.view_file)(app, cx, bottom_inset),
+        OpenTarget::File(_) | OpenTarget::Web(_) => (viewers.view_file)(app, cx, bottom_inset),
         OpenTarget::Link(link) => match link.kind {
             AttentionLinkKind::Page | AttentionLinkKind::Picture | AttentionLinkKind::Document => {
                 let lookup = app[&ATTENTION]
@@ -195,7 +195,7 @@ fn open_content(
                 Some(at) => (viewers.view_issue)(app, cx, &at, bottom_inset),
                 None => stage_message(&format!("Cannot find {}.", link.name), p.muted_foreground),
             },
-            AttentionLinkKind::Web => col(),
+            AttentionLinkKind::Web => (viewers.view_file)(app, cx, bottom_inset),
         },
     }
 }

@@ -7,8 +7,11 @@
 use std::rc::Rc;
 
 use rune::{El, Tx, col, row, rule, text};
-use rune_kit::headless::select_option_key;
-use rune_kit::{ControlSize, Kit, NumberField, NumberFieldState, Select, SelectAppearance, SelectOption, Switch};
+use rune_kit::headless::{select_option_key, toggle_combobox};
+use rune_kit::{
+    Combobox, ComboboxOption, ControlSize, Kit, NumberField, NumberFieldState, Select, SelectAppearance, SelectOption,
+    Switch,
+};
 use vibest_client::settings::files::FILES;
 use vibest_client::settings::{Range, Settings};
 use vibest_kernel::App;
@@ -61,6 +64,8 @@ enum Control {
         chosen_label: String,
         options: Options,
         choose: Choose,
+        /// The list has a field to type in.
+        searched: bool,
     },
     Own(El),
 }
@@ -111,8 +116,17 @@ impl Row {
             chosen_label: chosen.1.into(),
             options: Rc::new(options),
             choose: Rc::new(choose),
+            searched: false,
         };
         Self::new(title, list)
+    }
+
+    /// A list too long to scroll through: it opens with a field to type in.
+    pub fn searched(mut self) -> Self {
+        if let Control::List { searched, .. } = &mut self.control {
+            *searched = true;
+        }
+        self
     }
 
     pub fn about(mut self, words: impl Into<String>) -> Self {
@@ -133,13 +147,32 @@ impl Row {
             chosen_label,
             options,
             choose,
+            searched,
         } = self.control
         {
+            let options = options(app);
+            if searched {
+                let options: Vec<ComboboxOption> = options
+                    .iter()
+                    .map(|(value, label)| ComboboxOption::new(value, label))
+                    .collect();
+                // It opens under the button of the list, which has the same key.
+                Combobox::new(self.key, &app[&OPEN].search, &options, |app: &mut App| {
+                    &mut app[&OPEN].search
+                })
+                .label(self.title)
+                .current(Some(&chosen))
+                .match_trigger_width()
+                .on_choose(move |app: &mut App, name: &str, tx: &mut Tx| choose(app, name, tx))
+                .build_overlay(&for_list(k), over);
+                return;
+            }
             list(
                 app,
                 (&self.key, &self.title),
                 (&chosen, &chosen_label),
-                &options(app),
+                &options,
+                false,
                 choose,
             )
             .build_overlay(&for_list(k), over);
@@ -325,8 +358,9 @@ fn control(app: &App, item: Row, k: &Kit) -> El {
             chosen,
             chosen_label,
             choose,
+            searched,
             ..
-        } => list(app, (&key, &title), (&chosen, &chosen_label), &[], choose)
+        } => list(app, (&key, &title), (&chosen, &chosen_label), &[], searched, choose)
             .build_trigger(k)
             .h(INPUT_HEIGHT),
         Control::Own(control) => control,
@@ -338,9 +372,12 @@ fn list(
     (key, title): (&str, &str),
     (chosen, chosen_label): (&str, &str),
     options: &[(String, String)],
+    searched: bool,
     choose: Choose,
 ) -> Select {
     let (of, now) = (key.to_string(), select_option_key(key, chosen));
+    let value = chosen.to_string();
+    let is_open = app[&OPEN].list.as_deref() == Some(key) && (!searched || app[&OPEN].search.is_open());
     Select::options(
         key,
         options.iter().map(|(value, label)| SelectOption::new(value, label)),
@@ -353,8 +390,14 @@ fn list(
     .match_trigger_width()
     .current(Some(chosen))
     .current_label(Some(chosen_label))
-    .open(app[&OPEN].list.as_deref() == Some(key))
+    .open(is_open)
     .on_toggle_tx(move |app: &mut App, tx: &mut Tx| {
+        if searched {
+            let open = &mut app[&OPEN];
+            open.list = Some(of.clone());
+            toggle_combobox(&mut open.search, Some(&value), &of, tx);
+            return;
+        }
         let list = &mut app[&OPEN].list;
         *list = match list.take() {
             Some(open) if open == of => None,
