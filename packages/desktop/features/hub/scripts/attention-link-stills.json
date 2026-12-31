@@ -303,6 +303,12 @@
       "type": "move",
       "key": "attention-dismiss",
       "wait_s": 2
+    },
+    {
+      "t": 9,
+      "type": "tap",
+      "key": "ses_000000000021FixtureFixture",
+      "wait_s": 2
     }
   ],
   "frames": {
@@ -318,10 +324,16 @@
     "7.7": [
       "any(.elements[]; .key == \"link-still\")",
       "any(.elements[]; .key == \"link-still-address\" and .text == \"Finisher\")",
-      "any(.elements[]; .text == \"The checkout sheet is ready to review.\")",
+      "any(.elements[]; (.path | contains(\"link-still\")) and .text == \"Pi\")",
+      "any(.elements[]; (.path | contains(\"link-still\")) and .text == \"Working\")",
+      "any(.elements[]; (.path | contains(\"link-still\")) and .text == \"The checkout sheet is ready to review.\")",
       "any(.elements[]; .key == \"ses_999999999999FixtureFixture\") | not"
     ],
     "8.5": ["any(.elements[]; .key == \"link-still\") | not"]
   },
-  "expect": ["any(.elements[]; .key == \"link-still\") | not"]
+  "expect": [
+    "any(.elements[]; .key == \"link-still\") | not",
+    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000021FixtureFixture\")",
+    "all(.elements[]; .key != \"attention-list\")"
+  ]
 }
