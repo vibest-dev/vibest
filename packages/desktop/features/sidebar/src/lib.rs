@@ -283,7 +283,9 @@ fn connection(line: ConnectionLine, k: &Kit) -> El {
         .shrink()
         .min_w(0.0)
         .center_y()
-        .on_press(|app: &mut App, tx: &mut Tx| app.run("settings.open:environments", tx))
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            app.run("settings.open:environments", tx);
+        })
         .children(before)
         .child(words(&line.name).truncate().shrink().min_w(0.0))
         .child(after)
