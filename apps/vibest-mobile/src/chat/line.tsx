@@ -4,7 +4,7 @@ import { useRouter } from "expo-router"
 import { memo } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
 
-import { Icon, ICONS } from "../icon.tsx"
+import { Icon } from "../icon.tsx"
 import { StatusDot } from "../marks.tsx"
 import { useNow } from "../now.ts"
 import { IOS } from "../platform.ts"
@@ -22,7 +22,7 @@ import { Fold, StepRow, Still } from "./step.tsx"
 
 function Thought() {
   return (
-    <Still icon={ICONS.thought} label="Thought">
+    <Still icon="lightbulb" label="Thought">
       Thought
     </Still>
   )
@@ -69,7 +69,7 @@ function Failed({ why }: { why: string }) {
 
   return (
     <View accessibilityRole="alert" style={[styles.failed, { backgroundColor: fill }]}>
-      <Icon color={text} name={ICONS.error} size={20} />
+      <Icon color={text} name="warning" size={20} />
       <View style={styles.failedText}>
         <Txt kind="label">Stopped with an error</Txt>
         <Txt selectable>{why}</Txt>
@@ -113,7 +113,7 @@ function Ended({ line }: { line: Extract<Line, { readonly type: "ended" }> }) {
           <Txt kind="small" style={styles.changesText}>
             {words}{" "}
           </Txt>
-          <Icon color={theme.faint} name={ICONS.chevron} size={13} />
+          <Icon color={theme.faint} name="chevron-right" size={13} />
         </Pressable>
       )}
       {line.answer === null ? null : <CopyButton label="Copy answer" text={line.answer} />}
@@ -128,7 +128,7 @@ function Publish() {
 
   return (
     <View style={styles.publish}>
-      <Button disabled={say === null} icon={ICONS.branch} kind="secondary" onPress={() => say?.(PUBLISH)} small>
+      <Button disabled={say === null} icon="git-branch" kind="secondary" onPress={() => say?.(PUBLISH)} small>
         {PUBLISH}
       </Button>
     </View>
@@ -158,12 +158,7 @@ function GroupLine({ row, title, looks }: { row: Row; title: string; looks: bool
   const { open, toggle } = useChatPlace()
 
   return (
-    <Fold
-      icon={looks ? ICONS.search : ICONS.waiting}
-      label={title}
-      onPress={() => toggle(row.key)}
-      open={open.has(row.key)}
-    >
+    <Fold icon={looks ? "search" : "clock"} label={title} onPress={() => toggle(row.key)} open={open.has(row.key)}>
       {title}
     </Fold>
   )

@@ -68,7 +68,7 @@ impl Store {
         let harness = self.start_harness(project)?;
         let (provider, model) = self.chosen.runs(&harness);
         let models = self.models.get(&(on, harness.clone(), None));
-        let models = models.map_or(&[][..], Vec::as_slice);
+        let models = models.map_or(&[][..], |known| known.list.as_slice());
         Some((starts(provider, model, models), models))
     }
 

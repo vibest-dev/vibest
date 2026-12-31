@@ -4,7 +4,6 @@ import { Keyboard, StyleSheet, View } from "react-native"
 import { KeyboardController, KeyboardEvents } from "react-native-keyboard-controller"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
-import { ICONS } from "./icon.tsx"
 import { IOS } from "./platform.ts"
 import { space, useTheme } from "./theme.ts"
 import { IconButton, Txt, useLargeText } from "./ui.tsx"
@@ -75,7 +74,7 @@ export function Sheet({
       <Txt accessibilityRole="header" kind="title" style={styles.title}>
         {title}
       </Txt>
-      <IconButton label="Close" name={ICONS.close} onPress={onClose} />
+      <IconButton label="Close" name="x" onPress={onClose} />
     </View>
   )
 

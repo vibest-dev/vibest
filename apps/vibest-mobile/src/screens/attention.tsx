@@ -6,7 +6,6 @@ import { AgentRow, LineRow } from "../agent-row.tsx"
 import { useDemoExit } from "../demo-mark.tsx"
 import { HeaderActions } from "../header-actions"
 import { askKey } from "../home.ts"
-import { ICONS } from "../icon.tsx"
 import { LastSeen } from "../last-seen-section.tsx"
 import { useRowLink } from "../list-place.ts"
 import { HarnessIcon, ProjectMark } from "../marks.tsx"
@@ -76,7 +75,7 @@ export function AttentionScreen() {
       {nothing && loading && state.note === "" ? <Loading /> : null}
       {nothing && !loading && state.note === "" ? (
         <EmptyState
-          icon={ICONS.answered}
+          icon="circle-check"
           text="Agents that need an answer from you, in any project, show up here."
           title="Nothing needs you"
         />

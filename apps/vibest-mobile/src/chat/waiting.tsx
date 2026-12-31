@@ -2,7 +2,7 @@ import { type Waiting as WaitingItem, waitingText, waitsFrom } from "@vibest/app
 import { useState } from "react"
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
 
-import { Icon, ICONS } from "../icon.tsx"
+import { Icon } from "../icon.tsx"
 import { radius, space, useTheme } from "../theme.ts"
 import { Button, Txt } from "../ui.tsx"
 import { LARGE_TYPE } from "./card.tsx"
@@ -61,7 +61,7 @@ function WaitingMessage({ message, disabled, onEdit, onNow }: WaitingActions & {
         </Txt>
         {failed === undefined ? null : (
           <View style={styles.failed}>
-            <Icon color={theme.destructive} name={ICONS.error} size={13} />
+            <Icon color={theme.destructive} name="warning" size={13} />
             <Txt color={theme.destructive} kind="small" style={styles.words}>
               {`Not delivered: ${failed}`}
             </Txt>

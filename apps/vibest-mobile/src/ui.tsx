@@ -20,7 +20,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 import { seenAgo } from "./computer-state.ts"
 import { useComputers } from "./computers.ts"
 import { press, success, tap } from "./haptics.ts"
-import { Icon, type IconName, ICONS } from "./icon.tsx"
+import { type ActionIcon, Icon } from "./icon.tsx"
 import { useNow } from "./now.ts"
 import { IOS } from "./platform.ts"
 import { CONNECT } from "./routes.ts"
@@ -142,7 +142,7 @@ export function Screen({
 }
 
 interface FabProps {
-  readonly icon: IconName
+  readonly icon: ActionIcon
   readonly label: string
   readonly onPress: () => void
   readonly disabled?: boolean
@@ -238,7 +238,7 @@ export function StaleBanner({ environmentId }: { environmentId?: string }) {
   if (down.status === "connecting")
     return (
       <AfterAWhile>
-        <Callout icon={ICONS.retry} text={old} title={`Connecting to ${down.name}`} tone="idle" />
+        <Callout icon="refresh-cw" text={old} title={`Connecting to ${down.name}`} tone="idle" />
       </AfterAWhile>
     )
 
@@ -246,13 +246,13 @@ export function StaleBanner({ environmentId }: { environmentId?: string }) {
     return (
       <Callout
         action={{ label: "Sign in", onPress: () => router.push(CONNECT) }}
-        icon={ICONS.signedOut}
+        icon="user-x"
         text={old}
         title={`Signed out of ${down.name}`}
       />
     )
 
-  return <Callout icon={ICONS.asleep} text={old} title={down.why ?? `${down.name} is offline`} tone="idle" />
+  return <Callout icon="asleep" text={old} title={down.why ?? `${down.name} is offline`} tone="idle" />
 }
 
 export function Callout({
@@ -262,7 +262,7 @@ export function Callout({
   tone = "needs-you",
   action,
 }: {
-  icon: IconName
+  icon: ActionIcon
   title: string
   text?: string
   tone?: ToneName
@@ -299,7 +299,7 @@ export function EmptyState({
   text,
   children,
 }: {
-  icon: IconName
+  icon: ActionIcon
   title: string
   text?: string
   children?: ReactNode
@@ -385,7 +385,7 @@ export const ICON_ROW_INSET = space.lg + 28 + space.md
 
 export const MARK_ROW_INSET = space.lg + 36 + space.md
 
-export function RowIcon({ name, color }: { name: IconName; color?: ColorValue }) {
+export function RowIcon({ name, color }: { name: ActionIcon; color?: ColorValue }) {
   const theme = useTheme()
 
   return (
@@ -393,6 +393,10 @@ export function RowIcon({ name, color }: { name: IconName; color?: ColorValue })
       <Icon color={color ?? theme.mutedForeground} name={name} size={22} />
     </View>
   )
+}
+
+export function RowMark({ children }: { children: ReactNode }) {
+  return <View style={styles.rowIcon}>{children}</View>
 }
 
 export function RowPress({
@@ -505,8 +509,8 @@ export function ListRow({
       </View>
       {largeText ? null : value}
       {trailing}
-      {checked ? <Icon color={theme.tint} name={ICONS.check} size={20} /> : null}
-      {chevron && IOS ? <Icon color={theme.faint} name={ICONS.chevron} size={13} /> : null}
+      {checked ? <Icon color={theme.tint} name="check" size={20} /> : null}
+      {chevron && IOS ? <Icon color={theme.faint} name="chevron-right" size={13} /> : null}
     </>
   )
 
@@ -565,7 +569,7 @@ export function Button({
   busy?: boolean
   label?: string
   kind?: ButtonKind
-  icon?: IconName
+  icon?: ActionIcon
   small?: boolean
   testID?: string
 }) {
@@ -615,7 +619,7 @@ export function IconButton({
   disabled,
   testID,
 }: {
-  name: IconName
+  name: ActionIcon
   label: string
   onPress: () => void
   color?: ColorValue
@@ -694,7 +698,7 @@ export function Chip({
         testID={testID}
       >
         {leading}
-        {selected && leading === undefined ? <Icon color={theme.onTintFill} name={ICONS.check} size={15} /> : null}
+        {selected && leading === undefined ? <Icon color={theme.onTintFill} name="check" size={15} /> : null}
         <Txt color={selected ? theme.onTintFill : theme.foreground} kind="label" numberOfLines={1}>
           {children}
         </Txt>

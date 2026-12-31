@@ -2,7 +2,6 @@ import * as Clipboard from "expo-clipboard"
 import { useEffect, useState } from "react"
 import { AccessibilityInfo } from "react-native"
 
-import { ICONS } from "../icon.tsx"
 import { useTheme } from "../theme.ts"
 import { IconButton, tap } from "../ui.tsx"
 
@@ -23,7 +22,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
     <IconButton
       color={copied ? theme.success : theme.mutedForeground}
       label={label}
-      name={copied ? ICONS.check : ICONS.copy}
+      name={copied ? "check" : "files"}
       onPress={() => {
         tap()
         void Clipboard.setStringAsync(text)

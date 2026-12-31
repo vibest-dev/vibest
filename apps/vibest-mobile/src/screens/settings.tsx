@@ -4,17 +4,16 @@ import Constants from "expo-constants"
 import { useRouter } from "expo-router"
 import { Linking, StyleSheet, View } from "react-native"
 
-import { computerIcon, computerLook } from "../computer-state.ts"
+import { computerLook } from "../computer-state.ts"
 import { useComputers, useWay } from "../computers.ts"
 import { useYourDevices } from "../devices/context.tsx"
-import { ICONS } from "../icon.tsx"
-import { Logo, StatusDot } from "../marks.tsx"
+import { Logo, StatusDot, ThingTile, TILE_LG, TILE_SM } from "../marks.tsx"
 import { environmentNotificationNote, useNotifications } from "../notifications.tsx"
 import { changePreferences, type Preferences, showAppearance, usePreferences } from "../preferences.ts"
 import { computerHref, CONNECT, DEVICES } from "../routes.ts"
 import { space, useTheme } from "../theme.ts"
 import { Toggle } from "../toggle"
-import { ICON_ROW_INSET, ListRow, RowIcon, Screen, Section, Segment, Txt } from "../ui.tsx"
+import { ICON_ROW_INSET, ListRow, RowIcon, RowMark, Screen, Section, Segment, Txt } from "../ui.tsx"
 
 const SITE = "https://github.com/vibest-dev/vibest"
 
@@ -24,7 +23,7 @@ const APPEARANCES: readonly { readonly id: Preferences["appearance"]; readonly l
   { id: "dark", label: "Dark" },
 ]
 
-function EnvironmentRow({ environmentId, name, kind, status }: VibestEnvironment) {
+function EnvironmentRow({ environmentId, name, status }: VibestEnvironment) {
   const router = useRouter()
   const { text, tone } = computerLook(status)
   const { active, needsUpgrade } = useNotifications()
@@ -35,7 +34,11 @@ function EnvironmentRow({ environmentId, name, kind, status }: VibestEnvironment
       chevron
       detail={text}
       label={`${name}, ${text}`}
-      leading={<RowIcon name={computerIcon(kind)} />}
+      leading={
+        <RowMark>
+          <ThingTile id="machine" size={TILE_SM} />
+        </RowMark>
+      }
       lines={3}
       onPress={() => router.push(computerHref(environmentId))}
       subtitle={environmentNotificationNote(way, needsUpgrade(environmentId), active)}
@@ -67,7 +70,7 @@ function YourDevicesSection() {
         chevron
         detail={detail}
         label={`Your devices, ${detail}`}
-        leading={<RowIcon name={ICONS.devices} />}
+        leading={<RowIcon name="devices" />}
         onPress={() => router.push(DEVICES)}
         testID="your-devices-row"
         title="Your devices"
@@ -95,7 +98,7 @@ function NotificationsSection() {
       title="Notifications"
     >
       <ListRow
-        leading={<RowIcon name={ICONS.attention} />}
+        leading={<RowIcon name="attention" />}
         subtitle={denied ? "Off in iPhone Settings" : undefined}
         testID="notifications-row"
         title="Ring when an agent needs you"
@@ -119,7 +122,7 @@ function NotificationsSection() {
       {denied ? (
         <ListRow
           chevron
-          leading={<RowIcon color={theme.tint} name={ICONS.settings} />}
+          leading={<RowIcon color={theme.tint} name="settings" />}
           onPress={() => void openSettings()}
           testID="open-notification-settings"
           title="Open iPhone Settings"
@@ -148,7 +151,7 @@ export function SettingsScreen() {
         ))}
         {demo ? null : (
           <ListRow
-            leading={<RowIcon color={theme.tint} name={ICONS.add} />}
+            leading={<RowIcon color={theme.tint} name="plus" />}
             onPress={() => router.push(CONNECT)}
             testID="add-computer"
             title="Add an environment"
@@ -171,7 +174,7 @@ export function SettingsScreen() {
       </Section>
       <Section inset={ICON_ROW_INSET} title="Demo">
         <ListRow
-          leading={<RowIcon name={demo ? ICONS.leave : ICONS.demo} />}
+          leading={<RowIcon name={demo ? "log-out" : "play-square"} />}
           onPress={() => {
             if (!demo) {
               void showDemo()
@@ -192,15 +195,15 @@ export function SettingsScreen() {
         />
       </Section>
       <Section inset={ICON_ROW_INSET} title="About">
-        <ListRow detail={Constants.expoConfig?.version} leading={<RowIcon name={ICONS.info} />} title="Version" />
+        <ListRow detail={Constants.expoConfig?.version} leading={<RowIcon name="info" />} title="Version" />
         <ListRow
-          leading={<RowIcon name={ICONS.link} />}
+          leading={<RowIcon name="external-link" />}
           onPress={() => void Linking.openURL(SITE)}
           title="Vibest on GitHub"
         />
       </Section>
       <View style={styles.foot}>
-        <Logo size={40} />
+        <Logo size={TILE_LG} />
         <Txt kind="small">Vibest</Txt>
       </View>
     </Screen>

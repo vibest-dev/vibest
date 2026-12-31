@@ -43,9 +43,8 @@ import { Alert, StyleSheet, View } from "react-native"
 import { Markdown } from "../chat/markdown.tsx"
 import { useDemoExit } from "../demo-mark.tsx"
 import { HeaderActions } from "../header-actions"
-import { ICONS } from "../icon.tsx"
 import { useRowLink } from "../list-place.ts"
-import { ProjectMark, StatusPill } from "../marks.tsx"
+import { ProjectMark, StatusPill, TILE_SM } from "../marks.tsx"
 import { Nothing } from "../nothing.tsx"
 import { useNow } from "../now.ts"
 import { useRefresh } from "../refresh.ts"
@@ -129,7 +128,11 @@ function AutomationRow({
       {...link}
       chevron
       label={item.name}
-      leading={<ProjectMark name={group?.label ?? ""} />}
+      leading={
+        <View style={styles.markSlot}>
+          <ProjectMark name={group?.label ?? ""} size={TILE_SM} />
+        </View>
+      }
       subtitle={`${triggerLabel(item.trigger)}\n${away ? project : `${automationNow(item, now, targetArchived)} · ${project}`}`}
       testID={`automation-${item.name}`}
       title={item.name}
@@ -167,9 +170,9 @@ export function AutomationList() {
       <HeaderActions demo={useDemoExit()} />
       <StaleBanner />
       {automations.length === 0 ? (
-        <Nothing icon={ICONS.automation} loading={loading} missing={missing || unknown} what="Automations">
+        <Nothing icon="automation" loading={loading} missing={missing || unknown} what="Automations">
           <EmptyState
-            icon={ICONS.automation}
+            icon="automation"
             text="Scheduled and event automations show up here."
             title="No automations yet"
           />
@@ -260,7 +263,7 @@ function Actions({
             <View style={styles.action}>
               <Button
                 busy={pause.isPending}
-                icon={active ? ICONS.pause : ICONS.play}
+                icon={active ? "pause" : "play"}
                 kind="secondary"
                 onPress={() => pause.mutate({ automationId, environmentId, paused: active })}
               >
@@ -270,7 +273,7 @@ function Actions({
           ) : null}
           {canRun ? (
             <View style={styles.action}>
-              <Button busy={run.isPending} icon={ICONS.play} onPress={() => run.mutate()} testID="run-now">
+              <Button busy={run.isPending} icon="play" onPress={() => run.mutate()} testID="run-now">
                 Run now
               </Button>
             </View>
@@ -279,7 +282,7 @@ function Actions({
       ) : null}
       {openTarget === null ? null : (
         <Button
-          icon={ICONS.chats}
+          icon="message-square"
           kind="secondary"
           onPress={() =>
             router.push(
@@ -324,12 +327,12 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
         <StaleBanner environmentId={environmentId} />
         <Nothing
           computers={[environmentId]}
-          icon={ICONS.automation}
+          icon="automation"
           loading={loading}
           missing={missing && away}
           what="This automation"
         >
-          <EmptyState icon={ICONS.automation} text="It does not exist, or it was removed." title="No automation here" />
+          <EmptyState icon="automation" text="It does not exist, or it was removed." title="No automation here" />
         </Nothing>
       </Screen>
     )
@@ -415,6 +418,7 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
 }
 
 const styles = StyleSheet.create({
+  markSlot: { width: 36, alignItems: "center", justifyContent: "center" },
   block: { paddingHorizontal: space.lg, paddingVertical: space.md },
   actionsWrap: { gap: space.sm },
   actions: { flexDirection: "row", gap: space.sm },

@@ -6,14 +6,13 @@ import {
   useProjectGroupData,
   useResolve,
 } from "@vibest/app-api/project-data"
-import type { OpenAsk } from "@vibest/state/project-focus"
+import { issueLabel, type OpenAsk } from "@vibest/state/project-focus"
 import { fullName } from "@vibest/state/project-groups"
 import { useRouter } from "expo-router"
 import { StyleSheet, View } from "react-native"
 
 import { AskForm } from "../attention-form.tsx"
-import { ICONS } from "../icon.tsx"
-import { HarnessIcon, ProjectMark, StatusDot } from "../marks.tsx"
+import { HarnessIcon, ProjectMark, ThingTile, TILE_SM } from "../marks.tsx"
 import { Nothing } from "../nothing.tsx"
 import { agentHref, issueHref } from "../routes.ts"
 import { space, useTheme } from "../theme.ts"
@@ -22,7 +21,10 @@ import { useHome } from "../use-home.ts"
 import { askerOf, placeOf } from "./attention.tsx"
 import { ISSUE_TONE } from "./project.tsx"
 
+const ASK_ROW_INSET = space.lg + 30 + space.md
+
 function IssueRow({ issue }: { issue: PlacedIssue }) {
+  const theme = useTheme()
   const router = useRouter()
 
   return (
@@ -30,14 +32,19 @@ function IssueRow({ issue }: { issue: PlacedIssue }) {
       chevron
       label={`Open I-${issue.number} ${issue.title}`}
       leading={
-        <View style={styles.dot}>
-          <StatusDot size={10} tone={ISSUE_TONE[issue.status]} />
+        <View style={styles.slot}>
+          <ThingTile id="issue" size={TILE_SM} />
         </View>
       }
       onPress={() => router.push(issueHref(issue.environmentId, issue.projectId, issue.issueId))}
       subtitle={`I-${issue.number}`}
       testID="ask-issue"
       title={issue.title}
+      trailing={
+        <Txt color={theme.tones[ISSUE_TONE[issue.status]].text} kind="small" numberOfLines={1}>
+          {issueLabel(issue.status)}
+        </Txt>
+      }
     />
   )
 }
@@ -54,10 +61,12 @@ function From({ item, issue }: { item: OpenAsk; issue: PlacedIssue | undefined }
     return (
       <>
         <View style={styles.from}>
-          <ProjectMark name={item.group.label} size={30} />
+          <View style={styles.slot}>
+            <ProjectMark name={item.group.label} size={TILE_SM} />
+          </View>
           <Txt kind="small">{fullName(item.group)}</Txt>
         </View>
-        {about === null ? null : <Section>{about}</Section>}
+        {about === null ? null : <Section inset={ASK_ROW_INSET}>{about}</Section>}
       </>
     )
   }
@@ -65,13 +74,15 @@ function From({ item, issue }: { item: OpenAsk; issue: PlacedIssue | undefined }
   const { environmentId, projectId, sessionId, title, harness } = asker
 
   return (
-    <Section>
+    <Section inset={ASK_ROW_INSET}>
       <RowPress
         label={`Open ${title}`}
         onPress={() => router.push(agentHref(environmentId, projectId, sessionId))}
         testID="ask-agent"
       >
-        <HarnessIcon harness={harness} size={30} />
+        <View style={styles.slot}>
+          <HarnessIcon harness={harness} size={TILE_SM} />
+        </View>
         <View style={styles.text}>
           <Txt numberOfLines={1}>{title}</Txt>
           <Txt kind="small" numberOfLines={1}>
@@ -110,13 +121,13 @@ export function AskScreen({
         <StaleBanner environmentId={environmentId} />
         <Nothing
           computers={[environmentId]}
-          icon={ICONS.attention}
+          icon="attention"
           loading={resolve.isPending || pending.includes(environmentId) || place === null}
           missing={away && resolve.isIdle}
           what="This request"
         >
           <EmptyState
-            icon={ICONS.answered}
+            icon="circle-check"
             text={resolve.isSuccess ? undefined : "It was answered somewhere else, or the agent took it back."}
             title={resolve.isSuccess ? "Answer sent" : "Already answered"}
           >
@@ -153,6 +164,6 @@ export function AskScreen({
 const styles = StyleSheet.create({
   head: { gap: space.lg },
   from: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  slot: { width: 30, alignItems: "center", justifyContent: "center" },
   text: { flex: 1 },
-  dot: { width: 30, alignItems: "center" },
 })

@@ -244,14 +244,24 @@ it("blocks new lucide-react imports across apps and packages", () => {
 })
 
 it("keeps mobile system symbol names inside the icon index modules", () => {
-  const allowed = new Set([MOBILE_ICONS_TS, "apps/vibest-mobile/src/icon.tsx"])
+  const allowedImports = new Set([MOBILE_ICONS_TS, "apps/vibest-mobile/src/icon.tsx"])
+  const allowedLiterals = new Set([MOBILE_ICONS_TS])
 
   const files = [...walk("apps/vibest-mobile/app", [".ts", ".tsx"]), ...walk("apps/vibest-mobile/src", [".ts", ".tsx"])]
 
   const symbolPattern = /\bexpo-symbols\b|\bSymbolView\b/
 
+  const literalPattern =
+    /\b(?:ios|android)\s*:\s*["']|\b(?:sf|md)\s*=\s*(?:["']|\{\{[^}]*\b(?:default|selected)\s*:\s*["'])/
+
   const violations = files
-    .flatMap((file) => (!allowed.has(file) && symbolPattern.test(read(file)) ? [file] : []))
+    .flatMap((file) => {
+      const text = read(file)
+      const badImport = !allowedImports.has(file) && symbolPattern.test(text)
+      const badLiteral = !allowedLiterals.has(file) && literalPattern.test(text)
+
+      return badImport || badLiteral ? [file] : []
+    })
     .toSorted()
 
   expect(violations).toStrictEqual([])

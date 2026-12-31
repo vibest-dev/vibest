@@ -5,7 +5,7 @@ import type { VibestSession } from "@vibest/state/vibest-model"
 import type { ReactNode } from "react"
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
 
-import { Icon, type IconName, ICONS } from "../icon.tsx"
+import { type ActionIcon, Icon } from "../icon.tsx"
 import { IOS } from "../platform.ts"
 import { radius, space, useTheme } from "../theme.ts"
 import { tap, Txt } from "../ui.tsx"
@@ -29,7 +29,7 @@ function Pill({
   testID,
   children,
 }: {
-  icon: IconName
+  icon: ActionIcon
   label: string
   hint?: string
   expanded?: boolean
@@ -121,7 +121,7 @@ export function Progress({
         {helpers === null ? null : (
           <Pill
             hint="Opens the details of this agent"
-            icon={ICONS.layers}
+            icon="layers"
             label={agentsFull}
             onPress={onDetails}
             testID="progress-agents"
@@ -140,7 +140,7 @@ export function Progress({
         {activeTodo === null ? null : (
           <Pill
             hint="Opens the details of this agent"
-            icon={ICONS.todos}
+            icon="view-list"
             label={todoFull}
             onPress={onDetails}
             testID="progress-todo"
@@ -158,7 +158,7 @@ export function Progress({
         {hasWaiting ? (
           <Pill
             expanded={waitingOpen}
-            icon={ICONS.chats}
+            icon="message-square"
             label={waitingFull}
             onPress={onToggleWaiting}
             testID="progress-waiting"
