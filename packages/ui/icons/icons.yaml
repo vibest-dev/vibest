@@ -382,8 +382,10 @@ actions:
     meaning: Board view
     hugeicon: Kanban
   view-list:
-    meaning: List view
+    meaning: List view or to-do list
     hugeicon: LeftToRightListBullet
+    ios: list.bullet
+    android: format_list_bulleted
   warning:
     meaning: Warning or error alert
     hugeicon: Alert02

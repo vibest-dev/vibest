@@ -209,17 +209,21 @@ words; what stood in it before stays a message, as does one that is taken back. 
 they take the place of its one choice. Words that did not get through are still in the field. The card goes away when it
 was answered in the terminal first. A question that only its terminal can take says "Grok waits for you in its terminal".
 
-While agents that a main agent started work or need you, or one of its to-dos is open, a quiet line above the field
-says so: "3 agents · 2 working · 1 needs you", "Run the tests · 2 of 5". Where it is narrow, the agents are cut first
-and the name of the to-do next; the place in the list stays. A click opens Agents, or the step that has the list. A
-question of the agent itself stands there first.
+While agents that a main agent started work or need you, one of its to-dos is open, or messages from others wait for it,
+one row of pills stands above the field: "3 agents · 2 working · 1 needs you", "Run the tests · 2 of 5", and "18
+messages waiting". Only what there is to say has a pill. Where it is too narrow for all of them, the name of the to-do
+is cut first, then the agents say only their number, and then the messages only theirs; the icons, the numbers and the
+place in the list stay, with the whole words in the tooltip. A click on agents opens Agents, a click on the to-do opens
+the step that has the list, and a click on waiting messages opens them as a floating list of up to five rows above the
+pill without moving the conversation; Escape or a press elsewhere closes it. A question of the agent itself takes the
+place of agents and the to-do.
 
 The field takes words, and files and pictures from its button, a drop anywhere on the conversation or a paste, 25 MB for
 one message. A picture in it is there whole, and a click shows it over the window. Its button and Escape stop the agent;
 while you write a message, Stop stays on the Working line. What you wrote and it has not taken yet goes back into the field first. A message of yours that the agent has not taken
 yet stands over the field: it is sent now, or taken back into the field with its files, as is one that was not delivered.
-The last three stand there; older ones and what agents and Vibest sent are one quiet line above them, "18 messages
-waiting", which opens to a scrolling list where messages from others wrap to show their full text. One sent now waits for the next step of the turn, so for the end of a long answer; Grok Build
+The last three stand there, between the pills and the field; older ones and what agents and Vibest sent are in the "18
+messages waiting" pill above them, whose floating scrolling list wraps messages from others to show their full text. One sent now waits for the next step of the turn, so for the end of a long answer; Grok Build
 stops its answer for it. A menu in the field changes the model and the effort, and says when the harness keeps that for
 later sessions. The ring under it says how full the context is, from the first message on. What a harness does not say or
 cannot change is not there for it. Words that were not sent and attached files whose path still exists are there again

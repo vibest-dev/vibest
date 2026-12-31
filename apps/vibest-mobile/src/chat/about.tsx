@@ -67,7 +67,7 @@ export function AboutSheet({
     <Sheet onClose={onClose} open={open} tall title={session.title}>
       {todo === null ? null : <Todos todo={todo} />}
       {helpers.length === 0 ? null : (
-        <Section inset={MARK_ROW_INSET} title="Its helpers">
+        <Section inset={MARK_ROW_INSET} title="Its agents">
           {rows(helpers)}
           {more}
         </Section>

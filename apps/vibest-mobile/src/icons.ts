@@ -61,6 +61,7 @@ export const ACTION_ICONS = {
   terminal: { ios: "terminal", android: "terminal", web: "terminal" },
   unfold: { ios: "chevron.up.chevron.down", android: "arrow_drop_down", web: "arrow_drop_down" },
   "user-x": { ios: "person.crop.circle.badge.xmark", android: "no_accounts", web: "no_accounts" },
+  "view-list": { ios: "list.bullet", android: "format_list_bulleted", web: "format_list_bulleted" },
   warning: { ios: "exclamationmark.triangle", android: "error", web: "error" },
   "wifi-off": { ios: "wifi.slash", android: "wifi_off", web: "wifi_off" },
   wrench: { ios: "wrench.and.screwdriver", android: "build", web: "build" },
