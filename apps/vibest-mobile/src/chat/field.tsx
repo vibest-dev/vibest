@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react"
 import { Pressable, StyleSheet, TextInput, type TextInputInstance, View } from "react-native"
 
-import { Icon, type IconName, ICONS } from "../icon.tsx"
+import { type ActionIcon, Icon } from "../icon.tsx"
 import { IOS } from "../platform.ts"
 import { space, type, useTheme } from "../theme.ts"
 import { press } from "../ui.tsx"
@@ -17,7 +17,7 @@ function RoundButton({
   onPress,
   disabled = false,
 }: {
-  icon: IconName
+  icon: ActionIcon
   label: string
   onPress: () => void
   disabled?: boolean
@@ -41,7 +41,7 @@ function RoundButton({
       ]}
       testID="send-or-stop"
     >
-      <Icon color={theme.onTint} name={icon} size={icon === ICONS.stop ? 15 : 18} />
+      <Icon color={theme.onTint} name={icon} size={icon === "square" ? 15 : 18} />
     </Pressable>
   )
 }
@@ -96,9 +96,9 @@ export function MessageField({
 
   const button =
     onStop === undefined || canSend ? (
-      <RoundButton disabled={!canSend} icon={ICONS.send} label="Send" onPress={send} />
+      <RoundButton disabled={!canSend} icon="arrow-up" label="Send" onPress={send} />
     ) : (
-      <RoundButton icon={ICONS.stop} label="Stop" onPress={onStop} />
+      <RoundButton icon="square" label="Stop" onPress={onStop} />
     )
 
   return (

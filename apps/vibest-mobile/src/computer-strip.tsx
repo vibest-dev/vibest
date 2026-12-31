@@ -1,23 +1,25 @@
 import { useLive } from "@vibest/app-api/context"
 import type { VibestEnvironment } from "@vibest/state/vibest-model"
-import { ScrollView, StyleSheet } from "react-native"
+import { ScrollView, StyleSheet, View } from "react-native"
 
-import { computerIcon, computerLook } from "./computer-state.ts"
-import { Icon } from "./icon.tsx"
+import { computerLook } from "./computer-state.ts"
 import { useListPlace, useRowLink } from "./list-place.ts"
-import { StatusDot } from "./marks.tsx"
+import { StatusDot, ThingTile, TILE_SM } from "./marks.tsx"
 import { computerHref } from "./routes.ts"
-import { space, useTheme } from "./theme.ts"
+import { space } from "./theme.ts"
 import { Chip } from "./ui.tsx"
 
-function ComputerChip({ computer: { environmentId, name, kind, status } }: { computer: VibestEnvironment }) {
-  const theme = useTheme()
+function ComputerChip({ computer: { environmentId, name, status } }: { computer: VibestEnvironment }) {
   const { chosen, onPress } = useRowLink(computerHref(environmentId))
 
   return (
     <Chip
       label={`${name}, ${computerLook(status).text}`}
-      leading={<Icon color={theme.mutedForeground} name={computerIcon(kind)} size={16} />}
+      leading={
+        <View style={styles.icon}>
+          <ThingTile id="machine" size={TILE_SM} />
+        </View>
+      }
       onPress={onPress}
       selected={chosen}
       trailing={<StatusDot tone={computerLook(status).tone} />}
@@ -50,4 +52,5 @@ export function ComputerStrip() {
 const styles = StyleSheet.create({
   bleed: { marginHorizontal: -space.lg, flexGrow: 0 },
   strip: { gap: space.sm, paddingHorizontal: space.lg, paddingVertical: 1 },
+  icon: { width: 16, alignItems: "center", justifyContent: "center" },
 })

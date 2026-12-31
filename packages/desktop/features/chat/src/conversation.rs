@@ -37,7 +37,7 @@ use crate::progress::{self, Todo};
 use crate::rows::{Line, NOW, Row, running_work, turn_rows_with};
 use crate::step::Shown;
 use crate::turns::{Item, Sender, turns};
-use crate::{field, request};
+use crate::{field, request, waiting};
 
 mod live;
 #[cfg(test)]
@@ -143,6 +143,7 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
                 | crate::show_pending_reply(app, pane, tx)
                 | request::follow(app, &Field::Message { row: pane.clone() }, tx).0;
         }
+        is_new |= waiting::follow(app, &shown);
         let_go(app, &shown);
     }
     let pages = &app[&CHATS].pages;
@@ -458,8 +459,12 @@ pub fn head_key(line: &str) -> String {
     format!("chat-{line}")
 }
 
-fn dock_key(pane: &RowId) -> String {
+pub(crate) fn dock_key(pane: &RowId) -> String {
     format!("chat-dock-{pane}")
+}
+
+pub(crate) fn page_key(pane: &RowId) -> String {
+    format!("chat-page-{pane}")
 }
 
 fn docks(app: &App) -> Vec<String> {
@@ -484,15 +489,14 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &RowId, (width, height): (f32, f3
     let column = SIZE_READ.min(width - 2.0 * SIDE.min(width * SIDE_MOST));
     let dock_key = dock_key(pane);
     // The conversation ends where the dock begins, so that nothing of it shows between the parts of the dock.
-    let room = cx.layout_size(&dock_key).map_or(0.0, |size| size[1]) + SIDE;
+    let room = cx.layout_size(&dock_key).map_or(0.0, |size| size[1]) + INLINE_GAP + SIDE / 2.0;
     let highest = height - SIDE;
     let dock = col()
         .key(dock_key)
         .w(column)
         .max_h(highest)
         .gap(INLINE_GAP)
-        .children(progress::view(app, pane, column, &k))
-        .child(field::dock(app, cx, pane, highest));
+        .child(field::dock(app, cx, pane, column, highest));
     let along_the_end = |bottom: f32, part: El| {
         let along = row().pin(Some(0.0), None, Some(0.0), Some(bottom));
         along.justify_center().child(part)
@@ -512,9 +516,10 @@ pub fn view(app: &App, cx: &mut Cx<App>, pane: &RowId, (width, height): (f32, f3
         (None, None) => empty(app, pane, &k, &p).pb(room),
     };
     let page = el()
+        .key(page_key(pane))
         .size(width, height)
         .child(body)
-        .child(along_the_end(SIDE / 2.0, dock));
+        .child(along_the_end(INLINE_GAP, dock));
     crate::attach::drops(page, &Field::Message { row: pane.clone() })
 }
 

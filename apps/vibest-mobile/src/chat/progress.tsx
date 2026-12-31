@@ -1,49 +1,133 @@
 import { useLive } from "@vibest/app-api/context"
 import { helpersAtWork, helpersOf, isMain, type OpenTodo } from "@vibest/app-api/progress"
+import { count } from "@vibest/app-api/rows"
 import type { VibestSession } from "@vibest/state/vibest-model"
-import { Pressable, StyleSheet, Text, View } from "react-native"
+import type { ReactNode } from "react"
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native"
 
-import { Icon, ICONS } from "../icon.tsx"
+import { type ActionIcon, Icon } from "../icon.tsx"
 import { IOS } from "../platform.ts"
-import { space, useTheme } from "../theme.ts"
+import { radius, space, useTheme } from "../theme.ts"
 import { tap, Txt } from "../ui.tsx"
-import { Surface } from "./surface.tsx"
+
+const PILL_PADDING_X = 14
+
+const PILL_ICON = 14
+
+const PILL_GAP = 6
+
+const TODO_NAME_MAX = 180
+
+const HIT_SLOP = { top: 6, bottom: 6 } as const
+
+function Pill({
+  icon,
+  label,
+  hint,
+  expanded,
+  onPress,
+  testID,
+  children,
+}: {
+  icon: ActionIcon
+  label: string
+  hint?: string
+  expanded?: boolean
+  onPress: () => void
+  testID?: string
+  children: ReactNode
+}) {
+  const theme = useTheme()
+
+  return (
+    <Pressable
+      accessibilityHint={hint}
+      accessibilityLabel={label}
+      accessibilityRole="button"
+      accessibilityState={expanded === undefined ? undefined : { expanded }}
+      android_ripple={{ color: theme.pressed }}
+      hitSlop={HIT_SLOP}
+      onPress={() => {
+        tap()
+        onPress()
+      }}
+      style={({ pressed }) => [
+        styles.pill,
+        {
+          backgroundColor: theme.raised,
+          borderColor: theme.separator,
+          opacity: pressed && IOS ? 0.7 : 1,
+        },
+      ]}
+      testID={testID}
+    >
+      <Icon color={theme.foreground} name={icon} size={PILL_ICON} />
+      {children}
+    </Pressable>
+  )
+}
 
 export function Progress({
   agent,
   todo,
-  onPress,
+  showProgress,
+  waitingCount,
+  waitingOpen,
+  onDetails,
+  onToggleWaiting,
+  onAnchorY,
+  popover,
 }: {
   agent: VibestSession
   todo: OpenTodo | null
-  onPress: () => void
+  showProgress: boolean
+  waitingCount: number
+  waitingOpen: boolean
+  onDetails: () => void
+  onToggleWaiting: () => void
+  onAnchorY?: (y: number) => void
+  popover?: ReactNode
 }) {
   const theme = useTheme()
   const sessions = useLive((state) => state.sessions)
-  const helpers = helpersAtWork(helpersOf(sessions, agent))
+  const main = showProgress && isMain(sessions, agent)
+  const helpers = main ? helpersAtWork(helpersOf(sessions, agent)) : null
+  const activeTodo = main ? todo : null
+  const hasWaiting = waitingCount > 0
 
-  if (!isMain(sessions, agent) || (helpers === null && todo === null)) return null
+  if (helpers === null && activeTodo === null && !hasWaiting) return null
 
-  const said = [helpers?.all, helpers?.working, helpers?.needs, todo?.words, todo?.done].filter(Boolean).join(", ")
+  const agentsBase = helpers === null ? "" : [helpers.all, helpers.working].filter(Boolean).join(" · ")
+  const agentsFull = helpers === null ? "" : [agentsBase, helpers.needs].filter(Boolean).join(" · ")
+  const dotPlace = activeTodo === null ? "" : ` · ${activeTodo.done}`
+  const shownTodoWords = activeTodo === null ? "" : activeTodo.words.replace(/\s+/g, " ").trim()
+  const todoFull = activeTodo === null ? "" : `${activeTodo.words}${dotPlace}`
+  const waitingFull = hasWaiting ? `${count(waitingCount, "message")} waiting` : ""
 
   return (
-    <Surface>
-      <Pressable
-        accessibilityHint="Opens the details of this agent"
-        accessibilityLabel={said}
-        accessibilityRole="button"
-        android_ripple={{ color: theme.pressed }}
-        onPress={() => {
-          tap()
-          onPress()
-        }}
-        style={({ pressed }) => [styles.line, pressed && IOS ? styles.pressed : null]}
+    <View
+      onLayout={onAnchorY === undefined ? undefined : ({ nativeEvent }) => onAnchorY(nativeEvent.layout.y)}
+      style={styles.anchor}
+    >
+      {popover}
+      <ScrollView
+        contentContainerStyle={styles.row}
+        horizontal
+        keyboardShouldPersistTaps="handled"
+        showsHorizontalScrollIndicator={false}
+        style={styles.bleed}
         testID="progress"
       >
-        <View style={styles.words}>
-          {helpers === null ? null : (
-            <Txt kind="small">
-              {[helpers.all, helpers.working].filter(Boolean).join(" · ")}
+        {helpers === null ? null : (
+          <Pill
+            hint="Opens the details of this agent"
+            icon="layers"
+            label={agentsFull}
+            onPress={onDetails}
+            testID="progress-agents"
+          >
+            <Txt color={theme.foreground} numberOfLines={1} style={styles.label}>
+              {agentsBase}
               {helpers.needs === null ? null : (
                 <Text>
                   {" · "}
@@ -51,33 +135,66 @@ export function Progress({
                 </Text>
               )}
             </Txt>
-          )}
-          {todo === null ? null : (
+          </Pill>
+        )}
+        {activeTodo === null ? null : (
+          <Pill
+            hint="Opens the details of this agent"
+            icon="view-list"
+            label={todoFull}
+            onPress={onDetails}
+            testID="progress-todo"
+          >
             <View style={styles.todo}>
-              <Txt kind="small" numberOfLines={1} style={styles.current}>
-                {todo.words}
+              <Txt color={theme.foreground} numberOfLines={1} style={[styles.label, styles.todoName]}>
+                {shownTodoWords}
               </Txt>
-              <Txt kind="small">{` · ${todo.done}`}</Txt>
+              <Txt color={theme.foreground} numberOfLines={1} style={styles.label}>
+                {dotPlace}
+              </Txt>
             </View>
-          )}
-        </View>
-        <Icon color={theme.faint} name={ICONS.chevron} size={13} />
-      </Pressable>
-    </Surface>
+          </Pill>
+        )}
+        {hasWaiting ? (
+          <Pill
+            expanded={waitingOpen}
+            icon="message-square"
+            label={waitingFull}
+            onPress={onToggleWaiting}
+            testID="progress-waiting"
+          >
+            <Txt color={theme.foreground} numberOfLines={1} style={styles.label}>
+              {waitingFull}
+            </Txt>
+          </Pill>
+        ) : null}
+      </ScrollView>
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
-  line: {
+  anchor: { position: "relative" },
+  bleed: { marginHorizontal: -space.md, flexGrow: 0 },
+  row: {
     flexDirection: "row",
     alignItems: "center",
     gap: space.sm,
-    minHeight: 44,
-    paddingHorizontal: space.lg,
-    paddingVertical: space.sm,
+    paddingHorizontal: space.md,
+    paddingVertical: 1,
   },
-  pressed: { opacity: 0.55 },
-  words: { flex: 1, gap: 2 },
-  todo: { flexDirection: "row" },
-  current: { flexShrink: 1 },
+  pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: PILL_GAP,
+    minHeight: 32,
+    paddingHorizontal: PILL_PADDING_X,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    boxShadow: "0 1px 2px rgba(0,0,0,0.06)",
+  },
+  label: { fontSize: 14, lineHeight: 20, fontWeight: "500" },
+  todo: { flexDirection: "row", alignItems: "center" },
+  todoName: { maxWidth: TODO_NAME_MAX },
 })

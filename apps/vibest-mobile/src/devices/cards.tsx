@@ -3,7 +3,6 @@ import type { ReactNode } from "react"
 import { ActivityIndicator, StyleSheet, View } from "react-native"
 
 import { useComputers } from "../computers.ts"
-import { ICONS } from "../icon.tsx"
 import { IOS } from "../platform.ts"
 import { radius, space, useTheme } from "../theme.ts"
 import { Button, Callout, Txt } from "../ui.tsx"
@@ -90,7 +89,7 @@ export function ServiceProblem({ text, onRetry }: { text: string; onRetry: () =>
   return serviceError === null ? null : (
     <Callout
       action={{ label: "Try again", onPress: onRetry }}
-      icon={ICONS.offline}
+      icon="wifi-off"
       text={text}
       title={serviceError}
       tone="idle"
@@ -125,10 +124,10 @@ export function ComputersToCome() {
   return (
     <>
       {off.map((text) => (
-        <Callout icon={ICONS.moon} key={text} title={text} tone="idle" />
+        <Callout icon="moon" key={text} title={text} tone="idle" />
       ))}
       {[...tooOld].map((name) => (
-        <Callout icon={ICONS.info} key={name} title={DeviceAddUnsupported.of(name).message} tone="needs-you" />
+        <Callout icon="info" key={name} title={DeviceAddUnsupported.of(name).message} tone="needs-you" />
       ))}
     </>
   )

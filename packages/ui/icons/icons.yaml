@@ -26,11 +26,21 @@ actions:
     hugeicon: Bot
     ios: gearshape.2
     android: smart_toy
+  camera:
+    meaning: Take a photo or scan a code
+    hugeicon: Camera01
+    ios: camera
+    android: photo_camera
   check:
     meaning: Selected option or completed check
     hugeicon: Tick02
     ios: checkmark
     android: check
+  check-square:
+    meaning: Checked option
+    hugeicon: CheckmarkSquare02
+    ios: checkmark.square
+    android: check_box
   chevron-down:
     meaning: Expand or open a dropdown
     hugeicon: ArrowDown01
@@ -57,6 +67,31 @@ actions:
     hugeicon: CancelCircle
     ios: xmark.circle
     android: cancel
+  clipboard-list:
+    meaning: Plan or checklist
+    hugeicon: Task01
+    ios: list.bullet.clipboard
+    android: assignment
+  clock:
+    meaning: Waiting or scheduled time
+    hugeicon: Clock01
+    ios: clock
+    android: schedule
+  corner-down-right:
+    meaning: Helper or sub-item
+    hugeicon: ArrowMoveDownRight
+    ios: arrow.turn.down.right
+    android: subdirectory_arrow_right
+  cpu:
+    meaning: Model selection
+    hugeicon: Cpu
+    ios: cpu
+    android: memory
+  devices:
+    meaning: Paired devices
+    hugeicon: SmartPhone01
+    ios: ipad.and.iphone
+    android: devices
   ellipsis:
     meaning: More actions
     hugeicon: MoreHorizontal
@@ -105,6 +140,16 @@ actions:
     hugeicon: Globe02
     ios: globe
     android: language
+  hand:
+    meaning: Permission request
+    hugeicon: Shield01
+    ios: hand.raised
+    android: pan_tool
+  id-card:
+    meaning: Agent role
+    hugeicon: IdentityCard
+    ios: person.text.rectangle
+    android: badge
   image:
     meaning: Image or screenshot
     hugeicon: Image02
@@ -131,6 +176,11 @@ actions:
   lock:
     meaning: Locked or protected
     hugeicon: SquareLock02
+  log-out:
+    meaning: Leave or sign out
+    hugeicon: Logout01
+    ios: rectangle.portrait.and.arrow.right
+    android: logout
   machine-cloud:
     meaning: Cloud computer
     hugeicon: Cloud
@@ -165,6 +215,11 @@ actions:
   menu:
     meaning: Configuration or menu
     hugeicon: Menu01
+  message-question:
+    meaning: Question from an agent
+    hugeicon: MessageQuestion
+    ios: questionmark.bubble
+    android: contact_support
   message-square:
     meaning: Conversation or comment
     hugeicon: Chat
@@ -223,6 +278,11 @@ actions:
     hugeicon: Play
     ios: play.fill
     android: play_arrow
+  play-square:
+    meaning: Try the demo
+    hugeicon: PlaySquare
+    ios: play.rectangle
+    android: slideshow
   plus:
     meaning: Create or add
     hugeicon: Add01
@@ -237,6 +297,11 @@ actions:
   pull-request-draft:
     meaning: Draft pull request
     hugeicon: GitPullRequestDraft
+  radio-checked:
+    meaning: Chosen single option
+    hugeicon: RadioButton
+    ios: checkmark.circle.fill
+    android: check_circle
   refresh-cw:
     meaning: Refresh or retry
     hugeicon: RefreshCw
@@ -268,6 +333,11 @@ actions:
     hugeicon: Stop
     ios: stop.fill
     android: stop
+  square-empty:
+    meaning: Unchecked option
+    hugeicon: Square
+    ios: square
+    android: check_box_outline_blank
   square-pen:
     meaning: Edit or rename
     hugeicon: PencilEdit02
@@ -309,17 +379,29 @@ actions:
   unzoom:
     meaning: Exit zoom
     hugeicon: ArrowShrink02
+  user-x:
+    meaning: Signed out account
+    hugeicon: UserRemove01
+    ios: person.crop.circle.badge.xmark
+    android: no_accounts
   view-board:
     meaning: Board view
     hugeicon: Kanban
   view-list:
-    meaning: List view
+    meaning: List view or to-do list
     hugeicon: LeftToRightListBullet
+    ios: list.bullet
+    android: format_list_bulleted
   warning:
     meaning: Warning or error alert
     hugeicon: Alert02
     ios: exclamationmark.triangle
     android: error
+  wifi-off:
+    meaning: Offline or unreachable
+    hugeicon: WifiOff01
+    ios: wifi.slash
+    android: wifi_off
   wrap-text:
     meaning: Wrap long lines
     hugeicon: ours

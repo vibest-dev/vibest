@@ -100,7 +100,11 @@ export const make = Effect.gen(function* () {
     pending: ReadonlyArray<Pending & { readonly enqueuedAt: number }>,
   ) {
     if (!pending.some(counted)) return pending
-    const silentPrompts = harnesses.all.filter(({ promptStartsTurn }) => promptStartsTurn === true).map(({ id }) => id)
+
+    const silentPrompts = harnesses.all
+      .filter(({ delivery, promptStartsTurn }) => delivery === "typed" && promptStartsTurn === true)
+      .map(({ id }) => id)
+
     const talk = yield* lastTalk(sql, sessionId, silentPrompts)
 
     if (talk === undefined) return pending

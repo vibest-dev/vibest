@@ -4,7 +4,7 @@ import type { Step } from "@vibest/app-api/turns"
 import { type ReactNode, useState } from "react"
 import { Pressable, StyleSheet, Text, View } from "react-native"
 
-import { Icon, type IconName, ICONS } from "../icon.tsx"
+import { type ActionIcon, Icon } from "../icon.tsx"
 import { IOS } from "../platform.ts"
 import { inlineCode, space, type Theme, useTheme } from "../theme.ts"
 import { tap, Txt } from "../ui.tsx"
@@ -16,54 +16,56 @@ import { FilesRow } from "./files.tsx"
 import { useLoadPart } from "./part.ts"
 import { Spinner } from "./spinner.tsx"
 
-const STEP_ICONS: Readonly<Record<Step["kind"], IconName>> = {
-  command: ICONS.command,
-  edit: ICONS.edit,
-  read: ICONS.file,
-  search: ICONS.search,
-  web: ICONS.web,
-  agent: ICONS.agents,
-  other: ICONS.tool,
+const STEP_ICONS: Readonly<Record<Step["kind"], ActionIcon>> = {
+  command: "terminal",
+  edit: "square-pen",
+  read: "file-text",
+  search: "search",
+  web: "globe",
+  agent: "layers",
+  other: "wrench",
 }
 
-interface StepLine {
-  readonly icon: IconName
+type StepLead =
+  | { readonly icon: ActionIcon; readonly leading?: undefined }
+  | { readonly icon?: undefined; readonly leading: ReactNode }
+
+type StepLine = StepLead & {
   readonly label: string
   readonly children: ReactNode
   readonly trailing?: ReactNode
   readonly inside?: boolean
 }
 
-function Words({ icon, children, trailing }: Pick<StepLine, "icon" | "children" | "trailing">) {
+function Words(props: StepLine) {
   const theme = useTheme()
 
   return (
     <>
-      <Icon color={theme.mutedForeground} name={icon} size={16} />
+      {props.icon === undefined ? (
+        <View style={styles.leading}>{props.leading}</View>
+      ) : (
+        <Icon color={theme.mutedForeground} name={props.icon} size={16} />
+      )}
       <Txt color={theme.mutedForeground} numberOfLines={1} style={styles.words}>
-        {children}
+        {props.children}
       </Txt>
-      {trailing}
+      {props.trailing}
     </>
   )
 }
 
-export function Still({ label, inside = false, ...words }: StepLine) {
+export function Still(props: StepLine) {
   return (
-    <View accessibilityLabel={label} accessible style={[styles.fold, inside ? styles.inside : null]}>
-      <Words {...words} />
+    <View accessibilityLabel={props.label} accessible style={[styles.fold, props.inside ? styles.inside : null]}>
+      <Words {...props} />
     </View>
   )
 }
 
-export function Fold({
-  label,
-  open,
-  onPress,
-  inside = false,
-  ...words
-}: StepLine & { open: boolean | null; onPress: () => void }) {
+export function Fold(props: StepLine & { open: boolean | null; onPress: () => void }) {
   const theme = useTheme()
+  const { label, open, onPress, inside = false } = props
 
   return (
     <Pressable
@@ -78,9 +80,9 @@ export function Fold({
       }}
       style={({ pressed }) => [styles.fold, inside ? styles.inside : null, pressed && IOS ? styles.pressed : null]}
     >
-      <Words {...words} />
+      <Words {...props} />
       <View style={open === true ? styles.turned : null}>
-        <Icon color={theme.faint} name={open === null ? ICONS.chevron : ICONS.fold} size={13} />
+        <Icon color={theme.faint} name={open === null ? "chevron-right" : "chevron-down"} size={13} />
       </View>
     </Pressable>
   )
@@ -212,7 +214,7 @@ export function StepRow({ step, inside }: { step: Step; inside: boolean }) {
   const { verb, object, folder, code } = wordsOf(step)
   const { agent, files } = step
 
-  const line = {
+  const line: StepLine = {
     icon: STEP_ICONS[step.kind],
     inside,
     label: stepLabel(step),
@@ -243,6 +245,7 @@ export function StepRow({ step, inside }: { step: Step; inside: boolean }) {
 
 const styles = StyleSheet.create({
   fold: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 40 },
+  leading: { width: 16, alignItems: "center", justifyContent: "center" },
   inside: { paddingLeft: space.xl },
   pressed: { opacity: 0.55 },
   words: { flex: 1 },

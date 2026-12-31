@@ -28,7 +28,7 @@ export const helpersAtWork = (helpers: readonly VibestSession[]): HelpersAtWork 
   if (working + needs === 0) return null
 
   return {
-    all: count(helpers.length, "helper"),
+    all: count(helpers.length, "agent"),
     working: working === 0 ? null : `${working} working`,
     needs: needs === 0 ? null : count(needs, "needs you", "need you"),
   }
