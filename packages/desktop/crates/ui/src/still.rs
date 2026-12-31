@@ -69,15 +69,6 @@ pub fn watch(drawn: Markdown, key: impl Hash, scope: impl Fn(&App) -> Scope + 's
         .link_help(|url| (!url.is_empty() && attention_link(url).is_none()).then(|| url.to_owned()))
 }
 
-/// The pointer moved in the window. The first still waits for a pointer at rest, so every move starts its time again.
-pub fn moved(app: &mut App, tx: &mut Tx) {
-    let at = tx.clock() + OPEN;
-    if let Some((_, opens)) = &mut app[&STILL].opens {
-        *opens = at;
-        tx.wake_at_key(WAKE, at);
-    }
-}
-
 /// The pointer moved onto a link, or with None off it.
 fn hover(app: &mut App, link: Option<Shown>, tx: &mut Tx) {
     let now = tx.clock();

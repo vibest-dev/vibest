@@ -1,4 +1,4 @@
-//! The still beside a link: it waits for a resting pointer, takes no press and no Tab, and goes with its question.
+//! The still beside a link: it waits a moment, takes no press and no Tab, and goes with its question.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -33,8 +33,7 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
         let page = col()
             .size(800.0, 600.0)
             .child(col().key("words").child(words))
-            .on_press(|_: &mut App| PRESSED_UNDER.store(true, Ordering::Relaxed))
-            .on_pointer_move_local(|app: &mut App, _, tx: &mut Tx| still::moved(app, tx));
+            .on_press(|_: &mut App| PRESSED_UNDER.store(true, Ordering::Relaxed));
         let mut over = vec![];
         draw(app, cx, &mut over);
         col().child(page).children(over)
@@ -59,7 +58,7 @@ fn rect(rt: &Runtime<App>, key: &str) -> [f32; 4] {
 }
 
 #[tokio::test]
-async fn waits_for_a_resting_pointer_takes_no_input_and_goes_with_its_question() {
+async fn comes_after_a_moment_takes_no_input_and_goes_with_its_question() {
     let fixture: Value =
         serde_json::from_str(include_str!("../../../../../state/fixtures/focus.json")).expect("parse focus fixture");
     let vibestd = FakeVibestd::from_state_fixture(&fixture);
@@ -88,12 +87,10 @@ async fn waits_for_a_resting_pointer_takes_no_input_and_goes_with_its_question()
     pass(&mut rt, &mut t, 0.1);
     let [x, y, _, _] = rect(&rt, "words");
 
-    // Moving slowly along the link, for longer than the wait.
-    for step in 0..6u8 {
-        rt.pointer_move(x + 10.0 + 6.0 * f32::from(step), y + 8.0);
-        pass(&mut rt, &mut t, 0.2);
-        assert!(still::shown(&rt.state).is_none(), "shown to a moving pointer");
-    }
+    // The wait counts from coming onto the link.
+    rt.pointer_move(x + 10.0, y + 8.0);
+    pass(&mut rt, &mut t, 0.2);
+    assert!(still::shown(&rt.state).is_none(), "shown at once");
     pass(&mut rt, &mut t, 0.3);
     assert!(still::shown(&rt.state).is_some(), "not shown to a resting pointer");
 

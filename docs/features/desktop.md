@@ -400,7 +400,7 @@ the open thing (and then returns to Overview in a project); Left and Right step 
 with Up and Down) step between questions when no field has the keyboard. Answering or dismissing moves on to the next
 question, and what was written or chosen stays across opening, folding, switching questions, tabs and places.
 
-Resting the pointer on a link for a moment, in a question, a conversation, a pull request's text or a Markdown
+Keeping the pointer on a link for a moment, in a question, a conversation, a pull request's text or a Markdown
 document, brings up a still beside it (above it when there is no room below) with the link's icon and, under the picture, where the
 link goes (host and path, or a file's path and line, shortened in the middle when long): a web
 address or HTML file as its page scaled down, a Markdown document's first paragraphs, a picture, the lines of code
