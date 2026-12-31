@@ -211,7 +211,10 @@ const filesOf = (parts: readonly Part[]): Transcript.Idle["files"] => {
 
 const commandsOf = (parts: readonly Part[]): Transcript.Idle["commands"] => {
   const commands = parts.filter(
-    (part) => part.type === "dynamic-tool" && part.callProviderMetadata.vibest.kind === "command",
+    (part) =>
+      part.type === "dynamic-tool" &&
+      part.state !== "output-denied" &&
+      part.callProviderMetadata.vibest.kind === "command",
   )
 
   return {

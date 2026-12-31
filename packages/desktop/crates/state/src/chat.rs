@@ -523,6 +523,7 @@ fn step_ref(part: &Part) -> Option<&str> {
         Part::DynamicTool(step) => Some(&step.call_provider_metadata.vibest.ref_),
         Part::DynamicTool3(step) => Some(&step.call_provider_metadata.vibest.ref_),
         Part::DynamicTool4(step) => Some(&step.call_provider_metadata.vibest.ref_),
+        Part::DynamicTool5(step) => Some(&step.call_provider_metadata.vibest.ref_),
         _ => None,
     }
 }

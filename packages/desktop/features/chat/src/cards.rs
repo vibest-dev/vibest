@@ -69,6 +69,7 @@ pub fn text_of(part: &Part) -> Option<String> {
             plan(&step.tool_name, &step.input, &step.output).or_else(words)
         }
         Part::DynamicTool4(step) => plan(&step.tool_name, &step.input, &Value::Null),
+        Part::DynamicTool5(step) => plan(&step.tool_name, &step.input, &Value::Null),
         _ => None,
     }
 }

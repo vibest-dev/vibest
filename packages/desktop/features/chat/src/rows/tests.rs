@@ -41,6 +41,7 @@ pub(super) fn tool(id: &str, kind: &str, title: &str, state: &str) -> Value {
     match state {
         "output-available" => tool["output"] = Value::Null,
         "output-error" => tool["errorText"] = json!("failed"),
+        "output-denied" => tool["approval"] = json!({ "id": id, "approved": false }),
         _ => {}
     }
     tool
@@ -617,4 +618,36 @@ fn writes_epoch_stays_fixed_on_append_and_bumps_on_rewrite() {
     assert_eq!(writes_epoch(std::slice::from_ref(&row), "live-1", "Hello world"), first);
     let rewritten = writes_epoch(std::slice::from_ref(&row), "live-1", "Different");
     assert_ne!(rewritten, first);
+}
+
+#[test]
+fn a_refused_step_shows_its_reason_on_the_folded_line_and_stays_denied() {
+    let mut with_words = tool("s1", "command", "Make the build folder", "output-denied");
+    with_words["approval"]["reason"] = json!("Skip build folder for now.");
+    let with_words = turn(&[with_words], Some(2_000));
+    let folded = turn_rows(&with_words, None, |_| false);
+    assert_eq!(folded[1].line, Line::Worked("2s · Skip build folder for now.".into()));
+    let opened = turn_rows(&with_words, None, |_| true);
+    let Line::Item(Item::Step(step)) = &opened[2].line else {
+        panic!("{:?}", opened[2])
+    };
+    assert_eq!(step.state, StepState::Denied);
+    assert_eq!(step.reason.as_deref(), Some("Skip build folder for now."));
+
+    let bare_part = tool("s2", "command", "Make the build folder", "output-denied");
+    let metadata = json!({ "harness": "claude", "time": 0, "executionId": 1 });
+    let bare = read(&[
+        json!({ "id": "m", "role": "user", "metadata": metadata, "parts": [{ "type": "text", "text": "Go" }] }),
+        json!({ "id": "a", "role": "assistant", "metadata": metadata, "parts": [bare_part] }),
+        end(2_000, "interrupted"),
+    ])
+    .remove(0);
+    let bare_folded = turn_rows(&bare, None, |_| false);
+    assert_eq!(bare_folded[1].line, Line::Worked("Stopped after 2s · 1 step".into()));
+    let bare_opened = turn_rows(&bare, None, |_| true);
+    let Line::Item(Item::Step(step)) = &bare_opened[2].line else {
+        panic!("{:?}", bare_opened[2])
+    };
+    assert_eq!(step.state, StepState::Denied);
+    assert_eq!(step.reason, None);
 }

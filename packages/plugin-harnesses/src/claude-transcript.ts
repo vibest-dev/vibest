@@ -69,6 +69,18 @@ const ClaudeRecord = Schema.Struct({
       Schema.Json,
     ]),
   ),
+  toolDenialKind: Schema.optional(Schema.String),
+  toolDenialBeforeRun: Schema.optional(Schema.Boolean),
+  toolCallEnded: Schema.optional(Schema.String),
+  userFeedback: Schema.optional(Schema.String),
+  permissionDecision: Schema.optional(
+    Schema.Struct({
+      decision: Schema.optional(Schema.String),
+      source: Schema.optional(Schema.String),
+      reasonCode: Schema.optional(Schema.String),
+      hookFraming: Schema.optional(Schema.Struct({ standIn: Schema.optional(Schema.String) })),
+    }),
+  ),
 })
 
 type ClaudeRecord = typeof ClaudeRecord.Type
@@ -252,6 +264,49 @@ const EXIT_CODE = /^Exit code (\d+)/
 
 const INTERRUPTED = /^\[Request interrupted by user(?: for tool use)?\]$/
 
+const USER_REJECTED =
+  "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed."
+
+const USER_REJECTED_WITH_WORDS =
+  "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). To tell you how to proceed, the user said:\n"
+
+const reasonOf = (text: string | undefined) => {
+  const trimmed = text?.trim()
+
+  return trimmed === undefined || trimmed === "" ? undefined : trimmed
+}
+
+const refusalOf = (
+  record: ClaudeRecord | undefined,
+  text: string,
+): { readonly reason?: string | undefined } | undefined => {
+  if (record?.toolCallEnded === "stopped_during_run") return undefined
+
+  if (
+    record?.toolDenialKind === "user-rejected" &&
+    (record.toolDenialBeforeRun === true ||
+      record.permissionDecision?.decision === "reject" ||
+      record.userFeedback !== undefined)
+  )
+    return { reason: reasonOf(record.userFeedback) }
+
+  if (
+    record?.permissionDecision?.decision === "reject" &&
+    record.permissionDecision.reasonCode === "hook:PermissionRequest"
+  ) {
+    const standIn = record.permissionDecision.hookFraming?.standIn
+
+    return { reason: standIn !== undefined && text === standIn ? undefined : reasonOf(text) }
+  }
+
+  if (text === USER_REJECTED) return {}
+
+  if (text.startsWith(USER_REJECTED_WITH_WORDS))
+    return { reason: reasonOf(text.slice(USER_REJECTED_WITH_WORDS.length)) }
+
+  return undefined
+}
+
 const SHOWN_ELSEWHERE = new Set(["/compact", "/model", "/effort"])
 
 export const claudeTranscript = (lines: ReadonlyArray<Line>, shown?: string) => {
@@ -312,23 +367,22 @@ export const claudeTranscript = (lines: ReadonlyArray<Line>, shown?: string) => 
     transcript.user(ref, at, [{ type: "text", text }])
   }
 
-  const userBlocks = (
-    ref: string,
-    at: string | undefined,
-    blocks: ReadonlyArray<Block>,
-    detail: Schema.Json | undefined,
-  ) => {
+  const userBlocks = (ref: string, at: string | undefined, blocks: ReadonlyArray<Block>, record: ClaudeRecord) => {
     const results = blocks.filter((block) => block.type === "tool_result")
-    const own = results.length === 1 ? detail : undefined
+    const own = results.length === 1 ? record.toolUseResult : undefined
+    const ownRecord = results.length === 1 ? record : undefined
 
     for (const { tool_use_id, is_error, content } of results) {
       if (tool_use_id === undefined) continue
       const failed = is_error === true
-      const exit = failed ? EXIT_CODE.exec(outputOf(content)) : null
+      const text = failed ? outputOf(content) : ""
+      const denied = failed ? refusalOf(ownRecord, text) : undefined
+      const exit = failed && denied === undefined ? EXIT_CODE.exec(text) : null
 
       transcript.resolve(tool_use_id, {
         at,
-        failed,
+        failed: failed && denied === undefined,
+        ...(denied !== undefined && { denied }),
         output: () => outputOf(content),
         detail: own,
         exitCode: exit === null ? undefined : Number(exit[1]),
@@ -382,7 +436,7 @@ export const claudeTranscript = (lines: ReadonlyArray<Line>, shown?: string) => 
     ) {
       if (Predicate.isString(content)) return said(ref, at, content)
 
-      return userBlocks(ref, at, content, record.toolUseResult)
+      return userBlocks(ref, at, content, record)
     }
 
     if (record.type === "assistant" && Array.isArray(content))

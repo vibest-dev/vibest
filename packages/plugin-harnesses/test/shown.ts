@@ -25,6 +25,8 @@ const resultOf = (part: T.ToolPart) => {
       return part.output === null ? "" : JSON.stringify(part.output)
     case "output-error":
       return part.errorText
+    case "output-denied":
+      return part.approval.reason ?? ""
     case "input-available":
       return ""
   }

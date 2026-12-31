@@ -480,7 +480,9 @@ A message has these parts:
   them, and a tool without a type is a step like any other. A field the type does not name is left out. vibest splits agy's answer, a text, into one for
   each question. An answer of agy or Grok that it cannot read is `null` in a list and the recorded text in the message read
   alone. `output` is also `null` where the harness recorded nothing, as for a plan of Grok or the list of agy,
-  which is in the `input`. A question the person declined is a failed step.
+  which is in the `input`. A step the person refused — where the harness records the refusal clearly, as Claude Code does
+  — has state `output-denied` with `approval: { id, approved: false, reason? }`, where `reason` is what the person wrote
+  and stays in a list; where a harness does not distinguish a refusal, it stays `output-error`.
 - after a step: the path (relative to the session's worktree) and line counts of the file it edited, by its `toolCallId`,
   and the session it started. `added` and `removed` are absent when the record does not say what the file held before,
   as when Pi writes a whole file, or agy one that may have been there.
@@ -496,7 +498,8 @@ none. A turn without a message, such as a command the harness refused (S98), has
 The error of the provider that a turn failed on stands there alone, and one the harness tried again with success nowhere.
 Claude's end says the first line of that error, or that it was a usage limit, and only that it was an error of the API when
 Claude Code gives no line; the error itself is the last text of the turn.
-A command that stopped because the turn was interrupted is not a failed one. A message sent while the agent worked
+A command that stopped because the turn was interrupted is not a failed one, and a command the person refused is neither
+counted as run nor as failed. A message sent while the agent worked
 belongs to the turn it was read in; a command the person ran (`!git status`) belongs to none.
 
 A prompt with which vibest delivered messages lists them in `delivered`, in the order they were delivered: each with its `messageId`, its whole text without

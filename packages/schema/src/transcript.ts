@@ -58,6 +58,15 @@ export const ToolPart = Schema.Union([
     }),
   }),
   Schema.Struct({ ...tool, state: Schema.Literal("output-error"), errorText: Schema.String }),
+  Schema.Struct({
+    ...tool,
+    state: Schema.Literal("output-denied"),
+    approval: Schema.Struct({
+      id: Schema.String,
+      approved: Schema.Literal(false),
+      reason: Schema.optionalKey(Schema.String),
+    }),
+  }),
 ])
 
 export type ToolPart = typeof ToolPart.Type
@@ -305,6 +314,7 @@ export const toolCall = (call: ToolCall): ToolPart => ({
 
 export interface ToolEnd {
   readonly failed: boolean
+  readonly denied?: { readonly id?: string | undefined; readonly reason?: string | undefined } | undefined
   readonly output?: Schema.Json | undefined
   readonly errorText?: string | undefined
   readonly endedAt?: number | undefined
@@ -314,7 +324,7 @@ export interface ToolEnd {
 
 export const toolResult = (
   part: ToolPart,
-  { failed, output, errorText = "failed", endedAt, exitCode, title }: ToolEnd,
+  { failed, denied, output, errorText = "failed", endedAt, exitCode, title }: ToolEnd,
 ): ToolPart => {
   const { type, toolName, toolCallId, input, callProviderMetadata } = part
   const base = { type, toolName, toolCallId, input }
@@ -323,9 +333,21 @@ export const toolResult = (
     ...callProviderMetadata.vibest,
     size: callProviderMetadata.vibest.size + lengthOf(output),
     ...(endedAt !== undefined && { endedAt }),
-    ...(exitCode !== undefined && { exitCode }),
+    ...(denied === undefined && exitCode !== undefined && { exitCode }),
     ...(title !== undefined && { title }),
   }
+
+  if (denied !== undefined)
+    return {
+      ...base,
+      state: "output-denied",
+      approval: {
+        id: denied.id ?? toolCallId,
+        approved: false,
+        ...(denied.reason !== undefined && { reason: denied.reason }),
+      },
+      callProviderMetadata: { vibest },
+    }
 
   return failed
     ? { ...base, state: "output-error", errorText, callProviderMetadata: { vibest } }
@@ -362,6 +384,7 @@ export const summary = (part: Part): Part => {
 
       switch (part.state) {
         case "input-available":
+        case "output-denied":
           return { ...part, input }
         case "output-available":
           return { ...part, input, output: input === null || Predicate.isString(part.output) ? null : part.output }
