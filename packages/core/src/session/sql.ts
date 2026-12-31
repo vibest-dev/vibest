@@ -28,7 +28,7 @@ import {
   type ProcessStart,
   type SessionBrief,
 } from "../database/rows.ts"
-import { claimedIds, settleExecution } from "../inbox/sql.ts"
+import { claimedIds, handoffNotice, settleExecution } from "../inbox/sql.ts"
 import { SessionLive } from "./live.ts"
 import { unwrapped } from "./replies.ts"
 import { EXECUTION_ENDED, type ExecutionRow, type Input, transition } from "./transition.ts"
@@ -519,6 +519,7 @@ export const sessionSql = (
         JOIN execution e ON e.session_id = m.recipient_session_id AND e.id = m.recipient_execution_id
         WHERE m.recipient_session_id = ${id} AND m.status = 'delivering'
           AND e.process_id = ${process} AND NOT ${executionStarted(sql, "e")}
+          AND (m.id IS (SELECT message_id FROM session WHERE id = ${id}) OR ${handoffNotice(sql)})
         ORDER BY m.id`
 
       for (const { id: messageId } of rows)
