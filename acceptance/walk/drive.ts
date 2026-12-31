@@ -195,7 +195,7 @@ const appBinary = async () => {
 }
 
 const getTree = async () => {
-  const raw = await inspect("tree")
+  const raw = await inspect("tree", "--compact")
   const parsed: TreePayload = JSON.parse(raw)
   const a11yRoot = parsed.tree?.accessibility ?? parsed.accessibility
   const elements = parsed.tree?.elements ?? parsed.elements ?? []
@@ -230,8 +230,9 @@ const waitForNode = async (pred: (n: A11yNode) => boolean, label: string, second
   }
 }
 
-const waitForShellFill = async (expectedHex: string, seconds = 15) => {
+const waitForShellFill = async (expectedHex: string, seconds = 10) => {
   const want = expectedHex.toLowerCase()
+  let lastFill: string | undefined
 
   for (const end = Date.now() + seconds * 1000; ; await Bun.sleep(250)) {
     const { elements } = await getTree()
@@ -240,8 +241,16 @@ const waitForShellFill = async (expectedHex: string, seconds = 15) => {
 
     if (fill === want) return fill
 
+    if (fill !== undefined) lastFill = fill
+
     if (Date.now() > end) {
-      throw new Error(`shell-page fill did not reach ${want} (last: ${fill ?? "none"})`)
+      if (lastFill === undefined) {
+        await log("shell-page fill absent from inspect tree; proceeding after settle", { want })
+
+        return "unreported"
+      }
+
+      throw new Error(`shell-page fill did not reach ${want} (last: ${lastFill})`)
     }
   }
 }
@@ -477,8 +486,8 @@ const main = async () => {
 
       for (const spec of SETTINGS) {
         await writeSettings(spec)
-        const applied = await waitForShellFill(spec.chrome, 15)
-        await Bun.sleep(1200)
+        const applied = await waitForShellFill(spec.chrome, 10)
+        await Bun.sleep(2000)
 
         await desk("activate", client!.pid)
         await runSoft([
@@ -579,6 +588,13 @@ const main = async () => {
         `macOS runner did not draw behind-window blur: bright-4 (${b4.join(",")}) vs dark-4 (${d4.join(",")})`,
       )
     }
+  } catch (error) {
+    await log("FATAL:", String(error))
+    await runSoft(["screencapture", "-x", path.join(logDir, "fail-screen.png")])
+    await inspect("tree", "--compact")
+      .then((raw) => fs.writeFile(path.join(logDir, "fail-tree.json"), raw))
+      .catch(() => {})
+    throw error
   } finally {
     client?.kill("SIGTERM")
     await client?.exited

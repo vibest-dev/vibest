@@ -229,6 +229,7 @@ final class BackdropWindow: NSWindow {
 
 switch args.first ?? "" {
 case "info":
+  let _ = NSApplication.shared
   let mainID = CGMainDisplayID()
   let curMode = CGDisplayCopyDisplayMode(mainID)
   let bounds = CGDisplayBounds(mainID)
@@ -334,6 +335,7 @@ case "make-wallpapers":
 
 case "wallpaper":
   guard args.count >= 2 else { fail("usage: desk wallpaper <pngPath>") }
+  let _ = NSApplication.shared
   let url = URL(fileURLWithPath: args[1])
   let options: [NSWorkspace.DesktopImageOptionKey: Any] = [
     .imageScaling: NSImageScaling.scaleAxesIndependently.rawValue,
