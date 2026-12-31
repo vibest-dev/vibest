@@ -1,0 +1,332 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.05,
+      "type": "resize",
+      "dw": -160,
+      "dh": 0,
+      "dur": 0.05
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "tab-agents",
+      "wait_s": 2
+    },
+    {
+      "t": 1.3,
+      "type": "tap",
+      "key": "tab-overview",
+      "wait_s": 2
+    },
+    {
+      "t": 2.0,
+      "type": "tap",
+      "key": "tab-issues",
+      "wait_s": 2
+    },
+    {
+      "t": 2.7,
+      "type": "tap",
+      "key": "issue-iss_000000000001FixtureFixture",
+      "wait_s": 2
+    },
+    {
+      "t": 3.4,
+      "type": "tap",
+      "key": "panel-full",
+      "wait_s": 2
+    },
+    {
+      "t": 4.4,
+      "type": "tap",
+      "key": "issue-iss_000000000002FixtureFixture",
+      "wait_s": 2
+    },
+    {
+      "t": 5.1,
+      "type": "tap",
+      "key": "panel-restore",
+      "wait_s": 2
+    },
+    {
+      "t": 5.7,
+      "type": "resize",
+      "dw": 400,
+      "dh": 0,
+      "dur": 0.05
+    },
+    {
+      "t": 6.1,
+      "type": "tap",
+      "key": "tab-overview",
+      "wait_s": 2
+    },
+    {
+      "t": 6.8,
+      "type": "tap",
+      "key": "tab-agents",
+      "wait_s": 2
+    },
+    {
+      "t": 7.5,
+      "type": "tap",
+      "key": "tab-issues",
+      "wait_s": 2
+    },
+    {
+      "t": 8.2,
+      "type": "tap",
+      "key": "tab-issues",
+      "wait_s": 2
+    },
+    {
+      "t": 8.9,
+      "type": "tap",
+      "key": "issue-iss_000000000001FixtureFixture",
+      "wait_s": 2
+    },
+    {
+      "t": 9.6,
+      "type": "tap",
+      "key": "panel-full",
+      "wait_s": 2
+    },
+    {
+      "t": 10.6,
+      "type": "tap",
+      "key": "issue-iss_000000000002FixtureFixture",
+      "wait_s": 2
+    }
+  ],
+  "stay": [
+    {
+      "from": 0.4,
+      "to": 1.1,
+      "note": "1040 wide, choose Agents tab: tab-agents, tab-issues and tab-prs omitted because Tab::closes widens the chosen tab by 20pt for its close button and shifts tabs after it",
+      "keys": [
+        "attention",
+        "automation",
+        "project-h/cards",
+        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
+        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
+        "project-h/focus",
+        "project-h/quiet",
+        "project-h/idle",
+        "settings",
+        "terminal-panel-h/cards-0",
+        "panel-header-h/cards-0",
+        "panel-bar",
+        "tab-overview",
+        "panel-add-button",
+        "panel-full"
+      ]
+    },
+    {
+      "from": 1.1,
+      "to": 1.8,
+      "note": "1040 wide, choose Overview tab: tab-agents, tab-issues and tab-prs omitted because Tab::closes shrinks tab-agents by 20pt when unselected",
+      "keys": [
+        "attention",
+        "automation",
+        "project-h/cards",
+        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
+        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
+        "project-h/focus",
+        "project-h/quiet",
+        "project-h/idle",
+        "settings",
+        "terminal-panel-h/cards-0",
+        "panel-header-h/cards-0",
+        "panel-bar",
+        "tab-overview",
+        "panel-add-button",
+        "panel-full"
+      ]
+    },
+    {
+      "from": 1.8,
+      "to": 2.5,
+      "note": "1040 wide, choose Issues tab: tab-agents, tab-issues and tab-prs omitted because Tab::closes widens tab-issues by 20pt and scrolls the strip left",
+      "keys": [
+        "attention",
+        "automation",
+        "project-h/cards",
+        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
+        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
+        "project-h/focus",
+        "project-h/quiet",
+        "project-h/idle",
+        "settings",
+        "terminal-panel-h/cards-0",
+        "panel-header-h/cards-0",
+        "panel-bar",
+        "tab-overview",
+        "panel-add-button",
+        "panel-full"
+      ]
+    },
+    {
+      "from": 2.5,
+      "to": 3.2,
+      "note": "1040 wide, open an issue (split): issues-list and issue cards omitted because panel width 380 < NARROW_LIST 720 covers the list",
+      "keys": [
+        "attention",
+        "automation",
+        "project-h/cards",
+        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
+        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
+        "project-h/focus",
+        "project-h/quiet",
+        "project-h/idle",
+        "settings",
+        "terminal-panel-h/cards-0",
+        "panel-header-h/cards-0",
+        "panel-bar",
+        "tab-overview",
+        "tab-agents",
+        "tab-issues",
+        "tab-prs",
+        "panel-add-button",
+        "panel-full"
+      ]
+    },
+    {
+      "from": 4.2,
+      "to": 4.9,
+      "note": "1040 wide, open another issue (full panel, 766 >= 720): sidebar, tabs, issue head and list all stay",
+      "keys": [
+        "attention",
+        "automation",
+        "project-h/cards",
+        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
+        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
+        "project-h/focus",
+        "project-h/quiet",
+        "project-h/idle",
+        "settings",
+        "panel-bar",
+        "tab-overview",
+        "tab-agents",
+        "tab-issues",
+        "tab-prs",
+        "panel-add-button",
+        "panel-restore",
+        "issue-page-status",
+        "issue-page-start",
+        "issue-page-rename",
+        "issues-toggle-list",
+        "issues-toolbar",
+        "issues-list",
+        "issue-iss_000000000001FixtureFixture",
+        "issue-iss_000000000002FixtureFixture"
+      ]
+    },
+    {
+      "from": 6.6,
+      "to": 7.3,
+      "note": "1440 wide, choose Agents tab: tab-agents, tab-issues and tab-prs omitted because Tab::closes widens tab-agents by 20pt and shifts later tabs right",
+      "keys": [
+        "attention",
+        "automation",
+        "project-h/cards",
+        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
+        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
+        "project-h/focus",
+        "project-h/quiet",
+        "project-h/idle",
+        "settings",
+        "terminal-panel-h/cards-0",
+        "panel-header-h/cards-0",
+        "panel-bar",
+        "tab-overview",
+        "panel-add-button",
+        "panel-full"
+      ]
+    },
+    {
+      "from": 7.3,
+      "to": 8.0,
+      "note": "1440 wide, choose Issues tab: tab-agents and tab-issues omitted because Tab::closes shrinks tab-agents and widens tab-issues by 20pt; tab-prs keeps its place",
+      "keys": [
+        "attention",
+        "automation",
+        "project-h/cards",
+        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
+        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
+        "project-h/focus",
+        "project-h/quiet",
+        "project-h/idle",
+        "settings",
+        "terminal-panel-h/cards-0",
+        "panel-header-h/cards-0",
+        "panel-bar",
+        "tab-overview",
+        "tab-prs",
+        "panel-add-button",
+        "panel-full"
+      ]
+    },
+    {
+      "from": 8.7,
+      "to": 9.4,
+      "note": "1440 wide, open an issue (split): issues-list and issue cards omitted because panel width 580 < NARROW_LIST 720 covers the list",
+      "keys": [
+        "attention",
+        "automation",
+        "project-h/cards",
+        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
+        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
+        "project-h/focus",
+        "project-h/quiet",
+        "project-h/idle",
+        "settings",
+        "terminal-panel-h/cards-0",
+        "panel-header-h/cards-0",
+        "panel-bar",
+        "tab-overview",
+        "tab-agents",
+        "tab-issues",
+        "tab-prs",
+        "panel-add-button",
+        "panel-full"
+      ]
+    },
+    {
+      "from": 10.4,
+      "to": 11.1,
+      "note": "1440 wide, open another issue (full panel, 1166 >= 720): sidebar, tabs, issue head and list all stay",
+      "keys": [
+        "attention",
+        "automation",
+        "project-h/cards",
+        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
+        "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
+        "project-h/focus",
+        "project-h/quiet",
+        "project-h/idle",
+        "settings",
+        "panel-bar",
+        "tab-overview",
+        "tab-agents",
+        "tab-issues",
+        "tab-prs",
+        "panel-add-button",
+        "panel-restore",
+        "issue-page-status",
+        "issue-page-start",
+        "issue-page-rename",
+        "issues-toggle-list",
+        "issues-toolbar",
+        "issues-list",
+        "issue-iss_000000000001FixtureFixture",
+        "issue-iss_000000000002FixtureFixture"
+      ]
+    }
+  ],
+  "expect": [
+    "any(.elements[]; .key == \"page-iss_000000000002FixtureFixture\")",
+    "any(.elements[]; .key == \"issues-list\")"
+  ]
+}

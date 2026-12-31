@@ -447,6 +447,7 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, has_diff_link: b
             .key("files-toggle-tree")
     });
     row()
+        .key("files-toolbar")
         .w_full()
         .h(SIZE_TOOLBAR)
         .pl(SPACING_4)
