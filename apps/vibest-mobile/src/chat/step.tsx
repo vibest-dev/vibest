@@ -5,14 +5,13 @@ import { type ReactNode, useState } from "react"
 import { Pressable, StyleSheet, Text, View } from "react-native"
 
 import { Icon, type IconName, ICONS } from "../icon.tsx"
-import { useNow } from "../now.ts"
 import { IOS } from "../platform.ts"
 import { inlineCode, space, type Theme, useTheme } from "../theme.ts"
 import { tap, Txt } from "../ui.tsx"
 import { CodeCard } from "./code.tsx"
 import { Content } from "./content.tsx"
 import { useChatPlace, useOpenAgent } from "./context.ts"
-import { SECOND, Took } from "./elapsed.tsx"
+import { Took } from "./elapsed.tsx"
 import { FilesRow } from "./files.tsx"
 import { useLoadPart } from "./part.ts"
 import { Spinner } from "./spinner.tsx"
@@ -152,8 +151,7 @@ export function LineCounts({ added, removed }: { added: number; removed: number 
 
 function StepEnd({ step }: { step: Step }) {
   const theme = useTheme()
-  const now = useNow(SECOND, step.state === "running")
-  const took = tookOf(step, now)
+  const took = tookOf(step)
 
   return (
     <>
@@ -165,7 +163,6 @@ function StepEnd({ step }: { step: Step }) {
       ) : null}
       {step.state === "stopped" ? <Txt kind="small">stopped</Txt> : null}
       {took === null ? null : <Took>{took}</Took>}
-      {step.state === "running" ? <Spinner /> : null}
     </>
   )
 }

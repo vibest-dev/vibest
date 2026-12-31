@@ -117,7 +117,6 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   )
 
   const conversation = useConversation({ sessionId, environmentId }, status, {
-    above,
     watched,
     connected,
     unpublished: hasRemote && agent.published === false && !archived,

@@ -59,15 +59,18 @@ const waits = ({ state, content }: Step): boolean =>
 
 const runningStep = (item: Item | undefined): item is Step => item?.type === "step" && !item.own && !waits(item)
 
-const runningGroupEnd = (items: readonly Item[], from: number) => {
+const stepRun = (items: readonly Item[], from: number, min: number, matches: (item: Item | undefined) => boolean) => {
   let end = from
+  let found = 0
 
   for (let at = from; at < items.length; at += 1) {
-    if (runningStep(items[at])) end = at + 1
-    else if (at === from || items[at]?.type !== "thought") break
+    if (matches(items[at])) {
+      found += 1
+      end = at + 1
+    } else if (at === from || items[at]?.type !== "thought") break
   }
 
-  return end
+  return found >= min ? end : from
 }
 
 const stepsTitle = (items: readonly Item[]) => {
@@ -102,20 +105,6 @@ export const runningWork = (turn: Turn): Work => {
 
 const lookedWell = (item: Item | undefined): item is Step =>
   looks(item) && (item.state === "done" || item.state === "running")
-
-const groupEnd = (items: readonly Item[], from: number) => {
-  let end = from
-  let found = 0
-
-  for (let at = from; at < items.length; at += 1) {
-    if (lookedWell(items[at])) {
-      found += 1
-      end = at + 1
-    } else if (at === from || items[at]?.type !== "thought") break
-  }
-
-  return found > 1 ? end : from
-}
 
 const groupTitle = (steps: readonly Step[]) => {
   const files = new Set(steps.flatMap(({ kind, title }) => (kind === "read" ? [title] : []))).size
@@ -197,7 +186,47 @@ const picturesUnder = (
 
 const isNote = ({ line }: Row) => line.type === "item" && line.item.type === "note"
 
-export const turnRows = (turn: Turn, open: ReadonlySet<string>, sessionId?: string): readonly Row[] => {
+export const carriedOpen = (
+  turns: readonly Turn[],
+  endedIds: readonly string[],
+  runningGroups: ReadonlyMap<string, ReadonlyMap<string, string>>,
+  open: ReadonlySet<string>,
+): ReadonlySet<string> | null => {
+  let next: Set<string> | null = null
+
+  for (const turnId of endedIds) {
+    const prev = runningGroups.get(turnId)
+
+    if (prev === undefined) continue
+    const openedSteps = new Set<string>()
+
+    for (const [stepId, group] of prev) if (open.has(group)) openedSteps.add(stepId)
+
+    if (openedSteps.size === 0) continue
+
+    const turn = turns.find(({ id }) => id === turnId)
+
+    if (turn === undefined) continue
+    next ??= new Set(open)
+    next.add(workedKey(turn))
+
+    for (let at = 0; at < turn.items.length;) {
+      const end = stepRun(turn.items, at, 2, lookedWell)
+
+      if (end > at && openedSteps.has(turn.items[at]!.id)) next.add(groupKey(turn.items[at]!))
+      at = Math.max(end, at + 1)
+    }
+  }
+
+  return next
+}
+
+export const turnRows = (
+  turn: Turn,
+  open: ReadonlySet<string>,
+  sessionId?: string,
+  onGroup?: (stepId: string, groupKey: string) => void,
+): readonly Row[] => {
   const { items, endedAt, startedAt, result, outcome } = turn
   const sent = sentPicturesIn(items)
   const over = endedAt !== null
@@ -264,11 +293,13 @@ export const turnRows = (turn: Turn, open: ReadonlySet<string>, sessionId?: stri
       continue
     }
 
-    const end = over ? groupEnd(items, at) : runningGroupEnd(items, at)
+    const end = over ? stepRun(items, at, 2, lookedWell) : stepRun(items, at, 1, runningStep)
     const together = items.slice(at, Math.max(end, at + 1))
     const group = groupKey(item)
 
     if (end > at) {
+      if (onGroup !== undefined) for (const each of together) if (each.type === "step") onGroup(each.id, group)
+
       const title = over ? groupTitle(together.filter(lookedWell)) : stepsTitle(together)
 
       rows.push({

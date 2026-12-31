@@ -65,12 +65,17 @@ describe("the text while it is written", () => {
     ).toEqual([])
   })
 
-  it("stands once, also when the record has it first", () => {
+  it("stands once, also when the record has it first or starts with an empty line", () => {
     const writing = hear([], "session.text.delta", { delta: "The page asks" })
 
     expect(notRecorded(writing, [answer("The page asks the database.\n")])).toEqual([])
     expect(notRecorded(writing, [answer("I look at the page.")])).toEqual(writing)
     expect(notRecorded(writing, [{ ...answer("The page asks why"), role: "user" }])).toEqual(writing)
+
+    const leadingBlank = hear([], "session.text.delta", { delta: "\nThe page asks" })
+
+    expect(notRecorded(leadingBlank, [answer("\nThe page asks the database.")])).toEqual([])
+    expect(writingRows(leadingBlank, [])[0]?.line).toMatchObject({ item: { text: "\nThe page asks" } })
   })
 
   it("never takes the place of a text that was written before it and skips reasoning rows", () => {
