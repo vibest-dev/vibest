@@ -1,4 +1,4 @@
-import type { Harness } from "@vibest/plugin/builtin"
+import { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
@@ -76,7 +76,6 @@ const ClaudeRecord = Schema.Struct({
   permissionDecision: Schema.optional(
     Schema.Struct({
       decision: Schema.optional(Schema.String),
-      source: Schema.optional(Schema.String),
       reasonCode: Schema.optional(Schema.String),
       hookFraming: Schema.optional(Schema.Struct({ standIn: Schema.optional(Schema.String) })),
     }),
@@ -264,12 +263,6 @@ const EXIT_CODE = /^Exit code (\d+)/
 
 const INTERRUPTED = /^\[Request interrupted by user(?: for tool use)?\]$/
 
-const USER_REJECTED =
-  "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed."
-
-const USER_REJECTED_WITH_WORDS =
-  "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). To tell you how to proceed, the user said:\n"
-
 const reasonOf = (text: string | undefined) => {
   const trimmed = text?.trim()
 
@@ -295,14 +288,10 @@ const refusalOf = (
     record.permissionDecision.reasonCode === "hook:PermissionRequest"
   ) {
     const standIn = record.permissionDecision.hookFraming?.standIn
+    const isAutomatic = (standIn !== undefined && text === standIn) || text === Harness.NOBODY_HERE
 
-    return { reason: standIn !== undefined && text === standIn ? undefined : reasonOf(text) }
+    return { reason: isAutomatic ? undefined : reasonOf(text) }
   }
-
-  if (text === USER_REJECTED) return {}
-
-  if (text.startsWith(USER_REJECTED_WITH_WORDS))
-    return { reason: reasonOf(text.slice(USER_REJECTED_WITH_WORDS.length)) }
 
   return undefined
 }

@@ -314,7 +314,7 @@ export const toolCall = (call: ToolCall): ToolPart => ({
 
 export interface ToolEnd {
   readonly failed: boolean
-  readonly denied?: { readonly id?: string | undefined; readonly reason?: string | undefined } | undefined
+  readonly denied?: { readonly reason?: string | undefined } | undefined
   readonly output?: Schema.Json | undefined
   readonly errorText?: string | undefined
   readonly endedAt?: number | undefined
@@ -342,7 +342,7 @@ export const toolResult = (
       ...base,
       state: "output-denied",
       approval: {
-        id: denied.id ?? toolCallId,
+        id: toolCallId,
         approved: false,
         ...(denied.reason !== undefined && { reason: denied.reason }),
       },

@@ -2,6 +2,7 @@ import fs from "node:fs"
 
 import { assert, describe, it } from "@effect/vitest"
 import { fileInfo, textFiles } from "@vibest/core/fakes/files"
+import { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { type UIMessage, validateUIMessages } from "ai"
 import { ByteSize, Effect, FileSystem, Schema, Stream } from "effect"
@@ -571,50 +572,54 @@ describe("transcript decoders", () => {
         toolDenialKind: "permission-rule",
         permissionDecision: {
           decision: "reject",
-          source: "hook",
           reasonType: "hook",
           reasonCode: "hook:PermissionRequest",
         },
       }),
-      call(4, "t2", "mkdir cache", "Make the cache folder"),
-      result(5, "t2", "Permission denied by hook", {
+      call(4, "t2", "mkdir auto", "Make the auto folder"),
+      result(5, "t2", Harness.NOBODY_HERE, {
+        toolUseResult: `Error: ${Harness.NOBODY_HERE}`,
+        toolDenialKind: "permission-rule",
+        permissionDecision: {
+          decision: "reject",
+          reasonType: "hook",
+          reasonCode: "hook:PermissionRequest",
+        },
+      }),
+      call(6, "t3", "mkdir cache", "Make the cache folder"),
+      result(7, "t3", "Permission denied by hook", {
         toolUseResult: "Error: Permission denied by hook",
         toolDenialKind: "permission-rule",
         permissionDecision: {
           decision: "reject",
-          source: "hook",
           reasonType: "hook",
           reasonCode: "hook:PermissionRequest",
           hookFraming: { standIn: "Permission denied by hook" },
         },
       }),
-      call(6, "t3", "mkdir tmp", "Make the temp folder"),
-      result(7, "t3", REJECTED_BARE, {
+      call(8, "t4", "mkdir tmp", "Make the temp folder"),
+      result(9, "t4", REJECTED_BARE, {
         toolUseResult: "User rejected tool use",
         toolDenialKind: "user-rejected",
         toolDenialBeforeRun: true,
       }),
-      call(8, "t4", "mkdir out", "Make the out folder"),
-      result(9, "t4", REJECTED_WORDS, {
+      call(10, "t5", "mkdir out", "Make the out folder"),
+      result(11, "t5", REJECTED_WORDS, {
         toolUseResult: `Error: ${REJECTED_WORDS}`,
         toolDenialKind: "user-rejected",
         userFeedback: "Use dist instead.",
-        permissionDecision: { decision: "reject", source: "user_reject" },
+        permissionDecision: { decision: "reject" },
       }),
-      call(10, "t5", "mkdir logs", "Make the logs folder"),
-      result(11, "t5", REJECTED_BARE),
-      call(12, "t6", "mkdir dist", "Make the dist folder"),
-      result(13, "t6", REJECTED_WORDS),
-      call(14, "t7", "sleep 30", "Wait thirty seconds"),
-      result(15, "t7", INTERRUPTED_DURING, {
+      call(12, "t6", "sleep 30", "Wait thirty seconds"),
+      result(13, "t6", INTERRUPTED_DURING, {
         toolUseResult: "User rejected tool use",
         toolDenialKind: "user-rejected",
         toolCallEnded: "stopped_during_run",
       }),
-      call(16, "t8", "echo oops; exit 1", "Fail with exit 1"),
-      result(17, "t8", "Exit code 1\noops", {
+      call(14, "t7", "echo oops; exit 1", "Fail with exit 1"),
+      result(15, "t7", "Exit code 1\noops", {
         toolUseResult: "Error: Exit code 1\noops",
-        permissionDecision: { decision: "accept", source: "hook" },
+        permissionDecision: { decision: "accept" },
       }),
     ]
 
@@ -631,11 +636,10 @@ describe("transcript decoders", () => {
         "assistant",
         [
           "tool:Bash:output-denied:Skip build folder for now.:Make the build folder",
+          "tool:Bash:output-denied::Make the auto folder",
           "tool:Bash:output-denied::Make the cache folder",
           "tool:Bash:output-denied::Make the temp folder",
           "tool:Bash:output-denied:Use dist instead.:Make the out folder",
-          "tool:Bash:output-denied::Make the logs folder",
-          "tool:Bash:output-denied:Use dist instead.:Make the dist folder",
           "tool:Bash:output-error:failed:Wait thirty seconds",
           "tool:Bash:output-error:failed:Fail with exit 1",
         ],
@@ -665,6 +669,15 @@ describe("transcript decoders", () => {
         whole[1]!.parts[1].approval,
       {
         id: "t2",
+        approved: false,
+      },
+    )
+    assert.deepStrictEqual(
+      whole[1]!.parts[2]?.type === "dynamic-tool" &&
+        whole[1]!.parts[2].state === "output-denied" &&
+        whole[1]!.parts[2].approval,
+      {
+        id: "t3",
         approved: false,
       },
     )
