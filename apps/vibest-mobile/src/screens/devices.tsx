@@ -13,6 +13,8 @@ import { Button, Callout, ICON_ROW_INSET, ListRow, RowIcon, RowPress, Screen, Se
 
 const DAY_MS = 86_400_000
 
+const SEND_NEWS = "Also send me news about Vibest by e\u2011mail"
+
 const STILL_WORKS = "Your computers and notifications go on working."
 
 const seenOnLabel = (seenOn: string, now: number): string => {
@@ -90,7 +92,7 @@ export function DevicesScreen() {
           <RowPress
             checked={news}
             disabled={busy}
-            label="Also send me news about Vibest by e-mail"
+            label={SEND_NEWS}
             onPress={() => {
               tap()
               setNews((before) => !before)
@@ -98,7 +100,7 @@ export function DevicesScreen() {
             testID="news-tick"
           >
             <Icon color={news ? theme.tint : theme.faint} name={news ? ICONS.checked : ICONS.unchecked} size={22} />
-            <Txt style={styles.fill}>Also send me news about Vibest by e-mail</Txt>
+            <Txt style={styles.fill}>{SEND_NEWS}</Txt>
           </RowPress>
         </Section>
         <AppleSignInButton busy={busy} disabled={busy} onPress={() => void store.signIn(news)} testID="apple-sign-in" />
@@ -137,13 +139,12 @@ export function DevicesScreen() {
 
           const pairing = pairings.find(({ peerPhoneId }) => peerPhoneId === id)
           const name = trusted[id]?.name ?? pairing?.peerName ?? "Another device"
-          const used = seenOnLabel(seenOn, now)
 
           return (
             <ListRow
               key={id}
               leading={<RowIcon name={ICONS.devices} />}
-              subtitle={trusted[id] === undefined ? `Not allowed yet · ${used}` : used}
+              subtitle={trusted[id] === undefined ? "Not allowed yet" : seenOnLabel(seenOn, now)}
               testID={`device-${id}`}
               title={name}
               trailing={
@@ -165,7 +166,7 @@ export function DevicesScreen() {
       {account.news ? (
         <Section title="News">
           <ListRow
-            title="News about Vibest by e-mail"
+            title={"News about Vibest by e\u2011mail"}
             trailing={
               <Button
                 disabled={busy}

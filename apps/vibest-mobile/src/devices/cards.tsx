@@ -58,21 +58,24 @@ export function PairingCard({
   }
 
   const asks = allows && hasComputers ? `${peerName ?? "A new device"} wants your computers` : undefined
+  const peer = peerName ?? "your other device"
   const other = allows || hasComputers ? "other device" : "iPhone"
 
   if (stage !== "confirm" || code === undefined)
     return (
       <StepCard title={asks ?? `Open Vibest on your ${other}`} waiting="Waiting for your other device…">
-        <Button disabled={busy} kind="plain" onPress={reject} testID="reject-device">
-          {allows ? "Don't allow" : "Cancel"}
-        </Button>
+        {onRejected === undefined ? (
+          <Button disabled={busy} kind="plain" onPress={reject} testID="reject-device">
+            {allows ? "Don't allow" : "Cancel"}
+          </Button>
+        ) : null}
       </StepCard>
     )
 
   return (
     <StepCard
-      text={`Check that ${peerName ?? "your other device"} shows the same number.`}
-      title={asks ?? "Check the number"}
+      text={asks === undefined ? undefined : `Check that ${peer} shows the same number.`}
+      title={asks ?? `Does ${peer} show the same number?`}
     >
       <Txt accessibilityLabel={`Number ${code}`} style={styles.code} testID="pairing-code">
         {code}

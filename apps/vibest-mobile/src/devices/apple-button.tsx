@@ -40,5 +40,5 @@ export function AppleSignInButton({
 }
 
 const styles = StyleSheet.create({
-  native: { width: "100%", height: 48 },
+  native: { width: "100%", height: 50 },
 })

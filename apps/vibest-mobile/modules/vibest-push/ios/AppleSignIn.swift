@@ -110,7 +110,6 @@ final class AppleSignInButtonView: ExpoView {
       authorizationButtonType: .signIn,
       authorizationButtonStyle: isDark ? .white : .black
     )
-    next.cornerRadius = 12
     next.isEnabled = !isDisabled
     next.alpha = isDisabled ? 0.55 : 1.0
     next.addTarget(self, action: #selector(handlePress), for: .touchUpInside)
@@ -122,6 +121,7 @@ final class AppleSignInButtonView: ExpoView {
   override func layoutSubviews() {
     super.layoutSubviews()
     button?.frame = bounds
+    button?.cornerRadius = bounds.height / 2
   }
 
   @objc private func handlePress() {
