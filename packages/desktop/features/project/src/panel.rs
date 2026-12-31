@@ -11,16 +11,16 @@ use vibest_state::panel_state::Moved;
 use vibest_state::panel_state::{FIRST, PanelItem, PanelState, Place, TabDrop};
 use vibest_state::panel_tabs::{ALL_TABS, PanelFile, PanelTab, file_name};
 use vibest_state::split_layout::Side;
-use vibest_ui::icons;
 use vibest_ui::look::for_menu;
-use vibest_ui::parts::{file_in_icon_place, icon_button, pull_in_icon_place, thing_in_icon_place, written};
+use vibest_ui::parts::{file_tile, icon_button, pull_tile, written};
 use vibest_ui::split::movable;
 use vibest_ui::style::{
-    BUTTON_ICON_SM_SIZE, INLINE_GAP_TIGHT, SIZE_ICON, SPACING_1_5, TAB_HEIGHT, TAB_PADDING, TAB_TYPOGRAPHY, TEXT_XS,
+    BUTTON_ICON_SM_SIZE, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_TILE_SM, SPACING_1_5, TAB_HEIGHT, TAB_PADDING,
+    TAB_TYPOGRAPHY, TEXT_XS,
 };
 use vibest_ui::tab_row::{Places, Tab, close_button, is_tight, name, show, strip, takes_between, unseen};
 use vibest_ui::theme::Palette;
-use vibest_ui::things;
+use vibest_ui::{apps, icons, things};
 
 use crate::{agents, change_panel, issue_page, issues, notes, overview, places, workflow_page};
 
@@ -381,24 +381,24 @@ fn file_mark(file: &PanelFile, store: &Store, k: &Kit) -> (String, String, (f32,
             Some(issue) => format!("{name} · {}", issue.title.as_str()),
             None => name.clone(),
         };
-        return (name, about, (SIZE_ICON, thing_in_icon_place(&things::ISSUE, k)));
+        return (name, about, (SIZE_TILE_SM, apps::mark(&things::ISSUE, SIZE_TILE_SM, k)));
     }
     if let Some(run) = &file.workflow {
         return (
             run.title.clone(),
             run.title.clone(),
-            (SIZE_ICON, thing_in_icon_place(&things::AUTOMATION, k)),
+            (SIZE_TILE_SM, apps::mark(&things::AUTOMATION, SIZE_TILE_SM, k)),
         );
     }
     let about = file.path.clone();
     let Some(pull) = &file.pull else {
-        let glyph = file_in_icon_place(&file.path, k);
-        return (file_name(&file.path).into(), about, (SIZE_ICON, glyph));
+        let glyph = file_tile(&file.path, SIZE_TILE_SM, k);
+        return (file_name(&file.path).into(), about, (SIZE_TILE_SM, glyph));
     };
     (
         format!("#{}", pull.number),
         about,
-        (SIZE_ICON, pull_in_icon_place(pull.state, k)),
+        (SIZE_TILE_SM, pull_tile(pull.state, SIZE_TILE_SM, k)),
     )
 }
 

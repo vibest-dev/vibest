@@ -30,7 +30,7 @@ import { BAR_HEIGHT, BAR_PAD, barInset, showSidebarButton } from "../../shared/s
 import { BODY, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { CARD_INSET_X, DIALOG_WIDTH, INLINE_GAP, SECTION_GAP } from "../../shared/tokens.ts"
-import { TILE_SM } from "../../shared/tool-tile.ts"
+import { TILE_SM, TILE_XS } from "../../shared/tool-tile.ts"
 import {
   type AutomationStep,
   linkedSession,
@@ -370,9 +370,7 @@ export default class Hub extends View {
                     autoDetail(t, state, {
                       automation: chosen!,
                       group: chosenGroup,
-                      tile:
-                        chosenGroup &&
-                        projectSlot(this.tiles.tile(chosenGroup, null, t.background, undefined, TILE_SM)),
+                      tile: chosenGroup && this.tiles.tile(chosenGroup, null, t.background, undefined, TILE_XS),
                       busy: this.busy.has(autoKey(chosen!)),
                       resolve: (ref) => this.resolveSession(state, ref),
                       step: (step, cx) => this.step(step, chosen!, cx),
