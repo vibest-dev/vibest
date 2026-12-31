@@ -208,26 +208,28 @@ mod tests {
         rt.frame(0.0);
         assert_eq!(rt.wake_deadline(), None);
 
-        // Adding a visible agent-to-agent message timestamp arms the 60 s wake on the same frame.
+        // Adding visible agent-to-agent message timestamps with different offsets arms one shared 60 s wake.
         rt.update(|app, tx| {
             tx.settle();
             let page = app[&CHATS].pages.get_mut(&pane).unwrap();
-            page.rows.push(Row {
-                key: "peer".into(),
-                is_inside: false,
-                line: Line::Item(Item::Message(Message {
-                    id: "m3".into(),
-                    from: Sender::Session {
-                        environment_id: env.into(),
-                        session_id: "ses_000000000002FixtureFixture".into(),
-                        title: "Peer".into(),
-                    },
-                    text: "Checking in".into(),
-                    files: vec![],
-                    sent_at: Some(start_ms),
-                    is_on_its_way: false,
-                })),
-            });
+            for (key, id, sent_at) in [("peer", "m3", start_ms - 17_345), ("peer-2", "m4", start_ms - 43_210)] {
+                page.rows.push(Row {
+                    key: key.into(),
+                    is_inside: false,
+                    line: Line::Item(Item::Message(Message {
+                        id: id.into(),
+                        from: Sender::Session {
+                            environment_id: env.into(),
+                            session_id: "ses_000000000002FixtureFixture".into(),
+                            title: "Peer".into(),
+                        },
+                        text: "Checking in".into(),
+                        files: vec![],
+                        sent_at: Some(sent_at),
+                        is_on_its_way: false,
+                    })),
+                });
+            }
             page.version = 2;
         });
         rt.frame(0.0);

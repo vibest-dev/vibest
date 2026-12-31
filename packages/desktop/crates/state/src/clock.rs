@@ -60,6 +60,23 @@ pub fn note_change(at_ms: Option<i64>) {
     });
 }
 
+const MINUTE_MS: i64 = 60_000;
+
+/// Lowers the active frame's next-change Unix timestamp (ms) rounded up to the next full minute.
+/// No-op outside [`scope`] or inside [`quiet`].
+pub fn note_change_minute(at_ms: Option<i64>) {
+    note_change(at_ms.and_then(round_up_minute));
+}
+
+fn round_up_minute(at_ms: i64) -> Option<i64> {
+    let rem = at_ms.rem_euclid(MINUTE_MS);
+    if rem == 0 {
+        Some(at_ms)
+    } else {
+        at_ms.checked_add(MINUTE_MS - rem)
+    }
+}
+
 #[cfg(test)]
 pub(crate) fn measure<R>(now_ms: i64, build: impl FnOnce() -> R) -> (R, Option<i64>) {
     let next = Rc::new(Cell::new(None));
