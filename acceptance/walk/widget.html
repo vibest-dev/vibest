@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Seat Estimate</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font:
+          13px/1.4 -apple-system,
+          BlinkMacSystemFont,
+          system-ui,
+          sans-serif;
+      }
+      body {
+        margin: 0;
+        padding: 12px 14px;
+        background: transparent;
+        color: light-dark(#181b22, #e9ecf2);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .title {
+        font-weight: 600;
+      }
+      .sub {
+        font-size: 12px;
+        color: light-dark(#4b5563, #9ca3af);
+      }
+      .total {
+        font-size: 18px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div>
+      <div class="title">Live estimate widget</div>
+      <div class="sub">Team plan · 5 seats billed monthly</div>
+    </div>
+    <div class="total">$60 / mo</div>
+  </body>
+</html>
