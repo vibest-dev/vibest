@@ -1,0 +1,172 @@
+name: Walk phone tiles (I-859)
+
+on:
+  push:
+    branches: ["walk/phone-tiles-i859"]
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  mobile-check:
+    name: Mobile typecheck, test and prove · ses_d339cc899ffe8V6xHbsAqlgNGR
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter @vibest/mobile typecheck
+      - run: pnpm --filter @vibest/mobile test
+      - name: Prove bug fix against base
+        run: |
+          git checkout --detach HEAD~1
+          node tools/verify/src/prove.mjs plan . "$RUNNER_TEMP/prove-plan.json" HEAD~1 HEAD
+          node tools/verify/src/prove.mjs run . "$RUNNER_TEMP/prove-plan.json"
+
+  ios-pictures:
+    name: iOS simulator pictures · ses_d339cc899ffe8V6xHbsAqlgNGR
+    runs-on: macos-26-intel
+    timeout-minutes: 150
+    env:
+      LANG: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Xcode and simulators
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+      - name: Patch walk launcher (only on this branch)
+        run: node .github/walk/patch.mjs
+      - name: Prebuild and pods
+        working-directory: apps/vibest-mobile
+        run: |
+          jq '.expo.ios.buildNumber = "99"' app.json > "$RUNNER_TEMP/app.json"
+          mv "$RUNNER_TEMP/app.json" app.json
+          pnpm exec expo prebuild --platform ios --no-install
+          pod install --project-directory=ios
+      - name: Build for the simulator
+        working-directory: apps/vibest-mobile
+        run: |
+          workspace=$(find ios -maxdepth 1 -name '*.xcworkspace')
+          xcodebuild -quiet -workspace "$workspace" -scheme "$(basename "$workspace" .xcworkspace)" \
+            -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/derived" ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
+      - name: Take pictures, light and dark
+        run: bash .github/walk/pictures.sh "$RUNNER_TEMP/derived/Build/Products/Release-iphonesimulator/Vibest.app" walk-out
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ios-pictures-i859
+          path: walk-out/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  android-app:
+    name: Android APK · ses_d339cc899ffe8V6xHbsAqlgNGR
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup
+      - run: bash walk45/app.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: android-apk-i859
+          path: app/vibest.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  android-speed:
+    name: Android Round 45 speed walk · ses_d339cc899ffe8V6xHbsAqlgNGR
+    needs: android-app
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: false
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/e2e-tools
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg zbar-tools python3-pil lsof jq procps util-linux
+      - name: Build vibest CLI and server
+        run: |
+          git log -2 --format='%h %s'
+          pnpm exec turbo run build --filter=@vibest/cli --filter=vibest-herdr-app-layout
+          ls -la packages/cli/dist/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: android-apk-i859
+          path: kit
+      - name: Set up shop and notice with Dispatch + Counter + QR invite
+        run: |
+          export PATH="$PWD/packages/cli/dist:$HOME/.local/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
+          python3 -u walk45/setup-computer.py
+      - name: Prepare KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
+          script: |
+            PATH="$PWD/packages/cli/dist:$HOME/.local/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH" PI_SKIP_VERSION_CHECK=1 PI_OFFLINE=1 NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost OUT="$PWD/walk-out" APK="$PWD/kit/vibest.apk" sh -c 'adb shell settings put system show_touches 1 && node walk45/walk-phone.mjs'
+      - if: always()
+        name: Extract 4fps sheets, exact scene timestamps, and resize screenshots
+        run: |
+          export PATH="$PWD/packages/cli/dist:$HOME/.local/bin:$(dirname "$(mise which node)"):$PATH"
+          mkdir -p walk-out/sheets
+          for label in light-home light-home-2 heavy-home long-chat switch-counter switch-dispatch earlier-more; do
+            vid="walk-out/${label}.mp4"
+            [ -f "$vid" ] || continue
+            ffmpeg -y -nostdin -loglevel error -i "$vid" -vf 'fps=4,scale=220:-2,tile=5x4' -q:v 3 "walk-out/sheets/${label}-%02d.jpg" || true
+            ffprobe -v error -select_streams v:0 -show_entries frame=pts_time -of csv=p=0 "$vid" > "walk-out/sheets/${label}-pts.txt" || true
+            mkdir -p "walk-out/sheets/${label}-frames"
+            ffmpeg -y -nostdin -hide_banner -i "$vid" -vf "select='eq(n,0)+gt(scene,0.015)',showinfo,scale=270:-2" -vsync vfr -q:v 3 "walk-out/sheets/${label}-frames/f%03d.jpg" 2>&1 | grep -E "pts_time:" > "walk-out/sheets/${label}-scene.txt" || true
+          done
+          find walk-out/pics -name '*.png' 2>/dev/null | sort | while read -r f; do
+            base=$(basename "$f" .png)
+            ffmpeg -y -nostdin -loglevel error -i "$f" -vf scale=540:-2 -q:v 3 "walk-out/sheets/${base}.jpg" || true
+          done
+          "$HOME/.local/bin/hc" server stop 2>/dev/null || true
+          vibest server stop 2>/dev/null || true
+          ls -lh walk-out/ walk-out/sheets/ 2>/dev/null || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: phone-speed-i859
+          path: |
+            walk-out/sheets/
+            walk-out/*.txt
+            walk-out/*.json
+          if-no-files-found: ignore
+          retention-days: 7
