@@ -3,16 +3,18 @@ import { rootOfProject, sessionWorktree, test } from "@vibest/cli/fakes/sessions
 import { AttentionStore } from "@vibest/core/attention/store"
 import { AutomationService } from "@vibest/core/automation/service"
 import { projectOf } from "@vibest/core/fakes/directory"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
 import { PULLING_PI } from "@vibest/core/fakes/harnesses"
 import { settled, until, writeEnd } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { Identity } from "@vibest/core/identity"
+import { Inbox } from "@vibest/core/inbox"
 import { IssueStore } from "@vibest/core/issue/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { SessionId } from "@vibest/schema/id"
-import { Effect, FileSystem, Path } from "effect"
+import { Effect, FileSystem } from "effect"
 
 const USER = { type: "user" } as const
 
@@ -47,8 +49,8 @@ describe("archiving the previous session on new automation runs", () => {
       const sessions = yield* Session.Service
       const identity = yield* Identity.Service
       const herdr = yield* FakeRuntime
+      const fakeGit = yield* FakeGit
       const fs = yield* FileSystem.FileSystem
-      const path = yield* Path.Path
 
       yield* herdr.seedAgent("test/coord")
       const creatorId = yield* rootOfProject(repo)
@@ -67,14 +69,14 @@ describe("archiving the previous session on new automation runs", () => {
       yield* finishExecution(ses1, "round 1 done")
 
       const worktree1 = yield* sessionWorktree(ses1)
-      yield* fs.writeFileString(path.join(worktree1, "notes.txt"), "unsaved work")
+      yield* fakeGit.checkout(worktree1, { state: { branch: "", pushed: false, saved: false, why: "unsaved files" } })
 
       const round2 = yield* automations.runNow(created.automationId)
       const ses2 = sessionIdFromOutput(round2.lastOutput)
       assert.notStrictEqual(ses2, ses1)
       assert.strictEqual((yield* sessions.get(ses1)).state, "archived")
       assert.include(round2.lastOutput ?? "", `refs/vibest/${ses1}`)
-      assert.isTrue(yield* fs.exists(path.join(repo, ".git", "refs", "vibest", ses1)))
+      assert.isFalse(yield* fs.exists(worktree1))
 
       yield* finishExecution(ses2, "round 2 done")
       yield* sessions.stop(ses2, USER)
@@ -98,6 +100,8 @@ describe("archiving the previous session on new automation runs", () => {
       const projectId = yield* projectOf(repo)
       const automations = yield* AutomationService.Service
       const sessions = yield* Session.Service
+      const sessionStore = yield* SessionStore.Service
+      const inbox = yield* Inbox.Service
       const attention = yield* AttentionStore.Service
       const issues = yield* IssueStore.Service
       const identity = yield* Identity.Service
@@ -118,7 +122,7 @@ describe("archiving the previous session on new automation runs", () => {
 
       const round1 = yield* automations.runNow(created.automationId)
       const ses1 = sessionIdFromOutput(round1.lastOutput)
-      yield* until((yield* SessionStore.Service).executionTaken(ses1), Boolean)
+      yield* until(sessionStore.executionTaken(ses1), Boolean)
 
       const round2 = yield* automations.runNow(created.automationId)
       const ses2 = sessionIdFromOutput(round2.lastOutput)
@@ -127,6 +131,9 @@ describe("archiving the previous session on new automation runs", () => {
 
       yield* finishExecution(ses2, "round 2 done")
       yield* sessions.send(ses2, "please double check", actor)
+      const taken = yield* inbox.take(ses2, undefined)
+      assert.isDefined(taken)
+      yield* sessionStore.acceptClaim(ses2, taken!.messageIds)
       yield* finishExecution(ses2, "checked")
 
       const round3 = yield* automations.runNow(created.automationId)
