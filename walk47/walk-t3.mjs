@@ -185,27 +185,33 @@ try {
       await sleep(300);
     }
 
-    // Reopen Diff scope menu and pick an individual commit (e.g. Add spring seed list)
+    // Reopen Diff scope menu, hover/click Commits >, then pick Add spring seed list
     await page.locator("button[aria-label^='Diff scope:']").first().click();
     await sleep(600);
-    const commitOpt = page.locator("[role=menuitem]:visible, [role=option]:visible, [role=menuitemradio]:visible").filter({ hasText: /Add spring seed list|Update delivery zones|Commits/i }).first();
-    if (await commitOpt.isVisible().catch(() => false)) {
-      const label = (await commitOpt.innerText()).replace(/\s+/g, " ").trim();
-      const tC = performance.now();
-      await commitOpt.click();
-      await sleep(900);
-      timings.diff_commit_ms = Math.round(performance.now() - tC);
-      note("diff-commit-picked", label, `${timings.diff_commit_ms}ms`);
-      await shot(page, "06c-diff-commit");
+    const commitsSub = page.locator("[role=menuitem]:visible").filter({ hasText: /^Commits/i }).first();
+    if (await commitsSub.isVisible().catch(() => false)) {
+      await commitsSub.hover();
+      await sleep(500);
+      await shot(page, "06c-diff-commits-submenu");
+      const commitItem = page.locator("[role=menuitem]:visible").filter({ hasText: /Add spring seed list/i }).first();
+      if (await commitItem.isVisible().catch(() => false)) {
+        const tC = performance.now();
+        await commitItem.click();
+        await sleep(900);
+        timings.diff_commit_ms = Math.round(performance.now() - tC);
+        note("diff-commit-picked", "Add spring seed list", `${timings.diff_commit_ms}ms`);
+        await shot(page, "06d-diff-commit-selected");
+      } else {
+        await page.keyboard.press("Escape");
+      }
     } else {
       await page.keyboard.press("Escape");
-      await sleep(300);
     }
 
-    // Switch back to Changes (whole branch vs origin/main) and check Show file tree + Split view
+    // Switch back to Changes (whole branch vs origin/main)
     await page.locator("button[aria-label^='Diff scope:']").first().click();
     await sleep(500);
-    const changesOpt = page.locator("[role=menuitem]:visible, [role=option]:visible, [role=menuitemradio]:visible").filter({ hasText: /^Changes|Branch/i }).first();
+    const changesOpt = page.locator("[role=menuitem]:visible, [role=menuitemradio]:visible").filter({ hasText: /^Changes$/i }).first();
     if (await changesOpt.isVisible().catch(() => false)) {
       await changesOpt.click();
       await sleep(700);
@@ -214,20 +220,20 @@ try {
     }
   }
 
-  // Toggle Show file tree and Split diff view
+  // Toggle Show file tree (then Hide file tree) and Split diff view
   const treeBtn = page.locator("button[aria-label='Show file tree']").first();
   if (await treeBtn.isVisible().catch(() => false)) {
     await treeBtn.click();
     await sleep(500);
-    await shot(page, "06d-diff-file-tree");
-    await treeBtn.click();
+    await shot(page, "06e-diff-file-tree");
+    await page.locator("button[aria-label='Hide file tree']").first().click().catch(() => {});
     await sleep(300);
   }
   const splitBtn = page.locator("button[aria-label='Split diff view']").first();
   if (await splitBtn.isVisible().catch(() => false)) {
     await splitBtn.click();
     await sleep(500);
-    await shot(page, "06e-diff-split");
+    await shot(page, "06f-diff-split");
   }
 
   // Close Diff panel so Thread details panel is unobstructed
