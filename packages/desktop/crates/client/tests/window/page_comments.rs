@@ -707,12 +707,23 @@ async fn archiving_a_project_leaves_same_path_comments_on_another_computer_untou
     for step in machines["steps"].as_array_mut().unwrap() {
         let Some(lists) = step.get_mut("lists") else { continue };
         let env = lists["environmentId"].as_str().unwrap().to_owned();
+        let mut project_dirs = std::collections::HashMap::new();
         for proj in lists["projects"].as_array_mut().unwrap() {
             if env == "00000000-0000-4000-8000-000000000001" && proj["projectId"] == "prj_000000000003FixtureFixture" {
                 proj["directory"] = json!("/work");
             }
             if env == "00000000-0000-4000-8000-000000000002" && proj["projectId"] == "prj_000000000006FixtureFixture" {
                 proj["directory"] = json!("/work/site");
+            }
+            project_dirs.insert(
+                proj["projectId"].as_str().unwrap().to_owned(),
+                proj["directory"].as_str().unwrap().to_owned(),
+            );
+        }
+        // Keep each fixture session inside its own project folder instead of sharing the fixture's `/work` placeholder.
+        for session in lists["sessions"].as_array_mut().unwrap() {
+            if let Some(dir) = session["projectId"].as_str().and_then(|id| project_dirs.get(id)) {
+                session["directory"] = json!(dir);
             }
         }
     }

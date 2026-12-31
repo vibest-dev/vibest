@@ -522,12 +522,20 @@ impl Store {
         match machine {
             None => self.snapshot.state.local_environment_id.as_deref(),
             Some(machine) => self
-                .group()
-                .into_iter()
-                .chain(self.groups.iter())
-                .flat_map(|group| &group.members)
-                .find(|member| member.place.machine.as_deref() == Some(machine))
-                .map(|member| member.place.environment_id.as_str()),
+                .snapshot
+                .state
+                .environments
+                .iter()
+                .find(|env| vibest_state::model::hc_machine(env).as_deref() == Some(machine))
+                .map(|env| env.environment_id.as_str())
+                .or_else(|| {
+                    self.group()
+                        .into_iter()
+                        .chain(self.groups.iter())
+                        .flat_map(|group| &group.members)
+                        .find(|member| member.place.machine.as_deref() == Some(machine))
+                        .map(|member| member.place.environment_id.as_str())
+                }),
         }
     }
 

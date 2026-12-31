@@ -112,12 +112,18 @@ async fn attention_comments_save_under_page_reviews_outlive_restart_and_send_wit
 
     let id = "att_000000000003FixtureFixture";
     let key = (HERE.to_owned(), id.to_owned());
+    let project = FileProject {
+        directory: "/home/project".into(),
+        label: "cards".into(),
+    };
     let html_file = PanelFile {
         path: "/home/project/artifacts/v1.html".into(),
+        project: Some(project.clone()),
         ..PanelFile::default()
     };
     let md_file = PanelFile {
         path: "/home/project/artifacts/plan.md".into(),
+        project: Some(project),
         ..PanelFile::default()
     };
     let code_file = PanelFile {
@@ -145,6 +151,7 @@ async fn attention_comments_save_under_page_reviews_outlive_restart_and_send_wit
         rect: PageRect::from_array([0.0, 0.0, 200.0, 48.0]),
     });
     before.write_comment(&rk_html, page_comment);
+    before.note_comment_project(&rk_html, html_file.project.clone());
     before.keep_writing_comment(&rk_html);
 
     let start = md_body.find("Ship stage one first.").unwrap();
@@ -153,6 +160,7 @@ async fn attention_comments_save_under_page_reviews_outlive_restart_and_send_wit
         Comment::on_passage("plan.md".into(), "Ship stage one first.".into(), start..end, md_body).unwrap();
     passage.text = "Keep stage two behind a flag.".into();
     before.write_comment(&rk_md, passage);
+    before.note_comment_project(&rk_md, md_file.project.clone());
     before.keep_writing_comment(&rk_md);
 
     let mut line_comment = Comment::on_text_lines("app.rs".into(), 2..=2, code).unwrap();

@@ -457,32 +457,33 @@ async fn typing_comments_holds_back_state_json_writes_to_pause_and_interval() ->
     store.write_comment(key, Comment::on_page("index.html".into(), 1, [10.0, 10.0]));
 
     let mut keeper = Keeper::new(file.clone(), false, &Saved::new());
+    let start = tokio::time::Instant::now();
 
     // First keystroke goes into Store immediately, but state.json waits 600 ms.
     store.keep_comment_words(key, "H");
     assert_eq!(store.review(key).unwrap().writing.as_ref().unwrap().text, "H");
     keeper.tick(true, true, &store, &place);
-    tokio::time::advance(Duration::from_millis(500)).await;
-    tokio::task::yield_now().await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
     store.keep_comment_words(key, "Hello");
     keeper.tick(true, true, &store, &place);
     assert!(!file.exists(), "must not write before 600 ms pause");
 
     // At 600 ms, state.json writes once with the latest words already in Store.
-    tokio::time::advance(Duration::from_millis(100)).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
     tokio::task::yield_now().await;
+    assert_eq!(tokio::time::Instant::now() - start, Duration::from_millis(600));
     keeper.tick(false, false, &store, &place);
+    assert!(file.exists(), "must write at 600 ms pause");
     assert_eq!(
         read(&file)["pageReviews"][key]["writing"]["text"].as_str(),
         Some("Hello")
     );
 
     // Next edit waits for the 1 s minimum interval since the previous write (t = 1.6 s).
-    tokio::time::advance(Duration::from_millis(100)).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
     store.keep_comment_words(key, "Hello world");
     keeper.tick(true, true, &store, &place);
-    tokio::time::advance(Duration::from_millis(700)).await;
-    tokio::task::yield_now().await;
+    tokio::time::sleep(Duration::from_millis(700)).await;
     keeper.tick(false, false, &store, &place);
     assert_eq!(
         read(&file)["pageReviews"][key]["writing"]["text"].as_str(),
@@ -490,8 +491,9 @@ async fn typing_comments_holds_back_state_json_writes_to_pause_and_interval() ->
         "must hold back until 1 s interval"
     );
 
-    tokio::time::advance(Duration::from_millis(200)).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
     tokio::task::yield_now().await;
+    assert_eq!(tokio::time::Instant::now() - start, Duration::from_millis(1600));
     keeper.tick(false, false, &store, &place);
     assert_eq!(
         read(&file)["pageReviews"][key]["writing"]["text"].as_str(),
