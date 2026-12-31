@@ -9,7 +9,7 @@ use rune::{LiveRegion, Tx, WakeKey};
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::comments::{Comment, PageRect, TurnStage};
-use vibest_ui::marks::{MarkShape, outline_rect};
+use vibest_ui::marks::{Mark, MarkShape};
 use vibest_ui::tile::Arriving;
 
 use super::WEB;
@@ -18,7 +18,6 @@ use super::marks::{BarePicture, PageMarks, PictureState};
 use super::protocol::ElementSnap;
 use crate::preview::Target;
 
-/// Grace window (in Rune seconds) after HTTP 200 to receive `session.inbox.enqueued` before falling back to Piece 3.
 /// How long an answered batch stays visible before clearing on its own.
 const CLEAR_AFTER_S: f64 = 9.0;
 /// Duration of the green highlight flash when a part changes or is revealed.
@@ -29,14 +28,6 @@ static NEXT_SEQ: AtomicU64 = AtomicU64::new(1);
 
 pub(super) fn next_seq() -> u64 {
     NEXT_SEQ.fetch_add(1, Ordering::Relaxed)
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum BatchPhase {
-    Sending,
-    Waiting,
-    Working,
-    Answered,
 }
 
 pub(super) struct SentMark {
@@ -60,15 +51,22 @@ pub(super) struct SentBatch {
     pub(super) review_key: String,
     pub(super) request_id: String,
     pub(super) agent_name: String,
-    pub(super) phase: BatchPhase,
     pub(super) marks: Vec<SentMark>,
+    /// Set once the turn that took the message has completed; until then the store says how far it is.
     pub(super) clear_at: Option<f64>,
-    pub(super) before_on: bool,
-    pub(super) before_image: Option<Arriving>,
+    pub(super) before: Option<Before>,
     /// Index into `marks` that `Show` or a badge click went to last (used by `Before`).
     pub(super) last_shown: Option<usize>,
     pub(super) show_cursor: usize,
-    pub(super) announced_answered: bool,
+}
+
+/// The picture from the time of marking laid over the page.
+pub(super) struct Before {
+    pub(super) picture: Arc<BarePicture>,
+    pub(super) image: Arriving,
+    /// Where the page stood before it was moved under the picture.
+    pub(super) back: [f32; 2],
+    pub(super) file: super::Key,
 }
 
 pub(super) enum FlashKind {
@@ -100,6 +98,7 @@ pub(super) enum BarFeedback<'a> {
     Working {
         agent_name: &'a str,
         count: usize,
+        waits: bool,
     },
     Answered {
         changed: usize,
@@ -139,6 +138,8 @@ pub(super) fn begin_batch(
         let gone = matches!(app[&WEB].marks.rects.get(&mark_id), Some(None));
         let last_page_pos = anchor_page_pos(rect, &shape, scroll);
         let baseline = app[&WEB].marks.baseline_snaps.get(&mark_id).cloned();
+        // It may have changed between the marking and the send.
+        let changed = gone || differs(&app[&WEB].marks, mark_id, baseline.as_ref());
         let picture = app[&WEB].marks.pictures.get(&mark_id).and_then(|tx| {
             tx.with(|snap| match &snap.picture {
                 PictureState::Ready(bare) => Some(Arc::clone(bare)),
@@ -155,8 +156,8 @@ pub(super) fn begin_batch(
             baseline,
             last_page_pos,
             picture,
-            changed: gone,
-            flashed: false,
+            changed,
+            flashed: changed,
             gone,
         });
     }
@@ -168,14 +169,11 @@ pub(super) fn begin_batch(
         review_key,
         request_id,
         agent_name,
-        phase: BatchPhase::Sending,
         marks: sent_marks,
         clear_at: None,
-        before_on: false,
-        before_image: None,
+        before: None,
         last_shown: None,
         show_cursor: 0,
-        announced_answered: false,
     });
 }
 
@@ -184,18 +182,20 @@ fn anchor_page_pos(rect: Option<PageRect>, shape: &MarkShape, scroll: [f32; 2]) 
         return scroll;
     };
     let r = rect.array();
-    let corner = match shape {
-        MarkShape::Point => {
-            let outline = outline_rect(r);
-            [outline[0], outline[1]]
-        }
-        MarkShape::Box { rect: b } => [r[0] + b[0], r[1] + b[1]],
-        MarkShape::Arrow { from, .. } => [r[0] + from[0], r[1] + from[1]],
-        MarkShape::Pen { samples } => samples
-            .first()
-            .map_or([r[0], r[1]], |s| [r[0] + s.at[0], r[1] + s.at[1]]),
+    let mark = Mark {
+        rect: r,
+        shape: shape.translated([r[0], r[1]]),
+        ..Mark::default()
     };
+    let corner = mark.badge_corner();
     [corner[0] + scroll[0], corner[1] + scroll[1]]
+}
+
+fn differs(marks: &PageMarks, mark_id: u64, baseline: Option<&ElementSnap>) -> bool {
+    let current = marks.current_snaps.get(&mark_id).and_then(Option::as_ref);
+    baseline
+        .zip(current)
+        .is_some_and(|(base, curr)| curr.differs_from(base))
 }
 
 /// Every `mark_id` kept alive by an active post-send batch (for `reconcile` and `gc_unused`).
@@ -233,21 +233,22 @@ pub(super) fn bar_state<'a>(app: &'a App, review_key: &str) -> Option<BarFeedbac
         .iter()
         .rev()
         .find(|batch| batch.review_key == review_key)?;
-    Some(match batch.phase {
-        BatchPhase::Sending => BarFeedback::Sending,
-        BatchPhase::Waiting | BatchPhase::Working => BarFeedback::Working {
-            agent_name: batch.agent_name.as_str(),
-            count: batch.marks.len(),
-        },
-        BatchPhase::Answered => {
-            let changed = batch.marks.iter().filter(|mark| mark.changed).count();
-            let has_before = before_mark_index(batch).is_some();
-            BarFeedback::Answered {
-                changed,
-                has_before,
-                before_on: batch.before_on,
-            }
-        }
+    if batch.clear_at.is_some() {
+        return Some(BarFeedback::Answered {
+            changed: batch.marks.iter().filter(|mark| mark.changed).count(),
+            has_before: before_mark_index(batch).is_some(),
+            before_on: batch.before.is_some(),
+        });
+    }
+    let waits = match app[&STORE].page_turn(&batch.request_id)? {
+        TurnStage::Sending | TurnStage::Confirming => return Some(BarFeedback::Sending),
+        TurnStage::Waiting { .. } => true,
+        _ => false,
+    };
+    Some(BarFeedback::Working {
+        agent_name: batch.agent_name.as_str(),
+        count: batch.marks.len(),
+        waits,
     })
 }
 
@@ -272,27 +273,35 @@ pub(super) fn is_before_on(app: &App, review_key: &str) -> bool {
         .iter()
         .rev()
         .find(|batch| batch.review_key == review_key)
-        .is_some_and(|batch| batch.before_on)
+        .is_some_and(|batch| batch.before.is_some())
 }
 
-/// Turns off `Before` for `review_key`, if active. Returns whether it was on.
+/// Turns off `Before` for `review_key`, if active, and puts the page back where it was. Returns whether it was on.
 pub(super) fn turn_off_before(app: &mut App, review_key: &str) -> bool {
+    let webs = &mut app[&WEB];
     let mut was_on = false;
-    for batch in &mut app[&WEB].feedback.batches {
-        if batch.review_key == review_key && batch.before_on {
-            batch.before_on = false;
-            batch.before_image = None;
-            was_on = true;
+    for batch in &mut webs.feedback.batches {
+        if batch.review_key != review_key {
+            continue;
         }
+        let Some(before) = batch.before.take() else { continue };
+        was_on = true;
+        for live in webs.live.values().filter(|live| live.review_key == review_key) {
+            let [x, y] = before.back;
+            live.page.run(&format!("vibest.restore({x}, {y})"));
+        }
+        // A page that was dropped is loaded again at the place kept here.
+        webs.scroll.insert(before.file, before.back);
     }
     was_on
 }
 
 /// Closes any `Answered` batch on `review_key` (called by `×`, Escape, or starting new marking).
 pub(super) fn finish_answered(app: &mut App, review_key: &str) -> bool {
+    turn_off_before(app, review_key);
     let mut removed = Vec::new();
     app[&WEB].feedback.batches.retain(|batch| {
-        if batch.review_key == review_key && batch.phase == BatchPhase::Answered {
+        if batch.review_key == review_key && batch.clear_at.is_some() {
             removed.push(batch.request_id.clone());
             false
         } else {
@@ -371,13 +380,7 @@ pub(super) fn on_places(app: &mut App, id: Target, scroll: [f32; 2], tx: &mut Tx
                     Some(Some(rect)) => {
                         mark.gone = false;
                         mark.last_page_pos = anchor_page_pos(Some(rect), &mark.shape, scroll);
-                        let now_changed = match (
-                            &mark.baseline,
-                            webs.marks.current_snaps.get(&mark.mark_id).and_then(Option::as_ref),
-                        ) {
-                            (Some(base), Some(curr)) => curr.differs_from(base),
-                            _ => false,
-                        };
+                        let now_changed = differs(&webs.marks, mark.mark_id, mark.baseline.as_ref());
                         mark.changed = now_changed;
                         if now_changed && !mark.flashed {
                             mark.flashed = true;
@@ -481,8 +484,10 @@ pub(super) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
                 refresh_picture_and_about(mark, &webs.marks);
             }
             match stage {
-                // The store moves an unconfirmed send on by its own timer.
-                Some(TurnStage::Sending | TurnStage::Confirming) => {}
+                // Drawn from the store as it is.
+                Some(
+                    TurnStage::Sending | TurnStage::Confirming | TurnStage::Waiting { .. } | TurnStage::Working { .. },
+                ) => {}
                 Some(TurnStage::Unconfirmed) => {
                     fallback_sent.push((batch.review_key.clone(), batch.agent_name.clone()));
                     forget_requests.push(batch.request_id.clone());
@@ -492,48 +497,29 @@ pub(super) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
                     forget_requests.push(batch.request_id.clone());
                     drop_batch = true;
                 }
-                Some(TurnStage::Waiting { .. }) => {
-                    if batch.phase != BatchPhase::Waiting {
-                        batch.phase = BatchPhase::Waiting;
-                        changed = true;
-                    }
-                }
-                Some(TurnStage::Working { .. }) => {
-                    if batch.phase != BatchPhase::Working {
-                        batch.phase = BatchPhase::Working;
-                        changed = true;
-                    }
-                }
                 Some(TurnStage::Answered { .. }) => {
-                    if batch.phase != BatchPhase::Answered {
-                        batch.phase = BatchPhase::Answered;
-                        batch.clear_at = Some(now + CLEAR_AFTER_S);
-                        if !batch.announced_answered {
-                            batch.announced_answered = true;
-                            let changed_count = batch.marks.iter().filter(|mark| mark.changed).count();
-                            let msg = if changed_count > 0 {
-                                format!("{} answered. {changed_count} changed.", batch.agent_name)
-                            } else {
-                                format!("{} answered. Nothing changed.", batch.agent_name)
-                            };
-                            announcements.push((msg, LiveRegion::Polite));
-                        }
-                        changed = true;
-                    }
-                    let is_paused = !window_visible || batch.before_on || paused_keys.contains(&batch.review_key);
-                    if let Some(due) = batch.clear_at {
-                        if now >= due {
-                            if is_paused {
-                                let later = now + CLEAR_AFTER_S;
-                                batch.clear_at = Some(later);
-                                next_wake = Some(next_wake.map_or(later, |cur| cur.min(later)));
-                            } else {
-                                forget_requests.push(batch.request_id.clone());
-                                drop_batch = true;
-                            }
+                    let due = *batch.clear_at.get_or_insert_with(|| {
+                        let count = batch.marks.iter().filter(|mark| mark.changed).count();
+                        let msg = if count > 0 {
+                            format!("{} answered. {count} changed.", batch.agent_name)
                         } else {
-                            next_wake = Some(next_wake.map_or(due, |cur| cur.min(due)));
-                        }
+                            format!("{} answered. Nothing changed.", batch.agent_name)
+                        };
+                        announcements.push((msg, LiveRegion::Polite));
+                        changed = true;
+                        now + CLEAR_AFTER_S
+                    });
+                    let is_paused =
+                        !window_visible || batch.before.is_some() || paused_keys.contains(&batch.review_key);
+                    if now < due {
+                        next_wake = Some(next_wake.map_or(due, |cur| cur.min(due)));
+                    } else if is_paused {
+                        let later = now + CLEAR_AFTER_S;
+                        batch.clear_at = Some(later);
+                        next_wake = Some(next_wake.map_or(later, |cur| cur.min(later)));
+                    } else {
+                        forget_requests.push(batch.request_id.clone());
+                        drop_batch = true;
                     }
                 }
             }

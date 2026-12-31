@@ -51,15 +51,9 @@ pub struct TurnTracker {
     ended: HashMap<RowId, VecDeque<(i64, bool)>>,
     /// Recently delivered inbox messages per session: `(message_id, execution_id)`.
     delivered: HashMap<RowId, VecDeque<(i64, i64)>>,
-    version: u64,
 }
 
 impl TurnTracker {
-    /// Monotonically bumped whenever any tracked send changes stage.
-    pub fn version(&self) -> u64 {
-        self.version
-    }
-
     /// Current stage of the tracked send for `request_id`.
     pub fn stage(&self, request_id: &str) -> Option<TurnStage> {
         self.sends.get(request_id).map(|send| send.stage)
@@ -74,14 +68,20 @@ impl TurnTracker {
                 stage: TurnStage::Sending,
             },
         );
-        self.version += 1;
     }
 
     /// Removes a finished send once the UI no longer needs it.
     pub fn forget(&mut self, request_id: &str) {
-        if self.sends.remove(request_id).is_some() {
-            self.version += 1;
+        if let Some(gone) = self.sends.remove(request_id)
+            && !self.has_send(&gone.pane)
+        {
+            self.ended.remove(&gone.pane);
+            self.delivered.remove(&gone.pane);
         }
+    }
+
+    fn has_send(&self, pane: &RowId) -> bool {
+        self.sends.values().any(|send| send.pane == *pane)
     }
 
     /// Records the HTTP result of `POST /api/session/:id/send`.
@@ -97,7 +97,6 @@ impl TurnTracker {
         } else {
             TurnStage::Cancelled
         };
-        self.version += 1;
     }
 
     /// Records `session.inbox.enqueued` with `request_id` and `message_id`.
@@ -113,38 +112,30 @@ impl TurnTracker {
             None => TurnStage::Waiting { message_id },
         };
         send.stage = next;
-        self.version += 1;
     }
 
     /// Records `session.inbox.delivered` (`message_id`, `recipient_execution_id`).
     pub fn on_delivered(&mut self, pane: &RowId, message_id: i64, execution_id: i64) {
+        if !self.has_send(pane) {
+            return;
+        }
         push_recent(&mut self.delivered, pane, (message_id, execution_id));
-        let mut changed = false;
         for send in self.sends.values_mut() {
             if send.pane != *pane {
                 continue;
             }
             if matches!(send.stage, TurnStage::Waiting { message_id: mid } if mid == message_id) {
                 send.stage = stage_for_delivered(&self.ended, pane, message_id, execution_id);
-                changed = true;
             }
-        }
-        if changed {
-            self.version += 1;
         }
     }
 
     /// Records `session.inbox.failed` or `session.inbox.dropped` for `message_id`.
     pub fn on_inbox_ended(&mut self, pane: &RowId, message_id: i64) {
-        let mut changed = false;
         for send in self.sends.values_mut() {
             if send.pane == *pane && matches!(send.stage, TurnStage::Waiting { message_id: mid } if mid == message_id) {
                 send.stage = TurnStage::Cancelled;
-                changed = true;
             }
-        }
-        if changed {
-            self.version += 1;
         }
     }
 
@@ -153,8 +144,10 @@ impl TurnTracker {
     /// Only sends already delivered to `execution_id` advance here; sends still `Waiting` (e.g. when the agent was
     /// busy with an earlier turn) remain untouched.
     pub fn on_execution_ended(&mut self, pane: &RowId, execution_id: i64, completed: bool) {
+        if !self.has_send(pane) {
+            return;
+        }
         push_recent(&mut self.ended, pane, (execution_id, completed));
-        let mut changed = false;
         for send in self.sends.values_mut() {
             if send.pane != *pane {
                 continue;
@@ -173,11 +166,7 @@ impl TurnTracker {
                 } else {
                     TurnStage::Cancelled
                 };
-                changed = true;
             }
-        }
-        if changed {
-            self.version += 1;
         }
     }
 
@@ -190,75 +179,69 @@ impl TurnTracker {
             return false;
         }
         send.stage = TurnStage::Unconfirmed;
-        self.version += 1;
         true
     }
 
-    /// Active `Waiting` / `Working` sends on `environment_id` (or all environments when `None`) that need one
-    /// transcript + inbox check after an SSE reconnect or lag.
-    pub fn reconcile_targets(&self, environment_id: Option<&str>) -> Vec<(String, RowId, i64)> {
-        self.sends
-            .iter()
-            .filter_map(|(request_id, send)| {
-                if environment_id.is_some_and(|env| send.pane.environment_id() != env) {
-                    return None;
-                }
-                let message_id = match send.stage {
-                    TurnStage::Waiting { message_id } | TurnStage::Working { message_id, .. } => message_id,
-                    _ => return None,
-                };
-                Some((request_id.clone(), send.pane.clone(), message_id))
-            })
-            .collect()
+    /// Active `Waiting` / `Working` sends on `environment_id` (or all environments when `None`), by the conversation
+    /// that one transcript + inbox check after an SSE reconnect or lag is for.
+    pub fn reconcile_targets(&self, environment_id: Option<&str>) -> HashMap<RowId, Vec<String>> {
+        let mut targets: HashMap<RowId, Vec<String>> = HashMap::new();
+        for (request_id, send) in &self.sends {
+            if environment_id.is_none_or(|env| send.pane.environment_id() == env)
+                && matches!(send.stage, TurnStage::Waiting { .. } | TurnStage::Working { .. })
+            {
+                targets.entry(send.pane.clone()).or_default().push(request_id.clone());
+            }
+        }
+        targets
     }
 
-    /// Reconciles one active send against a freshly read newest message page and inbox list after SSE reconnect/lag.
+    /// Reconciles one active send against a freshly read newest message page and inbox list. Only the delivery event
+    /// names the turn that took a message: the chat line may stand in the turn after it, so it proves nothing.
     pub fn reconcile_from_chat(&mut self, request_id: &str, messages: &[VibestUiMessage], inbox: &[SessionInboxItem]) {
         let Some(send) = self.sends.get_mut(request_id) else {
             return;
         };
-        let message_id = match send.stage {
-            TurnStage::Waiting { message_id } | TurnStage::Working { message_id, .. } => message_id,
-            _ => return,
-        };
-        let delivered_exec = messages.iter().find_map(|msg| {
-            msg.metadata
-                .delivered
-                .iter()
-                .any(|item| item.message_id == message_id)
-                .then_some(msg.metadata.execution_id)
-                .flatten()
-        });
-        let next = if let Some(execution_id) = delivered_exec {
-            let idle = messages.iter().find_map(|msg| {
-                (msg.metadata.execution_id == Some(execution_id))
-                    .then(|| ended(msg))
-                    .flatten()
-            });
-            match idle {
-                Some(idle) if idle.outcome == SessionIdleOutcome::Completed => TurnStage::Answered {
-                    message_id,
-                    execution_id,
-                },
-                Some(_) => TurnStage::Cancelled,
-                None => TurnStage::Working {
-                    message_id,
-                    execution_id,
-                },
+        send.stage = match send.stage {
+            TurnStage::Waiting { message_id } => match inbox.iter().find(|item| item.id == message_id) {
+                Some(item) if item.failed.is_some() => TurnStage::Cancelled,
+                Some(_) => send.stage,
+                None => TurnStage::Unconfirmed,
+            },
+            TurnStage::Working {
+                message_id,
+                execution_id,
+            } => {
+                let end = messages
+                    .iter()
+                    .filter(|msg| msg.metadata.execution_id == Some(execution_id))
+                    .find_map(ended);
+                match end {
+                    Some(idle) if idle.outcome == SessionIdleOutcome::Completed => TurnStage::Answered {
+                        message_id,
+                        execution_id,
+                    },
+                    Some(_) => TurnStage::Cancelled,
+                    // A later turn is on the page and the end of ours is not: it is out of reach.
+                    None if messages
+                        .iter()
+                        .any(|msg| msg.metadata.execution_id > Some(execution_id)) =>
+                    {
+                        TurnStage::Unconfirmed
+                    }
+                    None => send.stage,
+                }
             }
-        } else if let Some(item) = inbox.iter().find(|item| item.id == message_id) {
-            if item.failed.is_some() {
-                TurnStage::Cancelled
-            } else {
-                TurnStage::Waiting { message_id }
-            }
-        } else {
-            // Neither in the latest transcript page nor waiting in inbox: cannot prove our turn completed cleanly.
-            TurnStage::Unconfirmed
+            stage => stage,
         };
-        if next != send.stage {
-            send.stage = next;
-            self.version += 1;
+    }
+
+    /// The check after a reconnect could not be read: whatever was waited for can no longer be told.
+    pub fn lose(&mut self, request_id: &str) {
+        if let Some(send) = self.sends.get_mut(request_id)
+            && matches!(send.stage, TurnStage::Waiting { .. } | TurnStage::Working { .. })
+        {
+            send.stage = TurnStage::Unconfirmed;
         }
     }
 }
@@ -507,11 +490,18 @@ mod tests {
         tracker.on_queued(&p, "r-wait", 33);
         tracker.begin("r-gone".into(), p.clone());
         tracker.on_queued(&p, "r-gone", 34);
+        tracker.begin("r-next".into(), p.clone());
+        tracker.on_queued(&p, "r-next", 35);
+        // Taken in turn 9 though its chat line stands in the turn after: only turn 9 tells.
+        tracker.on_delivered(&p, 30, 9);
+        tracker.on_delivered(&p, 31, 11);
+        tracker.on_delivered(&p, 32, 10);
+        tracker.on_delivered(&p, 35, 8);
 
         let messages: Vec<VibestUiMessage> = serde_json::from_value(json!([
             {
                 "id": "m1", "role": "user",
-                "metadata": { "harness": "claude", "executionId": 9, "delivered": [{ "messageId": 30, "text": "a", "files": [] }] },
+                "metadata": { "harness": "claude", "executionId": 9, "delivered": [{ "messageId": 35, "text": "a", "files": [] }] },
                 "parts": [{ "type": "text", "text": "a" }]
             },
             {
@@ -519,26 +509,26 @@ mod tests {
                 "metadata": { "harness": "claude", "executionId": 9, "delivered": [] },
                 "parts": [{
                     "type": "data-vibest-idle",
-                    "data": { "allocatedAt": 1, "endedAt": 10, "outcome": "completed", "files": [], "commands": { "total": 0, "failed": 0 } }
+                    "data": { "allocatedAt": 9, "endedAt": 10, "outcome": "completed", "files": [], "commands": { "total": 0, "failed": 0 } }
                 }]
             },
             {
                 "id": "m3", "role": "user",
-                "metadata": { "harness": "claude", "executionId": 10, "delivered": [{ "messageId": 31, "text": "b", "files": [] }] },
-                "parts": [{ "type": "text", "text": "b" }]
+                "metadata": { "harness": "claude", "executionId": 10, "delivered": [{ "messageId": 30, "text": "a", "files": [] }] },
+                "parts": [{ "type": "text", "text": "a" }]
             },
             {
-                "id": "m4", "role": "user",
-                "metadata": { "harness": "claude", "executionId": 11, "delivered": [{ "messageId": 32, "text": "c", "files": [] }] },
-                "parts": [{ "type": "text", "text": "c" }]
-            },
-            {
-                "id": "m5", "role": "system",
-                "metadata": { "harness": "claude", "executionId": 11, "delivered": [] },
+                "id": "m4", "role": "system",
+                "metadata": { "harness": "claude", "executionId": 10, "delivered": [] },
                 "parts": [{
                     "type": "data-vibest-idle",
-                    "data": { "allocatedAt": 2, "endedAt": 12, "outcome": "interrupted", "files": [], "commands": { "total": 0, "failed": 0 } }
+                    "data": { "allocatedAt": 10, "endedAt": 11, "outcome": "interrupted", "files": [], "commands": { "total": 0, "failed": 0 } }
                 }]
+            },
+            {
+                "id": "m5", "role": "user",
+                "metadata": { "harness": "claude", "executionId": 11, "delivered": [{ "messageId": 31, "text": "a", "files": [] }] },
+                "parts": [{ "type": "text", "text": "a" }]
             }
         ]))
         .expect("messages");
@@ -555,6 +545,7 @@ mod tests {
         tracker.reconcile_from_chat("r-fail", &messages, &inbox);
         tracker.reconcile_from_chat("r-wait", &messages, &inbox);
         tracker.reconcile_from_chat("r-gone", &messages, &inbox);
+        tracker.reconcile_from_chat("r-next", &messages, &inbox);
 
         assert_eq!(
             tracker.stage("r-done"),
@@ -567,11 +558,15 @@ mod tests {
             tracker.stage("r-work"),
             Some(TurnStage::Working {
                 message_id: 31,
-                execution_id: 10
+                execution_id: 11
             })
         );
+        // Turn 8 is older than the page: its end cannot be told.
+        assert_eq!(tracker.stage("r-next"), Some(TurnStage::Unconfirmed));
         assert_eq!(tracker.stage("r-fail"), Some(TurnStage::Cancelled));
         assert_eq!(tracker.stage("r-wait"), Some(TurnStage::Waiting { message_id: 33 }));
+        tracker.lose("r-wait");
+        assert_eq!(tracker.stage("r-wait"), Some(TurnStage::Unconfirmed));
         assert_eq!(tracker.stage("r-gone"), Some(TurnStage::Unconfirmed));
     }
 }

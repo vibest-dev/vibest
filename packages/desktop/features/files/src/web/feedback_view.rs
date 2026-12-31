@@ -1,19 +1,22 @@
 //! Presentation & interaction helpers for post-send live-page feedback: Before overlay, Show cycling, sent badge
 //! click-to-reveal, Chat element peeking, and projecting sent marks and flashes for `vibest_ui::marks::Layer`.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use rune::Tx;
+use vibest_client::store::STORE;
 use vibest_kernel::App;
-use vibest_state::comments::PageRect;
+use vibest_state::comments::{Comment, PageRect, TurnStage};
 use vibest_ui::marks::{BeforeOverlay, FlashOverlay, Mark, MarkShape, MarkStage, outline_rect};
 use vibest_ui::tile::Arriving;
 
 use super::WEB;
 use super::feedback::{
-    ActiveFlash, BatchPhase, FEEDBACK_WAKE, FLASH_FOR_S, FlashKind, before_mark_index, next_seq, push_mark_flash,
+    ActiveFlash, Before, FEEDBACK_WAKE, FLASH_FOR_S, FlashKind, before_mark_index, next_seq, push_mark_flash,
+    turn_off_before,
 };
-use super::marks::{BarePicture, reveal_script};
+use super::marks::reveal_script;
 use super::page::{Live, Phase};
 use crate::preview::Target;
 
@@ -55,12 +58,7 @@ fn run_peek(app: &mut App, id: Target, selector: &str) {
 /// Handles `Said::Peek { rect }`: triggers a 1.4-second green flash over the revealed part.
 pub(super) fn on_peeked(app: &mut App, id: Target, rect: Option<[f32; 4]>, tx: &mut Tx) {
     let Some(rect) = rect else { return };
-    let scroll = app[&WEB]
-        .live
-        .get(&id)
-        .and_then(|live| app[&WEB].scroll.get(&super::key(&live.file)).copied())
-        .unwrap_or([0.0, 0.0]);
-    let page_rect = outline_rect([rect[0] + scroll[0], rect[1] + scroll[1], rect[2], rect[3]]);
+    let page_rect = outline_rect(rect);
     let now = app[&WEB].feedback.last_now;
     let until = now + FLASH_FOR_S;
     app[&WEB].feedback.flashes.push(ActiveFlash {
@@ -78,46 +76,46 @@ pub(super) fn toggle_before(app: &mut App, id: Target, tx: &mut Tx) {
     let Some(review_key) = app[&WEB].live.get(&id).map(|live| live.review_key.clone()) else {
         return;
     };
-    let target_bare: Option<Arc<BarePicture>> = {
-        let Some(batch) = app[&WEB]
-            .feedback
-            .batches
-            .iter_mut()
-            .rev()
-            .find(|batch| batch.review_key == review_key && batch.phase == BatchPhase::Answered)
-        else {
-            return;
-        };
-        if batch.before_on {
-            batch.before_on = false;
-            batch.before_image = None;
-            None
-        } else {
-            let idx = before_mark_index(batch);
-            let bare = idx.and_then(|i| batch.marks[i].picture.clone());
-            if bare.is_some() {
-                batch.before_on = true;
-            }
-            bare
-        }
-    };
-    if let Some(bare) = target_bare {
-        let arriving = Arriving::new(app, Arc::clone(&bare.bytes));
-        if let Some(batch) = app[&WEB]
-            .feedback
-            .batches
-            .iter_mut()
-            .rev()
-            .find(|batch| batch.review_key == review_key && batch.before_on)
-        {
-            batch.before_image = Some(arriving);
-        }
-        if let Some(live) = app[&WEB].live.get(&id) {
-            live.page
-                .run(&format!("vibest.restore({}, {})", bare.scroll[0], bare.scroll[1]));
-        }
+    if !turn_off_before(app, &review_key) {
+        lay_before(app, id, &review_key);
     }
     tx.animated();
+}
+
+fn lay_before(app: &mut App, id: Target, review_key: &str) {
+    let Some(file) = app[&WEB].live.get(&id).map(|live| super::key(&live.file)) else {
+        return;
+    };
+    let back = app[&WEB].scroll.get(&file).copied().unwrap_or([0.0, 0.0]);
+    let Some(picture) = app[&WEB]
+        .feedback
+        .batches
+        .iter()
+        .rev()
+        .find(|batch| batch.review_key == review_key && batch.clear_at.is_some())
+        .and_then(|batch| batch.marks[before_mark_index(batch)?].picture.clone())
+    else {
+        return;
+    };
+    let image = Arriving::new(app, Arc::clone(&picture.bytes));
+    let [x, y] = picture.scroll;
+    if let Some(batch) = app[&WEB]
+        .feedback
+        .batches
+        .iter_mut()
+        .rev()
+        .find(|batch| batch.review_key == review_key && batch.clear_at.is_some())
+    {
+        batch.before = Some(Before {
+            picture,
+            image,
+            back,
+            file,
+        });
+    }
+    if let Some(live) = app[&WEB].live.get(&id) {
+        live.page.run(&format!("vibest.restore({x}, {y})"));
+    }
 }
 
 /// Steps to the next changed mark in the answered batch on `id`, turning off `Before`, scrolling it into view, and
@@ -126,18 +124,17 @@ pub(super) fn show_next_changed(app: &mut App, id: Target, tx: &mut Tx) {
     let Some(review_key) = app[&WEB].live.get(&id).map(|live| live.review_key.clone()) else {
         return;
     };
+    turn_off_before(app, &review_key);
     let mark_id = {
         let Some(batch) = app[&WEB]
             .feedback
             .batches
             .iter_mut()
             .rev()
-            .find(|batch| batch.review_key == review_key && batch.phase == BatchPhase::Answered)
+            .find(|batch| batch.review_key == review_key && batch.clear_at.is_some())
         else {
             return;
         };
-        batch.before_on = false;
-        batch.before_image = None;
         let changed_indices: Vec<usize> = batch
             .marks
             .iter()
@@ -161,23 +158,19 @@ pub(super) fn press_sent_badge(app: &mut App, id: Target, mark_id: u64, tx: &mut
     let Some(review_key) = app[&WEB].live.get(&id).map(|live| live.review_key.clone()) else {
         return false;
     };
-    let found = {
-        let mut hit = false;
-        for batch in &mut app[&WEB].feedback.batches {
-            if batch.review_key != review_key {
-                continue;
-            }
-            if let Some(idx) = batch.marks.iter().position(|mark| mark.mark_id == mark_id) {
-                batch.before_on = false;
-                batch.before_image = None;
-                batch.last_shown = Some(idx);
-                hit = true;
-                break;
-            }
-        }
-        hit
-    };
+    let found = app[&WEB]
+        .feedback
+        .batches
+        .iter_mut()
+        .filter(|batch| batch.review_key == review_key)
+        .find_map(|batch| {
+            let idx = batch.marks.iter().position(|mark| mark.mark_id == mark_id)?;
+            batch.last_shown = Some(idx);
+            Some(())
+        })
+        .is_some();
     if found {
+        turn_off_before(app, &review_key);
         peek_sent_mark(app, id, mark_id, tx);
     }
     found
@@ -210,24 +203,25 @@ fn peek_sent_mark(app: &mut App, id: Target, mark_id: u64, tx: &mut Tx) {
 
 /// Returns the active `BeforeOverlay` for `live` when `Before` is on and its image is decoded.
 pub(super) fn before_overlay(app: &App, live: &Live) -> Option<BeforeOverlay> {
-    let batch = app[&WEB]
+    let before = app[&WEB]
         .feedback
         .batches
         .iter()
         .rev()
-        .find(|batch| batch.review_key == live.review_key && batch.before_on)?;
-    let idx = before_mark_index(batch)?;
-    let bare = batch.marks[idx].picture.as_ref()?;
-    let image = batch
-        .before_image
-        .as_ref()
-        .and_then(|arriving| arriving.image.clone())
+        .find(|batch| batch.review_key == live.review_key && batch.before.is_some())?
+        .before
+        .as_ref()?;
+    let image = before
+        .image
+        .image
+        .clone()
         .filter(|image| image.is_ready() && image.error().is_none())?;
     let current_scroll = app[&WEB]
         .scroll
         .get(&super::key(&live.file))
         .copied()
         .unwrap_or([0.0, 0.0]);
+    let bare = &before.picture;
     let size = bare
         .worn
         .as_ref()
@@ -255,21 +249,33 @@ pub(super) fn append_marks(app: &App, live: &Live, out: &mut Vec<Mark>) {
         .find(|batch| batch.review_key == live.review_key)
         .map(|batch| batch.seq);
 
+    // Until the message is accepted a part is still the comment's, and is drawn as that.
+    let unsent: HashSet<u64> = app[&STORE]
+        .review(&live.review_key)
+        .map_or_else(HashSet::new, |review| {
+            review
+                .all()
+                .filter_map(Comment::page)
+                .map(|page| page.mark_id)
+                .collect()
+        });
+
     for batch in &app[&WEB].feedback.batches {
         if batch.review_key != live.review_key {
             continue;
         }
+        let stage = app[&STORE].page_turn(&batch.request_id);
         let is_latest = Some(batch.seq) == latest_seq;
-        for mark in &batch.marks {
-            let (stage, tip_detail) = match batch.phase {
-                BatchPhase::Sending | BatchPhase::Waiting => {
-                    (MarkStage::Waiting, format!("Waits for {}", batch.agent_name))
-                }
-                BatchPhase::Working => (MarkStage::Working, format!("{} is working on it", batch.agent_name)),
-                BatchPhase::Answered => (
+        for mark in batch.marks.iter().filter(|mark| !unsent.contains(&mark.mark_id)) {
+            let (stage, tip_detail) = match stage {
+                _ if batch.clear_at.is_some() => (
                     MarkStage::Answered { changed: mark.changed },
                     if mark.changed { "Changed" } else { "Not changed" }.into(),
                 ),
+                Some(TurnStage::Working { .. }) => {
+                    (MarkStage::Working, format!("{} is working on it", batch.agent_name))
+                }
+                _ => (MarkStage::Waiting, format!("Waits for {}", batch.agent_name)),
             };
             let live_rect = app[&WEB].marks.rects.get(&mark.mark_id).copied().flatten();
             let (rect, shape, is_gone) = match live_rect {

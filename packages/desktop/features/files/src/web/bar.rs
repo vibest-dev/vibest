@@ -181,7 +181,15 @@ pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], k: &Kit) 
     } else if let Some(fb) = fb_state {
         match fb {
             BarFeedback::Sending => BarState::Sending,
-            BarFeedback::Working { agent_name, count } => BarState::Working { agent_name, count },
+            BarFeedback::Working {
+                agent_name,
+                count,
+                waits,
+            } => BarState::Working {
+                agent_name,
+                count,
+                waits,
+            },
             BarFeedback::Answered {
                 changed,
                 has_before,

@@ -429,7 +429,7 @@ impl Chat {
 }
 
 /// What no other message is sent with, from here or from another machine.
-fn new_request(now: i64) -> String {
+pub fn new_request(now: i64) -> String {
     format!("desktop-{now}-{:x}", RandomState::new().build_hasher().finish())
 }
 

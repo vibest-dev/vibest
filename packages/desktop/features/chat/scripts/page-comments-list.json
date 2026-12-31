@@ -2,6 +2,10 @@
   "fixture": "crates/state/fixtures/chat.json",
   "programs": [
     {
+      "words": ["markdown-link", "/home/me/shop/site/index.html"],
+      "stdout": "1\u0000text\u0000/home/me/shop/site/index.html"
+    },
+    {
       "words": ["files", "/home/me/shop/site/index.html"],
       "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <h1 id=\"hero\" data-rect=\"20,20,200,60\">The open source alternative to everything</h1>\n  <button id=\"cta\" data-rect=\"20,220,200,60\">Start now</button>\n</body>\n</html>\n"
     },

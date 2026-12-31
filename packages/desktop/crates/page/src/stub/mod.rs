@@ -632,6 +632,8 @@ impl Page {
                         state.scroll[1] = (state.scroll[1] + vr[1] - ((vh - vr[3]) / 2.5).max(48.0)).max(0.0);
                     }
                     let [x, y, w, h] = state.view_rect(elem.rect);
+                    let [sx, sy] = state.scroll;
+                    let [x, y] = [x + sx, y + sy];
                     state.tell(Event::Said(format!(r#"{{"t":"peek","rect":[{x},{y},{w},{h}]}}"#)));
                     state.emit_places();
                 }

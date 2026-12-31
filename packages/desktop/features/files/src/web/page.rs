@@ -499,6 +499,7 @@ pub(crate) fn view(
         Some(live) => match &live.phase {
             Phase::Failed(problem) => problem_message(app, live, problem, p),
             Phase::Loading | Phase::Loaded => {
+                let held = id != Target::Slot && feedback::is_before_on(app, &live.review_key);
                 let size = cx.layout_size(&id.key(ROOM)).unwrap_or_default();
                 let worn = Worn {
                     palette: p.clone(),
@@ -525,7 +526,7 @@ pub(crate) fn view(
                     .grow(1.0)
                     .shrink()
                     .min_h(0.0)
-                    .child(body(id, live, size, p))
+                    .child(body(id, live, size, held, p))
                     .children(overlay)
                     .children(floating_bar)
                     .children(field);
@@ -585,7 +586,7 @@ fn problem_message(app: &App, live: &Live, problem: &Problem, p: &Palette) -> El
 }
 
 #[cfg(target_os = "macos")]
-fn body(id: Target, live: &Live, size: [f32; 2], p: &Palette) -> El {
+fn body(id: Target, live: &Live, size: [f32; 2], held: bool, p: &Palette) -> El {
     // Work around Rune's `rune-shell/src/native_view/apple_mask.rs` (`install_shape_layer`): on a newly mounted flipped
     // `ClipView`, `CALayer.contentsAreFlipped` can still be false until AppKit lays out the view, flipping the rounded
     // bottom-corner mask to the top until `clip_frame` changes size and triggers `mask_changed`. Remove this 1 pt height
@@ -596,7 +597,8 @@ fn body(id: Target, live: &Live, size: [f32; 2], p: &Palette) -> El {
         .absolute(0.0, 0.0)
         .size(size[0], (size[1] - short).max(0.0))
         .native_view_under(&live.slot);
-    let host = if live.pointing { host.inert() } else { host };
+    // Under the picture from before, the page stays still and out of reach.
+    let host = if live.pointing || held { host.inert() } else { host };
     let loading = (!live.is_settled).then(|| {
         col()
             .key("file-message")
@@ -616,7 +618,7 @@ fn body(id: Target, live: &Live, size: [f32; 2], p: &Palette) -> El {
 }
 
 #[cfg(all(not(target_os = "macos"), feature = "tooling"))]
-fn body(id: Target, live: &Live, _size: [f32; 2], p: &Palette) -> El {
+fn body(id: Target, live: &Live, _size: [f32; 2], held: bool, p: &Palette) -> El {
     use rune::{WheelEvent, row};
     use vibest_ui::parts::card;
     use vibest_ui::style::{INLINE_GAP, TEXT_XS};
@@ -684,10 +686,11 @@ fn body(id: Target, live: &Live, _size: [f32; 2], p: &Palette) -> El {
             text(scroll).font(TEXT_XS).color(p.muted_foreground).wrap().w_full(),
         ))
         .children(links);
+    let box_el = if held { box_el.inert() } else { box_el };
     col().w_full().h_full().padding(EDGE).child(box_el)
 }
 
 #[cfg(all(not(target_os = "macos"), not(feature = "tooling")))]
-fn body(_id: Target, _live: &Live, _size: [f32; 2], _p: &Palette) -> El {
+fn body(_id: Target, _live: &Live, _size: [f32; 2], _held: bool, _p: &Palette) -> El {
     col()
 }

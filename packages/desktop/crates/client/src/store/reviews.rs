@@ -625,8 +625,9 @@ impl Store {
     /// SSE reconnect or broadcast lag by reading each target session's newest messages and inbox once.
     pub(super) fn reconcile_page_turns(&mut self, environment_id: Option<&str>) {
         let targets = self.page_turns.reconcile_targets(environment_id);
-        for (request_id, pane, _) in targets {
+        for (pane, request_ids) in targets {
             let Some((client, target, session_id)) = self.session_call(&pane) else {
+                request_ids.iter().for_each(|id| self.page_turns.lose(id));
                 continue;
             };
             let work = async move {
@@ -635,8 +636,11 @@ impl Store {
                 Some((page.data, inbox))
             };
             self.after(work, move |store, result| {
-                if let Some((messages, inbox)) = result {
-                    store.page_turns.reconcile_from_chat(&request_id, &messages, &inbox);
+                for request_id in &request_ids {
+                    match &result {
+                        Some((messages, inbox)) => store.page_turns.reconcile_from_chat(request_id, messages, inbox),
+                        None => store.page_turns.lose(request_id),
+                    }
                 }
             })
             .detach();
