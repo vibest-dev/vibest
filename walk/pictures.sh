@@ -3,7 +3,7 @@ set -u
 kit=$(cd "$(dirname "$0")" && pwd)
 . "$HOME/.zshenv"
 MODE=${MODE:-after}
-W=${WIDTH:-1240} H=${HEIGHT:-775} PANEL_W=${PANEL_W:-560}
+W=${WIDTH:-1240} H=${HEIGHT:-775}
 cd "$RUNNER_TEMP"
 swiftc -O "$kit/mac.swift" -o mac && clang -fobjc-arc -framework Cocoa "$kit/screen.m" -o screen || exit 1
 mac=$PWD/mac
@@ -119,21 +119,18 @@ look() { echo "{\"updates\":\"off\",\"appearance\":\"$1\",\"theme\":{\"light\":\
 look light
 open -n --env HERDR_RELEASES_URL=http://127.0.0.1:9 "$HOME/Applications/Herdr.app"; sleep 10; place
 herdr-app do layout.switch --name vibest > /dev/null; sleep 4
-herdr-app do layout.resize --id right-panel --px "$PANEL_W" > /dev/null; sleep 1
 press 1204 $((H - 33))
 
 echo "== select shop project and open the question from Overview"
 on "Fast checkout" 100 225; sleep 2.5
-herdr-app do layout.resize --id right-panel --px "$PANEL_W" > /dev/null; sleep 1
-press $((W - PANEL_W + 20)) 26; sleep 1.5
-on "Which branch" $((W - PANEL_W / 2)) 440; sleep 2
+on "Which branch" 950 440; sleep 2
 
 if [ "$MODE" = "before" ]; then
   echo "== before: ordinary panel width, question open (light)"
   picture before-panel-question-light
 
   echo "== before: document open with folded card (light)"
-  on "prices.md" $((W - PANEL_W / 2)) 210; sleep 2.5
+  on "prices.md" 950 210; sleep 2.5
   picture before-panel-doc-folded-light
 
   echo "== before: document open with folded card (dark)"
@@ -148,7 +145,7 @@ else
   picture after-panel-question-light
 
   echo "== 2. Document open with folded card (light)"
-  on "prices.md" $((W - PANEL_W / 2)) 195; sleep 2.5
+  on "prices.md" 950 195; sleep 2.5
   picture after-panel-doc-folded-light
 
   echo "== 2b. Document open with folded card (dark)"
@@ -160,13 +157,13 @@ else
   picture after-panel-question-dark
 
   echo "== 3b. 1 of N with floating list (dark)"
-  on "1 of " $((W - 164)) 67; sleep 1.5
+  on "1 of 4" 1076 67; sleep 1.5
   picture after-panel-flyout-dark
   key 53; sleep 1
 
   echo "== 3. 1 of N with floating list (light)"
   look light
-  on "1 of " $((W - 164)) 67; sleep 1.5
+  on "1 of 4" 1076 67; sleep 1.5
   picture after-panel-flyout-light
   key 53; sleep 1
 
