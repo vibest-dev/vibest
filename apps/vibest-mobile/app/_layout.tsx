@@ -8,6 +8,7 @@ import { initialWindowMetrics, SafeAreaProvider } from "react-native-safe-area-c
 import { Banner } from "../src/banner.tsx"
 import { Connection } from "../src/connection.tsx"
 import { deviceStore } from "../src/credentials"
+import { useYourDevices } from "../src/devices/context.tsx"
 import { ICONS } from "../src/icon.tsx"
 import { ListPane } from "../src/list-pane.tsx"
 import { NotificationOpener } from "../src/notifications.tsx"
@@ -29,6 +30,7 @@ const WAY_BACK = new Set(["new", "connect"])
 function Pages() {
   const theme = useTheme()
   const wide = useWide()
+  const { offered: devicesOffered } = useYourDevices()
   const [start, first] = useRootNavigationState().routes[0]?.state?.routes ?? []
 
   const besideTheList = {
@@ -64,12 +66,13 @@ function Pages() {
           <Stack.Screen name="ask/[environmentId]/[projectId]/[attentionId]" options={{ title: "Answer" }} />
           <Stack.Screen name="computer/[environmentId]" options={{ title: "" }} />
           <Stack.Screen name="settings" options={{ title: "Settings" }} />
+          <Stack.Screen name="devices" options={{ title: "Your devices" }} />
           <Stack.Screen name="new" options={{ ...sheetStack(theme), title: "New agent" }} />
           <Stack.Screen name="connect" options={{ title: "" }} />
           <Stack.Screen name="demo" options={{ headerShown: false }} />
         </Stack>
         <Banner />
-        <NotificationOpener />
+        <NotificationOpener offered={devicesOffered} />
       </View>
     </View>
   )

@@ -12,6 +12,7 @@ export const PushData = Schema.Struct({
   projectId: Schema.optionalKey(Schema.String),
   attentionId: Schema.optionalKey(Schema.String),
   sessionId: Schema.optionalKey(Schema.String),
+  screen: Schema.optionalKey(Schema.Literal("devices")),
 })
 
 export type PushData = typeof PushData.Type
