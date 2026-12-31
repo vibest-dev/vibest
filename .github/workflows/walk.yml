@@ -11,13 +11,14 @@ concurrency:
 jobs:
   walk:
     runs-on: macos-26-intel
-    timeout-minutes: 90
+    timeout-minutes: 150
     env:
       CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_BUILD_JOBS: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          fetch-depth: 20
+          fetch-depth: 50
           persist-credentials: false
           submodules: true
       - uses: ./.github/actions/setup
@@ -38,10 +39,8 @@ jobs:
           key: card-over-page-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/Cargo.toml', 'packages/desktop/rust-toolchain.toml', 'packages/desktop/scripts/bundle.sh', 'packages/desktop/scripts/patch-info-plist.sh') }}
           restore-keys: |
             card-over-page-${{ runner.arch }}-
-            menu-bar-icon-${{ runner.arch }}-
-            attention-web-links-${{ runner.arch }}-
-            page-comments-${{ runner.arch }}-
-      - run: bash walk-build.sh
+            desktop-app-${{ runner.os }}-
+      - run: bash walk-build.sh after
       - if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         timeout-minutes: 10
@@ -49,6 +48,7 @@ jobs:
         with:
           path: *cached
           key: ${{ steps.cache.outputs.cache-primary-key }}
+      - run: bash walk-build.sh before
       - run: bash walk.sh
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
