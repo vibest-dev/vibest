@@ -6,7 +6,7 @@ import url from "node:url"
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url))
 
-const PAGE_JS = ["page-links.js", "page.js", "page-inset.js"]
+const PAGE_JS = ["page-links.js", "page.js"]
   .map((name) => fs.readFileSync(path.resolve(HERE, `../features/files/src/web/${name}`), "utf8"))
   .join("\n")
 

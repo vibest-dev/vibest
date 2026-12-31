@@ -35,8 +35,7 @@ pub use self::field::{
 };
 pub use self::geometry::{
     BAR_CLEARANCE, BeforeOverlay, FlashOverlay, HoverTarget, Mark, MarkShape, MarkStage, PenSample, Placement, StepKey,
-    Tool, badge_rect_at, badge_rect_for_mark, bottom_clearance, field_place, field_place_above, is_visible,
-    outline_rect, tag_place,
+    Tool, badge_rect_at, badge_rect_for_mark, bottom_clearance, field_place, is_visible, outline_rect, tag_place,
 };
 pub(crate) use self::geometry::{normalize_rect, rects_intersect, rects_match};
 use self::paint::{

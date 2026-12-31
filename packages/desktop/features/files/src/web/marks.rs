@@ -683,7 +683,7 @@ pub(super) fn layer(
                     .layout_size(&fk)
                     .map_or(if has_words { FIELD_OPEN_HEIGHT } else { FIELD_MIN_HEIGHT }, |s| s[1]);
                 if let Some(pos) =
-                    marks::field_place_above(None, None, placement, [field_width(viewport), est_h], bottom_inset)
+                    marks::field_place(None, None, placement, [field_width(viewport), est_h], bottom_inset)
                     && let Some(number) = review.message_number(comment)
                 {
                     gone_open = Some((number, GONE_PART.to_owned(), pos));

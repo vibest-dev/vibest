@@ -34,13 +34,7 @@ use crate::{PAGE, standalone};
 /// Isolated-world script injected into live HTML pages. `textOf` with its two tag sets is adapted from Prototypie,
 /// `apps/native/crates/proto-web/src/mac/annotate.js` at `fae719262` (MIT); changed to skip form fields, editable
 /// elements, and hidden nodes and to treat non-inline computed display values as block boundaries.
-pub(super) const PAGE_SCRIPT: &str = concat!(
-    include_str!("page-links.js"),
-    "\n",
-    include_str!("page.js"),
-    "\n",
-    include_str!("page-inset.js"),
-);
+pub(super) const PAGE_SCRIPT: &str = concat!(include_str!("page-links.js"), "\n", include_str!("page.js"));
 
 /// The room the page is in, whose size says what is seen of it.
 pub(super) const ROOM: &str = "page-room";

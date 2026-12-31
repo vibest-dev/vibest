@@ -418,19 +418,9 @@ pub fn tag_place(outline: [f32; 4], placement: Placement, max_width: f32) -> Opt
 }
 
 /// Computes the clamped viewport top-left `[x, y]` of a floating comment field of `field_size`, following `outline`
-/// with the `place` offset chosen by `page.js` (or centred above the bar when `outline` is `None`, i.e. gone part).
+/// with the `place` offset chosen by `page.js` (or centred above the bar when `outline` is `None`, i.e. gone part),
+/// keeping clear of `bottom_inset` (such as Attention's floating card) in addition to the comment bar.
 pub fn field_place(
-    outline: Option<[f32; 4]>,
-    place: Option<FieldPlace>,
-    placement: Placement,
-    field_size: [f32; 2],
-) -> Option<[f32; 2]> {
-    field_place_above(outline, place, placement, field_size, 0.0)
-}
-
-/// Like [`field_place`], keeping the floating field clear of `bottom_inset` (such as Attention's floating card) in
-/// addition to the page's own comment bar.
-pub fn field_place_above(
     outline: Option<[f32; 4]>,
     place: Option<FieldPlace>,
     placement: Placement,

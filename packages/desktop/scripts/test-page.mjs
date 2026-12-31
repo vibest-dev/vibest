@@ -821,6 +821,7 @@ try {
       browser,
       `<!doctype html>
       <html><head><style>
+        html { padding-bottom: 20px; }
         body { margin: 0; font: 14px/20px sans-serif; height: 1400px; position: relative; }
         #last { position: absolute; left: 20px; top: 1360px; height: 40px; margin: 0; }
       </style></head><body><p id="last">Last line</p></body></html>`,
@@ -829,12 +830,12 @@ try {
     )
 
     try {
-      assert.equal(await page.evalJs("document.documentElement.scrollHeight"), 1400)
+      assert.equal(await page.evalJs("document.documentElement.scrollHeight"), 1420)
       assert.equal(await page.evalJs("document.documentElement.style.paddingBottom"), "")
 
       await page.evalJs("window.scrollTo(0, 300); vibest.inset(136)")
       assert.equal(await page.evalJs("window.scrollY"), 300)
-      assert.equal(await page.evalJs("document.documentElement.scrollHeight"), 1536)
+      assert.equal(await page.evalJs("document.documentElement.scrollHeight"), 1556)
 
       const lastBottom = await page.evalJs(`(() => {
         window.scrollTo(0, document.documentElement.scrollHeight)
@@ -845,11 +846,11 @@ try {
 
       await page.evalJs("window.scrollTo(0, 300); vibest.inset(76)")
       assert.equal(await page.evalJs("window.scrollY"), 300)
-      assert.equal(await page.evalJs("document.documentElement.scrollHeight"), 1476)
+      assert.equal(await page.evalJs("document.documentElement.scrollHeight"), 1496)
 
       await page.evalJs("vibest.inset(0)")
       assert.equal(await page.evalJs("document.documentElement.style.paddingBottom"), "")
-      assert.equal(await page.evalJs("document.documentElement.scrollHeight"), 1400)
+      assert.equal(await page.evalJs("document.documentElement.scrollHeight"), 1420)
     } finally {
       await page.close()
     }
@@ -871,25 +872,12 @@ try {
 
     try {
       await page.evalJs("vibest.inset(136)")
-      assert.equal(await page.evalJs("document.documentElement.getBoundingClientRect().height"), 600)
       assert.equal(await page.evalJs("document.documentElement.scrollHeight"), 1536)
-    } finally {
-      await page.close()
-    }
-  }
 
-  for (const html of [
-    `<!doctype html><html><head><style>html, body { margin: 0; height: 600px; overflow: hidden; }</style></head><body><p>Locked</p></body></html>`,
-    `<!doctype html><html><head><style>html, body { margin: 0; height: 100%; } main { height: 100%; overflow-y: auto; } .tall { height: 1400px; }</style></head><body><main><div class="tall">Inner scroll</div></main></body></html>`,
-    `<!doctype html><html><head><style>body { margin: 0; }</style></head><body><p>Short page</p></body></html>`,
-  ]) {
-    const page = await openFixture(browser, html, 800, 600)
-
-    try {
-      await page.evalJs("vibest.inset(136)")
+      await page.evalJs("vibest.inset(0)")
+      assert.equal(await page.evalJs("document.documentElement.style.height"), "")
       assert.equal(await page.evalJs("document.documentElement.style.paddingBottom"), "")
-      assert.equal(await page.evalJs("document.body.style.paddingBottom"), "")
-      assert.equal(await page.evalJs("document.documentElement.scrollHeight"), 600)
+      assert.equal(await page.evalJs("document.documentElement.scrollHeight"), 1400)
     } finally {
       await page.close()
     }

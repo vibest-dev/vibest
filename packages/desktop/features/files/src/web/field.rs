@@ -483,7 +483,7 @@ fn build_open_field(
         .map_or(if has_words { FIELD_OPEN_HEIGHT } else { FIELD_MIN_HEIGHT }, |s| s[1]);
     let outline = rect.map(|r| shape_anchor(app, page.mark_id, r));
     let place = app[&WEB].marks.places.get(&page.mark_id).copied();
-    let at = marks::field_place_above(outline, place, placement, [width, est_h], bottom_inset)?;
+    let at = marks::field_place(outline, place, placement, [width, est_h], bottom_inset)?;
     let side = place.map_or(FieldSide::Below, |p| p.side);
     let other_unsent = review
         .comments

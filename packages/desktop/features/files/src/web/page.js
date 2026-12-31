@@ -520,6 +520,8 @@ const boot = () => {
   let waits = false
   let dirtySnap = true
   let insetRoom = 0
+  let insetBase = null
+  let insetHeight = false
 
   const bottomClear = () => (insetRoom > 0 ? Math.max(insetRoom, 12) + 48 : BAR_ROOM)
   const extraBottom = () => bottomClear() - BAR_ROOM
@@ -921,7 +923,38 @@ const boot = () => {
       el.scrollBy({ left: dx, top: dy, behavior: "instant" })
     },
     inset(px) {
-      insetRoom = Number.isFinite(px) && px > 0 ? px : 0
+      const root = D.documentElement
+      const next = Number.isFinite(px) && px > 0 ? px : 0
+
+      insetRoom = next
+
+      if (root) {
+        if (next > 0) {
+          if (insetBase === null) {
+            insetBase = parseFloat(getComputedStyle(root).paddingBottom) || 0
+
+            if (
+              root.scrollHeight > root.clientHeight + 1 &&
+              root.scrollHeight > root.getBoundingClientRect().height + 1
+            ) {
+              root.style.setProperty("height", "auto", "important")
+              insetHeight = true
+            }
+          }
+
+          root.style.setProperty("padding-bottom", `${insetBase + next}px`, "important")
+          root.style.setProperty("scroll-padding-bottom", `${next}px`, "important")
+        } else if (insetBase !== null) {
+          root.style.removeProperty("padding-bottom")
+          root.style.removeProperty("scroll-padding-bottom")
+
+          if (insetHeight) root.style.removeProperty("height")
+
+          insetBase = null
+          insetHeight = false
+        }
+      }
+
       soon()
     },
     restore(x, y) {
