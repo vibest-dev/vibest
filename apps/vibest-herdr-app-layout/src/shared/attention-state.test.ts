@@ -126,13 +126,17 @@ describe("AttentionState", () => {
     expect(state.peek("project:alpha")?.selected).toBe(`${LOCAL}:a1`)
   })
 
-  it("restores a saved question after restart and resets when the scope is cleared", () => {
+  it("restores a saved question pair after restart, including an agent question with a new request id, and resets on clearScope", () => {
     const state = new AttentionState()
-    const items = [ask("a1", "prj_1", 30), ask("a2", "prj_1", 20)]
+    const items = [ask("a1", "prj_1", 30), ask("a2", "prj_1", 20), agentAsk("ses_agent", "req_99", 10)]
 
-    expect(state.sync("project:alpha", [], `${LOCAL}:a2`)).toBeNull()
-    const restored = state.sync("project:alpha", items, `${LOCAL}:a2`)
+    expect(state.sync("project:alpha", [], [LOCAL, "a2"])).toBeNull()
+    const restored = state.sync("project:alpha", items, [LOCAL, "a2"])
     expect(restored && askKey(restored)).toBe(`${LOCAL}:a2`)
+
+    expect(state.clearScope("project:alpha")).toBe(true)
+    const restoredAgent = state.sync("project:alpha", items, [LOCAL, "ses_agent"])
+    expect(restoredAgent && askKey(restoredAgent)).toBe(`${LOCAL}:ses_agent:req_99`)
 
     expect(state.clearScope("project:alpha")).toBe(true)
     const fresh = state.sync("project:alpha", items)

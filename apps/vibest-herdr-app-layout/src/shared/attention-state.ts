@@ -2,9 +2,10 @@ import type { Waiting } from "@vibest/state/asked"
 import { groupByProject, projectFinder } from "@vibest/state/attention"
 import { type AttentionLink, sameAttentionLink } from "@vibest/state/attention-links"
 import type { FileIssue } from "@vibest/state/panel-file"
+import type { SavedQuestion } from "@vibest/state/panel-state"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 
-import { askKey, chosenOf } from "./attention-selection.ts"
+import { askKey, chosenOf, sameSavedQuestion, savedQuestionOf } from "./attention-selection.ts"
 
 export const HOLD_MS = 500
 export const SAID_MS = 3000
@@ -118,21 +119,28 @@ export class AttentionState {
     return this.scopes.delete(scopeKey)
   }
 
-  sync(scopeKey: string, items: readonly Waiting[], savedSelected: string | null = null): Waiting | null {
+  sync(scopeKey: string, items: readonly Waiting[], saved: SavedQuestion | null = null): Waiting | null {
     const scope = this.scopeOf(scopeKey)
     const keys = items.map(askKey)
-    const prev = scope.selected ?? savedSelected
-    const kept = chosenOf(items, prev)
+    const prev = scope.selected
+
+    const kept =
+      prev !== null
+        ? chosenOf(items, prev)
+        : saved !== null
+          ? (items.find((item) => sameSavedQuestion(savedQuestionOf(item), saved)) ?? null)
+          : null
+
     const promoted = kept !== null && prev !== null && askKey(kept) !== prev
 
     const nextKey =
       kept !== null
         ? askKey(kept)
-        : scope.selected !== null
-          ? neighborAfterRemoval(scope.lastOrder, keys, scope.selected)
+        : prev !== null
+          ? neighborAfterRemoval(scope.lastOrder, keys, prev)
           : (keys[0] ?? null)
 
-    if (nextKey !== scope.selected && !promoted) scope.open = null
+    if (nextKey !== prev && !promoted) scope.open = null
 
     if (promoted && this.seenClosed === prev) this.seenClosed = nextKey
 
