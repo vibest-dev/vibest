@@ -1,6 +1,8 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use vibest_api::Target;
+use vibest_api::types::{AutomationInfo, SessionState};
+use vibest_state::automations::{ResolvedSession, active_automation_count, automation_target_id, resolve_session};
 use vibest_state::identity::RowId;
 use vibest_state::issues::PastSession;
 use vibest_state::model::{is_disconnected, millis};
@@ -34,6 +36,42 @@ impl PastSessions {
 impl Store {
     pub fn past_sessions(&self) -> &HashMap<RowId, PastSession> {
         &self.past.known
+    }
+
+    pub fn resolve_session(&self, environment_id: &str, selector: &str) -> ResolvedSession {
+        let resolved = resolve_session(&self.snapshot.state, environment_id, selector);
+        if resolved.name.is_some() {
+            return resolved;
+        }
+        self.past
+            .known
+            .get(&RowId::session(environment_id, selector))
+            .filter(|past| past.state == SessionState::Archived)
+            .map_or(resolved, |past| ResolvedSession {
+                id: Some(selector.into()),
+                name: Some(if past.title == selector {
+                    "Untitled session".into()
+                } else {
+                    past.title.clone()
+                }),
+                is_archived: true,
+            })
+    }
+
+    pub fn automation_target_archived(&self, environment_id: &str, info: &AutomationInfo) -> bool {
+        automation_target_id(info).is_some_and(|id| self.resolve_session(environment_id, id).is_archived)
+    }
+
+    pub(super) fn recount_automations(&mut self) {
+        let count = active_automation_count(
+            self.snapshot
+                .automations
+                .iter()
+                .flat_map(|(env, list)| list.iter().map(move |info| (env.as_str(), info))),
+            crate::live::now(),
+            |&(env, info)| self.automation_target_archived(env, info),
+        );
+        self.automations = count;
     }
 
     pub fn session_harness(&self, environment_id: &str, session_id: &str) -> Option<&str> {
@@ -97,6 +135,7 @@ impl Store {
             move |store, found| {
                 if let Some(past) = found {
                     store.past.remember(key, past);
+                    store.recount_automations();
                 }
             },
         )

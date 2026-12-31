@@ -4,18 +4,14 @@ use jiff::Timestamp;
 use serde::Serialize;
 use vibest_api::types::{
     AutomationActor, AutomationInfo, AutomationOutcome, AutomationStatus, AutomationStoredAction, AutomationTarget,
-    AutomationTrigger,
+    AutomationTrigger, SessionInfo, SessionState,
 };
 
+use crate::attention::attention_target;
 use crate::cron_text::{capitalized, cron_text};
-use crate::model::{Watched, local_time, millis, relative_time};
-
-mod sessions;
-
-pub use sessions::{
-    AutomationSessions, Creator, PrefixMatch, ResolvedSession, automation_target_id, creator_of, match_session,
-    resolve_automation_sessions, resolve_session, resolved_session,
-};
+use crate::groups::ProjectGroup;
+use crate::model::{Session, Watched, environment_down, local_time, millis, relative_time};
+use crate::watch::List;
 
 const MINUTE_MS: i64 = 60_000;
 const HOUR_MS: i64 = 60 * MINUTE_MS;
@@ -85,35 +81,18 @@ pub fn trigger_with_zone(automation: &AutomationInfo) -> String {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Section {
-    Active,
-    TargetArchived,
-    Paused,
-    Finished,
-}
-
-fn section_of(automation: &AutomationInfo, now: i64, target_archived: impl FnOnce() -> bool) -> Section {
-    if is_over(automation, now) {
-        Section::Finished
-    } else if target_archived() {
-        Section::TargetArchived
-    } else {
-        match automation.status {
-            AutomationStatus::Active => Section::Active,
-            AutomationStatus::Paused => Section::Paused,
-            AutomationStatus::Done => Section::Finished,
-        }
+fn section_of(automation: &AutomationInfo, now: i64, target_archived: impl FnOnce() -> bool) -> &'static str {
+    match automation.status {
+        _ if is_over(automation, now) => "Finished",
+        _ if target_archived() => "Target archived",
+        AutomationStatus::Active => "Active",
+        AutomationStatus::Paused => "Paused",
+        AutomationStatus::Done => "Finished",
     }
 }
 
 pub fn status_text(automation: &AutomationInfo, now: i64, target_archived: bool) -> &'static str {
-    match section_of(automation, now, || target_archived) {
-        Section::Active => "Active",
-        Section::TargetArchived => "Target archived",
-        Section::Paused => "Paused",
-        Section::Finished => "Finished",
-    }
+    section_of(automation, now, || target_archived)
 }
 
 pub fn ago(at: i64, now: i64) -> String {
@@ -205,10 +184,10 @@ pub fn automation_sections<'a>(
     let (mut active, mut archived, mut paused, mut over) = (vec![], vec![], vec![], vec![]);
     for item in automations {
         match section_of(item.1, now, || target_archived(&item)) {
-            Section::Active => active.push(item),
-            Section::TargetArchived => archived.push(item),
-            Section::Paused => paused.push(item),
-            Section::Finished => over.push(item),
+            "Active" => active.push(item),
+            "Target archived" => archived.push(item),
+            "Paused" => paused.push(item),
+            _ => over.push(item),
         }
     }
     let updated = |each: &AutomationInfo| millis(&each.updated_at) as i64;
@@ -231,17 +210,12 @@ pub fn automation_sections<'a>(
 
 pub fn active_automation_count<'a>(
     automations: impl IntoIterator<Item = PlacedAutomation<'a>>,
-    state: &Watched,
     now: i64,
+    target_archived: impl Fn(&PlacedAutomation<'a>) -> bool,
 ) -> usize {
     automations
         .into_iter()
-        .filter(|&(environment_id, automation)| {
-            section_of(automation, now, || {
-                automation_target_id(automation)
-                    .is_some_and(|id| resolve_session(state, environment_id, id).is_archived)
-            }) == Section::Active
-        })
+        .filter(|item| section_of(item.1, now, || target_archived(item)) == "Active")
         .count()
 }
 
@@ -254,7 +228,7 @@ pub fn automation_now(automation: &AutomationInfo, now: i64, target_archived: bo
     if has_failed(automation, now) {
         return "Last run failed".into();
     }
-    if section_of(automation, now, || target_archived) == Section::Active {
+    if section_of(automation, now, || target_archived) == "Active" {
         return match automation.trigger {
             AutomationTrigger::Event(_) => "Waiting for the event".into(),
             _ => format!("Next run {}", next_run(automation, now)),
@@ -306,11 +280,206 @@ pub struct AutomationActions {
 pub fn automation_actions(automation: &AutomationInfo, now: i64, target_archived: bool) -> AutomationActions {
     let section = section_of(automation, now, || target_archived);
     AutomationActions {
-        pause: section == Section::Active,
-        resume: section == Section::Paused,
-        run_now: matches!(section, Section::Active | Section::Paused),
+        pause: section == "Active",
+        resume: section == "Paused",
+        run_now: matches!(section, "Active" | "Paused"),
         remove: true,
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PrefixMatch<'a, T> {
+    One(&'a T),
+    None,
+    Ambiguous,
+}
+
+/// Matches a full session id or unique prefix among `sessions` on `environment_id`.
+pub fn match_session<'a>(
+    sessions: impl IntoIterator<Item = &'a Session>,
+    environment_id: &str,
+    selector: &str,
+) -> PrefixMatch<'a, Session> {
+    let mut matched: Option<&'a Session> = None;
+    let mut ambiguous = false;
+    for session in sessions {
+        if session.environment_id() != environment_id {
+            continue;
+        }
+        if session.id() == selector {
+            return PrefixMatch::One(session);
+        }
+        if !session.id().starts_with(selector) {
+            continue;
+        }
+        match matched {
+            None => matched = Some(session),
+            Some(first) if first.id() != session.id() => ambiguous = true,
+            Some(_) => {}
+        }
+    }
+    if ambiguous {
+        PrefixMatch::Ambiguous
+    } else {
+        matched.map_or(PrefixMatch::None, PrefixMatch::One)
+    }
+}
+
+/// What the client knows about a session an automation names.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ResolvedSession {
+    pub id: Option<String>,
+    pub name: Option<String>,
+    pub is_archived: bool,
+}
+
+impl ResolvedSession {
+    pub fn label(&self) -> &str {
+        self.name.as_deref().unwrap_or(if self.is_archived {
+            ARCHIVED_AGENT
+        } else {
+            ANOTHER_AGENT
+        })
+    }
+}
+
+fn title_for(title: &str, session_id: &str) -> String {
+    match title == session_id {
+        true => "Untitled session".into(),
+        false => title.into(),
+    }
+}
+
+fn session_title(session: &Session) -> String {
+    title_for(&session.session.title, session.id())
+}
+
+fn lists_known_complete(state: &Watched, environment_id: &str) -> bool {
+    let loaded = |list| matches!(state.lists.get(&(environment_id.to_string(), list)), Some(Ok(())));
+    loaded(List::Sessions) && loaded(List::Earlier) && environment_down(state, environment_id).is_none()
+}
+
+pub fn resolved_session(session: &SessionInfo) -> ResolvedSession {
+    ResolvedSession {
+        id: Some(session.session_id.to_string()),
+        name: Some(title_for(&session.title, session.session_id.as_str())),
+        is_archived: session.state == SessionState::Archived,
+    }
+}
+
+/// Resolves a session id or unique prefix across all live and earlier sessions on `environment_id`.
+pub fn resolve_session(state: &Watched, environment_id: &str, selector: &str) -> ResolvedSession {
+    let all = state.sessions.iter().chain(state.earlier.values().map(AsRef::as_ref));
+    match match_session(all, environment_id, selector) {
+        PrefixMatch::One(session) => resolved_session(&session.session),
+        PrefixMatch::Ambiguous => ResolvedSession::default(),
+        PrefixMatch::None => ResolvedSession {
+            id: None,
+            name: None,
+            is_archived: lists_known_complete(state, environment_id),
+        },
+    }
+}
+
+/// The session id this automation sends to: its send target when set, otherwise its creator.
+pub fn automation_target_id(automation: &AutomationInfo) -> Option<&str> {
+    match (&automation.target, &automation.actor) {
+        (Some(AutomationTarget::Send(send)), _) => Some(send.session_id.as_str()),
+        (_, AutomationActor::Session(actor)) => Some(actor.session_id.as_str()),
+        _ => None,
+    }
+}
+
+/// The creator, send recipient, and effective target session of an automation, resolved once.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AutomationSessions {
+    pub creator: Option<ResolvedSession>,
+    pub recipient: Option<ResolvedSession>,
+}
+
+impl AutomationSessions {
+    /// The session this automation depends on: its send target when set, otherwise its creator.
+    pub fn target(&self) -> Option<&ResolvedSession> {
+        self.recipient.as_ref().or(self.creator.as_ref())
+    }
+
+    pub fn target_archived(&self) -> bool {
+        self.target().is_some_and(|resolved| resolved.is_archived)
+    }
+
+    pub fn open<'a>(
+        &self,
+        automation: &AutomationInfo,
+        environment_id: &'a str,
+        group: Option<&'a ProjectGroup>,
+    ) -> Option<&'a Session> {
+        let session_id = self.target()?.id.as_deref()?;
+        attention_target(group?, environment_id, &automation.project_id, Some(session_id)).session
+    }
+}
+
+pub fn resolve_automation_sessions(
+    automation: &AutomationInfo,
+    mut resolve: impl FnMut(&str) -> ResolvedSession,
+) -> AutomationSessions {
+    let creator_id = match &automation.actor {
+        AutomationActor::Session(actor) => Some(actor.session_id.as_str()),
+        _ => None,
+    };
+    let creator = creator_id.map(&mut resolve);
+    let recipient = match &automation.target {
+        Some(AutomationTarget::Send(send)) if creator_id == Some(send.session_id.as_str()) => creator.clone(),
+        Some(AutomationTarget::Send(send)) => Some(resolve(send.session_id.as_str())),
+        _ => None,
+    };
+    AutomationSessions { creator, recipient }
+}
+
+/// The session that created an automation.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Creator<'a> {
+    pub name: String,
+    /// None when it cannot be opened.
+    pub opens: Option<&'a Session>,
+}
+
+/// None for an automation that a person created.
+pub fn creator_of<'a>(
+    automation: &AutomationInfo,
+    environment_id: &'a str,
+    group: Option<&'a ProjectGroup>,
+    resolved: Option<&ResolvedSession>,
+) -> Option<Creator<'a>> {
+    let AutomationActor::Session(actor) = &automation.actor else {
+        return None;
+    };
+    let session_id = actor.session_id.as_str();
+    let live = group.filter(|_| resolved.is_none()).and_then(|group| {
+        match match_session(group.listed(), environment_id, session_id) {
+            PrefixMatch::One(known) => Some(known),
+            _ => None,
+        }
+    });
+    let known = resolved
+        .and_then(|r| r.name.clone())
+        .or_else(|| live.map(session_title))
+        .or_else(|| {
+            actor
+                .title
+                .as_deref()
+                .filter(|title| !title.is_empty() && *title != session_id)
+                .map(str::to_owned)
+        });
+    let is_archived = resolved.is_some_and(|r| r.is_archived);
+    let open_id = resolved
+        .and_then(|r| r.id.as_deref())
+        .or_else(|| live.map(Session::id))
+        .unwrap_or(session_id);
+    Some(Creator {
+        name: known.unwrap_or_else(|| if is_archived { ARCHIVED_AGENT } else { ANOTHER_AGENT }.into()),
+        opens: group
+            .and_then(|group| attention_target(group, environment_id, &automation.project_id, Some(open_id)).session),
+    })
 }
 
 fn is_session_token(word: &str) -> bool {
