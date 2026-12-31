@@ -26,6 +26,14 @@ type Win = {
   alpha: number
 }
 
+type StatusItem = {
+  kind: string
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
 const run = async (argv: Array<string>, cwd = root) => {
   const p = Bun.spawn(argv, { cwd, stdout: "pipe", stderr: "pipe" })
   const [stdout, stderr] = [await new Response(p.stdout).text(), await new Response(p.stderr).text()]
@@ -93,7 +101,6 @@ const parseWindows = async (pid: number): Promise<Array<Win>> => {
   })
 }
 
-const isStatusBar = (w: Win) => w.layer === 25 && w.w > 4 && w.h > 4 && w.alpha > 0
 const isOverlay = (w: Win) => w.layer > 25 && w.w >= 200 && w.h >= 40 && w.alpha > 0
 const isMainWindow = (w: Win) => w.layer === 0 && w.w >= 200 && w.h >= 200 && w.alpha > 0
 
@@ -108,6 +115,7 @@ const go = async (theme: string): Promise<number> => {
     "-e",
     `tell application "System Events" to tell appearance preferences to set dark mode to ${theme === "dark" ? "true" : "false"}`,
   ]).catch(() => {})
+  await Bun.sleep(600)
 
   const log = (...words: Array<string>) => {
     console.log(theme, ...words)
@@ -135,6 +143,56 @@ const go = async (theme: string): Promise<number> => {
 
       return [rect[0] + Number(x) * rect[2], rect[1] + Number(y) * rect[3], words.join(" ")] as const
     })
+  }
+
+  const diffRegion = clampRect(screenW - 440, 0, 240, 28)
+  const baselineBar = path.join(dir, "baseline-bar.png")
+  await run(["screencapture", "-x", "-R", diffRegion.join(","), baselineBar])
+
+  const probeStatusItem = async (pid: number): Promise<StatusItem | undefined> => {
+    const raw = (await act("status", pid)).trim()
+
+    if (raw) {
+      const [kind = "ax", x = 0, y = 0, w = 0, h = 0] = raw.split(" ")
+
+      return { kind, x: Number(x), y: Number(y), w: Number(w), h: Number(h) }
+    }
+
+    const tmpBar = path.join(dir, "probe-bar.png")
+    await run(["screencapture", "-x", "-R", diffRegion.join(","), tmpBar])
+    const diff = (await act("diffbar", baselineBar, tmpBar, ...diffRegion)).trim()
+    await fs.rm(tmpBar, { force: true })
+
+    if (!diff) return undefined
+
+    const [kind = "diff", x = 0, y = 0, w = 0, h = 0] = diff.split(" ")
+
+    return { kind, x: Number(x), y: Number(y), w: Number(w), h: Number(h) }
+  }
+
+  const waitStatus = async (pid: number, what: string, seconds = 15): Promise<StatusItem> => {
+    for (const end = Date.now() + seconds * 1000; ; await Bun.sleep(250)) {
+      const found = await probeStatusItem(pid)
+
+      if (found) return found
+
+      if (Date.now() > end) {
+        const barWins = await act("bar-windows").catch(() => "")
+        throw new Error(`not found: ${what}; bar-windows=${barWins.trim()}`)
+      }
+    }
+  }
+
+  const waitStatusGone = async (pid: number, what: string, seconds = 10) => {
+    for (const end = Date.now() + seconds * 1000; ; await Bun.sleep(250)) {
+      const found = await probeStatusItem(pid)
+
+      if (!found) return
+
+      if (Date.now() > end) {
+        throw new Error(`still present: ${what}; item=${JSON.stringify(found)}`)
+      }
+    }
   }
 
   const waitWin = async (pid: number, pred: (w: Win) => boolean, what: string, seconds = 15): Promise<Win> => {
@@ -182,7 +240,7 @@ const go = async (theme: string): Promise<number> => {
   }
 
   const openPanelFromIcon = async (pid: number, name: string) => {
-    const icon = await waitWin(pid, isStatusBar, `status bar icon before ${name}`)
+    const icon = await waitStatus(pid, `status bar icon before ${name}`)
     await act("click", icon.x + icon.w / 2, icon.y + icon.h / 2)
     const panel = await waitWin(pid, isOverlay, `overlay panel for ${name}`)
     await Bun.sleep(450)
@@ -253,12 +311,13 @@ const go = async (theme: string): Promise<number> => {
     }
 
     await log("windows-start", JSON.stringify(await parseWindows(pid)))
+    await log("bar-windows", (await act("bar-windows")).trim().replaceAll("\n", " ; "))
 
-    let iconEmpty: Win = { layer: 25, x: 0, y: 0, w: 0, h: 0, alpha: 1 }
+    let iconEmpty: StatusItem = { kind: "none", x: 0, y: 0, w: 0, h: 0 }
 
     await step("icon without number", async () => {
-      iconEmpty = await waitWin(pid, isStatusBar, "status bar icon")
-      const barRect = clampRect(iconEmpty.x - 160, 0, iconEmpty.w + 260, 48)
+      iconEmpty = await waitStatus(pid, "status bar icon")
+      const barRect = clampRect(screenW - 380, 0, 380, 44)
       await shotRect("icon-without-number", barRect)
 
       return `icon=${JSON.stringify(iconEmpty)}`
@@ -278,7 +337,7 @@ const go = async (theme: string): Promise<number> => {
       return `panel=${JSON.stringify(panel)} ocr=${ocr}`
     })
 
-    let iconWithNum: Win = iconEmpty
+    let iconWithNum: StatusItem = iconEmpty
 
     await step("icon with number 3", async () => {
       await openAsk("website", "Which colour for the header?")
@@ -288,7 +347,7 @@ const go = async (theme: string): Promise<number> => {
       await openAsk("vibest", "Menu bar icon: build it as drawn?")
 
       for (const end = Date.now() + 15_000; ; await Bun.sleep(250)) {
-        const current = (await parseWindows(pid)).find(isStatusBar)
+        const current = await probeStatusItem(pid)
 
         if (current && current.w > iconEmpty.w + 3) {
           iconWithNum = current
@@ -302,7 +361,7 @@ const go = async (theme: string): Promise<number> => {
         }
       }
 
-      const barRect = clampRect(iconWithNum.x - 160, 0, iconWithNum.w + 260, 48)
+      const barRect = clampRect(screenW - 380, 0, 380, 44)
       const file = await shotRect("icon-with-number", barRect)
       const ocr = (await linesOf(file, barRect)).map(([, , text]) => text).join(" | ")
 
@@ -328,8 +387,9 @@ const go = async (theme: string): Promise<number> => {
       const cardRight = panel.x + panel.w - 16
       const iconRight = icon.x + icon.w
       const rightDiff = Math.abs(cardRight - iconRight)
+      const tolerance = icon.kind === "diff" ? 18 : 10
 
-      if (rightDiff > 10) {
+      if (rightDiff > tolerance) {
         throw new Error(`panel right edge ${cardRight} misaligned with icon right ${iconRight} (diff=${rightDiff})`)
       }
 
@@ -345,7 +405,7 @@ const go = async (theme: string): Promise<number> => {
       const mainWin = await waitWin(pid, isMainWindow, "main window after third row click")
       await shotRect("after-third-row-click", clampRect(mainWin.x, mainWin.y, mainWin.w, mainWin.h))
 
-      return `panel=${JSON.stringify(panel)} rightDiff=${rightDiff.toFixed(1)} node=${shown.name ?? shown.value}`
+      return `panel=${JSON.stringify(panel)} rightDiff=${rightDiff.toFixed(1)} (${icon.kind}) node=${shown.name ?? shown.value}`
     })
 
     await step("seven questions, close/reopen, fifth row mouse click brings hidden window front", async () => {
@@ -437,12 +497,12 @@ const go = async (theme: string): Promise<number> => {
       await tap("settings-alerts")
       await findNode((n) => n.key === "show-in-menu-bar", "show-in-menu-bar switch")
       await tap("show-in-menu-bar")
-      await waitWinGone(pid, isStatusBar, "status bar icon after switch off")
+      await waitStatusGone(pid, "status bar icon after switch off")
       await Bun.sleep(400)
 
       const mainWin = await waitWin(pid, isMainWindow, "main window on Alerts settings")
       await shotRect("switch-off-settings", clampRect(mainWin.x, mainWin.y, mainWin.w, mainWin.h))
-      await shotRect("switch-off-menubar", clampRect(iconWithNum.x - 160, 0, iconWithNum.w + 260, 48))
+      await shotRect("switch-off-menubar", clampRect(screenW - 380, 0, 380, 44))
 
       const settingsFile = path.join(work, "vibest/desktop/settings.json")
       const saved = await fs.readFile(settingsFile, "utf8").catch(() => "")
