@@ -1,0 +1,591 @@
+import fs from "node:fs/promises"
+import path from "node:path"
+
+import { SES_CHOSEN, startMockVibestd } from "./mock-vibestd.ts"
+
+const root = path.resolve(import.meta.dirname, "../..")
+const out = path.join(root, "walk-out")
+const logDir = path.join(out, "logs")
+const vibestHome = "/tmp/see-through-home"
+const desktopDir = path.join(vibestHome, "desktop")
+const settingsFile = path.join(desktopDir, "settings.json")
+const wallpaperDir = "/tmp/see-through-wallpapers"
+const sock = "/tmp/walk.sock"
+const bundleDir = "/tmp/walk-bundles/vibest"
+
+interface InspectElement {
+  key?: string
+  path?: string
+  role?: string
+  text?: string
+  label?: string
+  fill?: string
+  color?: string
+  rect?: readonly number[]
+}
+
+interface A11yNode {
+  role?: string
+  key?: string
+  name?: string
+  bounds?: readonly number[]
+  children?: readonly A11yNode[]
+}
+
+interface DeskInfo {
+  screen: {
+    x: number
+    y: number
+    w: number
+    h: number
+    scale: number
+    pixelW: number
+    pixelH: number
+    visibleW: number
+    visibleH: number
+    menuBarH: number
+    dockBottomH: number
+  }
+  reduceTransparency: boolean
+  desktopImage: string
+  darkMode: string
+  modes: ReadonlyArray<{ w: number; h: number; pw: number; ph: number; scale: number }>
+  windows: ReadonlyArray<{ owner: string; pid: number; x: number; y: number; w: number; h: number }>
+}
+
+interface BandSample {
+  imgW: number
+  imgH: number
+  scaleX: number
+  scaleY: number
+  bands: ReadonlyArray<{ frac: number; y: number; rgb: readonly [number, number, number] }>
+}
+
+interface SettingSpec {
+  readonly id: number
+  readonly chrome: string
+  readonly muted?: string
+}
+
+interface ModeResult {
+  changed: boolean
+  w: number
+  h: number
+  pw: number
+  ph: number
+}
+
+interface ActivateResult {
+  activated: boolean
+  frontmostPid: number
+  frontmostName: string
+  isActive: boolean
+}
+
+interface Rect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+interface CropInfo {
+  imgW: number
+  imgH: number
+  cropX: number
+  cropY: number
+  cropW: number
+  cropH: number
+  scaleX: number
+  scaleY: number
+}
+
+interface ShotMeta {
+  spec: SettingSpec
+  applied: string
+  placed: Rect
+  cropLogical: Rect
+  cropInfo: CropInfo
+  sample: BandSample
+}
+
+interface TreePayload {
+  tree?: { accessibility?: A11yNode; elements?: readonly InspectElement[] }
+  accessibility?: A11yNode
+  elements?: readonly InspectElement[]
+}
+
+interface WallpaperResult {
+  method: string
+  backdrop: Bun.Subprocess | undefined
+}
+
+const SETTINGS: readonly SettingSpec[] = [
+  { id: 1, chrome: "#111111ed" },
+  { id: 2, chrome: "#111111cc", muted: "#adadad" },
+  { id: 3, chrome: "#111111a6", muted: "#bdbdbd" },
+  { id: 4, chrome: "#11111180", muted: "#cccccc" },
+]
+
+const run = async (argv: readonly string[], cwd = root) => {
+  const p = Bun.spawn([...argv], { cwd, stdout: "pipe", stderr: "pipe" })
+  const [stdout, stderr] = [await new Response(p.stdout).text(), await new Response(p.stderr).text()]
+
+  if ((await p.exited) !== 0) {
+    throw new Error(`${argv.join(" ").slice(0, 200)}: ${stderr.slice(0, 800)}${stdout.slice(0, 300)}`)
+  }
+
+  return stdout
+}
+
+const runSoft = async (argv: readonly string[], cwd = root) => {
+  const p = Bun.spawn([...argv], { cwd, stdout: "pipe", stderr: "pipe" })
+  const [stdout, stderr] = [await new Response(p.stdout).text(), await new Response(p.stderr).text()]
+
+  return { code: await p.exited, stdout: stdout.trim(), stderr: stderr.trim() }
+}
+
+const desk = async <T>(...args: ReadonlyArray<string | number>): Promise<T> => {
+  const parsed: T = JSON.parse(await run(["desk", ...args.map(String)]))
+
+  return parsed
+}
+
+const act = (...args: ReadonlyArray<string | number>) => run(["act", ...args.map(String)])
+
+const inspect = (action: string, ...args: readonly string[]) =>
+  run(["rune", "inspect", action, "--socket", sock, ...args], root)
+
+const log = async <T>(label: string, payload?: T) => {
+  const line = payload === undefined ? label : `${label} ${JSON.stringify(payload)}`
+  console.log(line)
+  await fs.appendFile(path.join(logDir, "run.log"), `${line}\n`)
+}
+
+const writeSettings = async (spec: SettingSpec) => {
+  const colors = spec.muted ? { chrome: spec.chrome, muted: spec.muted } : { chrome: spec.chrome }
+  const body = JSON.stringify({ colorMode: "dark", colors }, null, 2) + "\n"
+  const tmp = `${settingsFile}.tmp`
+  await fs.writeFile(tmp, body)
+  await fs.rename(tmp, settingsFile)
+}
+
+const initRepos = async () => {
+  for (const name of ["vibest", "notebook", "website", "docs"]) {
+    const dir = `/tmp/see-through-repos/${name}`
+    await fs.rm(dir, { recursive: true, force: true })
+    await fs.mkdir(dir, { recursive: true })
+    await fs.writeFile(path.join(dir, "README.md"), `# ${name}\n`)
+    await run(["git", "init", "-q", "-b", "main"], dir)
+    await run(["git", "config", "user.name", "walk"], dir)
+    await run(["git", "config", "user.email", "walk@example.com"], dir)
+    await run(["git", "add", "README.md"], dir)
+    await run(["git", "commit", "-q", "-m", "init"], dir)
+  }
+}
+
+const appBinary = async () => {
+  const bundle = path.join(bundleDir, "Vibest.app")
+
+  const execName = (
+    await run(["/usr/libexec/PlistBuddy", "-c", "Print :CFBundleExecutable", path.join(bundle, "Contents/Info.plist")])
+  ).trim()
+
+  return path.join(bundle, "Contents/MacOS", execName)
+}
+
+const getTree = async () => {
+  const raw = await inspect("tree")
+  const parsed: TreePayload = JSON.parse(raw)
+  const a11yRoot = parsed.tree?.accessibility ?? parsed.accessibility
+  const elements = parsed.tree?.elements ?? parsed.elements ?? []
+  const nodes: A11yNode[] = []
+
+  const walk = (n: A11yNode | undefined) => {
+    if (!n) return
+
+    nodes.push(n)
+
+    for (const child of n.children ?? []) walk(child)
+  }
+
+  walk(a11yRoot)
+
+  return { raw, nodes, elements }
+}
+
+const tap = async (key: string) => {
+  await inspect("input", "--compact", JSON.stringify([{ type: "tap", key }]))
+  await Bun.sleep(450)
+}
+
+const waitForNode = async (pred: (n: A11yNode) => boolean, label: string, seconds = 20) => {
+  for (const end = Date.now() + seconds * 1000; ; await Bun.sleep(250)) {
+    const { nodes } = await getTree()
+    const found = nodes.find(pred)
+
+    if (found) return found
+
+    if (Date.now() > end) throw new Error(`timed out waiting for node: ${label}`)
+  }
+}
+
+const waitForShellFill = async (expectedHex: string, seconds = 15) => {
+  const want = expectedHex.toLowerCase()
+
+  for (const end = Date.now() + seconds * 1000; ; await Bun.sleep(250)) {
+    const { elements } = await getTree()
+    const page = elements.find((e) => e.key === "shell-page")
+    const fill = page?.fill?.toLowerCase()
+
+    if (fill === want) return fill
+
+    if (Date.now() > end) {
+      throw new Error(`shell-page fill did not reach ${want} (last: ${fill ?? "none"})`)
+    }
+  }
+}
+
+const desktopLooksLike = (sample: BandSample, kind: "dark" | "bright") => {
+  const top = sample.bands[0]?.rgb ?? [0, 0, 0]
+  const mid = sample.bands[2]?.rgb ?? [0, 0, 0]
+  const bot = sample.bands[4]?.rgb ?? [0, 0, 0]
+
+  if (kind === "bright") {
+    return top[0] > 215 && top[1] > 205 && mid[0] > 215 && bot[0] > 215
+  }
+
+  const orangeTop = top[0] - top[2] > 35
+  const tealBot = bot[2] - bot[0] > 20 || bot[1] - bot[0] > 20
+
+  return orangeTop && tealBot
+}
+
+const setWallpaperVerified = async (
+  kind: "dark" | "bright",
+  wallpaperPath: string,
+  screen: DeskInfo["screen"],
+  currentBackdrop: Bun.Subprocess | undefined,
+): Promise<WallpaperResult> => {
+  if (currentBackdrop) {
+    currentBackdrop.kill("SIGTERM")
+    await currentBackdrop.exited
+  }
+
+  const unique = path.join(wallpaperDir, `${kind}-${Date.now()}.png`)
+  await fs.copyFile(wallpaperPath, unique)
+
+  const checkScreen = async (tag: string) => {
+    const shot = path.join(logDir, `desktop-${kind}-${tag}.png`)
+    await run(["screencapture", "-x", shot])
+
+    const sample = await desk<BandSample>(
+      "sample-bands",
+      shot,
+      8,
+      Math.max(40, screen.menuBarH + 16),
+      36,
+      screen.h - Math.max(80, screen.menuBarH + screen.dockBottomH + 32),
+      screen.w,
+      screen.h,
+    )
+
+    await log(`wallpaper check (${kind}/${tag}):`, sample)
+
+    return desktopLooksLike(sample, kind)
+  }
+
+  await desk("wallpaper", unique)
+  await Bun.sleep(2000)
+
+  if (await checkScreen("nsworkspace")) {
+    await log(`wallpaper ${kind} active via NSWorkspace.setDesktopImageURL`)
+
+    return { method: "NSWorkspace", backdrop: undefined }
+  }
+
+  await runSoft([
+    "osascript",
+    "-e",
+    `tell application "System Events" to set picture of every desktop to POSIX file "${unique}"`,
+  ])
+  await Bun.sleep(2500)
+
+  if (await checkScreen("system-events")) {
+    await log(`wallpaper ${kind} active via System Events`)
+
+    return { method: "SystemEvents", backdrop: undefined }
+  }
+
+  await runSoft(["killall", "WallpaperAgent"])
+  await Bun.sleep(2500)
+
+  if (await checkScreen("after-wallpaperagent")) {
+    await log(`wallpaper ${kind} active after restarting WallpaperAgent`)
+
+    return { method: "WallpaperAgent", backdrop: undefined }
+  }
+
+  await log(`WARNING: macOS WallpaperAgent ignored ${kind} wallpaper; launching desktop-level backdrop window`)
+
+  const backdrop = Bun.spawn(["desk", "backdrop", unique], {
+    stdout: "pipe",
+    stderr: "pipe",
+  })
+
+  await Bun.sleep(1500)
+
+  if (await checkScreen("backdrop")) {
+    await log(`wallpaper ${kind} active via desktop-level backdrop window`)
+
+    return { method: "DesktopBackdrop", backdrop }
+  }
+
+  throw new Error(`failed to display ${kind} wallpaper on screen`)
+}
+
+const main = async () => {
+  await fs.mkdir(logDir, { recursive: true })
+  await fs.mkdir(desktopDir, { recursive: true })
+  await fs.mkdir(wallpaperDir, { recursive: true })
+  await fs.rm(sock, { force: true })
+
+  const swVers = await runSoft(["sw_vers"])
+  const defaultsRt = await runSoft(["defaults", "read", "com.apple.universalaccess", "reduceTransparency"])
+  await log("sw_vers:", swVers.stdout)
+  await log("defaults reduceTransparency:", defaultsRt)
+
+  await runSoft([
+    "osascript",
+    "-e",
+    'tell application "System Events" to tell appearance preferences to set dark mode to true',
+  ])
+  await Bun.sleep(500)
+
+  const modeResult = await desk<ModeResult>("best-mode")
+  await log("best-mode:", modeResult)
+  await Bun.sleep(500)
+
+  let info = await desk<DeskInfo>("info")
+  await log("desk info:", info)
+
+  if (info.reduceTransparency) {
+    await log("reduceTransparency was ON; turning off")
+    await runSoft(["defaults", "write", "com.apple.universalaccess", "reduceTransparency", "-bool", "false"])
+    await Bun.sleep(800)
+    info = await desk<DeskInfo>("info")
+    await log("desk info after toggle:", { reduceTransparency: info.reduceTransparency })
+
+    if (info.reduceTransparency) {
+      throw new Error("macOS Reduce transparency is ON and could not be turned off")
+    }
+  }
+
+  await desk("hide-others", -1)
+  await Bun.sleep(500)
+
+  const wallpapers = await desk<{ dark: string; bright: string }>(
+    "make-wallpapers",
+    wallpaperDir,
+    info.screen.pixelW,
+    info.screen.pixelH,
+  )
+
+  await log("wallpapers generated:", wallpapers)
+  await fs.copyFile(wallpapers.dark, path.join(logDir, "wallpaper-dark.png"))
+  await fs.copyFile(wallpapers.bright, path.join(logDir, "wallpaper-bright.png"))
+
+  await initRepos()
+  const mockServer = startMockVibestd(vibestHome, root, path.join(logDir, "mock-vibestd.log"))
+
+  let backdrop: Bun.Subprocess | undefined
+  let client: Bun.Subprocess | undefined
+
+  try {
+    const firstWp = await setWallpaperVerified("dark", wallpapers.dark, info.screen, undefined)
+    backdrop = firstWp.backdrop
+
+    await writeSettings(SETTINGS[0]!)
+    const appBin = await appBinary()
+
+    const menuBarH = Math.max(25, Math.ceil(info.screen.menuBarH))
+    const dockBottomH = Math.max(0, Math.ceil(info.screen.dockBottomH))
+    const winW = Math.min(1280, Math.floor(info.screen.w - 120))
+    const availH = info.screen.h - menuBarH - dockBottomH
+    const winH = Math.min(800, Math.floor(availH - 80))
+    const winX = Math.max(60, Math.round((info.screen.w - winW) / 2))
+    const winY = menuBarH + Math.max(40, Math.round((availH - winH) / 2))
+
+    await log("launching Vibest.app:", { appBin, winX, winY, winW, winH, menuBarH, dockBottomH })
+
+    client = Bun.spawn([appBin, "--inspect-socket", sock, "--size", `${winW}x${winH}`], {
+      cwd: root,
+      env: { ...process.env, VIBEST_HOME: vibestHome },
+      stdout: Bun.file(path.join(logDir, "client.log")),
+      stderr: Bun.file(path.join(logDir, "client-errors.log")),
+    })
+
+    await waitForNode((n) => n.key === "project-github.com/acme/vibest", "vibest project in sidebar", 30)
+    await waitForNode((n) => n.key === "project-github.com/acme/website", "website project in sidebar", 20)
+
+    await desk("hide-others", client.pid)
+
+    const placed = await desk<Rect>("position", client.pid, winX, winY, winW, winH)
+    const active = await desk<ActivateResult>("activate", client.pid)
+    await log("window placed & activated:", { placed, active })
+
+    const chosenKey = `session-row-session:00000000-0000-4000-8000-000000000001:${SES_CHOSEN}`
+    const reviewKey = "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000002FixtureFixture"
+    const websiteRowKey = "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000006FixtureFixture"
+
+    const initial = await getTree()
+
+    if (!initial.nodes.some((n) => n.key === reviewKey)) {
+      await tap("project-github.com/acme/vibest")
+    }
+
+    await waitForNode((n) => n.key === chosenKey, "Desktop layout row", 15)
+    await tap(chosenKey)
+
+    const chatBtnKey = `pane-chat-session:00000000-0000-4000-8000-000000000001:${SES_CHOSEN}`
+    const termBtnKey = `pane-terminal-session:00000000-0000-4000-8000-000000000001:${SES_CHOSEN}`
+
+    const paneToggle = await waitForNode(
+      (n) => n.key === chatBtnKey || n.key === termBtnKey,
+      "pane chat/terminal toggle",
+      10,
+    ).catch(() => undefined)
+
+    if (paneToggle?.key === chatBtnKey) {
+      await tap(chatBtnKey)
+      await Bun.sleep(800)
+    }
+
+    const beforeWebsite = await getTree()
+
+    if (!beforeWebsite.nodes.some((n) => n.key === websiteRowKey)) {
+      await tap("project-github.com/acme/website")
+    }
+
+    await waitForNode((n) => n.key === websiteRowKey, "website expanded row", 15)
+    await Bun.sleep(800)
+
+    const captureMeta: Record<string, ShotMeta> = {}
+
+    const captureSet = async (wallpaperKind: "dark" | "bright") => {
+      const results: Record<string, BandSample> = {}
+
+      for (const spec of SETTINGS) {
+        await writeSettings(spec)
+        const applied = await waitForShellFill(spec.chrome, 15)
+        await Bun.sleep(1200)
+
+        await desk("activate", client!.pid)
+        await runSoft([
+          "osascript",
+          "-e",
+          `tell application "System Events" to set frontmost of first process whose unix id is ${client!.pid} to true`,
+        ])
+        await act("move", Math.max(4, placed.x - 24), Math.max(40, placed.y + 10))
+        await Bun.sleep(600)
+
+        const fullPath = path.join(logDir, `full-${wallpaperKind}-${spec.id}.png`)
+        await run(["screencapture", "-x", fullPath])
+
+        const pad = 60
+        const cropX = Math.max(0, placed.x - pad)
+        const cropY = Math.max(menuBarH, placed.y - pad)
+        const cropRight = Math.min(info.screen.w, placed.x + placed.w + pad)
+        const cropBottom = Math.min(info.screen.h - dockBottomH, placed.y + placed.h + pad)
+        const cropW = cropRight - cropX
+        const cropH = cropBottom - cropY
+        const outPath = path.join(out, `${wallpaperKind}-${spec.id}.png`)
+
+        const cropInfo = await desk<CropInfo>(
+          "crop",
+          fullPath,
+          outPath,
+          cropX,
+          cropY,
+          cropW,
+          cropH,
+          info.screen.w,
+          info.screen.h,
+        )
+
+        const sample = await desk<BandSample>(
+          "sample-bands",
+          fullPath,
+          placed.x + 2,
+          placed.y + 50,
+          4,
+          placed.h - 100,
+          info.screen.w,
+          info.screen.h,
+        )
+
+        const { raw } = await getTree()
+        await fs.writeFile(path.join(logDir, `tree-${wallpaperKind}-${spec.id}.json`), raw)
+
+        const shotKey = `${wallpaperKind}-${spec.id}`
+
+        captureMeta[shotKey] = {
+          spec,
+          applied,
+          placed,
+          cropLogical: { x: cropX, y: cropY, w: cropW, h: cropH },
+          cropInfo,
+          sample,
+        }
+        await log(`captured ${shotKey}:`, { applied, cropInfo, sample })
+        results[shotKey] = sample
+      }
+
+      return results
+    }
+
+    const darkSamples = await captureSet("dark")
+
+    const brightWp = await setWallpaperVerified("bright", wallpapers.bright, info.screen, backdrop)
+    backdrop = brightWp.backdrop
+    await desk("activate", client.pid)
+    await Bun.sleep(800)
+
+    const brightSamples = await captureSet("bright")
+
+    const d4 = darkSamples["dark-4"]!.bands[2]!.rgb
+    const b4 = brightSamples["bright-4"]!.bands[2]!.rgb
+    const d4Top = darkSamples["dark-4"]!.bands[0]!.rgb
+    const d4Bot = darkSamples["dark-4"]!.bands[4]!.rgb
+
+    const blurSummary = {
+      screen: info.screen,
+      placed,
+      wallpaperMethods: { dark: firstWp.method, bright: brightWp.method },
+      dark4MidRgb: d4,
+      bright4MidRgb: b4,
+      dark4TopRgb: d4Top,
+      dark4BotRgb: d4Bot,
+      brightMinusDarkLuma: 0.2126 * (b4[0] - d4[0]) + 0.7152 * (b4[1] - d4[1]) + 0.0722 * (b4[2] - d4[2]),
+      topMinusBotRedBlueShift: d4Top[0] - d4Top[2] - (d4Bot[0] - d4Bot[2]),
+      shots: captureMeta,
+    }
+
+    await fs.writeFile(path.join(out, "blur-summary.json"), JSON.stringify(blurSummary, null, 2) + "\n")
+    await log("blur summary:", blurSummary)
+
+    if (blurSummary.brightMinusDarkLuma < 15) {
+      throw new Error(
+        `macOS runner did not draw behind-window blur: bright-4 (${b4.join(",")}) vs dark-4 (${d4.join(",")})`,
+      )
+    }
+  } finally {
+    client?.kill("SIGTERM")
+    await client?.exited
+    backdrop?.kill("SIGTERM")
+    await backdrop?.exited
+    mockServer.stop(true)
+  }
+}
+
+await main()
