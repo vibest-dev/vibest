@@ -7,7 +7,7 @@ import { StyleSheet, View } from "react-native"
 import { INBOX_TONE } from "../agent-row.tsx"
 import { useDemoExit } from "../demo-mark.tsx"
 import { HeaderActions } from "../header-actions"
-import { type Home, inboxOfAgent, needYou } from "../home.ts"
+import { type Home, inboxOfAgent, needYou, stoppedFinishedIn } from "../home.ts"
 import { useListPlace, useRowLink } from "../list-place.ts"
 import { ProjectMark, StatusPill } from "../marks.tsx"
 import { ProjectAgents } from "../project-agents.tsx"
@@ -38,16 +38,19 @@ const countOf = (group: ProjectGroup, home: Home, inbox: InboxGroup): number => 
     ({ session }) => !asking.has(session.sessionId) && !away.has(session.environmentId),
   )
 
-  const count = quiet.filter((each) => inboxOfAgent(each) === inbox).length
+  const count =
+    quiet.filter((each) => inboxOfAgent(each) === inbox).length +
+    (inbox === "done" ? stoppedFinishedIn(group, home).length : 0)
 
   return inbox === "needs-you" ? count + asks.length : count
 }
 
 function ProjectRow({ group, counts }: { group: ProjectGroup; counts: readonly number[] }) {
-  const { state } = useHome()
+  const { state, home } = useHome()
   const { environmentId, project } = group.members[0]!
   const link = useRowLink(projectHref(environmentId, project.project.projectId))
-  const agents = group.sessions.length === 1 ? "1 agent" : `${group.sessions.length} agents`
+  const total = group.sessions.length + stoppedFinishedIn(group, home).length
+  const agents = total === 1 ? "1 agent" : `${total} agents`
   const pill = PILLS.find((_, i) => counts[i]! > 0)
 
   return (
@@ -76,7 +79,7 @@ export function ProjectsScreen() {
   const { state, home } = useHome()
   const beside = useListPlace() !== null
   const groups = useGroups()
-  const refresh = useRefresh("lists", "attention")
+  const refresh = useRefresh("lists", "attention", "ended")
   const query = useSearch("Search projects", groups.length > 1)
   const wanted = query.toLowerCase()
 

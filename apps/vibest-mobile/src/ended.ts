@@ -27,12 +27,15 @@ export const useEndedSessions = (environments: readonly string[], state: Watched
   })
 }
 
-export const useEnded = (groups: readonly ProjectGroup[]) => {
+export const useEnded = (groups: readonly ProjectGroup[], exclude: readonly AgentLine[] = []) => {
   const state = useLive((each) => each)
   const computers = [...new Set(groups.flatMap(({ members }) => members.map(({ environmentId }) => environmentId)))]
   const { loading, missing, sessions } = useEndedSessions(computers, state)
 
-  const listed = new Set(state.sessions.map((each) => sessionKey(each.session)))
+  const listed = new Set([
+    ...state.sessions.map((each) => sessionKey(each.session)),
+    ...exclude.map(({ session }) => sessionKey(session.session)),
+  ])
 
   const lines = sessions
     .flatMap((info): readonly AgentLine[] => {

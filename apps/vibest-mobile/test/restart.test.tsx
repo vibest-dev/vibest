@@ -1,6 +1,6 @@
 import { act, cleanup, screen, waitFor } from "@testing-library/react"
 import { DEMO, DEMO_MACHINE, DEMO_SERVER } from "@vibest/app-api/demo"
-import { demoAsks, VIBEST, VIBEST_ON_SERVER } from "@vibest/app-api/demo-data"
+import { demoAsks, VIBEST, VIBEST_ON_SERVER, WEBSITE } from "@vibest/app-api/demo-data"
 import { demoSession } from "@vibest/app-api/demo-story"
 import { Session } from "@vibest/schema/session"
 import { Schema } from "effect"
@@ -10,7 +10,9 @@ import { AgentScreen } from "../src/screens/agent.tsx"
 import { AttentionScreen } from "../src/screens/attention.tsx"
 import { ComputerScreen } from "../src/screens/computer.tsx"
 import { HomeScreen } from "../src/screens/home.tsx"
-import { inOrder, mount } from "./harness.tsx"
+import { ProjectScreen } from "../src/screens/project.tsx"
+import { ProjectsScreen } from "../src/screens/projects.tsx"
+import { button, inOrder, mount } from "./harness.tsx"
 
 const decodeSession = Schema.decodeUnknownSync(Session.Info)
 
@@ -305,5 +307,87 @@ describe("stopped and restarting agents", () => {
     expect(screen.queryByText("Old report")).toBeNull()
     expect(screen.queryByText("Child check")).toBeNull()
     expect(screen.queryByText("Rename the flags")).toBeNull()
+  })
+
+  it("treats a stopped unread finished agent as active in Projects and on its project page until looked at", async () => {
+    const now = Date.now()
+    const endedCalls: string[] = []
+    let seen = false
+
+    const seed = decodeSession(
+      demoSession("ses_000000000092FixtureFixture", WEBSITE, "Seed counter", {
+        harness: "pi",
+        state: "stopped",
+        needs: "look",
+        activeAt: now - 15 * 60_000,
+        execution: {
+          executionId: 1,
+          outcome: "completed",
+          summary: "Counted 140 packets.",
+          endedAt: now - 15 * 60_000,
+        },
+      }),
+    )
+
+    const older = decodeSession(
+      demoSession("ses_000000000091FixtureFixture", WEBSITE, "Old check", {
+        harness: "pi",
+        state: "stopped",
+        activeAt: now - 5 * 60 * 60_000,
+        execution: {
+          executionId: 1,
+          outcome: "completed",
+          summary: "Checked shelves.",
+          endedAt: now - 5 * 60 * 60_000,
+        },
+      }),
+    )
+
+    const app = mount({
+      ended: async (environmentId) => {
+        endedCalls.push(environmentId)
+
+        const rows = await app.api.ended(environmentId)
+
+        return environmentId === DEMO_MACHINE ? [...rows, { ...seed, needs: seen ? null : "look" }, older] : rows
+      },
+    })
+
+    mounted.push(app)
+    const list = app.show(<ProjectsScreen />)
+    const row = await button("website")
+
+    await waitFor(() => {
+      expect(row.textContent).toContain("2 agents")
+      expect(row.textContent).toContain("1 finished")
+    })
+    await waitFor(() => expect([...endedCalls].sort()).toEqual([DEMO_MACHINE, DEMO_SERVER].sort()))
+    list.unmount()
+
+    const project = app.show(<ProjectScreen environmentId={DEMO_MACHINE} projectId={DEMO.website} />)
+
+    await screen.findByText("Seed counter")
+    await screen.findByText("Old check")
+    inOrder(["Seed counter", "Docs", "Earlier", "Old check"])
+    expect([...endedCalls].sort()).toEqual([DEMO_MACHINE, DEMO_SERVER].sort())
+
+    act(() => {
+      app.push(DEMO_MACHINE, { type: "session.removed", data: { sessionId: DEMO.docs, projectId: DEMO.website } })
+    })
+    await waitFor(() => expect(screen.queryByText("Docs")).toBeNull())
+    inOrder(["Seed counter", "Earlier", "Old check"])
+
+    seen = true
+    act(() => {
+      app.push(DEMO_MACHINE, { type: "session.updated", data: { session: { ...seed, needs: null } } })
+    })
+    await waitFor(() => inOrder(["Earlier", "Seed counter", "Old check"]))
+    project.unmount()
+
+    app.show(<ProjectsScreen />)
+    const after = await button("website")
+
+    expect(after.textContent).toContain("0 agents")
+    expect(after.textContent).not.toContain("finished")
   })
 })

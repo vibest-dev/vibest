@@ -41,9 +41,15 @@ export interface Home {
   readonly waiting: readonly AgentLine[]
   readonly working: readonly AgentLine[]
   readonly finished: readonly AgentLine[]
+  readonly stoppedFinished: readonly AgentLine[]
   readonly earlier: readonly AgentLine[]
   readonly away: readonly AwayComputer[]
 }
+
+export const stoppedFinishedIn = (group: ProjectGroup, home: Home): readonly VibestSession[] =>
+  home.stoppedFinished.flatMap(({ session }) =>
+    memberOf(group, session.session.projectId, session.session.environmentId) === undefined ? [] : [session],
+  )
 
 export const waitingIn = ({ asks, waiting }: Home): number => asks.length + waiting.length
 
@@ -215,6 +221,7 @@ export const homeOf = (
     waiting,
     working: quiet("working"),
     finished: [...quiet("done"), ...stoppedFinished].sort(recent),
+    stoppedFinished,
     earlier: [...quiet("idle")].sort(unsentFirst),
     away: away.map((environment) => ({
       environment,
