@@ -3,16 +3,18 @@
 import { Toast } from "@base-ui/react/toast"
 import { buttonVariants } from "@vibest/ui/components/button"
 import { cn } from "@vibest/ui/lib/utils"
-import { CircleAlertIcon, CircleCheckIcon, InfoIcon, LoaderCircleIcon, TriangleAlertIcon } from "lucide-react"
 import type React from "react"
 
-const TOAST_ICONS = {
-  error: CircleAlertIcon,
-  info: InfoIcon,
-  loading: LoaderCircleIcon,
-  success: CircleCheckIcon,
-  warning: TriangleAlertIcon,
-} as const
+import type { ActionIcon } from "../icons.ts"
+import { Icon } from "../vibest/icon.tsx"
+
+const TOAST_ICONS = new Map<string, ActionIcon>([
+  ["error", "status-blocked"],
+  ["info", "info"],
+  ["loading", "status-in-progress"],
+  ["success", "circle-check"],
+  ["warning", "warning"],
+])
 
 type SwipeDirection = "up" | "down" | "left" | "right"
 
@@ -76,7 +78,7 @@ function Toasts({
         data-slot="toast-viewport"
       >
         {toasts.map((toast) => {
-          const Icon = toast.type ? TOAST_ICONS[toast.type as keyof typeof TOAST_ICONS] : null
+          const icon = toast.type === undefined ? undefined : TOAST_ICONS.get(toast.type)
           const toastData = toast.data as ToastData | undefined
 
           return (
@@ -134,12 +136,15 @@ function Toasts({
             >
               <Toast.Content className="pointer-events-auto flex items-center justify-between gap-1.5 overflow-hidden px-3.5 py-3 text-sm transition-opacity duration-250 data-behind:not-data-expanded:pointer-events-none data-behind:opacity-0 data-expanded:opacity-100">
                 <div className="flex gap-2">
-                  {Icon && (
+                  {icon !== undefined && (
                     <div
                       className="[&>svg]:h-lh [&>svg]:w-4 [&_svg]:pointer-events-none [&_svg]:shrink-0"
                       data-slot="toast-icon"
                     >
-                      <Icon className="in-data-[type=loading]:animate-spin in-data-[type=error]:text-destructive in-data-[type=info]:text-info in-data-[type=success]:text-success in-data-[type=warning]:text-warning in-data-[type=loading]:opacity-80" />
+                      <Icon
+                        className="in-data-[type=loading]:animate-spin in-data-[type=error]:text-destructive in-data-[type=info]:text-info in-data-[type=success]:text-success in-data-[type=warning]:text-warning in-data-[type=loading]:opacity-80"
+                        name={icon}
+                      />
                     </div>
                   )}
 
@@ -173,7 +178,7 @@ function AnchoredToasts({
     <Toast.Portal data-slot="toast-portal-anchored" {...portalProps}>
       <Toast.Viewport className="outline-none" data-slot="toast-viewport-anchored">
         {toasts.map((toast) => {
-          const Icon = toast.type ? TOAST_ICONS[toast.type as keyof typeof TOAST_ICONS] : null
+          const icon = toast.type === undefined ? undefined : TOAST_ICONS.get(toast.type)
           const toastData = toast.data as ToastData | undefined
           const tooltipStyle = toastData?.tooltipStyle ?? false
           const positionerProps = toast.positionerProps
@@ -209,12 +214,15 @@ function AnchoredToasts({
                 ) : (
                   <Toast.Content className="pointer-events-auto flex items-center justify-between gap-1.5 overflow-hidden px-3.5 py-3 text-sm">
                     <div className="flex gap-2">
-                      {Icon && (
+                      {icon !== undefined && (
                         <div
                           className="[&>svg]:h-lh [&>svg]:w-4 [&_svg]:pointer-events-none [&_svg]:shrink-0"
                           data-slot="toast-icon"
                         >
-                          <Icon className="in-data-[type=loading]:animate-spin in-data-[type=error]:text-destructive in-data-[type=info]:text-info in-data-[type=success]:text-success in-data-[type=warning]:text-warning in-data-[type=loading]:opacity-80" />
+                          <Icon
+                            className="in-data-[type=loading]:animate-spin in-data-[type=error]:text-destructive in-data-[type=info]:text-info in-data-[type=success]:text-success in-data-[type=warning]:text-warning in-data-[type=loading]:opacity-80"
+                            name={icon}
+                          />
                         </div>
                       )}
 

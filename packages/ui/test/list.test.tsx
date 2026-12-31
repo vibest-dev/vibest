@@ -2,17 +2,19 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import {
   applyStoredTheme,
   Chip,
-  ColorDot,
+  FileTile,
   Fold,
   Glyph,
+  HarnessTile,
   List,
   ListRow,
   Logo,
   MainScroll,
+  ProjectTile,
+  ThingTile,
   Tile,
   TopBar,
 } from "@vibest/ui"
-import { CircleCheckIcon } from "lucide-react"
 import { afterEach, describe, expect, it } from "vitest"
 
 afterEach(cleanup)
@@ -78,16 +80,25 @@ describe("List, Tile, Chip, Fold and TopBar", () => {
     expect(screen.getByText("two cards")).toBeDefined()
   })
 
-  it("ColorDot paints its colour and Glyph names its icon only when labelled", () => {
+  it("renders thing tiles and names a Glyph icon only when labelled", () => {
     const { container } = render(
       <>
-        <ColorDot color="#22a99a" />
-        <Glyph icon={CircleCheckIcon} label="Done" tone="success" />
-        <Glyph icon={CircleCheckIcon} />
+        <ProjectTile mark={{ color: "#22a99a", text: "VB" }} size={18} />
+        <HarnessTile harness="pi" size={18} />
+        <FileTile path="src/app.ts" size={14} />
+        <ThingTile id="issue" size={14} />
+        <Glyph icon="circle-check" label="Done" tone="success" />
+        <Glyph icon="circle-check" />
       </>,
     )
 
-    expect(container.querySelector<HTMLElement>("[data-slot=color-dot]")?.style.background).toBe("#22a99a")
+    const project = container.querySelector<HTMLElement>("[data-thing=project]")
+
+    expect(project?.style.backgroundColor).toMatch(/^(#22a99a|rgb\(34, 169, 154\))$/)
+    expect(project?.textContent).toBe("VB")
+    expect(container.querySelector("[data-thing=pi] svg")).not.toBeNull()
+    expect(container.querySelector("[data-thing=typescript] svg")).not.toBeNull()
+    expect(container.querySelector("[data-thing=issue] svg")).not.toBeNull()
     expect(screen.getAllByRole("img", { name: "Done" })).toHaveLength(1)
   })
 })

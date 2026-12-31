@@ -13,9 +13,11 @@ import {
 import type { ProjectGroup, ProjectMember } from "@vibest/state/project-groups"
 import { relativeTime, type SessionReply, shownStatus, type VibestSession } from "@vibest/state/vibest-model"
 import {
+  type ActionIcon,
   Chip,
   Fold,
   Glyph,
+  Icon,
   Inline,
   List,
   ListRow,
@@ -26,18 +28,6 @@ import {
   Text,
   Tile,
 } from "@vibest/ui"
-import {
-  CircleAlertIcon,
-  CircleCheckIcon,
-  CircleDashedIcon,
-  CircleDotDashedIcon,
-  CircleDotIcon,
-  CircleIcon,
-  CircleXIcon,
-  LayersIcon,
-  MonitorIcon,
-  UsersIcon,
-} from "lucide-react"
 import { useEffect } from "react"
 
 import { EmptyState, MachineChip, NotFound, Overview, StatusWord } from "./common.tsx"
@@ -72,14 +62,14 @@ export const latestReply = (session: VibestSession["session"], live: SessionRepl
 }
 
 const ISSUE_ICON = {
-  backlog: { icon: CircleDashedIcon, tone: "muted" },
-  todo: { icon: CircleIcon, tone: "muted" },
-  in_progress: { icon: CircleDotIcon, tone: "success" },
-  in_review: { icon: CircleDotDashedIcon, tone: "info" },
-  blocked: { icon: CircleAlertIcon, tone: "destructive" },
-  done: { icon: CircleCheckIcon, tone: "muted" },
-  canceled: { icon: CircleXIcon, tone: "muted" },
-} as const satisfies Record<VibestIssueStatus, { icon: typeof CircleIcon; tone: string }>
+  backlog: { icon: "status-backlog", tone: "muted" },
+  todo: { icon: "status-todo", tone: "muted" },
+  in_progress: { icon: "status-in-progress", tone: "success" },
+  in_review: { icon: "status-in-review", tone: "info" },
+  blocked: { icon: "status-blocked", tone: "destructive" },
+  done: { icon: "circle-check", tone: "muted" },
+  canceled: { icon: "circle-x", tone: "muted" },
+} as const satisfies Record<VibestIssueStatus, { icon: ActionIcon; tone: "muted" | "success" | "info" | "destructive" }>
 
 export function IssueIcon({ status }: { status: VibestIssueStatus }) {
   return <Glyph icon={ISSUE_ICON[status].icon} label={issueLabel(status)} tone={ISSUE_ICON[status].tone} />
@@ -191,7 +181,7 @@ function AgentsTab({ place }: { place: ProjectPlace }) {
     ))
 
   if (cards.active.length + cards.finished.length === 0)
-    return <EmptyState description="Agents started in this project show up here." icon={UsersIcon} title="No agents" />
+    return <EmptyState description="Agents started in this project show up here." icon="layers" title="No agents" />
 
   const folding = cards.active.length > 0 && cards.finished.length > 1
 
@@ -248,9 +238,7 @@ function IssuesTab({ place }: { place: ProjectPlace }) {
   if (loading) return <Text tone="muted">Loading…</Text>
 
   if (issues.length === 0)
-    return (
-      <EmptyState description="Issues filed in this project show up here." icon={CircleDotIcon} title="No issues" />
-    )
+    return <EmptyState description="Issues filed in this project show up here." icon="circle-check" title="No issues" />
 
   const closed = byStatus(issues, true)
   const closedCount = issues.length - openIssueCount(issues)
@@ -288,18 +276,18 @@ export function ProjectTabs({ projectId, environmentId }: { projectId: string; e
   return (
     <SegmentedControl aria-label="Project sections" render={<nav />} size="sm">
       <SegmentedControlItem render={<Link activeOptions={{ exact: true }} to="/p/$project" {...link} />}>
-        <MonitorIcon />
+        <Icon name="overview" />
         Overview
       </SegmentedControlItem>
       <SegmentedControlItem render={tabLink(found.member, "agents")}>
-        <LayersIcon />
+        <Icon name="layers" />
         Agents
         <Text size="xs" tone="muted">
           {data.cards.active.length + data.cards.finished.length}
         </Text>
       </SegmentedControlItem>
       <SegmentedControlItem render={tabLink(found.member, "issues")}>
-        <CircleCheckIcon />
+        <Icon name="circle-check" />
         Issues
         <Text size="xs" tone="muted">
           {openIssueCount(data.issues)}

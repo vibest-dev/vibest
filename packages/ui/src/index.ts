@@ -70,6 +70,8 @@ export * from "./vibest/chat.tsx"
 
 export * from "./vibest/composer.tsx"
 
+export * from "./vibest/icon.tsx"
+
 export * from "./vibest/layout.tsx"
 
 export * from "./vibest/list.tsx"

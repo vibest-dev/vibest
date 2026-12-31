@@ -28,6 +28,7 @@ mod pins;
 mod project;
 mod project_colors;
 mod projects;
+mod review_persist;
 mod reviews;
 mod seen;
 pub mod sidebar;
@@ -80,6 +81,7 @@ use launch::Task;
 pub use needs::Next;
 pub use panel::{MAIN_SHARE, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH};
 pub use project::{AskKey, ProjectData, StandaloneNavigated, StandaloneTarget, ask_key, open_asks, session_of};
+pub use review_persist::read_page_picture;
 pub use reviews::{
     attention_review_key, attention_web_review_key, doc_review_key, parse_attention_review_key, pull_review_key,
 };
@@ -551,6 +553,7 @@ impl Store {
         let live = self.live_sessions(&mut numbers);
         self.numbers = numbers;
         self.drop_archived();
+        self.drop_closed_restored_attention();
         let changes = self.inventory.prune(&live);
         self.track(changes);
         self.last_agent

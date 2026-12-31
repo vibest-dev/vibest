@@ -4,7 +4,6 @@ import { useAutomations, useDisconnected, useGroups, usePause } from "@vibest/ap
 import type { Automation } from "@vibest/schema/automation"
 import { nextRun } from "@vibest/state/automations"
 import { Button, Inline, Page, Stack, Text, Tile } from "@vibest/ui"
-import { TimerIcon } from "lucide-react"
 
 import { EmptyState } from "./common.tsx"
 
@@ -108,7 +107,7 @@ export function AutomationView() {
       <Page>
         <EmptyState
           description="Scheduled and event automations agents create show up here."
-          icon={TimerIcon}
+          icon="automation"
           title="No automations"
         />
       </Page>

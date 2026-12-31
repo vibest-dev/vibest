@@ -124,7 +124,7 @@ export function ComputersToCome() {
   return (
     <>
       {off.map((text) => (
-        <Callout icon="asleep" key={text} title={text} tone="idle" />
+        <Callout icon="moon" key={text} title={text} tone="idle" />
       ))}
       {[...tooOld].map((name) => (
         <Callout icon="info" key={name} title={DeviceAddUnsupported.of(name).message} tone="needs-you" />

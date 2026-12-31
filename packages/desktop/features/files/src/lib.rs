@@ -166,6 +166,11 @@ fn decode(app: &mut App, id: PageId) -> bool {
     arriving.is_ready()
 }
 
+/// Whether no live-page screenshots are still being captured or loaded from disk.
+pub fn ready(app: &App) -> bool {
+    !web::has_pending_pictures(app)
+}
+
 fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
     web::flush_live(app);

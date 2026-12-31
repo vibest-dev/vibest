@@ -320,9 +320,10 @@ list, Send, "Sending…", and a four-second "Sent to …" notice; numbers follow
 first, then source lines; removing one closes the gap). A screenshot of the visible page is captured when marking or
 widening and gets its outline or drawn shape and final number composited at send time, with the message naming `element`,
 `box around`, `arrow to`, or `free line at` (omitted if capture failed, refused above 25 MB, and parts gone after a
-reload stay in the list as "This part is gone" without a badge). Unsent
-live-page comments stay while switching files, tabs, or Source, leave the page once sent unless edited meanwhile, and go
-when the app ends. Outside Attention, after sending on a session whose turn can be tracked, the marks stay on the page
+reload stay in the list as "This part is gone" without a badge). Unsent live-page comments outlive a restart with their drawn shapes and mark pictures — as do unsent comments on text
+files, Markdown documents, changes, and pull requests — and stay while switching files, tabs, or Source until removed,
+sent, or their session or project is archived; marks of already-sent messages leave once sent unless edited meanwhile
+and do not outlive a restart. Outside Attention, after sending on a session whose turn can be tracked, the marks stay on the page
 with working indicators while the bar says `<Agent> is working · N comments`; a part whose markup, size, font, or
 colours change lights up green once, and when the turn that took this message completes, each mark becomes a green check
 (parts removed on reload keep their check where they stood), hover shows the comment with "Changed" or "Not changed",
@@ -404,9 +405,11 @@ comments on it with Enter — with no separate Send in the comment field or mark
 Comments on a web page belong to its address without its `#fragment` and reappear when navigating to another page and
 back. The floating answer card shows the total count ("2 comments") beside its first words, both folded and unfolded;
 pressing it lists all kept comments across every page opened for that question, pressing one jumps to its page and
-place, and its cross removes it. Pressing any answer button sends all kept comments once below the button's own message
-as text (file and line for project files, or the web address for web pages, with element, quoted words and remark,
-without pictures), and Dismiss asks once before dropping kept comments.
+place, and its cross removes it. Pressing any answer button sends all kept comments once below the button's own message as text (file and line for
+project files, or the web address for web pages, with element, quoted words and remark, without pictures), and Dismiss
+asks once before dropping kept comments. Comments on pages opened from a question outlive a restart too — including
+words still being written — and go when the question is answered, dismissed, or no longer open once its computer
+answers.
 
 An agent you started waits when it asks you something and when it failed, one that an agent started only while it asks. One
 that has an open item and asks a question too stands there with both. The number beside Attention in the sidebar stands on
