@@ -64,7 +64,6 @@ const send = async (...events: Array<object>) => {
 }
 
 const tap = (key: string) => send({ type: "tap", key })
-const KEY = { enter: 36, escape: 53 }
 
 const execName = (
   await run(["/usr/libexec/PlistBuddy", "-c", "Print :CFBundleExecutable", path.join(appBundle, "Contents/Info.plist")])
@@ -114,18 +113,7 @@ const go = async (theme: string, size: string): Promise<number> => {
     }
   }
 
-  const untilGone = async (is: (n: Node) => boolean, what: string, seconds = 15) => {
-    for (const end = Date.now() + seconds * 1000; ; await Bun.sleep(250)) {
-      if ((await nodes()).find(is) === undefined) return
-
-      if (Date.now() > end) throw new Error("still there: " + what)
-    }
-  }
-
   const byKey = (key: string, seconds?: number) => find((n) => n.key === key, key, seconds)
-
-  const byText = (wanted: string, seconds?: number) =>
-    find((n) => n.name === wanted || n.value === wanted, `text "${wanted}"`, seconds)
 
   const middle = (n: Node) => {
     const [x = 0, y = 0, w = 0, h = 0] = n.bounds ?? []
