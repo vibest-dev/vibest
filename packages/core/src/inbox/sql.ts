@@ -42,10 +42,10 @@ export const inboxWhere = (
   order: Statement.Fragment = sql`m.id`,
 ) =>
   sql<
-    InboxColumns & { readonly handoff: number; readonly enqueuedAt: number }
+    InboxColumns & { readonly handoff: number; readonly enqueuedAt: number; readonly requestId: string | null }
   >`SELECT m.id, m.recipient_session_id AS session_id,
       m.sender_type, m.sender_session_id, m.sender_agent, m.sender_title, m.source_environment_id,m.sender_environment_name, m.sender_plugin, m.text,
-      m.status, m.delivery, m.enqueued_at, ${handoffNotice(sql)} AS handoff
+      m.status, m.delivery, m.enqueued_at, m.request_id, ${handoffNotice(sql)} AS handoff
     FROM inbox m WHERE ${where} ORDER BY ${order}`.pipe(
     Effect.flatMap((rows) =>
       decodeInbox(rows.map(toInbox)).pipe(
@@ -54,6 +54,7 @@ export const inboxWhere = (
             ...row,
             handoff: rows[index]?.handoff === 1,
             enqueuedAt: rows[index]!.enqueuedAt,
+            requestId: rows[index]?.requestId ?? null,
           })),
         ),
       ),

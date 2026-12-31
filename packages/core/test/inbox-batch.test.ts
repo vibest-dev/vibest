@@ -92,4 +92,12 @@ describe("nextBatch", () => {
     assert.deepStrictEqual(nextBatch([first, command, last], 3), { rows: [first], remaining: 0 })
     assert.deepStrictEqual(nextBatch([command, last], 3), { rows: [command], remaining: 0 })
   })
+
+  it("keeps a person's chat message separate from a user-owned automation message", () => {
+    const chat = { ...row(1, { type: "user" }), requestId: "desktop-1-1" }
+    const automation = { ...row(2, { type: "user" }), requestId: "aut:auto_1:1" }
+
+    assert.deepStrictEqual(nextBatch([chat, automation], 3), { rows: [chat], remaining: 0 })
+    assert.deepStrictEqual(nextBatch([automation, chat], 3), { rows: [automation], remaining: 0 })
+  })
 })

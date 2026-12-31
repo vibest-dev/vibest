@@ -11,7 +11,7 @@ import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
 import * as Reactor from "../reactor.ts"
-import { fromUser } from "../runtime/batch.ts"
+import { fromPerson, fromUser } from "../runtime/batch.ts"
 import { agentState, atRest, type Runtime, RuntimeError, type Terminal } from "../runtime/registry.ts"
 import { SessionLive } from "./live.ts"
 import { SessionStore } from "./store.ts"
@@ -52,7 +52,7 @@ export const notReadyMessage = (definition: HarnessDefinition) =>
 export const launchLog = (scratchRoot: string, id: string, process: number | undefined) =>
   `${scratchRoot}/${id}-${process}.log`
 
-export type Into<E> = (text: string, onHandover: Effect.Effect<void>) => Effect.Effect<Pickup, E>
+export type Into<E> = (text: string, onHandover: Effect.Effect<void>, force?: boolean) => Effect.Effect<Pickup, E>
 
 export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
@@ -200,13 +200,13 @@ export const make = Effect.gen(function* () {
     yield* awaitReady(h, terminal, adapter, session.id)
     const boxIsEmpty = SessionLive.blockedByFailure(adapter, session)
 
-    return (text: string, onHandover: Effect.Effect<void>) =>
+    return (text: string, onHandover: Effect.Effect<void>, byPerson = false) =>
       Effect.gen(function* () {
-        const force = boxIsEmpty !== undefined && (yield* agentState(h, terminal)) === "blocked"
+        const failed = boxIsEmpty !== undefined && (yield* agentState(h, terminal)) === "blocked"
 
-        if (force && !(yield* oncePainted(shows(h, terminal, boxIsEmpty)))) return Pickup.Unproved()
+        if (failed && !(yield* oncePainted(shows(h, terminal, boxIsEmpty)))) return Pickup.Unproved()
 
-        return yield* prompt(h, session, terminal, kept, text, onHandover, force)
+        return yield* prompt(h, session, terminal, kept, text, onHandover, failed || byPerson)
       })
   })
 
@@ -256,6 +256,7 @@ export const make = Effect.gen(function* () {
             ),
           ),
         ),
+        batch.every(fromPerson),
       ).pipe(
         Effect.flatMap((pickup) => {
           if (claimedRows().length === 0 || handedInto === undefined) return Effect.void

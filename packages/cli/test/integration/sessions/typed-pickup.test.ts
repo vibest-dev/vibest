@@ -7,6 +7,7 @@ import { Integration } from "@vibest/core/harness/integration"
 import { noticeEnvelope } from "@vibest/core/session/replies"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import type { Actor } from "@vibest/schema/event"
+import { SessionId } from "@vibest/schema/id"
 import { Effect, Fiber } from "effect"
 import { TestClock } from "effect/testing"
 
@@ -28,13 +29,14 @@ const idleGrok = Effect.gen(function* () {
 
   return {
     id,
+    environmentId: sessionStore.environmentId,
     checking: rt.hold("state", id),
     queue: (text: string) => sessions.send(id, text, { type: "vibest" }),
     held: rt.hold("send", id),
     send: (text: string) => sessions.send(id, text),
-    take: Effect.fnUntraced(function* (text: string, sender?: Actor) {
+    take: Effect.fnUntraced(function* (text: string, sender?: Actor, request?: string) {
       const held = yield* rt.hold("send", id)
-      yield* sessions.send(id, text, sender)
+      yield* sessions.send(id, text, sender, request)
       yield* held.reached
       yield* held.release()
       yield* typed
@@ -322,6 +324,47 @@ describe.concurrent("a message typed into a harness", () => {
       yield* grok.ends("did NEXT")
       assert.deepStrictEqual(yield* grok.handed, [["NEXT", "delivered"]])
       assert.deepStrictEqual(yield* grok.waiting, [])
+    }),
+    { hooked: ["grok"] },
+  )
+
+  test(
+    "a person's chat message is sent with force while messages of agents, automations and vibest wait without force",
+    Effect.gen(function* () {
+      const rt = yield* FakeRuntime
+      const grok = yield* idleGrok
+
+      const sent = (text: string) =>
+        Effect.map(rt.callsTo("send"), (calls) => calls.findLast((call) => call.text?.includes(text)))
+
+      yield* grok.take("What is in the picture?")
+      const chat = yield* sent("What is in the picture?")
+      assert.isTrue(chat?.force)
+      yield* grok.reports(chat!.text!)
+      yield* grok.ends("A potted plant.")
+
+      yield* grok.take("scheduled check", { type: "user" }, "aut:auto_1:1")
+      const automation = yield* sent("scheduled check")
+      assert.isUndefined(automation?.force)
+      yield* grok.reports(automation!.text!)
+      yield* grok.ends("Checked.")
+
+      yield* TestClock.adjust("6 minutes")
+      yield* grok.take("agent report", {
+        type: "session",
+        environmentId: grok.environmentId,
+        sessionId: SessionId.make("ses_bbbbbbbbbbbb0000000000000B"),
+      })
+      const agent = yield* sent("agent report")
+      assert.isUndefined(agent?.force)
+      yield* grok.reports(agent!.text!)
+      yield* grok.ends("Noted.")
+
+      yield* grok.take("background notice", { type: "vibest" })
+      const notice = yield* sent("background notice")
+      assert.isUndefined(notice?.force)
+      yield* grok.reports(notice!.text!)
+      yield* grok.ends("Seen.")
     }),
     { hooked: ["grok"] },
   )
