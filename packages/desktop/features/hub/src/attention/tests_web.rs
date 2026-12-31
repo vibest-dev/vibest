@@ -8,6 +8,7 @@ use rune::{Key, Mods, PhysicalInput};
 use serde_json::json;
 use vibest_client::exec::Exec;
 use vibest_client::store::{STORE, attention_web_review_key};
+use vibest_state::attention_links::{AttentionLink, AttentionLinkKind};
 use vibest_state::comments::PageShape;
 
 use super::state::{OpenTarget, Place};
@@ -226,4 +227,19 @@ async fn web_comments_group_without_fragment_track_navigation_and_format_with_ur
             "message": "Ship it.\n\nhttps://example.com/pricing, box around #team > h2:\n> Team\nClarify seats\n\nhttps://example.com/pricing, element #cta:\n> Start\nMake primary\n\nhttps://example.com/about, arrow to #contact:\n> Contact\nLink support"
         }))]
     );
+}
+
+#[test]
+fn the_exact_address_of_a_link_wins_over_another_anchor_of_its_page() {
+    let link = |target: &str| AttentionLink {
+        kind: AttentionLinkKind::Web,
+        target: target.into(),
+        name: String::new(),
+        repository: None,
+        number: None,
+    };
+    let links = [link("http://h/guide#setup"), link("http://h/guide#usage")];
+    let matched = |url| super::state::matching_question_web_link(&links, url).map(|link| link.target);
+    assert_eq!(matched("http://h/guide#usage").as_deref(), Some("http://h/guide#usage"));
+    assert_eq!(matched("http://h/guide#other").as_deref(), Some("http://h/guide#setup"));
 }

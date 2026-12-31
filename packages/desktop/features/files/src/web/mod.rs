@@ -481,6 +481,29 @@ mod slot_tests {
         assert_eq!(rt.state[&WEB].live[&Target::Slot].web_url(), Some(usage.as_str()));
         wait_settled(&mut rt, &woken).await;
 
+        // The page's own contents link moves within the document, so the question's link moves it back.
+        let team = format!("{pricing_url}#team");
+        standalone::take_navigated(&mut rt.state);
+        rt.state[&WEB].live[&Target::Slot].page.click_web_link(&team, false);
+        rt.frame(1.0 / 60.0);
+        assert_eq!(
+            standalone::take_navigated(&mut rt.state),
+            Some(vibest_client::store::StandaloneNavigated::Web {
+                ask: ask.clone(),
+                url: team,
+            })
+        );
+        assert!(standalone::sync(
+            &mut rt.state,
+            Some(vibest_client::store::StandaloneTarget::Web {
+                ask: ask.clone(),
+                url: usage.clone(),
+            }),
+        ));
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state[&WEB].live[&Target::Slot].web_url(), Some(usage.as_str()));
+        wait_settled(&mut rt, &woken).await;
+
         // Open a hanging URL -> times out after 10 seconds and shows Try again + Open in browser.
         standalone::sync(
             &mut rt.state,

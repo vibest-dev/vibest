@@ -592,6 +592,8 @@ const boot = () => {
         const dest = new URL(href, location.href)
 
         if (isWeb) {
+          if (link.hasAttribute("download")) return
+
           const inWindow = /^https?:$/.test(dest.protocol) && !leaves(event, link)
 
           if (inWindow || !/^(https?|mailto|tel|sms):$/.test(dest.protocol)) return

@@ -759,6 +759,7 @@ try {
         <a id="blank" href="/docs" target="_blank">New window</a>
         <a id="mail" href="mailto:team@example.com">Mail</a>
         <a id="local" href="vibest-page://page/secret.html" target="_blank">Project file</a>
+        <a id="save" href="/report.zip" target="_blank" download>Save</a>
         <form action="mailto:team@example.com"><button id="send">Send</button></form>
         <button id="script" type="button">Script</button>
         <script>
@@ -794,6 +795,8 @@ try {
     assert.deepEqual(await pressed("#blank"), [`${origin}/docs`])
     assert.deepEqual(await pressed("#mail"), ["mailto:team@example.com"])
     assert.deepEqual(await pressed("#local"), [])
+    assert.deepEqual(await pressed("#save"), [])
+    assert.deepEqual(await pressed("#save", 4), [])
     assert.deepEqual(await pressed("#send"), [])
     assert.deepEqual(await pressed("#script"), [], "a click made by script hands nothing over")
 

@@ -74,19 +74,9 @@ fn settle_leave_slot(app: &mut App) {
     }
 }
 
-fn same_target(current: &Standalone, next: &Option<StandaloneTarget>) -> bool {
-    match (&current.synced, next) {
-        (Some(StandaloneTarget::Web { ask: a1, url: u1 }), Some(StandaloneTarget::Web { ask: a2, url: u2 })) => {
-            // Where the page is now counts as much as where it was sent.
-            a1 == a2 && (u1 == u2 || current.web_url.as_ref() == Some(u2))
-        }
-        (a, b) => a == b,
-    }
-}
-
 /// Points Attention's standalone viewer at a file or web address, or clears it on `None` so reopening loads fresh.
 pub fn sync(app: &mut App, target: Option<StandaloneTarget>) -> bool {
-    if same_target(&app[&SLOT], &target) {
+    if app[&SLOT].synced == target {
         return false;
     }
     settle_leave_slot(app);
@@ -160,24 +150,22 @@ pub(crate) fn navigate(app: &mut App, file: PanelFile) {
     comments::sync_target(app, preview::Target::Slot);
 }
 
-/// Updates the current web URL and title reported by the live web view; notifies Attention when the canonical address
-/// (without fragment) changes.
+/// Updates the current web URL and title reported by the live web view; notifies Attention of every change of the
+/// address, a move of the fragment alone included.
 pub(crate) fn update_web(app: &mut App, url: String, title: Option<String>) {
     let slot = &mut app[&SLOT];
-    if slot.web_url.is_none() {
+    let Some(previous) = slot.web_url.clone() else {
         return;
-    }
-    let canonical_changed = slot
-        .web_url
-        .as_deref()
-        .is_none_or(|prev| canonical_web_url(prev) != canonical_web_url(&url));
+    };
     slot.web_url = Some(url.clone());
     if title.is_some() {
         slot.web_title = title;
-    } else if canonical_changed {
+    } else if canonical_web_url(&previous) != canonical_web_url(&url) {
         slot.web_title = None;
     }
-    if canonical_changed && let Some(ask) = slot.ask.clone() {
+    if previous != url
+        && let Some(ask) = slot.ask.clone()
+    {
         slot.synced = Some(StandaloneTarget::Web {
             ask: ask.clone(),
             url: url.clone(),
