@@ -129,8 +129,6 @@ pub fn run() {
             && hub::ready(app)
             && vibest_feature_chat::ready(app)
             && vibest_feature_files::ready(app)
-            && vibest_feature_changes::ready(app)
-            && vibest_feature_pulls::ready(app)
             && shell::ready(app)
     });
     #[cfg(target_os = "macos")]

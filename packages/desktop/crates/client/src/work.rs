@@ -43,12 +43,6 @@ impl Work {
         self.start(async move { tokio::time::sleep(delay).await })
     }
 
-    /// Starts a one-shot timer and returns a read-only readiness probe that aborts the timer when dropped.
-    pub fn after_ready(&self, delay: Duration) -> Box<dyn Fn() -> bool> {
-        let job = self.after(delay);
-        Box::new(move || job.is_ready())
-    }
-
     /// Starts work that yields items over time and wakes the window on each one. Dropped, it stops.
     pub fn stream<T, F>(&self, work: impl FnOnce(StreamSender<T>) -> F) -> StreamJob<T>
     where

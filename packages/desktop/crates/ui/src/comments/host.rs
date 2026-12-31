@@ -2,9 +2,8 @@
 //! Changes, Pull Requests, text files, and Markdown documents.
 
 use std::rc::Rc;
-use std::time::Duration;
 
-use rune::{Cx, El, TextEdit, Tx, WakeKey};
+use rune::{Cx, El, TextEdit, Tx};
 use rune_kit::MenuState;
 use vibest_kernel::{App, Slot};
 use vibest_state::comments::{Comment, Review};
@@ -12,17 +11,6 @@ use vibest_state::identity::RowId;
 use vibest_state::model::{Session, Watched};
 
 use super::{Action, ByIdTx, CommentActions, agent_name, agent_options, agents_menu};
-
-const COMMENT_SAVE_WAKE: WakeKey = WakeKey::new(0x7669_6265_636f_6d6d);
-/// Matches `DRAFTS` in `features/chat`: wait before flushing typed comment words to `Store`.
-const SAVE_DELAY: f64 = 0.6;
-/// Matches `DRAFTS` in `features/chat`: minimum interval between consecutive comment flushes while typing.
-const SAVE_INTERVAL: f64 = 1.0;
-
-struct PendingSave {
-    due: f64,
-    ready: Box<dyn Fn() -> bool>,
-}
 
 /// Minimal store interface that `CommentBox` uses to own the comment field and its lifecycle once across all views.
 pub trait ReviewStore {
@@ -126,8 +114,6 @@ pub struct CommentBox {
     pub reveal: Option<u64>,
     agent_cache: Option<AgentCache>,
     cached_agent: Option<(String, Option<String>)>,
-    pending_save: Option<PendingSave>,
-    last_flush: Option<f64>,
 }
 
 impl CommentBox {
@@ -137,11 +123,6 @@ impl CommentBox {
 
     pub fn fold(&mut self) {
         self.unfolded = false;
-    }
-
-    /// Whether this box has no un-flushed typed words waiting to be handed to `store`.
-    pub fn is_settled<S: ReviewStore>(&self, store: &S) -> bool {
-        self.pending_write(store).is_none() && self.pending_save.is_none()
     }
 
     /// Cached recipient label for the bottom bar (populated only when the bar has comments to show).
@@ -209,12 +190,10 @@ impl CommentBox {
             self.synced_words = text.into();
             self.owner = desired;
             self.reveal = None;
-            self.pending_save = None;
         } else if external_words {
             let text = writing.map_or("", |comment| comment.text.as_str());
             self.words.replace_text(text);
             self.synced_words = text.into();
-            self.pending_save = None;
         }
         if self.was_sending && !sending && self.loaded_sent != sent_turn {
             self.unfolded = false;
@@ -234,7 +213,6 @@ impl CommentBox {
 
     /// Writes the field's text back only when edited locally and still owning the review's active comment.
     pub fn flush<S: ReviewStore>(&mut self, store: &mut S) {
-        self.pending_save = None;
         let Some((key, words)) = self
             .pending_write(store)
             .map(|(key, words)| (key.to_string(), words.to_string()))
@@ -277,18 +255,14 @@ impl CommentBox {
         box_ref: impl Fn(&App) -> &CommentBox,
         box_mut: impl Fn(&mut App) -> &mut CommentBox,
     ) {
-        let pending = box_ref(app)
+        let Some((key, words)) = box_ref(app)
             .pending_write(&app[store_slot])
-            .map(|(key, words)| (key.to_string(), words.to_string()));
-        let had_timer = box_ref(app).pending_save.is_some();
-        if let Some((key, words)) = pending {
-            app[store_slot].keep_comment_words(&key, &words);
-            let box_state = box_mut(app);
-            box_state.synced_words = words;
-            box_state.pending_save = None;
-        } else if had_timer {
-            box_mut(app).pending_save = None;
-        }
+            .map(|(key, words)| (key.to_string(), words.to_string()))
+        else {
+            return;
+        };
+        app[store_slot].keep_comment_words(&key, &words);
+        box_mut(app).synced_words = words;
     }
 
     /// Loads the incoming review into `box_mut(app)` when anything changed, without taking `store_slot` mutably.
@@ -327,73 +301,6 @@ impl CommentBox {
             app[store_slot].keep_comment_words(&owner_key, &words);
             box_mut(app).synced_words = words;
             typed = owner_key == key;
-        }
-        if !box_ref(app).needs_load(&app[store_slot], key) {
-            return PollOutcome {
-                typed,
-                pulled: false,
-                structure_changed: false,
-            };
-        }
-        let mut box_state = std::mem::take(box_mut(app));
-        let (structure_changed, pulled) = box_state.load_with_pulled(&app[store_slot], key);
-        *box_mut(app) = box_state;
-        PollOutcome {
-            typed,
-            pulled,
-            structure_changed,
-        }
-    }
-
-    /// Polls `box_ref(app)` against `store_slot`, throttling same-comment typing flushes with the same cadence as
-    /// chat drafts (`SAVE_DELAY` / `SAVE_INTERVAL`) while flushing immediately on switch or structure changes.
-    #[allow(clippy::too_many_arguments)]
-    pub fn poll_throttled_in<S: ReviewStore + 'static>(
-        app: &mut App,
-        store_slot: &'static Slot<S>,
-        key: &str,
-        now: f64,
-        tx: &mut Tx,
-        start_timer: impl FnOnce(&App, Duration) -> Box<dyn Fn() -> bool>,
-        box_ref: impl Fn(&App) -> &CommentBox,
-        box_mut: impl Fn(&mut App) -> &mut CommentBox,
-    ) -> PollOutcome {
-        let pending = box_ref(app)
-            .pending_write(&app[store_slot])
-            .map(|(owner_key, words)| (owner_key.to_string(), words.to_string()));
-        let needs_load = box_ref(app).needs_load(&app[store_slot], key);
-        if pending.is_none() && !needs_load {
-            if box_ref(app).pending_save.is_some() {
-                box_mut(app).pending_save = None;
-            }
-            return PollOutcome::default();
-        }
-        let mut typed = false;
-        if let Some((owner_key, words)) = pending {
-            let switching = owner_key != key || needs_load;
-            let is_due = box_ref(app)
-                .pending_save
-                .as_ref()
-                .is_some_and(|pending| now >= pending.due || (pending.ready)());
-            if switching || is_due {
-                app[store_slot].keep_comment_words(&owner_key, &words);
-                let box_state = box_mut(app);
-                box_state.synced_words = words;
-                box_state.pending_save = None;
-                if !switching {
-                    box_state.last_flush = Some(now);
-                }
-                typed = owner_key == key;
-            } else if box_ref(app).pending_save.is_none() {
-                let due = match box_ref(app).last_flush {
-                    Some(last) => (now + SAVE_DELAY).max(last + SAVE_INTERVAL),
-                    None => now + SAVE_DELAY,
-                };
-                let delay = Duration::from_secs_f64((due - now).max(0.0));
-                let ready = start_timer(app, delay);
-                box_mut(app).pending_save = Some(PendingSave { due, ready });
-                tx.wake_at_key(COMMENT_SAVE_WAKE, due);
-            }
         }
         if !box_ref(app).needs_load(&app[store_slot], key) {
             return PollOutcome {
@@ -563,11 +470,7 @@ impl<S: ReviewStore + 'static> CommentHooks<S> {
                         .is_some_and(|comment| comment.id == owner.id)
                 {
                     app[store].keep_comment_words(&owner.key, &words);
-                    let comments = (box_keep)(app);
-                    comments.synced_words = words;
-                    comments.pending_save = None;
-                } else {
-                    (box_keep)(app).pending_save = None;
+                    (box_keep)(app).synced_words = words;
                 }
                 if let Some(key) = (key_keep)(app) {
                     app[store].keep_writing_comment(&key);

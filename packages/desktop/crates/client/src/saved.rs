@@ -25,8 +25,12 @@ pub type Saved = Map<String, Value>;
 const WINDOW: &str = "window";
 /// The window of the first start.
 pub const FIRST: (f32, f32) = (1200., 760.);
-/// How long a change waits for more of them.
+/// How long a normal change waits for more of them.
 const SETTLE: Duration = Duration::from_millis(400);
+/// How long comment typing waits before writing `state.json`.
+const TYPING_DELAY: Duration = Duration::from_millis(600);
+/// Minimum interval between consecutive `state.json` writes while typing comments.
+const TYPING_INTERVAL: Duration = Duration::from_secs(1);
 
 /// The client's own files: `desktop` in the vibest home.
 pub(crate) fn folder() -> Option<PathBuf> {
@@ -69,8 +73,8 @@ fn write_picture(dir: &Path, file: &str, bytes: &[u8]) -> std::io::Result<()> {
 
 fn remove_picture(dir: &Path, file: &str) {
     if let Some(path) = picture_path(dir, file) {
-        let _ = std::fs::remove_file(path);
-        let _ = std::fs::remove_dir(dir);
+        std::fs::remove_file(path).ok();
+        std::fs::remove_dir(dir).ok();
     }
 }
 
@@ -235,24 +239,41 @@ pub struct Keeper {
     written: Saved,
     known_pictures: HashSet<String>,
     waiting: Option<Job<()>>,
+    waiting_typing: bool,
+    last_write: Option<tokio::time::Instant>,
 }
 
 impl Keeper {
-    pub fn new(file: PathBuf, back_up: bool) -> Self {
-        let known_pictures = page_picture_files(&read(&file));
+    pub fn new(file: PathBuf, back_up: bool, initial: &Saved) -> Self {
         Self {
             back_up,
             file,
             written: Saved::new(),
-            known_pictures,
+            known_pictures: page_picture_files(initial),
             waiting: None,
+            waiting_typing: false,
+            last_write: None,
         }
     }
 
-    /// For each tick, told whether the store or the window's place changed in it.
-    pub fn tick(&mut self, changed: bool, store: &Store, place: &Place) {
-        if changed && self.waiting.is_none() {
-            self.waiting = Some(store.work().start(async { tokio::time::sleep(SETTLE).await }));
+    /// For each tick, told whether the store or the window's place changed in it, and whether only comment typing
+    /// changed (held back to `TYPING_DELAY` / `TYPING_INTERVAL` like chat drafts).
+    pub fn tick(&mut self, changed: bool, typing_only: bool, store: &Store, place: &Place) {
+        if changed {
+            if typing_only {
+                if self.waiting.is_none() {
+                    let now = tokio::time::Instant::now();
+                    let due = match self.last_write {
+                        Some(last) => (now + TYPING_DELAY).max(last + TYPING_INTERVAL),
+                        None => now + TYPING_DELAY,
+                    };
+                    self.waiting = Some(store.work().after(due.saturating_duration_since(now)));
+                    self.waiting_typing = true;
+                }
+            } else if self.waiting.is_none() || self.waiting_typing {
+                self.waiting = Some(store.work().after(SETTLE));
+                self.waiting_typing = false;
+            }
         }
         if self.waiting.as_mut().is_some_and(|wait| wait.take().is_some()) {
             self.write(store, place);
@@ -263,9 +284,10 @@ impl Keeper {
         self.waiting.is_none()
     }
 
-    /// Writes it now, as the app quits.
+    /// Writes it now, as the app closes, loses focus with pending edits, or quits.
     pub fn write(&mut self, store: &Store, place: &Place) {
         self.waiting = None;
+        self.waiting_typing = false;
         let mut saved = store.saved();
         saved.insert(WINDOW.into(), json!(place));
         let wanted = page_picture_files(&saved);
@@ -282,6 +304,7 @@ impl Keeper {
         if saved != self.written && write(&self.file, &saved, self.back_up).is_ok() {
             self.back_up = false;
             self.written = saved;
+            self.last_write = Some(tokio::time::Instant::now());
             let stale: Vec<String> = self
                 .known_pictures
                 .iter()
@@ -374,7 +397,7 @@ async fn unsent_drafts_written_to_state_file_come_back_after_restart() -> std::i
     for draft in &expected {
         before.keep_draft(draft.clone());
     }
-    let mut keeper = Keeper::new(file.clone(), false);
+    let mut keeper = Keeper::new(file.clone(), false, &Saved::new());
     keeper.write(&before, &place);
 
     let mut after = make_store();
@@ -392,6 +415,97 @@ async fn unsent_drafts_written_to_state_file_come_back_after_restart() -> std::i
     cleared.restore(read(&file));
     assert!(cleared.unsent().is_empty());
     assert!(!read(&file).contains_key("unsent"));
+
+    std::fs::remove_dir_all(dir)
+}
+
+#[tokio::test(start_paused = true)]
+async fn typing_comments_holds_back_state_json_writes_to_pause_and_interval() -> std::io::Result<()> {
+    use std::sync::Arc;
+    use tokio::sync::watch;
+    use vibest_state::comments::Comment;
+
+    use crate::cores::Cores;
+    use crate::exec::Exec;
+    use crate::fake::FakeVibestd;
+    use crate::live::Snapshot;
+    use crate::work::Work;
+
+    let dir = std::env::temp_dir().join(format!("vibest-typing-hold-{}", std::process::id()));
+    std::fs::remove_dir_all(&dir).ok();
+    std::fs::create_dir(&dir)?;
+    let file = dir.join("state.json");
+    let place = Place {
+        x: 0.,
+        y: 0.,
+        width: FIRST.0,
+        height: FIRST.1,
+        full_screen: false,
+        display: None,
+    };
+
+    let (_, snapshots) = watch::channel(Arc::new(Snapshot::default()));
+    let work = Work::new(tokio::runtime::Handle::current(), Arc::new(|| {}));
+    let mut store = Store::new(
+        snapshots,
+        FakeVibestd::default().client(),
+        Cores::new(|_| None),
+        Exec::played(&json!([])),
+        work,
+    );
+    let key = "doc\0\0/work/index.html";
+    store.write_comment(key, Comment::on_page("index.html".into(), 1, [10.0, 10.0]));
+
+    let mut keeper = Keeper::new(file.clone(), false, &Saved::new());
+
+    // First keystroke goes into Store immediately, but state.json waits 600 ms.
+    store.keep_comment_words(key, "H");
+    assert_eq!(store.review(key).unwrap().writing.as_ref().unwrap().text, "H");
+    keeper.tick(true, true, &store, &place);
+    tokio::time::advance(Duration::from_millis(500)).await;
+    tokio::task::yield_now().await;
+    store.keep_comment_words(key, "Hello");
+    keeper.tick(true, true, &store, &place);
+    assert!(!file.exists(), "must not write before 600 ms pause");
+
+    // At 600 ms, state.json writes once with the latest words already in Store.
+    tokio::time::advance(Duration::from_millis(100)).await;
+    tokio::task::yield_now().await;
+    keeper.tick(false, false, &store, &place);
+    assert_eq!(
+        read(&file)["pageReviews"][key]["writing"]["text"].as_str(),
+        Some("Hello")
+    );
+
+    // Next edit waits for the 1 s minimum interval since the previous write (t = 1.6 s).
+    tokio::time::advance(Duration::from_millis(100)).await;
+    store.keep_comment_words(key, "Hello world");
+    keeper.tick(true, true, &store, &place);
+    tokio::time::advance(Duration::from_millis(700)).await;
+    tokio::task::yield_now().await;
+    keeper.tick(false, false, &store, &place);
+    assert_eq!(
+        read(&file)["pageReviews"][key]["writing"]["text"].as_str(),
+        Some("Hello"),
+        "must hold back until 1 s interval"
+    );
+
+    tokio::time::advance(Duration::from_millis(200)).await;
+    tokio::task::yield_now().await;
+    keeper.tick(false, false, &store, &place);
+    assert_eq!(
+        read(&file)["pageReviews"][key]["writing"]["text"].as_str(),
+        Some("Hello world")
+    );
+
+    // Close / quit flushes immediately without waiting for the interval.
+    store.keep_comment_words(key, "Hello world!");
+    keeper.tick(true, true, &store, &place);
+    keeper.write(&store, &place);
+    assert_eq!(
+        read(&file)["pageReviews"][key]["writing"]["text"].as_str(),
+        Some("Hello world!")
+    );
 
     std::fs::remove_dir_all(dir)
 }

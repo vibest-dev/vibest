@@ -7,8 +7,9 @@ use vibest_client::settings::files::FILES;
 use vibest_client::store::STORE;
 use vibest_client::work::{Job, Watch};
 use vibest_kernel::App;
-use vibest_state::comments::{PageElement, PagePoint, PageRect};
+use vibest_state::comments::{PageAnchor, PageElement, PagePicture, PagePoint, PageRect};
 use vibest_ui::marks::MarkShape;
+use vibest_ui::theme::Palette;
 
 use super::WEB;
 use super::marks::PageMarks;
@@ -62,13 +63,51 @@ pub(super) struct PictureToSave {
     pub(super) bytes: Arc<[u8]>,
 }
 
-/// Background disk read for one restored mark's bare screenshot.
-pub(super) struct LoadingPicture {
-    job: Job<Option<Vec<u8>>>,
+/// Restored screenshot metadata converted once into viewport-space geometry and theme for rendering or sending.
+pub(super) struct SavedPictureView {
+    pub(super) file: String,
     rect: [f32; 4],
     shape: MarkShape,
     scroll: [f32; 2],
     worn: Worn,
+}
+
+impl SavedPictureView {
+    pub(super) fn from_anchor(page: &PageAnchor, pic: &PagePicture, light: &Palette, dark: &Palette) -> Self {
+        let rel_shape = page
+            .drawing
+            .as_ref()
+            .map(MarkShape::from_page_drawing)
+            .unwrap_or(MarkShape::Point);
+        Self {
+            file: pic.file.clone(),
+            rect: pic.rect.array(),
+            shape: rel_shape.translated([pic.rect.x, pic.rect.y]),
+            scroll: pic.scroll.array(),
+            worn: Worn {
+                palette: if pic.dark { dark.clone() } else { light.clone() },
+                is_dark: pic.dark,
+                zoom: 1.0,
+                size: pic.size.array(),
+            },
+        }
+    }
+
+    pub(super) fn into_bare(self, bytes: Arc<[u8]>) -> BarePicture {
+        BarePicture {
+            bytes,
+            rect: self.rect,
+            shape: self.shape,
+            scroll: self.scroll,
+            worn: Some(self.worn),
+        }
+    }
+}
+
+/// Background disk read for one restored mark's bare screenshot.
+pub(super) struct LoadingPicture {
+    job: Job<Option<Vec<u8>>>,
+    view: SavedPictureView,
 }
 
 /// Handles `Event::Pictured`: stores the bare screenshot alongside the part's viewport rectangle and active theme so
@@ -136,42 +175,24 @@ pub(super) fn hydrate_restored(app: &mut App, id: Target, review_key: &str) {
     for comment in review.all() {
         let Some(page) = comment.page() else { continue };
         let mark_id = page.mark_id;
-        let rel_shape = page
-            .drawing
-            .as_ref()
-            .map(MarkShape::from_page_drawing)
-            .unwrap_or(MarkShape::Point);
-        if page.drawing.is_some() {
+        if let Some(drawing) = &page.drawing {
             app[&WEB]
                 .marks
                 .shapes
                 .entry(mark_id)
-                .or_insert_with(|| rel_shape.clone());
+                .or_insert_with(|| MarkShape::from_page_drawing(drawing));
         }
         if id == Target::Slot || app[&WEB].marks.pictures.contains_key(&mark_id) {
             continue;
         }
         let Some(pic) = &page.picture else { continue };
-        let palette = if pic.dark { dark.clone() } else { light.clone() };
-        let worn = Worn {
-            palette,
-            is_dark: pic.dark,
-            zoom: 1.0,
-            size: pic.size.array(),
-        };
-        let viewport_shape = rel_shape.translated([pic.rect.x, pic.rect.y]);
+        let view = SavedPictureView::from_anchor(page, pic, &light, &dark);
         if let Some(bytes) = app[&STORE].page_picture_bytes(&pic.file) {
             app[&WEB].marks.pictures.insert(
                 mark_id,
                 Watch::new(PictureSnapshot {
                     about: page.about.clone(),
-                    picture: PictureState::Ready(Arc::new(BarePicture {
-                        bytes,
-                        rect: pic.rect.array(),
-                        shape: viewport_shape,
-                        scroll: pic.scroll.array(),
-                        worn: Some(worn),
-                    })),
+                    picture: PictureState::Ready(Arc::new(view.into_bare(bytes))),
                 }),
             );
         } else if let Some(job) = app[&STORE].read_page_picture_job(&pic.file) {
@@ -182,16 +203,7 @@ pub(super) fn hydrate_restored(app: &mut App, id: Target, review_key: &str) {
                     picture: PictureState::Pending,
                 }),
             );
-            to_load.push((
-                mark_id,
-                LoadingPicture {
-                    job,
-                    rect: pic.rect.array(),
-                    shape: viewport_shape,
-                    scroll: pic.scroll.array(),
-                    worn,
-                },
-            ));
+            to_load.push((mark_id, LoadingPicture { job, view }));
         } else {
             app[&WEB].marks.pictures.insert(
                 mark_id,
@@ -224,13 +236,7 @@ pub(super) fn poll_loading(app: &mut App) -> bool {
             continue;
         };
         let state = match load.job.take().flatten() {
-            Some(raw) => PictureState::Ready(Arc::new(BarePicture {
-                bytes: Arc::from(raw),
-                rect: load.rect,
-                shape: load.shape,
-                scroll: load.scroll,
-                worn: Some(load.worn),
-            })),
+            Some(raw) => PictureState::Ready(Arc::new(load.view.into_bare(Arc::from(raw)))),
             None => PictureState::Failed,
         };
         if let Some(tx) = marks.pictures.get(&mark_id) {

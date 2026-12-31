@@ -99,15 +99,12 @@ pub fn sync(app: &mut App, id: PageId) {
 }
 
 /// Polls shared field ownership and syncs diff places only on structure changes (never on every typed letter).
-pub fn poll(app: &mut App, id: PageId, now: f64, tx: &mut Tx) -> bool {
+pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
     let key = app[&PULLS][id].page.review_key().unwrap_or_default();
-    let outcome = CommentBox::poll_throttled_in(
+    let outcome = CommentBox::poll_in(
         app,
         &STORE,
         &key,
-        now,
-        tx,
-        |app, delay| app[&STORE].work().after_ready(delay),
         move |app| &app[&PULLS][id].comments,
         move |app| &mut app[&PULLS][id].comments,
     );

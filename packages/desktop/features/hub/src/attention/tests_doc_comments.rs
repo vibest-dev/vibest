@@ -546,3 +546,247 @@ async fn colon_line_links_disambiguate_answer_and_repo_worktree_labels_stay_dist
     let labels: Vec<&str> = collected.iter().map(|page| page.label.as_str()).collect();
     assert_eq!(labels, ["client/index.ts", "project/src/app.rs", "work/src/app.rs"]);
 }
+
+fn temp_attention_dir(tag: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "vibest-att-comments-{tag}-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn default_window_place() -> vibest_client::saved::Place {
+    vibest_client::saved::Place {
+        x: 0.,
+        y: 0.,
+        width: vibest_client::saved::FIRST.0,
+        height: vibest_client::saved::FIRST.1,
+        full_screen: false,
+        display: None,
+    }
+}
+
+async fn restart_attention_store(
+    vibestd: &vibest_client::fake::FakeVibestd,
+    asks: &serde_json::Value,
+    form: Option<serde_json::Value>,
+    exec: Exec,
+    state_file: &std::path::Path,
+) -> (Store, std::sync::Arc<tokio::sync::Notify>) {
+    use std::sync::Arc;
+    use std::time::Duration;
+    use tokio::runtime::Handle;
+    use tokio::sync::Notify;
+    use vibest_client::cores::Cores;
+    use vibest_client::fake::page as fake_page;
+    use vibest_client::live::Live;
+    use vibest_client::saved;
+    use vibest_client::work::Work;
+
+    if let Some(form) = form {
+        for item in asks.as_array().unwrap() {
+            let id = item["attentionId"].as_str().unwrap();
+            vibestd.data().answers.insert(
+                format!("GET /api/experimental/attention/{id}/ui"),
+                json!({ "type": "a2ui", "messages": [form] }),
+            );
+        }
+    }
+    vibestd
+        .data()
+        .answers
+        .insert(format!("GET /api/attention {HERE}"), fake_page(asks));
+    vibestd.data().otherwise = Some(json!({ "_tag": "NoAnswer", "message": "" }));
+    let woken = Arc::new(Notify::new());
+    let wake = woken.clone();
+    let work = Work::new(Handle::current(), Arc::new(move || wake.notify_one()));
+    let (live, snapshots) = Live::new(vibestd.client(), Duration::from_secs(3600), Arc::default());
+    tokio::spawn(live.run());
+    let mut store = Store::new(snapshots, vibestd.client(), Cores::new(|_| None), exec, work);
+    store.set_pictures_dir(Some(saved::pictures_dir(state_file)));
+    store.restore(saved::read(state_file));
+    (store, woken)
+}
+
+#[tokio::test]
+async fn attention_page_comment_outlives_restart_shows_count_and_sends_with_answer() {
+    use vibest_client::saved::{self, Keeper};
+    use vibest_state::comments::{PageDrawing, PageRect, PageShape};
+
+    let dir = temp_attention_dir("restart-send");
+    let state_file = dir.join("state.json");
+    let pics_dir = saved::pictures_dir(&state_file);
+    let place = default_window_place();
+
+    let id = "att_000000000003FixtureFixture";
+    let key = (HERE.to_owned(), id.to_owned());
+    let html_file = PanelFile {
+        path: "/home/project/artifacts/v1.html".into(),
+        ..PanelFile::default()
+    };
+    let html = "<!doctype html>\n<html>\n<body>\n<h1 id=\"hero\">Draft</h1>\n</body>\n</html>\n";
+    let form = json!({ "version": "v1.0", "createSurface": { "surfaceId": "attention", "dataModel": {}, "components": [
+        { "id": "root", "component": "Column", "children": ["text", "build"] },
+        { "id": "text", "component": "Text", "text": "Review [first screen](artifacts/v1.html)." },
+        { "id": "build", "component": "Button", "child": "label",
+          "action": { "event": { "name": "reply", "userMessage": "Build the screens." } } },
+        { "id": "label", "component": "Text", "text": "Build it" }
+    ] } });
+
+    // First run: write a drawn page comment inside the Attention question and save `state.json`.
+    let vibestd1 = focus();
+    let (mut before, _) =
+        asking_with_form(&vibestd1, &json!([ask(id, 20)]), form.clone(), Exec::played(&json!([]))).await;
+    let review_key = attention_review_key(&key, &html_file);
+    let mut comment = make_page_comment("v1.html", 1, "Heading", "h1", "#hero", "Draft", "Tighter heading");
+    let page = comment.page_mut().unwrap();
+    page.shape = PageShape::Box;
+    page.drawing = Some(PageDrawing::Box {
+        rect: PageRect::from_array([0.0, 0.0, 200.0, 48.0]),
+    });
+    before.write_comment(&review_key, comment);
+    before.keep_writing_comment(&review_key);
+
+    let mut keeper1 = Keeper::new(state_file.clone(), false, &saved::Saved::new());
+    keeper1.write(&before, &place);
+    let saved_on_disk = saved::read(&state_file);
+    assert!(saved_on_disk.contains_key("pageReviews"));
+    assert!(!saved_on_disk.contains_key("reviews"));
+    assert!(!pics_dir.exists(), "Attention comments take no pictures");
+
+    // Second run (restart): restore from `state.json` before Attention finishes loading.
+    let vibestd2 = focus();
+    let exec2 = Exec::played(&json!([
+        { "words": ["files", "/home/project/artifacts/v1.html"], "stdout": html }
+    ]));
+    let (mut after, woken) =
+        restart_attention_store(&vibestd2, &json!([ask(id, 20)]), Some(form), exec2, &state_file).await;
+    until(&woken, || {
+        if after.has_news() {
+            after.poll();
+        }
+        !after.open_asks().is_empty()
+    })
+    .await;
+    after.open(Page::Attention);
+
+    let mut rt = make_runtime(after, &woken, page_test_view, (1000.0, 700.0));
+    let _stub = wire_stub(&mut rt.state);
+    until(&woken, || {
+        step_frames(&mut rt, 1);
+        matches!(rt.state[&ATTENTION].forms.get(&key), Some(Form::Filled(_)))
+    })
+    .await;
+    step_frames(&mut rt, 2);
+
+    // Card shows "1 comment" right after restart without needing to reopen the page.
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|el| el.key.as_deref() == Some("attention-card-comments") && el.label.as_deref() == Some("1 comment"))
+    );
+
+    // Answering sends the restored comment along below the button's message and clears it from `state.json`.
+    tap(&mut rt, &format!("att-{id}-build"));
+    until(&woken, || {
+        step_frames(&mut rt, 1);
+        !vibestd2.asked(RESOLVE).is_empty() && rt.state[&STORE].attention_comment_count(&key) == 0
+    })
+    .await;
+    let sent: Vec<_> = vibestd2.asked(RESOLVE).into_iter().map(|asked| asked.body).collect();
+    assert_eq!(
+        sent,
+        [Some(json!({
+            "attentionId": id,
+            "message": "Build the screens.\n\n\
+                v1.html, line 4, box around #hero:\n\
+                > Draft\n\
+                Tighter heading"
+        }))]
+    );
+
+    let mut keeper2 = Keeper::new(state_file.clone(), false, &saved::read(&state_file));
+    keeper2.write(&rt.state[&STORE], &place);
+    assert!(!saved::read(&state_file).contains_key("pageReviews"));
+
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[tokio::test]
+async fn restored_attention_comment_drops_when_question_closed_elsewhere_before_restart() {
+    use vibest_client::saved::{self, Keeper};
+
+    let dir = temp_attention_dir("closed-elsewhere");
+    let state_file = dir.join("state.json");
+    let place = default_window_place();
+
+    let closed_id = "att_000000000003FixtureFixture";
+    let open_id = "att_000000000002FixtureFixture";
+    let k_closed = (HERE.to_owned(), closed_id.to_owned());
+    let k_open = (HERE.to_owned(), open_id.to_owned());
+    let file = PanelFile {
+        path: "/home/project/artifacts/v1.html".into(),
+        ..PanelFile::default()
+    };
+
+    let vibestd1 = focus();
+    let (mut before, _) = super::tests::asking(&vibestd1, &json!([ask(closed_id, 20), ask(open_id, 10)])).await;
+    let rk_closed = attention_review_key(&k_closed, &file);
+    let rk_open = attention_review_key(&k_open, &file);
+    before.write_comment(
+        &rk_closed,
+        make_page_comment("v1.html", 1, "Heading", "h1", "#hero", "Draft", "Already answered"),
+    );
+    before.keep_writing_comment(&rk_closed);
+    before.write_comment(
+        &rk_open,
+        make_page_comment("v1.html", 2, "Heading", "h1", "#hero", "Draft", "Still waiting"),
+    );
+    before.keep_writing_comment(&rk_open);
+
+    let mut keeper1 = Keeper::new(state_file.clone(), false, &saved::Saved::new());
+    keeper1.write(&before, &place);
+
+    // Restart with only `open_id` returned by `GET /api/attention` (`closed_id` was answered elsewhere).
+    let vibestd2 = focus();
+    let (mut after, woken) = restart_attention_store(
+        &vibestd2,
+        &json!([ask(open_id, 10)]),
+        None,
+        Exec::played(&json!([])),
+        &state_file,
+    )
+    .await;
+    until(&woken, || {
+        if after.has_news() {
+            after.poll();
+        }
+        !after.open_asks().is_empty() && after.attention_comment_count(&k_closed) == 0
+    })
+    .await;
+
+    assert_eq!(after.attention_comment_count(&k_closed), 0);
+    assert_eq!(after.attention_comment_count(&k_open), 1);
+
+    let mut keeper2 = Keeper::new(state_file.clone(), false, &saved::read(&state_file));
+    keeper2.write(&after, &place);
+    let kept_map = saved::read(&state_file)
+        .get("pageReviews")
+        .and_then(|v| v.as_object())
+        .cloned()
+        .expect("still-open question stays in pageReviews");
+    assert!(!kept_map.contains_key(&rk_closed));
+    assert!(kept_map.contains_key(&rk_open));
+
+    // Dismissing the remaining question removes its comments from `state.json` too.
+    after.clear_attention_comments(&k_open);
+    keeper2.write(&after, &place);
+    assert!(!saved::read(&state_file).contains_key("pageReviews"));
+
+    std::fs::remove_dir_all(dir).ok();
+}

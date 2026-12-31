@@ -133,6 +133,16 @@ pub(crate) fn reveal_slot_comment(app: &mut App, review_key: &str, comment_id: u
     true
 }
 
+/// Flushes locally typed edits on live HTML pages before `Pages::sync_tabs` can remove a closed tab's view.
+pub(crate) fn flush_live(app: &mut App) {
+    let ids: Vec<Target> = app[&WEB].live.keys().copied().collect();
+    for id in ids {
+        if id.exists(app) {
+            crate::comments::flush_target(app, id);
+        }
+    }
+}
+
 /// Reveals and flashes the HTML element matching `selector` on `path` (called when clicking a line in Chat).
 pub(crate) fn peek_selector(app: &mut App, id: Target, path: String, selector: String) {
     feedback_view::peek_selector(app, id, path, selector);

@@ -178,31 +178,19 @@ pub(crate) fn sync_target(app: &mut App, target: Target) {
 }
 
 /// Polls shared field ownership and recomputes places only on structure changes (never on every typed letter).
-pub fn poll(app: &mut App, id: PageId, now: f64, tx: &mut Tx) -> bool {
-    poll_target(app, Target::Page(id), now, tx)
+pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
+    poll_target(app, Target::Page(id), tx)
 }
 
-pub(crate) fn poll_target(app: &mut App, target: Target, now: f64, tx: &mut Tx) -> bool {
+pub(crate) fn poll_target(app: &mut App, target: Target, tx: &mut Tx) -> bool {
     let key = target.review_key(app).unwrap_or_default();
-    let outcome = match target {
-        Target::Page(_) => CommentBox::poll_throttled_in(
-            app,
-            &STORE,
-            &key,
-            now,
-            tx,
-            |app, delay| app[&STORE].work().after_ready(delay),
-            move |app| target.comments(app),
-            move |app| target.comments_mut(app),
-        ),
-        Target::Slot => CommentBox::poll_in(
-            app,
-            &STORE,
-            &key,
-            move |app| target.comments(app),
-            move |app| target.comments_mut(app),
-        ),
-    };
+    let outcome = CommentBox::poll_in(
+        app,
+        &STORE,
+        &key,
+        move |app| target.comments(app),
+        move |app| target.comments_mut(app),
+    );
     if outcome.structure_changed {
         sync_places_target(app, target);
     }

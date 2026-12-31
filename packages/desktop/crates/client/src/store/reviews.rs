@@ -81,10 +81,13 @@ pub(super) struct Reviews {
     /// Incremented whenever review structure or recipient changes (not on individual typed letters).
     pub(super) structure_turn: u64,
     pub(super) sent_turn: u64,
+    /// Incremented only when `keep_comment_words` updates active editor text.
+    pub(super) words_turn: u64,
     pub(super) next_mark_id: u64,
     pub(super) next_picture_seq: u64,
     pub(super) pictures_dir: Option<PathBuf>,
     pub(super) picture_bytes: HashMap<String, Arc<[u8]>>,
+    pub(super) restored_attention: HashSet<AskKey>,
 }
 
 fn is_unsent_writing(comment: &Comment) -> bool {
@@ -93,6 +96,18 @@ fn is_unsent_writing(comment: &Comment) -> bool {
         || comment
             .page()
             .is_some_and(|page| page.shape != PageShape::Point && comment.sent.is_none())
+}
+
+pub(super) fn path_project_id(path: &str) -> Option<&str> {
+    if let Some((before, _)) = path.rsplit_once("/artifacts/")
+        && let Some(id) = before.trim_end_matches('/').rsplit('/').next()
+        && !id.is_empty()
+    {
+        return Some(id);
+    }
+    path.rsplit_once("/projects/")
+        .and_then(|(_, after)| after.split('/').next())
+        .filter(|id| !id.is_empty())
 }
 
 fn file_project_id(file: &PanelFile) -> Option<&str> {
@@ -104,10 +119,7 @@ fn file_project_id(file: &PanelFile) -> Option<&str> {
             .next()
             .filter(|id| !id.is_empty());
     }
-    file.path
-        .rsplit_once("/artifacts/")
-        .and_then(|(before, _)| before.trim_end_matches('/').rsplit('/').next())
-        .filter(|id| !id.is_empty())
+    path_project_id(&file.path)
 }
 
 impl Store {
@@ -214,6 +226,7 @@ impl Store {
 
     /// Drops all Attention page comments kept for `ask` (on dismiss or after leaving a question closed elsewhere).
     pub fn clear_attention_comments(&mut self, ask: &AskKey) {
+        self.reviews.restored_attention.remove(ask);
         let prefix = format!("att\0{}\0{}\0", ask.0, ask.1);
         let keys: Vec<String> = self
             .reviews
@@ -245,6 +258,11 @@ impl Store {
     /// Another number each time a message of comments finishes sending.
     pub fn review_sent_turn(&self) -> u64 {
         self.reviews.sent_turn
+    }
+
+    /// Another number each time active comment editor words change while typing.
+    pub fn review_words_turn(&self) -> u64 {
+        self.reviews.words_turn
     }
 
     pub fn is_sending_comments(&self, key: &str) -> bool {
@@ -302,6 +320,7 @@ impl Store {
                     comment.text = words.into();
                 }
             });
+            self.reviews.words_turn += 1;
         }
     }
 
@@ -440,26 +459,31 @@ impl Store {
         }
     }
 
-    /// Finds the `(ProjectGroup, Option<ProjectMember>)` that owns `file` on `env`.
-    fn document_owner<'a>(
+    /// Finds the `(ProjectGroup, ProjectMember)` that owns `path` (or `project_id`) on `env` by longest containing
+    /// project or session worktree directory. When `require_env` is true, an unknown environment matches nothing.
+    pub(super) fn find_owner_on<'a>(
         &'a self,
-        file: &PanelFile,
+        path: &str,
+        project_id: Option<&str>,
         env: Option<&str>,
-    ) -> Option<(&'a ProjectGroup, Option<&'a ProjectMember>)> {
+        require_env: bool,
+    ) -> Option<(&'a ProjectGroup, &'a ProjectMember)> {
+        if require_env && env.is_none() {
+            return None;
+        }
         let on_env = |member: &ProjectMember| env.is_none_or(|id| member.place.environment_id == id);
         let groups = || self.group().into_iter().chain(self.groups.iter());
-        if let Some(project_id) = file_project_id(file) {
+        if let Some(project_id) = project_id {
             for group in groups() {
                 if let Some(member) = group
                     .members
                     .iter()
                     .find(|member| on_env(member) && member.project.id() == project_id)
                 {
-                    return Some((group, Some(member)));
+                    return Some((group, member));
                 }
             }
         }
-        // Match by longest containing project directory or session worktree directory on `env`.
         let mut best: Option<(usize, &'a ProjectGroup, &'a ProjectMember)> = None;
         for group in groups() {
             for member in group.members.iter().filter(|member| on_env(member)) {
@@ -471,20 +495,29 @@ impl Store {
                         dirs.push(session.session.directory.as_str());
                     }
                 }
-                if let Some(dir) = holding(dirs, &file.path)
+                if let Some(dir) = holding(dirs, path)
                     && best.is_none_or(|(len, ..)| dir.len() > len)
                 {
                     best = Some((dir.len(), group, member));
                 }
             }
         }
-        if let Some((_, group, member)) = best {
+        best.map(|(_, group, member)| (group, member))
+    }
+
+    /// Finds the `(ProjectGroup, Option<ProjectMember>)` that owns `file` on `env`.
+    fn document_owner<'a>(
+        &'a self,
+        file: &PanelFile,
+        env: Option<&str>,
+    ) -> Option<(&'a ProjectGroup, Option<&'a ProjectMember>)> {
+        if let Some((group, member)) = self.find_owner_on(&file.path, file_project_id(file), env, false) {
             return Some((group, Some(member)));
         }
         Some((self.group()?, None))
     }
 
-    fn environment_for(&self, machine: Option<&str>) -> Option<&str> {
+    pub(super) fn environment_for(&self, machine: Option<&str>) -> Option<&str> {
         match machine {
             None => self.snapshot.state.local_environment_id.as_deref(),
             Some(machine) => self

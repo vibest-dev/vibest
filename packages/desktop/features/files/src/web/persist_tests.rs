@@ -171,7 +171,7 @@ async fn open_restored_tab(
         until(&woken, || {
             t += 1.0 / 60.0;
             rt.frame(t);
-            let page_id = rt.state[&crate::PAGE].ids().next();
+            let page_id = rt.state[&crate::PAGE].visible().next();
             if let Some(pid) = page_id {
                 let target = Target::Page(pid);
                 if target.file(&rt.state).is_some() {
@@ -183,7 +183,7 @@ async fn open_restored_tab(
         })
         .await;
         step(&mut rt, &mut t);
-        let pid = rt.state[&crate::PAGE].ids().next().expect("file page mounted");
+        let pid = rt.state[&crate::PAGE].visible().next().expect("file page mounted");
         return (rt, woken, file, Target::Page(pid));
     }
 
@@ -264,8 +264,7 @@ async fn restored_page_comments_shapes_and_pictures_survive_restart_and_send_wit
     })
     .await;
 
-    crate::keep_unsent(&mut rt1.state);
-    let mut keeper1 = Keeper::new(state_file.clone(), false);
+    let mut keeper1 = Keeper::new(state_file.clone(), false, &Saved::new());
     keeper1.write(&rt1.state[&STORE], &place);
 
     let saved_files: Vec<String> = rt1.state[&STORE]
@@ -330,7 +329,7 @@ async fn restored_page_comments_shapes_and_pictures_survive_restart_and_send_wit
     );
 
     // Removing mark #1 deletes its PNG while keeping mark #2 and its PNG intact.
-    let mut keeper2 = Keeper::new(state_file.clone(), false);
+    let mut keeper2 = Keeper::new(state_file.clone(), false, &saved::read(&state_file));
     rt2.state[&STORE].remove_comment(&key, review2.comments[0].id);
     step(&mut rt2, &mut t2);
     keeper2.write(&rt2.state[&STORE], &place);

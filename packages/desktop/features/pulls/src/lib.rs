@@ -198,35 +198,8 @@ fn cached_watch(app: &mut App, id: PageId, item: Option<&PanelItem>) -> PullsWat
     watch
 }
 
-/// Flushes any locally typed comment edits on open pull requests into `Store` (on focus loss or quit).
-pub fn keep_unsent(app: &mut App) {
-    let ids: Vec<PageId> = app[&PULLS].ids().collect();
-    for id in ids {
-        CommentBox::flush_in(
-            app,
-            &STORE,
-            move |app| &app[&PULLS][id].comments,
-            move |app| &mut app[&PULLS][id].comments,
-        );
-    }
-}
-
-/// Whether all open pull-request comment editors have flushed typed edits to `Store`.
-pub fn ready(app: &App) -> bool {
-    let store = &app[&STORE];
-    app[&PULLS].ids().all(|id| app[&PULLS][id].comments.is_settled(store))
-}
-
-fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
+fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
-    for id in app[&PULLS].closing(&app[&STORE], app.version(&STORE)) {
-        CommentBox::flush_in(
-            app,
-            &STORE,
-            move |app| &app[&PULLS][id].comments,
-            move |app| &mut app[&PULLS][id].comments,
-        );
-    }
     for id in Pages::sync_for(app, &PULLS, PanelTab::Prs, shows_pulls) {
         let item = app[&PULLS].shown(id).cloned();
         let watch = cached_watch(app, id, item.as_ref());
@@ -247,7 +220,7 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
             }
             changed = true;
         }
-        changed |= comments::poll(app, id, now, tx);
+        changed |= comments::poll(app, id, tx);
     }
     changed |= standalone::poll(app, tx);
     changed

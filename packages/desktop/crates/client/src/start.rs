@@ -258,11 +258,12 @@ fn open(parts: Parts, configure: impl FnOnce(&mut Store, &mut Files)) -> Started
     store.follow_asks(asks);
     configure(&mut store, &mut files);
     store.set_pictures_dir(state.as_deref().map(saved::pictures_dir));
+    let keeper = state.map(|file| saved::Keeper::new(file, back_up, &saved));
     store.restore(saved);
     Started {
         store,
         place,
-        keeper: state.map(|file| saved::Keeper::new(file, back_up)),
+        keeper,
         files,
         start_vibest,
         update_vibest,

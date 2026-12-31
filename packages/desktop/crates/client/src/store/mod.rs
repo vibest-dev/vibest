@@ -553,6 +553,7 @@ impl Store {
         let live = self.live_sessions(&mut numbers);
         self.numbers = numbers;
         self.drop_archived();
+        self.drop_closed_restored_attention();
         let changes = self.inventory.prune(&live);
         self.track(changes);
         self.last_agent

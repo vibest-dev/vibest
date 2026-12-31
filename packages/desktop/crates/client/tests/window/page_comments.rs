@@ -386,7 +386,7 @@ async fn older_client_reading_and_writing_new_state_json_keeps_page_reviews_and_
     page_only.text = "Half-written draft.".into();
     before.write_comment(&page_key, page_only);
 
-    let mut keeper = Keeper::new(state_file.clone(), false);
+    let mut keeper = Keeper::new(state_file.clone(), false, &Saved::new());
     keeper.write(&before, &place);
     assert!(pics_dir.join(&pic_name).exists());
 
@@ -469,7 +469,7 @@ async fn page_pictures_are_written_only_for_kept_comments_and_deleted_on_replace
         path: "/work/site/index.html".into(),
         ..PanelFile::default()
     });
-    let mut keeper = Keeper::new(state_file.clone(), false);
+    let mut keeper = Keeper::new(state_file.clone(), false, &Saved::new());
 
     // 1. Clicking a part without typing writes neither `"pageReviews"` nor any PNG file.
     let m1 = store.next_mark_id();
@@ -645,7 +645,7 @@ async fn archiving_session_or_project_drops_unsent_comments_and_pictures_while_s
         .unwrap();
     before.keep_writing_comment(&key_b);
 
-    let mut keeper = Keeper::new(state_file.clone(), false);
+    let mut keeper = Keeper::new(state_file.clone(), false, &Saved::new());
     keeper.write(&before, &place);
     assert!(pics_dir.join(&pic_a).exists());
     assert!(pics_dir.join(&pic_b).exists());
@@ -678,7 +678,7 @@ async fn archiving_session_or_project_drops_unsent_comments_and_pictures_while_s
         s.restore(saved::read(&state_file));
         (s, woken)
     };
-    let mut keeper_after = Keeper::new(state_file.clone(), false);
+    let mut keeper_after = Keeper::new(state_file.clone(), false, &saved::read(&state_file));
     until(&woken_fresh, || {
         fresh.poll();
         fresh.is_archived(ENV, HELPER_A) && fresh.review(&key_a).is_none()
@@ -697,6 +697,81 @@ async fn archiving_session_or_project_drops_unsent_comments_and_pictures_while_s
     assert!(fresh.review(&key_b).is_none());
     assert!(!pics_dir.join(&pic_b).exists());
     assert!(!saved::read(&state_file).contains_key("pageReviews"));
+
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[tokio::test]
+async fn archiving_a_project_leaves_same_path_comments_on_another_computer_untouched() {
+    let mut machines = fixture("machines");
+    for step in machines["steps"].as_array_mut().unwrap() {
+        let Some(lists) = step.get_mut("lists") else { continue };
+        let env = lists["environmentId"].as_str().unwrap().to_owned();
+        for proj in lists["projects"].as_array_mut().unwrap() {
+            if env == "00000000-0000-4000-8000-000000000001" && proj["projectId"] == "prj_000000000003FixtureFixture" {
+                proj["directory"] = json!("/work");
+            }
+            if env == "00000000-0000-4000-8000-000000000002" && proj["projectId"] == "prj_000000000006FixtureFixture" {
+                proj["directory"] = json!("/work/site");
+            }
+        }
+    }
+    let dir = temp_state_dir("cross-machine-archive");
+    let state_file = dir.join("state.json");
+    let pics_dir = saved::pictures_dir(&state_file);
+    let place = default_place();
+
+    let vibestd = FakeVibestd::from_state_fixture(&machines);
+    let (mut store, woken) = store_running(&vibestd, Exec::fake(|_| Output::default())).await;
+    store.set_pictures_dir(Some(pics_dir.clone()));
+    let local_project = ProjectKey::repository("github.com/me/vibest");
+    let remote_project = ProjectKey::repository("h/tool");
+    until(&woken, || {
+        store.poll();
+        store.group_of(&local_project).is_some() && store.group_of(&remote_project).is_some()
+    })
+    .await;
+    let remote_machine = store.group_of(&remote_project).unwrap().members[0]
+        .place
+        .machine
+        .clone()
+        .expect("remote machine label");
+
+    let local_key = doc_review_key(&PanelFile {
+        on: None,
+        path: "/work/site/index.html".into(),
+        ..PanelFile::default()
+    });
+    let remote_key = doc_review_key(&PanelFile {
+        on: Some(remote_machine),
+        path: "/work/site/index.html".into(),
+        ..PanelFile::default()
+    });
+    let rect = PageRect::from_array([0.0, 0.0, 100.0, 30.0]);
+    let zero = PagePoint::new(0.0, 0.0);
+    let size = PagePoint::new(800.0, 600.0);
+    let add_pic = |store: &mut vibest_client::store::Store, key: &str, id: u64, note: &str, bytes: &[u8]| {
+        let mut c = Comment::on_page("index.html".into(), id, [10.0, 10.0]);
+        c.text = note.into();
+        store.write_comment(key, c);
+        let pic = store
+            .set_page_picture(key, id, rect, zero, size, false, Arc::from(bytes))
+            .unwrap();
+        store.keep_writing_comment(key);
+        pic
+    };
+    let local_pic = add_pic(&mut store, &local_key, 1, "Local note", b"png-local");
+    let remote_pic = add_pic(&mut store, &remote_key, 2, "Remote note", b"png-remote");
+
+    let mut keeper = Keeper::new(state_file.clone(), false, &Saved::new());
+    keeper.write(&store, &place);
+    assert!(pics_dir.join(&local_pic).exists() && pics_dir.join(&remote_pic).exists());
+
+    // Archiving local `/work` deletes only local `/work/site/index.html`, leaving the remote machine's file.
+    store.project_archived(&local_project);
+    keeper.write(&store, &place);
+    assert!(store.review(&local_key).is_none() && !pics_dir.join(&local_pic).exists());
+    assert!(store.review(&remote_key).is_some() && pics_dir.join(&remote_pic).exists());
 
     std::fs::remove_dir_all(dir).ok();
 }

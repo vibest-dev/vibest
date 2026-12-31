@@ -401,9 +401,10 @@ comments on it with Enter — with no separate Send in the comment field or mark
 Comments on a web page belong to its address without its `#fragment` and reappear when navigating to another page and
 back. The floating answer card shows the total count ("2 comments") beside its first words, both folded and unfolded;
 pressing it lists all kept comments across every page opened for that question, pressing one jumps to its page and
-place, and its cross removes it. Pressing any answer button sends all kept comments once below the button's own message
-as text (file and line for project files, or the web address for web pages, with element, quoted words and remark,
-without pictures), and Dismiss asks once before dropping kept comments.
+place, and its cross removes it. Pressing any answer button sends all kept comments once below the button's own message as text (file and line for
+project files, or the web address for web pages, with element, quoted words and remark, without pictures), and Dismiss
+asks once before dropping kept comments. Kept comments on pages opened from a question outlive a restart too, and go
+when the question is answered, dismissed, or no longer open.
 
 An agent you started waits when it asks you something and when it failed, one that an agent started only while it asks. One
 that has an open item and asks a question too stands there with both. The number beside Attention in the sidebar stands on

@@ -6,13 +6,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::json;
+use vibest_api::types::AttentionInfoResolvedAt;
 use vibest_state::comments::{Comment, PagePicture, PagePoint, PageRect, Review};
-use vibest_state::identity::RowId;
+use vibest_state::identity::{ProjectKey, RowId};
+use vibest_state::model::environment_down;
 use vibest_state::session_archive::is_archived;
-use vibest_state::worktrees::holding;
+use vibest_state::watch::List;
 
-use super::Store;
-use super::reviews::{PAGE_REVIEWS, REVIEWS, Reviews};
+use super::reviews::{PAGE_REVIEWS, REVIEWS, Reviews, parse_attention_review_key, path_project_id};
+use super::{AskKey, Store};
 use crate::saved::{self, Saved};
 use crate::work::Job;
 
@@ -25,14 +27,12 @@ impl Reviews {
     pub(super) fn restore(&mut self, saved: &mut Saved) {
         self.by_key.clear();
         self.picture_bytes.clear();
+        self.restored_attention.clear();
         if let Some(by_key) = saved::take::<BTreeMap<String, Review>>(saved, REVIEWS) {
             self.by_key = by_key;
         }
         if let Some(page_by_key) = saved::take::<BTreeMap<String, Review>>(saved, PAGE_REVIEWS) {
             for (key, review) in page_by_key {
-                if key.starts_with("att\0") {
-                    continue;
-                }
                 let page_review = review.only_page_comments();
                 if page_review.is_empty() {
                     continue;
@@ -43,6 +43,11 @@ impl Reviews {
                         self.by_key.insert(key, page_review);
                     }
                 }
+            }
+        }
+        for key in self.by_key.keys() {
+            if let Some((env_id, ask_id, _, _)) = parse_attention_review_key(key) {
+                self.restored_attention.insert((env_id.to_owned(), ask_id.to_owned()));
             }
         }
         let max_mark = self
@@ -62,9 +67,6 @@ impl Reviews {
         let mut non_page: BTreeMap<&String, Review> = BTreeMap::new();
         let mut page_only: BTreeMap<&String, Review> = BTreeMap::new();
         for (key, review) in &self.by_key {
-            if key.starts_with("att\0") {
-                continue;
-            }
             let kept = review.without_page_comments();
             if !kept.is_empty() {
                 non_page.insert(key, kept);
@@ -241,48 +243,102 @@ impl Store {
         }
     }
 
-    /// Drops reviews (and their pictures) belonging to an archived project or any of its sessions.
-    pub(super) fn drop_project_reviews(&mut self, removed_rows: &[RowId], dirs: &[String], project_ids: &[String]) {
-        let dir_refs: Vec<&str> = dirs.iter().map(String::as_str).collect();
-        let mut changed = false;
+    /// Drops reviews (and their pictures) owned by an archived project on its environments or by any of its sessions.
+    pub(super) fn drop_project_reviews(&mut self, project: &ProjectKey, removed_rows: &[RowId]) {
+        let to_drop: Vec<String> = self
+            .reviews
+            .by_key
+            .iter()
+            .filter_map(|(key, review)| {
+                if key.starts_with("att\0") || review.is_empty() {
+                    return None;
+                }
+                let owner_removed = review
+                    .agent
+                    .as_ref()
+                    .or(review.session.as_ref())
+                    .is_some_and(|row| removed_rows.contains(row));
+                let owned_by_project = if let Some(rest) = key.strip_prefix("doc\0")
+                    && let Some((machine, path)) = rest.split_once('\0')
+                {
+                    let env = self.environment_for((!machine.is_empty()).then_some(machine));
+                    self.find_owner_on(path, path_project_id(path), env, true)
+                        .is_some_and(|(group, _)| &group.key == project)
+                } else if let Some(rest) = key.strip_prefix("pull\0") {
+                    let repo = rest.split('#').next().unwrap_or(rest);
+                    matches!(
+                        project,
+                        ProjectKey::Repositories { repositories } if repositories.iter().any(|each| each == repo)
+                    )
+                } else if let Some((machine, branch_key)) = key.split_once(':') {
+                    let env = self.environment_for((!machine.is_empty()).then_some(machine));
+                    let repo_path = branch_key.split(':').next().unwrap_or(branch_key);
+                    self.find_owner_on(repo_path, None, env, true)
+                        .is_some_and(|(group, _)| &group.key == project)
+                } else {
+                    false
+                };
+                (owner_removed || owned_by_project).then(|| key.clone())
+            })
+            .collect();
+        if to_drop.is_empty() {
+            return;
+        }
         let mut turned = false;
-        for (key, review) in &mut self.reviews.by_key {
-            if key.starts_with("att\0") {
-                continue;
-            }
-            let owner_removed = review
-                .agent
-                .as_ref()
-                .or(review.session.as_ref())
-                .is_some_and(|row| removed_rows.contains(row));
-            let path_matches = if let Some(rest) = key.strip_prefix("doc\0")
-                && let Some((_, path)) = rest.split_once('\0')
+        for key in to_drop {
+            if self
+                .reviews
+                .by_key
+                .remove(&key)
+                .is_some_and(|review| review.writing.is_some())
             {
-                holding(dir_refs.iter().copied(), path).is_some()
-                    || project_ids.iter().any(|id| path.contains(&format!("/projects/{id}/")))
-            } else if let Some((_, branch_key)) = key.split_once(':') {
-                let branch_path = branch_key.split(':').next().unwrap_or(branch_key);
-                holding(dir_refs.iter().copied(), branch_path).is_some()
-            } else {
-                false
-            };
-            if owner_removed || path_matches {
-                if review.writing.is_some() {
-                    turned = true;
-                }
-                if !review.is_empty() {
-                    *review = Review::default();
-                    changed = true;
-                }
+                turned = true;
             }
         }
-        if changed {
-            self.reviews.by_key.retain(|_, review| !review.is_empty());
-            self.reviews.prune_picture_bytes();
-            if turned {
-                self.reviews.turn += 1;
+        self.reviews.prune_picture_bytes();
+        if turned {
+            self.reviews.turn += 1;
+        }
+        self.reviews.structure_turn += 1;
+    }
+
+    /// Drops restored Attention comments whose question is no longer open once that environment's list has loaded.
+    pub(super) fn drop_closed_restored_attention(&mut self) {
+        if self.reviews.restored_attention.is_empty() {
+            return;
+        }
+        let state = &self.snapshot.state;
+        let loaded = |env_id: &str, list: List| matches!(state.lists.get(&(env_id.to_owned(), list)), Some(Ok(())));
+        let mut checked: Vec<AskKey> = vec![];
+        let mut closed: Vec<AskKey> = vec![];
+        for ask in &self.reviews.restored_attention {
+            let (env_id, ask_id) = ask;
+            if environment_down(state, env_id).is_some() || !loaded(env_id, List::Attention) {
+                continue;
             }
-            self.reviews.structure_turn += 1;
+            if !ask_id.starts_with("att_") && !loaded(env_id, List::Sessions) {
+                continue;
+            }
+            checked.push(ask.clone());
+            let still_open = if ask_id.starts_with("att_") {
+                self.snapshot.attention.get(env_id).is_some_and(|list| {
+                    list.iter().any(|info| {
+                        info.attention_id.as_str() == ask_id.as_str()
+                            && matches!(info.resolved_at, AttentionInfoResolvedAt::Null)
+                    })
+                })
+            } else {
+                state.sessions.iter().any(|session| session.is(env_id, ask_id))
+            };
+            if !still_open {
+                closed.push(ask.clone());
+            }
+        }
+        for ask in checked {
+            self.reviews.restored_attention.remove(&ask);
+        }
+        for ask in closed {
+            self.clear_attention_comments(&ask);
         }
     }
 }

@@ -125,30 +125,12 @@ fn decode(app: &mut App) -> bool {
     arriving.is_ready()
 }
 
-/// Flushes any locally typed comment edits on Changes into `Store` (on focus loss or quit).
-pub fn keep_unsent(app: &mut App) {
-    CommentBox::flush_in(
-        app,
-        &STORE,
-        |app| &app[&CHANGES].comments,
-        |app| &mut app[&CHANGES].comments,
-    );
-}
-
-/// Whether Changes has no un-flushed typed comment edits waiting for `Store`.
-pub fn ready(app: &App) -> bool {
-    app[&CHANGES].comments.is_settled(&app[&STORE])
-}
-
-fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
+fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let key = app[&CHANGES].page.review_key().to_string();
-    let outcome = CommentBox::poll_throttled_in(
+    let outcome = CommentBox::poll_in(
         app,
         &STORE,
         &key,
-        now,
-        tx,
-        |app, delay| app[&STORE].work().after_ready(delay),
         |app| &app[&CHANGES].comments,
         |app| &mut app[&CHANGES].comments,
     );
