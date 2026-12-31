@@ -203,7 +203,9 @@ export function ProjectScreen({ projectId, environmentId }: { projectId: string;
           <StaleBanner environmentId={member.environmentId} key={member.environmentId} />
         ))}
         <View style={styles.head}>
-          <ProjectMark name={group.label} size={TILE_LG} />
+          <View style={styles.markSlot}>
+            <ProjectMark name={group.label} size={TILE_LG} />
+          </View>
           <View style={styles.fill}>
             <Txt accessibilityRole="header" kind="title" numberOfLines={2}>
               {group.label}
@@ -223,5 +225,6 @@ export function ProjectScreen({ projectId, environmentId }: { projectId: string;
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   head: { flexDirection: "row", alignItems: "center", gap: space.md, paddingHorizontal: space.xs },
+  markSlot: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   dot: { width: 28, alignItems: "center" },
 })

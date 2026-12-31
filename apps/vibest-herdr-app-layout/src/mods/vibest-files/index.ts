@@ -25,7 +25,6 @@ import { emptyState, iconPlace, segmentedControl } from "../../shared/card.ts"
 import { openFileToolbarContextMenu, openFileTreeContextMenu } from "../../shared/context-menu.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { type DocCommentContext, DocViewer } from "../../shared/doc-viewer.ts"
-import { fileGlyph } from "../../shared/file-badge.ts"
 import { isMarkdown } from "../../shared/file-editor.ts"
 import { searchContents } from "../../shared/git-search.ts"
 import { CHROME_ICON, icon, iconButton, INLINE_ICON, inlineIconButton } from "../../shared/icon-button.ts"
@@ -57,6 +56,7 @@ import {
   panelDivider,
   RADIUS,
 } from "../../shared/tokens.ts"
+import { fileTile, TILE_SM } from "../../shared/tool-tile.ts"
 import { Folder, REFRESH_MS } from "./folder.ts"
 import { hitRow, hitRows, pathRow, type Found, type SearchRow, searchKey, takesMark } from "./hit-rows.ts"
 import { TREE_ROW_H, type TreeRow } from "./rows.ts"
@@ -356,7 +356,7 @@ export default class Files extends View {
                 .flex_none()
                 .text_color(muted ? t.dim : t.muted),
             )
-          : fileGlyph(t, name),
+          : iconPlace(fileTile(name, TILE_SM)),
       )
       .child(div().flex_1().min_w(0).truncate().child(name))
       .when(Boolean(mark), (el) =>
@@ -424,7 +424,7 @@ export default class Files extends View {
       .rounded(RADIUS)
       .cursor_pointer()
       .tooltip(relPath)
-      .child(fileGlyph(t, relPath))
+      .child(iconPlace(fileTile(relPath, TILE_SM)))
       .child(div().flex_none().child(fileName(relPath)))
       .when(parent !== "", (el) =>
         el.child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.muted).child(parent)),
@@ -445,7 +445,7 @@ export default class Files extends View {
   resultRow(t: Theme, row: SearchRow): Element {
     if (row.kind === "hit") return hitRow(t, row.hit, row.at)
 
-    return row.kind === "path" ? pathRow(t, row.path) : this.fileRow(t, row.path)
+    return row.kind === "path" ? pathRow(row.path) : this.fileRow(t, row.path)
   }
 
   found(t: Theme, shown: PanelFile | null): Element {
@@ -665,7 +665,7 @@ export default class Files extends View {
                 .cursor_pointer()
                 .hover((s) => s.bg(t.hover))
                 .on_click(() => showPanelFile(folder.file(item.full)))
-                .child(fileGlyph(t, item.rel))
+                .child(iconPlace(fileTile(item.rel, TILE_SM)))
                 .child(div().min_w(0).truncate().text_color(t.foreground).child(fileName(item.rel)))
                 .when(parent !== "", (el) =>
                   el.child(div().flex_1().min_w(0).truncate().text_size(META).text_color(t.muted).child(parent)),

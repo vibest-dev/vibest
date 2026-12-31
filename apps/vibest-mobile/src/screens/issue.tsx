@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { cardOf, useDisconnected, useGroup } from "@vibest/app-api/project-data"
 import { issueKey, issuesKey } from "@vibest/app-api/queries"
+import { githubPull } from "@vibest/state/github-pull"
+import { artifactRelPath, isHttpUrl } from "@vibest/state/panel-data"
 import { ISSUE_ORDER, issueLabel, type VibestIssueStatus } from "@vibest/state/project-focus"
 import { sameSession } from "@vibest/state/vibest-model"
 import { useNavigation, useRouter } from "expo-router"
@@ -9,7 +11,8 @@ import { useEffect, useState } from "react"
 import { StyleSheet, View } from "react-native"
 
 import { AgentRow } from "../agent-row.tsx"
-import { FileTile, StatusDot, TILE_SM } from "../marks.tsx"
+import { thingForFile, type ThingId } from "../icons.ts"
+import { StatusDot, ThingTile, TILE_SM } from "../marks.tsx"
 import { Nothing } from "../nothing.tsx"
 import { useNow } from "../now.ts"
 import { useRefresh } from "../refresh.ts"
@@ -30,6 +33,16 @@ import {
 } from "../ui.tsx"
 import { useLineText } from "../use-home.ts"
 import { ISSUE_TONE } from "./project.tsx"
+
+const artifactThing = (reference: string): ThingId => {
+  const rel = artifactRelPath(reference)
+
+  if (rel !== null) return thingForFile(rel)
+
+  if (githubPull(reference) !== null) return "pull-request-open"
+
+  return isHttpUrl(reference) ? "page" : thingForFile(reference)
+}
 
 function StatusMark({ status }: { status: VibestIssueStatus }) {
   return (
@@ -154,9 +167,10 @@ export function IssueScreen({
               key={artifact}
               leading={
                 <RowMark>
-                  <FileTile path={artifact} size={TILE_SM} />
+                  <ThingTile id={artifactThing(artifact)} size={TILE_SM} />
                 </RowMark>
               }
+              testID={`issue-link-${artifact}`}
               title={artifact}
             />
           ))}

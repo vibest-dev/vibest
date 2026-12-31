@@ -11,7 +11,7 @@ use vibest_state::model::locale_compare;
 use vibest_ui::changed::status_letter;
 use vibest_ui::drag::draggable;
 use vibest_ui::icons;
-use vibest_ui::parts::{empty_state, faded, file_glyph, file_words, list_row};
+use vibest_ui::parts::{empty_state, faded, file_in_icon_place, file_words, list_row};
 use vibest_ui::style::{EDGE, INLINE_GAP, LIST_ROW_PADDING, SIZE_ICON, TEXT_SM_MEDIUM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
@@ -48,7 +48,7 @@ pub fn view(files: &Files, k: &Kit, p: &Palette) -> (El, bool) {
             .key(format!("changed-{path}"))
             .label(*path)
             .focusable(true)
-            .child(file_glyph(path, p))
+            .child(file_in_icon_place(path, k))
             .children(file_words(path, p))
             .child(status_letter(*status, p))
             .on_press(move |app: &mut App| open_file(app, file.clone()))

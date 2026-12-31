@@ -157,10 +157,6 @@ it("has valid entries and no duplicate pictures or file rules within a list", ()
       `actions.${action.name} must define both ios and android or neither`,
     ).toBe(true)
 
-    if (action.iosSelected !== undefined) {
-      expect(action.ios, `actions.${action.name}.ios_selected requires ios`).toBeDefined()
-    }
-
     if (!RESERVED_ACTION_SOURCES.has(action.hugeicon)) {
       const prior = seenActionHugeicons.get(action.hugeicon)
 

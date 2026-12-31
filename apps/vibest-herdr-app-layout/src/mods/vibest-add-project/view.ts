@@ -40,12 +40,13 @@ import {
   RADIUS_SMALL,
   ROW_HEIGHT,
 } from "../../shared/tokens.ts"
+import { TILE_SM } from "../../shared/tool-tile.ts"
 import { HOST_MENU_CLOSE_ACTION, HOST_MENU_CONTEXT } from "./host-menu.ts"
 
 const TREE_INDENT = 16
 const CHEVRON_BOX = 16
 const ROW_PAD_X = 8
-const TILE_SIZE = 16
+const MARK_SLOT = 16
 const INPUT_HEIGHT = BUTTON_HEIGHT
 const HOST_MAX_W = 240
 const HOST_MENU_WIDTH = 280
@@ -293,7 +294,7 @@ const dividerRow = (t: Theme, id: string): Element =>
 const trailingMark = (t: Theme, ui: AddProjectViewUi, row: ChooserRow): Element | null => {
   if (row.mark === "repository") {
     return h_flex()
-      .size(TILE_SIZE)
+      .size(MARK_SLOT)
       .flex_none()
       .items_center()
       .justify_center()
@@ -305,11 +306,11 @@ const trailingMark = (t: Theme, ui: AddProjectViewUi, row: ChooserRow): Element 
     const group = ui.projectGroupAt(row.path)
 
     const badge = group
-      ? ui.tiles.tile(group, null, t.background, undefined, TILE_SIZE)
-      : appTile(chosenMark(row.name, undefined), null, null, t.background, undefined, TILE_SIZE)
+      ? ui.tiles.tile(group, null, t.background, undefined, TILE_SM)
+      : appTile(chosenMark(row.name, undefined), null, null, t.background, undefined, TILE_SM)
 
     return h_flex()
-      .size(TILE_SIZE)
+      .size(MARK_SLOT)
       .flex_none()
       .items_center()
       .justify_center()

@@ -18,7 +18,6 @@ import { radius, type ToneName, type, useTheme } from "./theme.ts"
 const CORNER = 0.28
 const GLYPH = 0.6
 
-export const TILE_XS = 14
 export const TILE_SM = 18
 export const TILE_LG = 36
 
@@ -93,7 +92,7 @@ export function ThingTile({ id, size = TILE_SM }: { id: ThingId; size?: number }
   const xml = useMemo(() => scopedXml(thing.svg, thing.ink, scope), [thing.svg, thing.ink, scope])
 
   return (
-    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID={`tile-${id}`}>
       <Tile color={thing.tile} size={size}>
         <SvgXml color={thing.ink} height={side} width={side} xml={xml} />
       </Tile>
@@ -107,13 +106,29 @@ export function FileTile({ path, size = TILE_SM }: { path: string; size?: number
 
 export function HarnessIcon({ harness, size = TILE_LG, tone }: { harness: string; size?: number; tone?: ToneName }) {
   const theme = useTheme()
+  const compact = size <= TILE_SM
+  const dot = compact ? 6 : 9
+  const badge = compact ? 10 : 15
+  const offset = compact ? -3 : -4
 
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <ThingTile id={harnessThingId(harness)} size={size} />
       {tone === undefined || tone === "idle" ? null : (
-        <View style={[styles.corner, { backgroundColor: theme.card }]}>
-          <StatusDot size={9} tone={tone} />
+        <View
+          style={[
+            styles.corner,
+            {
+              backgroundColor: theme.card,
+              width: badge,
+              height: badge,
+              borderRadius: badge / 2,
+              right: offset,
+              bottom: offset,
+            },
+          ]}
+        >
+          <StatusDot size={dot} tone={tone} />
         </View>
       )}
     </View>
@@ -203,11 +218,6 @@ const styles = StyleSheet.create({
   },
   corner: {
     position: "absolute",
-    right: -4,
-    bottom: -4,
-    width: 15,
-    height: 15,
-    borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
   },

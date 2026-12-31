@@ -2,8 +2,6 @@ import type { SymbolViewProps } from "expo-symbols"
 
 export type SystemIcon = SymbolViewProps["name"]
 
-export type IosSymbol = Extract<SystemIcon, string>
-
 export const ACTION_ICONS = {
   archive: { ios: "archivebox", android: "archive", web: "archive" },
   "arrow-down": { ios: "arrow.down", android: "arrow_downward", web: "arrow_downward" },
@@ -70,13 +68,6 @@ export const ACTION_ICONS = {
 } as const satisfies Record<string, SystemIcon>
 
 export type ActionIcon = keyof typeof ACTION_ICONS
-
-export const ACTION_IOS_SELECTED = {
-  attention: "bell.fill",
-  automation: "gearshape.2.fill",
-  folder: "folder.fill",
-  "message-square": "bubble.left.and.bubble.right.fill",
-} as const satisfies Partial<Record<ActionIcon, IosSymbol>>
 
 export interface ThingIcon {
   readonly label: string
@@ -557,7 +548,7 @@ export const THINGS = {
 
 export type ThingId = keyof typeof THINGS
 
-export const HARNESSES = [
+export const HARNESSES: readonly ThingId[] = [
   "claude",
   "codex",
   "grok",
@@ -574,7 +565,7 @@ export const HARNESSES = [
   "qoder",
   "crush",
   "shell",
-] as const satisfies readonly ThingId[]
+]
 
 const FILE_NAMES = new Map<string, ThingId>([
   [".zshrc", "bash"],

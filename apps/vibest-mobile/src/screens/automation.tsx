@@ -44,7 +44,7 @@ import { Markdown } from "../chat/markdown.tsx"
 import { useDemoExit } from "../demo-mark.tsx"
 import { HeaderActions } from "../header-actions"
 import { useRowLink } from "../list-place.ts"
-import { ProjectMark, StatusPill } from "../marks.tsx"
+import { ProjectMark, StatusPill, TILE_SM } from "../marks.tsx"
 import { Nothing } from "../nothing.tsx"
 import { useNow } from "../now.ts"
 import { useRefresh } from "../refresh.ts"
@@ -128,7 +128,11 @@ function AutomationRow({
       {...link}
       chevron
       label={item.name}
-      leading={<ProjectMark name={group?.label ?? ""} />}
+      leading={
+        <View style={styles.markSlot}>
+          <ProjectMark name={group?.label ?? ""} size={TILE_SM} />
+        </View>
+      }
       subtitle={`${triggerLabel(item.trigger)}\n${away ? project : `${automationNow(item, now, targetArchived)} · ${project}`}`}
       testID={`automation-${item.name}`}
       title={item.name}
@@ -414,6 +418,7 @@ export function AutomationDetail({ automationId, environmentId }: { automationId
 }
 
 const styles = StyleSheet.create({
+  markSlot: { width: 36, alignItems: "center", justifyContent: "center" },
   block: { paddingHorizontal: space.lg, paddingVertical: space.md },
   actionsWrap: { gap: space.sm },
   actions: { flexDirection: "row", gap: space.sm },

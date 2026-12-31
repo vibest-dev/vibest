@@ -1,6 +1,6 @@
-import { useLive } from "@vibest/app-api/context"
 import { noticeLine, type Said } from "@vibest/app-api/turns"
 import { oneLine } from "@vibest/state/attention"
+import { sessionKey } from "@vibest/state/vibest-model"
 import { useState } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
 
@@ -80,16 +80,11 @@ function OwnMessage({ said }: { said: Said }) {
 
 function AgentMessage({ said, from }: { said: Said; from: Extract<Said["from"], { readonly type: "session" }> }) {
   const theme = useTheme()
+  const { harnesses } = useChatPlace()
   const openAgent = useOpenAgent()
   const [open, setOpen] = useState(false)
   const long = linesOf(said.text) > OTHER_LINES
-
-  const harness = useLive(
-    (state) =>
-      state.sessions.find(
-        ({ session }) => session.environmentId === from.environmentId && session.sessionId === from.sessionId,
-      )?.session.harness,
-  )
+  const harness = harnesses.get(sessionKey(from)) ?? ""
 
   return (
     <View style={[styles.agent, { borderColor: theme.separator }]}>
@@ -102,7 +97,7 @@ function AgentMessage({ said, from }: { said: Said; from: Extract<Said["from"], 
         style={({ pressed }) => [styles.sender, pressed && IOS ? styles.pressed : null]}
       >
         <View style={styles.senderMark}>
-          <HarnessIcon harness={harness ?? ""} size={TILE_SM} />
+          <HarnessIcon harness={harness} size={TILE_SM} />
         </View>
         <Txt kind="label" numberOfLines={1} style={styles.title}>
           {from.title}

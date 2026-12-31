@@ -35,9 +35,9 @@ import { checking, exec, nextCommand, notify, panes, settings, terminals } from 
 
 import { AttentionView } from "../../shared/attention-view.ts"
 import { RecentListOpen } from "../../shared/beside.ts"
+import { iconPlace } from "../../shared/card.ts"
 import { readReviewWork, readWorkContext } from "../../shared/git-read.ts"
 import type { GitHubPlace } from "../../shared/github.ts"
-import { CHROME_ICON } from "../../shared/icon-button.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
   closeActivePanelTab,
@@ -56,6 +56,7 @@ import { ProjectTiles } from "../../shared/project-tile.ts"
 import { peekSession } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { PANEL_INSET, SECTION_GAP } from "../../shared/tokens.ts"
+import { TILE_SM } from "../../shared/tool-tile.ts"
 import {
   launch,
   markSeen,
@@ -520,7 +521,7 @@ export default class Agents extends View {
     )
 
     const theme = themeColors()
-    const projectTile = chosen ? this.tiles.tile(chosen.group, null, theme.raised, undefined, CHROME_ICON) : null
+    const projectTile = chosen ? iconPlace(this.tiles.tile(chosen.group, null, theme.raised, undefined, TILE_SM)) : null
 
     const changesTargetOf = (s: VibestSession) => {
       const place = changesMemberOf(s)

@@ -9,7 +9,7 @@ import { DRAFTS } from "./chat/drafts.ts"
 import { type AgentLine, firstLine, inboxOf } from "./home.ts"
 import { Icon } from "./icon.tsx"
 import { useRowLink } from "./list-place.ts"
-import { HarnessIcon, harnessName, TILE_LG, toneOf } from "./marks.tsx"
+import { HarnessIcon, harnessName, TILE_LG, TILE_SM, toneOf } from "./marks.tsx"
 import { agentHref } from "./routes.ts"
 import { space, type ToneName, useTheme } from "./theme.ts"
 import { RowPress, Txt } from "./ui.tsx"
@@ -140,7 +140,15 @@ export function AgentRow({
       }
       draft={draft}
       facts={facts}
-      icon={<HarnessIcon harness={harness} size={TILE_LG} tone={tone} />}
+      icon={
+        depth === 0 ? (
+          <HarnessIcon harness={harness} size={TILE_LG} tone={tone} />
+        ) : (
+          <View style={styles.helperSlot}>
+            <HarnessIcon harness={harness} size={TILE_SM} tone={tone} />
+          </View>
+        )
+      }
       now={now}
       state={old ? undefined : statusLabel(shown)}
       testID={`agent-${title}`}
@@ -152,6 +160,7 @@ export function AgentRow({
 }
 
 const styles = StyleSheet.create({
+  helperSlot: { width: 30, alignItems: "center", justifyContent: "center" },
   text: { flex: 1, gap: 2 },
   head: { flexDirection: "row", alignItems: "baseline", gap: space.sm },
   title: { flex: 1 },

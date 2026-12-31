@@ -179,9 +179,25 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
     })
   }, [agent, navigation])
 
+  const sessions = useLive((state) => state.sessions)
+
+  const harnesses = useMemo(
+    () => new Map(sessions.map(({ session }) => [sessionRefKey(session), session.harness])),
+    [sessions],
+  )
+
   const place = useMemo(
-    () => ({ environmentId, sessionId, directory, open, toggle, show: setShown, say: connected ? say : null }),
-    [connected, directory, environmentId, open, say, sessionId, toggle],
+    () => ({
+      environmentId,
+      sessionId,
+      directory,
+      harnesses,
+      open,
+      toggle,
+      show: setShown,
+      say: connected ? say : null,
+    }),
+    [connected, directory, environmentId, harnesses, open, say, sessionId, toggle],
   )
 
   const toEnd = useCallback(() => list.current?.toEnd(), [])

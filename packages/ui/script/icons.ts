@@ -10,7 +10,6 @@ export interface ActionEntry {
   readonly hugeicon: string
   readonly note: string | undefined
   readonly ios: string | undefined
-  readonly iosSelected: string | undefined
   readonly android: string | undefined
 }
 
@@ -134,7 +133,6 @@ export const parseIcons = (source: string): IconIndex => {
       hugeicon: scalarString(value, "hugeicon", context),
       note: optionalScalarString(value, "note", context),
       ios: optionalScalarString(value, "ios", context),
-      iosSelected: optionalScalarString(value, "ios_selected", context),
       android: optionalScalarString(value, "android", context),
     })
   }
@@ -309,10 +307,10 @@ const normalizeThingSvg = (raw: string) => {
   return `${withFill}${cleanedBody}`
 }
 
-export const thingSvgPath = (thing: ThingEntry): string =>
-  thing.mark.startsWith("program:")
-    ? `${ICONS_DIR}/programs/${thing.mark.slice("program:".length)}.svg`
-    : `${ICONS_DIR}/marks/${thing.name}.svg`
+export const thingMarkPath = (thing: ThingEntry): string =>
+  thing.mark.startsWith("program:") ? `programs/${thing.mark.slice("program:".length)}.svg` : `marks/${thing.name}.svg`
+
+export const thingSvgPath = (thing: ThingEntry): string => `${ICONS_DIR}/${thingMarkPath(thing)}`
 
 const formatTs = (root: string, file: string, source: string): string =>
   childProcess.execFileSync(path.join(root, "node_modules/.bin/oxfmt"), [`--stdin-filepath=${file}`], {
@@ -460,14 +458,15 @@ pub fn for_file(path: &str) -> &'static Row {
 const renderTsThings = (
   index: IconIndex,
   interfaceName: "ThingTile" | "ThingIcon",
+  harnesses: boolean,
   svgs?: ReadonlyMap<string, string>,
 ): string => {
   const entries = index.things.map((thing) => {
-    const props = [
-      `label: ${JSON.stringify(thing.label)}`,
-      `tile: ${JSON.stringify(thing.tile)}`,
-      `ink: ${JSON.stringify(thing.ink)}`,
-    ]
+    const props = [`label: ${JSON.stringify(thing.label)}`]
+
+    if (svgs === undefined) props.push(`mark: ${JSON.stringify(thingMarkPath(thing))}`)
+
+    props.push(`tile: ${JSON.stringify(thing.tile)}`, `ink: ${JSON.stringify(thing.ink)}`)
 
     if (thing.full) props.push("full: true")
 
@@ -484,8 +483,6 @@ const renderTsThings = (
     return `${JSON.stringify(thing.name)}: { ${props.join(", ")} },`
   })
 
-  const harnesses = index.things.flatMap((thing) => (thing.harness ? [JSON.stringify(thing.name)] : []))
-
   const namePairs = index.things.flatMap((thing) =>
     thing.names.map((name) => `[${JSON.stringify(name.toLowerCase())}, ${JSON.stringify(thing.name)}],`),
   )
@@ -494,11 +491,23 @@ const renderTsThings = (
     thing.extensions.map((ext) => `[${JSON.stringify(ext.toLowerCase())}, ${JSON.stringify(thing.name)}],`),
   )
 
+  const markField = svgs === undefined ? "readonly mark: string\n" : ""
   const svgField = svgs === undefined ? "" : "readonly svg: string\n"
+
+  const harnessDecl = harnesses
+    ? `\n\nexport const HARNESSES: readonly ThingId[] = [${index.things
+        .flatMap((thing) => (thing.harness ? [JSON.stringify(thing.name)] : []))
+        .join(", ")}]`
+    : ""
+
+  const herdrMarkPath =
+    svgs === undefined
+      ? `\n\nexport const markPath = (id: ThingId): string => \`mods/vibest-sidebar/\${THINGS[id].mark}\``
+      : ""
 
   return `export interface ${interfaceName} {
   readonly label: string
-  readonly tile: \`#\${string}\`
+  ${markField}readonly tile: \`#\${string}\`
   readonly ink: \`#\${string}\`
   readonly full?: true
   readonly commands?: readonly string[]
@@ -511,9 +520,7 @@ export const THINGS = {
   ${entries.join("\n")}
 } as const satisfies Record<string, ${interfaceName}>
 
-export type ThingId = keyof typeof THINGS
-
-export const HARNESSES = [${harnesses.join(", ")}] as const satisfies readonly ThingId[]
+export type ThingId = keyof typeof THINGS${harnessDecl}${herdrMarkPath}
 
 const FILE_NAMES = new Map<string, ThingId>([
   ${namePairs.join("\n")}
@@ -548,8 +555,9 @@ const renderTsIcons = (
   header: string,
   index: IconIndex,
   interfaceName: "ThingTile" | "ThingIcon",
+  harnesses: boolean,
   svgs?: ReadonlyMap<string, string>,
-): string => formatTs(root, file, `${header}\n\n${renderTsThings(index, interfaceName, svgs)}\n`)
+): string => formatTs(root, file, `${header}\n\n${renderTsThings(index, interfaceName, harnesses, svgs)}\n`)
 
 export const programGlyphIds = (root: string): readonly string[] => {
   const source = fs.readFileSync(path.join(root, DESKTOP_PROGRAMS_RS), "utf8")
@@ -671,25 +679,15 @@ export type ActionIcon = (typeof ACTION_ICONS)[number]`
       : [],
   )
 
-  const mobileSelected = index.actions.flatMap((action) =>
-    action.iosSelected !== undefined ? [`${JSON.stringify(action.name)}: ${JSON.stringify(action.iosSelected)},`] : [],
-  )
-
   const mobileHeader = `import type { SymbolViewProps } from "expo-symbols"
 
 export type SystemIcon = SymbolViewProps["name"]
-
-export type IosSymbol = Extract<SystemIcon, string>
 
 export const ACTION_ICONS = {
   ${mobileActions.join("\n")}
 } as const satisfies Record<string, SystemIcon>
 
-export type ActionIcon = keyof typeof ACTION_ICONS
-
-export const ACTION_IOS_SELECTED = {
-  ${mobileSelected.join("\n")}
-} as const satisfies Partial<Record<ActionIcon, IosSymbol>>`
+export type ActionIcon = keyof typeof ACTION_ICONS`
 
   const uiActions = index.actions.map((action) => {
     const raw = fs.readFileSync(path.join(root, ICONS_DIR, "lines", `${action.name}.svg`), "utf8")
@@ -706,9 +704,9 @@ export type ActionIcon = keyof typeof ACTION_ICONS`
   return [
     [DESKTOP_ICONS_RS, renderRustIcons(index)],
     [DESKTOP_THINGS_RS, renderRustThings(index)],
-    [HERDR_ICONS_TS, renderTsIcons(root, HERDR_ICONS_TS, herdrHeader, index, "ThingTile")],
-    [MOBILE_ICONS_TS, renderTsIcons(root, MOBILE_ICONS_TS, mobileHeader, index, "ThingIcon", thingSvgs)],
-    [UI_ICONS_TS, renderTsIcons(root, UI_ICONS_TS, uiHeader, index, "ThingIcon", thingSvgs)],
+    [HERDR_ICONS_TS, renderTsIcons(root, HERDR_ICONS_TS, herdrHeader, index, "ThingTile", true)],
+    [MOBILE_ICONS_TS, renderTsIcons(root, MOBILE_ICONS_TS, mobileHeader, index, "ThingIcon", true, thingSvgs)],
+    [UI_ICONS_TS, renderTsIcons(root, UI_ICONS_TS, uiHeader, index, "ThingIcon", false, thingSvgs)],
     [LICENSES_MD, renderLicenses(root, index)],
   ] as const
 }

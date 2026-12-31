@@ -14,7 +14,7 @@ use vibest_state::model::{HERE_WITHIN, environment_place, relative_time};
 use vibest_state::panel_tabs::{IssueRef, file_name};
 use vibest_ui::changed::pull_color;
 use vibest_ui::icons;
-use vibest_ui::parts::{icon_button, status_icon};
+use vibest_ui::parts::{icon_button, icon_place, status_icon};
 use vibest_ui::prose::{self, selectable};
 use vibest_ui::style::{
     BUTTON_ICON_XS_SIZE, BUTTON_SM_HEIGHT, BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED, RADIUS_SM, SIZE_BAR,
@@ -304,7 +304,7 @@ pub(super) fn question_head(
     let asker_chip = row()
         .center_y()
         .gap(SPACING_1_5)
-        .child(info.lead(SIZE_ICON, k))
+        .child(icon_place(info.lead(SIZE_ICON_SM, k)))
         .child(who);
     let facts = row()
         .flex_wrap()

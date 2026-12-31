@@ -25,13 +25,11 @@ actions:
     meaning: Attention notifications and questions
     hugeicon: Notification02
     ios: bell
-    ios_selected: bell.fill
     android: notifications
   automation:
     meaning: Scheduled and event automations
     hugeicon: Bot
     ios: gearshape.2
-    ios_selected: gearshape.2.fill
     android: smart_toy
   camera:
     meaning: Take a photo or scan a code
@@ -130,7 +128,6 @@ actions:
     meaning: Folder or project
     hugeicon: Folder01
     ios: folder
-    ios_selected: folder.fill
     android: folder
   git-branch:
     meaning: Git branch or worktree
@@ -232,7 +229,6 @@ actions:
     meaning: Conversation or comment
     hugeicon: Chat
     ios: bubble.left.and.bubble.right
-    ios_selected: bubble.left.and.bubble.right.fill
     android: forum
   minimize:
     meaning: Restore pane or view size

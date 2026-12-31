@@ -663,25 +663,6 @@ export const THINGS = {
 
 export type ThingId = keyof typeof THINGS
 
-export const HARNESSES = [
-  "claude",
-  "codex",
-  "grok",
-  "pi",
-  "opencode",
-  "antigravity",
-  "gemini",
-  "amp",
-  "goose",
-  "kimi",
-  "copilot",
-  "cursor",
-  "kiro",
-  "qoder",
-  "crush",
-  "shell",
-] as const satisfies readonly ThingId[]
-
 const FILE_NAMES = new Map<string, ThingId>([
   [".zshrc", "bash"],
   [".zprofile", "bash"],

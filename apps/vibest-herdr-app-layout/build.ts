@@ -1,6 +1,8 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
+import { THINGS } from "./src/shared/icons.ts"
+
 const root = import.meta.dir
 const src = path.join(root, "src")
 const dist = path.join(root, "dist")
@@ -46,18 +48,24 @@ export const build = async (version?: string): Promise<void> => {
       process.exit(1)
     }
 
-    for (const file of ["mod.json", ...new Bun.Glob("*.svg").scanSync(path.join(src, mod))]) {
-      await fs.copyFile(path.join(src, mod, file), path.join(dist, mod, file))
-    }
+    await fs.copyFile(path.join(src, mod, "mod.json"), path.join(dist, mod, "mod.json"))
   }
 
-  await fs.copyFile(
-    path.join(icons, "LICENSE-Hugeicons.txt"),
-    path.join(dist, "mods/vibest-sidebar/LICENSE-Hugeicons.txt"),
-  )
+  const sidebarDist = path.join(dist, "mods/vibest-sidebar")
+
+  for (const file of ["LICENSES.md", ...new Bun.Glob("LICENSE-*.txt").scanSync(icons)]) {
+    await fs.copyFile(path.join(icons, file), path.join(sidebarDist, file))
+  }
 
   for (const file of new Bun.Glob("*.svg").scanSync(path.join(icons, "lines"))) {
-    await fs.copyFile(path.join(icons, "lines", file), path.join(dist, "mods/vibest-sidebar", file))
+    await fs.copyFile(path.join(icons, "lines", file), path.join(sidebarDist, file))
+  }
+
+  await fs.mkdir(path.join(sidebarDist, "marks"), { recursive: true })
+  await fs.mkdir(path.join(sidebarDist, "programs"), { recursive: true })
+
+  for (const mark of new Set(Object.values(THINGS).map((thing) => thing.mark))) {
+    await fs.copyFile(path.join(icons, mark), path.join(sidebarDist, mark))
   }
 }
 
