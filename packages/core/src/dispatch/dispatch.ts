@@ -178,7 +178,7 @@ export const make = Effect.gen(function* () {
         yield* sessionStore.endUnstarted(id, text + goesOn, undefined, error || undefined)
       else {
         const handed = process === undefined ? [] : yield* inboxStore.handedTo(id, process)
-        const rows = [...handed, ...(yield* inboxStore.pendingInbox(id))].filter((row) => !row.handoff)
+        const rows = [...handed, ...(yield* inboxStore.pendingInbox(id))]
         yield* launcher.notice(session, `${text}${yield* inbox.lost(session, rows, error)}${goesOn}`)
       }
 

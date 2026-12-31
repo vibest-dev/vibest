@@ -28,7 +28,7 @@ import {
   type ProcessStart,
   type SessionBrief,
 } from "../database/rows.ts"
-import { claimedIds, handoffNotice, settleExecution } from "../inbox/sql.ts"
+import { claimedIds, settleExecution } from "../inbox/sql.ts"
 import { SessionLive } from "./live.ts"
 import { unwrapped } from "./replies.ts"
 import { EXECUTION_ENDED, type ExecutionRow, type Input, transition } from "./transition.ts"
@@ -242,6 +242,22 @@ export const executionStarted = (sql: SqlClient.SqlClient, alias = "t") => {
 
   return sql`(${column("started_at")} IS NOT NULL OR ${column("typed")} IS NOT NULL OR ${column("outcome")} IS 'completed')`
 }
+
+export const conversationStarted = (
+  sql: SqlClient.SqlClient,
+  sessionId: string,
+  harnessSessionId: Statement.Fragment,
+) => sql`(
+  EXISTS (
+    SELECT 1 FROM execution t JOIN process c ON c.session_id = t.session_id AND c.id = t.process_id
+    WHERE t.session_id = ${sessionId} AND ${executionStarted(sql, "t")}
+      AND c.harness_session_id = ${harnessSessionId}
+  )
+  OR (
+    EXISTS (SELECT 1 FROM session WHERE id = ${sessionId} AND parent_session_id IS NULL AND origin_environment_id IS NULL)
+    AND EXISTS (SELECT 1 FROM process WHERE session_id = ${sessionId} AND harness_session_id = ${harnessSessionId})
+  )
+)`
 
 export const wasTaken = (sql: SqlClient.SqlClient, id: string, execution: number) =>
   sql<{ taken: number }>`SELECT (started_at IS NOT NULL OR typed IS NOT NULL) AS taken
@@ -497,31 +513,19 @@ export const sessionSql = (
         yield* publish(SessionEvent.InboxDeliveryReturned, { sessionId: id, messageId }, timed(at))
     })
 
-  const returnUnstarted = (id: string, process: number, reason: ProcessEndReason, at?: number) =>
+  const returnUnstarted = (id: string, process: number, at?: number) =>
     Effect.gen(function* () {
-      if (reason === "archived") return
-
-      const scope = reason === "launch_failed" ? handoffNotice(sql) : sql`1`
-
       const rows = yield* sql<{ id: number }>`SELECT m.id FROM inbox m
         JOIN execution e ON e.session_id = m.recipient_session_id AND e.id = m.recipient_execution_id
         WHERE m.recipient_session_id = ${id} AND m.status = 'delivering'
           AND e.process_id = ${process} AND NOT ${executionStarted(sql, "e")}
-          AND ${scope}
         ORDER BY m.id`
 
       for (const { id: messageId } of rows)
         yield* publish(SessionEvent.InboxDeliveryReturned, { sessionId: id, messageId }, timed(at))
     })
 
-  const endProcess = (
-    id: string,
-    reason: ProcessEndReason,
-    at?: number,
-    process?: number,
-    actor?: Actor,
-    returnDelivering = true,
-  ) =>
+  const endProcess = (id: string, reason: ProcessEndReason, at?: number, process?: number, actor?: Actor) =>
     Effect.gen(function* () {
       const current = yield* currentProcess(id)
 
@@ -538,7 +542,7 @@ export const sessionSql = (
 
       yield* returnTaken(id, at)
 
-      if (returnDelivering) yield* returnUnstarted(id, current.id, reason, at)
+      if (reason === "stopped") yield* returnUnstarted(id, current.id, at)
       yield* publish(
         ProcessEvent.Ended,
         { sessionId: id, processId: current.id, reason, ...(actor !== undefined && { actor }) },
@@ -865,6 +869,22 @@ export const sessionSql = (
       return pid !== undefined && terminalOf(reporter) !== null && terminalOf(reporter) === terminalOf(current)
     })
 
+  const canResumeConversation = (sessionId: string, harnessSessionId: string) =>
+    sql<{ ok: number }>`SELECT ${conversationStarted(sql, sessionId, sql`${harnessSessionId}`)} AS ok`.pipe(
+      Effect.map((rows) => rows[0]?.ok === 1),
+      Effect.orDie,
+    )
+
+  const hasStartedOnHarness = (sessionId: string, harness: string, provider: string | null) =>
+    sql<{ ok: number }>`SELECT EXISTS (
+      SELECT 1 FROM execution t JOIN process p ON p.session_id = t.session_id AND p.id = t.process_id
+      WHERE t.session_id = ${sessionId} AND p.harness = ${harness} AND p.provider IS ${provider}
+        AND ${executionStarted(sql, "t")}
+    ) AS ok`.pipe(
+      Effect.map((rows) => rows[0]?.ok === 1),
+      Effect.orDie,
+    )
+
   const latestReply = (sessionId: string) =>
     sql<{
       executionId: number
@@ -909,6 +929,8 @@ export const sessionSql = (
     lastProjectTerminal,
     leftTerminal,
     fromCurrentHarness,
+    canResumeConversation,
+    hasStartedOnHarness,
     latestReply,
   }
 }

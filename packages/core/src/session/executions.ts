@@ -171,14 +171,11 @@ export const make = Effect.gen(function* () {
       return (yield* sessionStore.openExecution(session.id)) !== execution
     })
 
-    const settledLaunch = Effect.gen(function* () {
-      if (yield* taken)
-        return (yield* sessionStore.executionWasAccepted(session.id, execution)) ? Pickup.Taken() : Pickup.Unproved()
-
-      if (pulls(adapter) && (yield* sessionStore.readyAt(session.id, process)) !== undefined) return Pickup.Unproved()
-
-      return undefined
-    })
+    const accepted = Effect.flatMap(sessionStore.openExecution(session.id), (open) =>
+      open === execution
+        ? sessionStore.executionTaken(session.id)
+        : sessionStore.executionWasAccepted(session.id, execution),
+    )
 
     const seenRunning = yield* Ref.make(false)
 
@@ -192,9 +189,7 @@ export const make = Effect.gen(function* () {
 
       if (!started) return Option.none<Pickup>()
 
-      const accepted = (yield* taken) && (yield* sessionStore.executionWasAccepted(session.id, execution))
-
-      return Option.some(accepted ? Pickup.Taken() : Pickup.Exited())
+      return Option.some((yield* accepted) ? Pickup.Taken() : Pickup.Exited())
     })
 
     const exitedHere = (event: BusEvent) =>
@@ -214,12 +209,13 @@ export const make = Effect.gen(function* () {
       ),
     ).pipe(Effect.tap(() => signalExit))
 
-    const took = yield* settledLaunch.pipe(
-      Effect.tap((done) =>
-        done !== undefined ? Effect.void : Effect.all([answer, typeFirst, running], { discard: true }),
+    const took = yield* taken.pipe(
+      Effect.tap((done) => (done ? Effect.void : Effect.all([answer, typeFirst, running], { discard: true }))),
+      Effect.repeat({ until: (done) => done, schedule: STARTUP_DIALOG_POLL }),
+      Effect.timeoutOrElse({ duration: READY_TIMEOUT, orElse: () => Effect.succeed(false) }),
+      Effect.flatMap((done) =>
+        done ? Effect.map(accepted, (ok) => (ok ? Pickup.Taken() : Pickup.Unproved())) : Effect.succeed(undefined),
       ),
-      Effect.repeat({ until: (done) => done !== undefined, schedule: STARTUP_DIALOG_POLL }),
-      Effect.timeoutOrElse({ duration: READY_TIMEOUT, orElse: () => Effect.succeed(undefined) }),
       Effect.raceFirst(exited),
     )
 

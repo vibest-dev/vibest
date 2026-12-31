@@ -1,7 +1,6 @@
 import { assert, describe } from "@effect/vitest"
-import { harnessArgv, readyCandidates, runInput, test } from "@vibest/cli/fakes/sessions-helpers"
+import { harnessArgv, readyCandidates, runInput, sqlNotices, test } from "@vibest/cli/fakes/sessions-helpers"
 import { executionStateOf, exitedAt } from "@vibest/core/database/rows"
-import { projectOf } from "@vibest/core/fakes/directory"
 import { AGY, CLAUDE, GROK, PI, PULLING_PI } from "@vibest/core/fakes/harnesses"
 import { replyOf, settled, until, untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
@@ -9,11 +8,10 @@ import { Integration } from "@vibest/core/harness/integration"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Session } from "@vibest/core/session"
-import { SessionLaunch } from "@vibest/core/session/entry"
 import { SessionStore } from "@vibest/core/session/store"
 import { opencode } from "@vibest/plugin-harnesses/opencode"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
-import { Clock, Effect, FileSystem, Ref } from "effect"
+import { Clock, Effect, Ref } from "effect"
 import { TestClock } from "effect/testing"
 
 const PULL_CLAUDE = { ...CLAUDE, delivery: "pull" as const }
@@ -40,7 +38,7 @@ const readyWithoutAccept = (target: string) =>
 
 describe.concurrent("reopening a session whose first turn never began", () => {
   test(
-    "F248: Claude handoff whose launch never starts (LAUNCH_NOT_SENT) and is stopped opens a fresh conversation with the handoff notice first and waiting messages after",
+    "F248: Claude handoff whose first turn never begins (LAUNCH_NOT_SENT) and is stopped opens a fresh conversation with the handoff notice once and waiting messages after, and a later stop resumes the started conversation",
     Effect.gen(function* () {
       const runtime = yield* FakeRuntime
       const sessions = yield* Session.Service
@@ -75,6 +73,7 @@ describe.concurrent("reopening a session whose first turn never began", () => {
       assert.isDefined(firstId)
       assert.isUndefined(flagValue(firstArgv, "--resume"))
       assert.include(firstArgv.at(-1)!, "handed over to you from agy")
+      assert.include(firstArgv.at(-1)!, "build the feature")
       assert.include(firstArgv.at(-1)!, "first part done")
 
       yield* until(sessionStore.getSession(id), (row) => row?.process?.readyAt !== null)
@@ -90,9 +89,16 @@ describe.concurrent("reopening a session whose first turn never began", () => {
           executionId: failedLaunch,
         }),
       )
+      yield* untilVirtual(sessions.inMemory, (memory) => memory.locks === 0)
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "failed")
       assert.isFalse(yield* sessionStore.canResumeConversation(id, firstId!))
       assert.isUndefined(yield* sessionStore.conversationOf(id, "claude", null))
+
+      const failureNotices = (yield* sqlNotices(id)).filter(
+        (text) => text.includes("did not start its first message") || text.includes("reported nothing to vibest"),
+      )
+
+      assert.lengthOf(failureNotices, 1)
 
       assert.isTrue((yield* sessions.stop(id, { type: "user" })).stopped)
       yield* Ref.set(runtime.onStarted, original)
@@ -107,8 +113,13 @@ describe.concurrent("reopening a session whose first turn never began", () => {
       assert.notStrictEqual(secondId, firstId)
       assert.isUndefined(flagValue(secondArgv, "--resume"))
       assert.include(secondArgv.at(-1)!, "handed over to you from agy")
+      assert.include(secondArgv.at(-1)!, "build the feature")
       assert.notInclude(secondArgv.at(-1)!, "retry after stop")
 
+      yield* until(
+        sessionStore.getSession(id),
+        (row) => (row?.process?.id ?? 0) > failedProcess && (row?.process?.placedAt ?? null) !== null,
+      )
       const open = yield* until(sessionStore.openExecution(id), (execution) => execution !== undefined)
       const secondProcess = (yield* sessionStore.currentProcessId(id))!
       yield* integration.executionEnd(
@@ -120,14 +131,31 @@ describe.concurrent("reopening a session whose first turn never began", () => {
 
       const waiting = yield* inbox.take(id, secondProcess)
       assert.isDefined(waiting)
+      assert.notInclude(waiting!.content, "handed over to you")
       assert.include(waiting!.content, "continue after handoff")
       assert.include(waiting!.content, "retry after stop")
+      const turn2 = (yield* sessionStore.acceptClaim(id, waiting!.messageIds))!
+      yield* integration.executionEnd(
+        { id, harness: "claude", process: secondProcess },
+        JSON.stringify({ type: "execution.end", reply: "continued", executionId: turn2 }),
+      )
+
+      assert.isTrue((yield* sessions.stop(id, { type: "user" })).stopped)
+      const beforeThird = (yield* runtime.callsTo("open")).length
+      yield* TestClock.adjust("1 second")
+      yield* sessions.send(id, "normal resume after started turn")
+
+      const thirdCalls = yield* until(runtime.callsTo("open"), (calls) => calls.length > beforeThird)
+      const thirdArgv = harnessArgv(thirdCalls.at(-1)!.argv)
+      assert.strictEqual(flagValue(thirdArgv, "--resume"), secondId)
+      assert.isUndefined(flagValue(thirdArgv, "--session-id"))
+      assert.include(thirdArgv.at(-1)!, "normal resume after started turn")
     }),
     { harnesses: [AGY, PULL_CLAUDE, PI], hooked: ["agy", "claude", "pi"] },
   )
 
   test(
-    "Claude child whose first turn never starts and is stopped starts a new conversation with its original task and waiting messages, and does not block stop while waiting for acceptance",
+    "Claude child whose first turn never started and is stopped opens a new conversation with its original task once and waiting messages after",
     Effect.gen(function* () {
       const runtime = yield* FakeRuntime
       const sessions = yield* Session.Service
@@ -147,15 +175,18 @@ describe.concurrent("reopening a session whose first turn never began", () => {
       )
 
       const { sessionId: id } = yield* sessions.run({ ...(yield* runInput(repo, "claude")), prompt: "original task" })
-      yield* until(sessionStore.getSession(id), (row) => row?.process?.readyAt !== null)
+      yield* untilVirtual(
+        sessionStore.getSession(id),
+        (row) => (row ? executionStateOf(row) : undefined) === "not_started",
+        "1 second",
+      )
 
       const firstArgv = harnessArgv((yield* runtime.callsTo("open")).at(-1)!.argv)
       const firstId = flagValue(firstArgv, "--session-id")
       assert.isDefined(firstId)
-
-      assert.isTrue((yield* sessions.stop(id, { type: "user" })).stopped)
       assert.isFalse(yield* sessionStore.canResumeConversation(id, firstId!))
 
+      assert.isTrue((yield* sessions.stop(id, { type: "user" })).stopped)
       yield* Ref.set(runtime.onStarted, original)
       const beforeSecond = (yield* runtime.callsTo("open")).length
       yield* TestClock.adjust("1 second")
@@ -170,6 +201,10 @@ describe.concurrent("reopening a session whose first turn never began", () => {
       assert.include(secondArgv.at(-1)!, "original task")
       assert.notInclude(secondArgv.at(-1)!, "follow-up message")
 
+      yield* until(
+        sessionStore.getSession(id),
+        (row) => (row?.process?.id ?? 0) >= 2 && (row?.process?.placedAt ?? null) !== null,
+      )
       const open = yield* until(sessionStore.openExecution(id), (execution) => execution !== undefined)
       const process = (yield* sessionStore.currentProcessId(id))!
       yield* integration.executionEnd(
@@ -180,42 +215,6 @@ describe.concurrent("reopening a session whose first turn never began", () => {
       const next = yield* inbox.take(id, process)
       assert.isDefined(next)
       assert.include(next!.content, "follow-up message")
-    }),
-    { harnesses: [PULL_CLAUDE, PI], hooked: ["claude", "pi"] },
-  )
-
-  test(
-    "Claude pulling launch that becomes ready and stays silent closes as not_started after 65 s",
-    Effect.gen(function* () {
-      const runtime = yield* FakeRuntime
-      const sessions = yield* Session.Service
-      const sessionStore = yield* SessionStore.Service
-      const repo = yield* makeRepository
-      yield* runtime.seedAgent("test/coord")
-
-      const original = yield* Ref.get(runtime.onStarted)
-      yield* Ref.set(runtime.onStarted, (session, launch) =>
-        launch?.harness === "claude"
-          ? Effect.flatMap(Clock.currentTimeMillis, (at) =>
-              Effect.asVoid(sessionStore.patchLive(session, { ready: at })),
-            )
-          : original(session, launch),
-      )
-
-      const { sessionId: id } = yield* sessions.run({ ...(yield* runInput(repo, "claude")), prompt: "silent launch" })
-      yield* until(sessionStore.getSession(id), (row) => row?.process?.readyAt !== null)
-
-      yield* TestClock.adjust("60 seconds")
-      yield* sessions.check(id)
-      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "open")
-
-      yield* TestClock.adjust("6 seconds")
-      yield* untilVirtual(
-        sessionStore.getSession(id),
-        (row) => (row ? executionStateOf(row) : undefined) === "not_started",
-        "1 second",
-      )
-      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "not_started")
     }),
     { harnesses: [PULL_CLAUDE, PI], hooked: ["claude", "pi"] },
   )
@@ -263,6 +262,10 @@ describe.concurrent("reopening a session whose first turn never began", () => {
       assert.isUndefined(flagValue(secondArgv, "-r"))
       assert.include(secondArgv.at(-1)!, "grok task")
 
+      yield* until(
+        sessionStore.getSession(id),
+        (row) => (row?.process?.id ?? 0) >= 2 && (row?.process?.placedAt ?? null) !== null,
+      )
       yield* writeEnd(id, "grok", { text: "grok finished task" })
       yield* runtime.endExecution(id)
       yield* sessions.check(id)
@@ -292,7 +295,11 @@ describe.concurrent("reopening a session whose first turn never began", () => {
       )
 
       const { sessionId: id } = yield* sessions.run({ ...(yield* runInput(repo, "opencode")), prompt: "opencode task" })
-      yield* until(sessionStore.getSession(id), (row) => row?.process?.readyAt !== null)
+      yield* untilVirtual(
+        sessionStore.getSession(id),
+        (row) => (row ? executionStateOf(row) : undefined) === "not_started",
+        "1 second",
+      )
 
       const firstOpen = (yield* runtime.callsTo("open")).at(-1)!
       const firstSession = flagValue(harnessArgv(firstOpen.argv), "--session")
@@ -352,7 +359,11 @@ describe.concurrent("reopening a session whose first turn never began", () => {
 
       const firstPiId = flagValue(harnessArgv(firstPiCalls.at(-1)!.argv), "--session-id")
       assert.isDefined(firstPiId)
-      yield* until(sessionStore.getSession(id), (row) => row?.process?.readyAt !== null)
+      yield* untilVirtual(
+        sessionStore.getSession(id),
+        (row) => (row ? executionStateOf(row) : undefined) === "not_started",
+        "1 second",
+      )
 
       assert.isTrue((yield* sessions.stop(id, { type: "user" })).stopped)
       assert.isUndefined(yield* sessionStore.conversationOf(id, PULLING_PI.id, null))
@@ -363,7 +374,10 @@ describe.concurrent("reopening a session whose first turn never began", () => {
       yield* sessions.handoff(id, { harness: "grok" }, { type: "user" })
       yield* TestClock.adjust("1 second")
       yield* sessions.send(id, "back on grok")
-      yield* until(sessionStore.getSession(id), (row) => row?.process?.harness === "grok" && exitedAt(row) === null)
+      yield* until(
+        sessionStore.getSession(id),
+        (row) => row?.process?.harness === "grok" && exitedAt(row) === null && (row.process.placedAt ?? null) !== null,
+      )
       yield* writeEnd(id, "grok", { text: "grok round 2" })
       yield* runtime.endExecution(id)
       yield* sessions.check(id)
@@ -378,7 +392,8 @@ describe.concurrent("reopening a session whose first turn never began", () => {
       const secondPiId = flagValue(harnessArgv(secondPiCalls.at(-1)!.argv), "--session-id")
       assert.isDefined(secondPiId)
       assert.notStrictEqual(secondPiId, firstPiId)
-      const notice = (yield* (yield* InboxStore.Service).pendingInbox(id)).find((row) => row.handoff)?.text
+
+      const notice = (yield* (yield* InboxStore.Service).pendingInbox(id)).filter((row) => row.handoff).at(-1)?.text
       assert.isDefined(notice)
       assert.include(notice!, "handed over to you")
       assert.notInclude(notice!, "handed back to you")
@@ -427,6 +442,11 @@ describe.concurrent("reopening a session whose first turn never began", () => {
       assert.isUndefined(flagValue(secondArgv, "--conversation"))
       assert.include(secondArgv.at(-1)!, "agy task")
 
+      yield* until(
+        sessionStore.getSession(id),
+        (row) => (row?.process?.id ?? 0) >= 2 && (row?.process?.placedAt ?? null) !== null,
+      )
+      yield* untilVirtual(sessions.inMemory, (memory) => memory.locks === 0)
       yield* writeEnd(id, "agy", { conversationId: "agy-conv-2", text: "agy succeeded" })
       yield* runtime.endExecution(id)
       yield* sessions.check(id)
@@ -435,58 +455,5 @@ describe.concurrent("reopening a session whose first turn never began", () => {
       )
     }),
     { harnesses: [AGY, PI], hooked: ["agy", "pi"], promptsIgnored: true },
-  )
-
-  test(
-    "reopening a root session whose conversation id was reported on ready before any turn began starts fresh without --resume and keeps its untaken task",
-    Effect.gen(function* () {
-      const runtime = yield* FakeRuntime
-      const sessionStore = yield* SessionStore.Service
-      const entry = yield* SessionLaunch.Service
-      const repo = yield* makeRepository
-      const projectId = yield* projectOf(repo)
-
-      const started = yield* entry.launch({
-        projectId,
-        root: repo,
-        sessionId: undefined,
-        harnessSession: "new",
-        harness: "claude",
-        provider: undefined,
-        model: undefined,
-        focus: false,
-        runtime: "herdr",
-        agent: "coordinator",
-        prompt: "root initial prompt",
-      })
-
-      yield* sessionStore.noteConversation(started.sessionId, "unstarted-root-conv")
-      yield* sessionStore.closeExecution(started.sessionId, 1, "not_started")
-      yield* sessionStore.endProcess(started.sessionId, "exited")
-
-      assert.isFalse(yield* sessionStore.canResumeConversation(started.sessionId, "unstarted-root-conv"))
-
-      yield* entry.launch({
-        projectId,
-        root: repo,
-        sessionId: started.sessionId,
-        harnessSession: "continue",
-        harness: undefined,
-        provider: undefined,
-        model: undefined,
-        focus: false,
-        runtime: "herdr",
-        agent: undefined,
-      })
-
-      const ran = (yield* runtime.callsTo("run")).at(-1)!
-      assert.notInclude(ran.argv, "--resume")
-      assert.notInclude(ran.argv, "unstarted-root-conv")
-      const fs = yield* FileSystem.FileSystem
-      const firstInput = ran.argv.find((arg) => arg.endsWith("first-input.md"))
-      assert.isDefined(firstInput)
-      assert.include(yield* fs.readFileString(firstInput!), "root initial prompt")
-    }),
-    { harnesses: [PULL_CLAUDE, PI], hooked: ["claude", "pi"] },
   )
 })

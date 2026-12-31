@@ -630,15 +630,6 @@ export const confirmTask = (sql: SqlClient.SqlClient, bus: Bus.Interface, sessio
     { execution },
   )
 
-export const confirmExecution = (sql: SqlClient.SqlClient, bus: Bus.Interface, sessionId: string, execution: number) =>
-  moveInbox(
-    sql,
-    bus,
-    sql`recipient_session_id = ${sessionId} AND status = 'delivering' AND recipient_execution_id = ${execution}`,
-    "delivered",
-    { execution },
-  )
-
 export const dropUnsent = (sql: SqlClient.SqlClient, bus: Bus.Interface, sessionId: string, reason: string) =>
   moveInbox(
     sql,
