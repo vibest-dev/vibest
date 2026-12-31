@@ -62,10 +62,24 @@ struct Foreground {
     cwd: String,
 }
 
+/// The name a command is known by: its file, without the dash of a login shell.
+pub fn command_name(command: &str) -> &str {
+    let file = command.rsplit('/').next().unwrap_or(command);
+    file.trim_start_matches('-')
+}
+
 impl Foreground {
+    fn command(&self) -> &str {
+        self.argv
+            .first()
+            .map(String::as_str)
+            .map(command_name)
+            .filter(|name| !name.is_empty())
+            .unwrap_or(self.name.as_str())
+    }
+
     fn is_shell(&self) -> bool {
-        let name = self.name.trim_start_matches('-');
-        let name = name.rsplit('/').next().unwrap_or(name);
+        let name = command_name(&self.name);
         SHELLS.contains(&name) && self.argv.iter().skip(1).all(|arg| arg.starts_with('-'))
     }
 }
@@ -195,7 +209,7 @@ impl CoreTerminals {
         let record = self.records.get(address)?;
         let foreground = record.foreground.as_ref()?;
         let at_shell = Some(foreground.pid) == record.pid && foreground.is_shell();
-        (!at_shell).then_some(foreground.name.as_str())
+        (!at_shell).then_some(foreground.command())
     }
 
     /// What runs in a terminal now, its shell too: the program and its arguments.

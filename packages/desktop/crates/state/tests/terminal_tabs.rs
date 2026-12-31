@@ -178,6 +178,21 @@ fn a_command_line_that_runs_before_the_shell_is_a_program() {
 }
 
 #[test]
+fn a_program_takes_its_name_from_argv_before_the_process_name() {
+    let mut terminals = CoreTerminals::default();
+    let mut running = record("t1", 1, labels(SHOP));
+    running["foreground"] = json!({
+        "pid": 200, "name": "node-MainThread", "argv": ["/usr/bin/node", "server.mjs"], "cwd": "/shop"
+    });
+    terminals.put(&running);
+    assert_eq!(terminals.program("t1"), Some("node"));
+
+    running["foreground"] = json!({ "pid": 200, "name": "htop", "argv": [], "cwd": "/shop" });
+    terminals.put(&running);
+    assert_eq!(terminals.program("t1"), Some("htop"));
+}
+
+#[test]
 fn missed_events_are_made_up_for_by_the_whole_list() {
     let mut terminals = CoreTerminals::default();
     notice(&mut terminals, "created", "t1", record("t1", 1, labels(SHOP)));
