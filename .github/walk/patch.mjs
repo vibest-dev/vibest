@@ -42,8 +42,27 @@ patch(app + "src/devices/demo.ts", [
       return {
         ...signedIn,
         serverPhones: phones().slice(0, 1),
-        removeMissed: { deviceName: "iPad", computers: ["Build server"] },
+        removal: { phoneId: IPAD_ID, deviceName: "iPad", from: ["Mac mini"], missed: ["Build server"] },
       }
+    case "removed":
+      return {
+        ...signedIn,
+        serverPhones: phones().slice(0, 1),
+        removal: { phoneId: IPAD_ID, deviceName: "iPad", from: ["Mac mini", "Build server"], missed: [] },
+      }
+    case "only-signed-out":
+      return {
+        ...signedIn,
+        serverPhones: phones().slice(0, 1),
+        removal: { phoneId: IPAD_ID, deviceName: "iPad", from: [], missed: [] },
+      }
+    case "again":
+    case "refused":
+      return { ...signedIn, asking: "refused" }
+    case "looking":
+      return { ...signedIn, asking: "due" }
+    case "delete":
+      return { ...signedIn, trusted: { [IPAD_ID]: TRUSTED } }
     default:
       return NOT_SIGNED_IN
   }
@@ -61,16 +80,8 @@ patch(app + "src/connection.tsx", [
   ],
   [
     "list: demo ? DEMO_COMPUTERS : computers,",
-    'list: demo ? (["waiting", "digits-new", "alone"].includes(String(Settings.get("walkState"))) ? [] : DEMO_COMPUTERS) : computers,',
+    'list: demo ? (["waiting", "digits-new", "alone", "again", "looking"].includes(String(Settings.get("walkState"))) ? [] : DEMO_COMPUTERS) : computers,',
   ],
-])
-
-patch(app + "src/connect.tsx", [
-  [
-    "  const [bringing, setBringing] = useState<boolean>()",
-    '  const [bringing, setBringing] = useState<boolean | undefined>(Settings.get("walkState") === "alone" ? true : undefined)',
-  ],
-  ["import { Linking, StyleSheet, View } from", "import { Linking, Settings, StyleSheet, View } from"],
 ])
 
 patch(app + "src/screens/devices.tsx", [
@@ -81,8 +92,9 @@ patch(app + "src/screens/devices.tsx", [
     `  useWatchDevices()
 
   useEffect(() => {
-    if (Settings.get("walkState") !== "remove") return
-    const timer = setTimeout(() => askRemove("10".repeat(32), "iPad"), 800)
+    const state = Settings.get("walkState")
+    if (state !== "remove" && state !== "delete") return
+    const timer = setTimeout(() => (state === "remove" ? askRemove("10".repeat(32), "iPad") : askDeleteAccount()), 800)
     return () => clearTimeout(timer)
   }, [])
 `,

@@ -31,21 +31,22 @@ take() {
   sleep 3
   xcrun simctl io "$udid" screenshot "$out/$1-light.png"
   xcrun simctl ui "$udid" appearance dark
-  sleep 4
-  xcrun simctl io "$udid" screenshot "$out/$1-dark.png"
+  for _ in $(seq 6); do
+    sleep 8
+    xcrun simctl io "$udid" screenshot "$out/$1-dark.png"
+    cmp -s "$out/$1-light.png" "$out/$1-dark.png" || break
+  done
 }
 
-take settings /settings
-take signed-out /devices
-take connect /connect
-take alone /connect
-take waiting /connect
-take digits-new /connect
 take digits-existing /devices
-take list /devices
+take again /connect
+take looking /connect
+take refused /devices
 take remove /devices
+take removed /devices
+take only-signed-out /devices
 take missed /devices
-take unreachable /devices
+take delete /devices
 
 shasum "$out"/*.png | sort | tee "$out/sums.txt"
 test "$(cut -d' ' -f1 "$out/sums.txt" | sort -u | wc -l)" -eq "$(ls "$out"/*.png | wc -l)"
