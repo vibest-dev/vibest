@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use rune::{Align, Cx, El, Image, NativeView, Side, SurfaceFit, Tx, col, el, icon, row, text};
+use rune::{Align, Cx, Drag, El, Image, NativeView, Side, SurfaceFit, Tx, col, el, icon, row, text};
 use rune_kit::{Kit, KitCx as _, popover};
 use serde_json::Value;
 use vibest_client::exec::{Command, Output};
@@ -371,7 +371,10 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                         .shrink(),
                 ),
         )
-        // Hearing the hover also keeps a press off what the still covers.
+        // Only an element that takes the press keeps it off what the still covers; this one does
+        // nothing with it, and stays no button.
+        .on_drag(|_: &mut App, _: &mut Drag, _: &mut Tx| {})
+        .preserve_focus_on_press(true)
         .on_hover_change(|app: &mut App, inside, tx| still::over(app, inside, tx));
     let card = popover::raised(&k, card, PANE_ROUNDED);
     over.push(card.anchored_rect(shown.rect, Side::Bottom, Align::Start, AROUND));
