@@ -155,6 +155,52 @@ fn a_saved_panel_with_the_attention_tab_keeps_it_and_closing_clears_open_questio
 }
 
 #[test]
+fn attention_opens_beside_overview_and_keeps_a_moved_place() {
+    let mut panel = PanelState::default();
+    let notes = PanelItem::Tab(PanelTab::Notes);
+
+    panel.open_item(ATTENTION, true);
+    assert_eq!(panel.focused().tabs, [OVERVIEW, ATTENTION, AGENTS, ISSUES]);
+    assert_eq!(panel.focused().active(), &ATTENTION);
+
+    panel.open_item(notes.clone(), true);
+    assert_eq!(
+        panel.focused().tabs,
+        [OVERVIEW, ATTENTION, AGENTS, ISSUES, notes.clone()]
+    );
+    assert_eq!(panel.focused().active(), &notes);
+
+    panel.layout.move_tab(&ATTENTION, FIRST, TabDrop::Row(5));
+    assert_eq!(
+        panel.focused().tabs,
+        [OVERVIEW, AGENTS, ISSUES, notes.clone(), ATTENTION]
+    );
+    panel.open_item(OVERVIEW, true);
+    panel.open_item(ATTENTION, true);
+    assert_eq!(
+        panel.focused().tabs,
+        [OVERVIEW, AGENTS, ISSUES, notes.clone(), ATTENTION]
+    );
+    assert_eq!(panel.focused().active(), &ATTENTION);
+
+    panel.close_item(&ATTENTION);
+    panel.open_item(ATTENTION, true);
+    assert_eq!(panel.focused().tabs, [OVERVIEW, ATTENTION, AGENTS, ISSUES, notes]);
+
+    panel.close_item(&ATTENTION);
+    panel.layout.move_tab(&ISSUES, FIRST, TabDrop::Edge(Side::Right));
+    assert_eq!(panel.layout.tree.focused(), "1");
+    panel.open_item(ATTENTION, true);
+    assert_eq!(panel.focused().tabs, [ATTENTION, ISSUES]);
+    assert_eq!(panel.focused().active(), &ATTENTION);
+
+    panel.open_item(OVERVIEW, true);
+    panel.open_item(ATTENTION, true);
+    assert_eq!(panel.layout.tree.focused(), "1");
+    assert_eq!(panel.focused().tabs, [ATTENTION, ISSUES]);
+}
+
+#[test]
 fn a_saved_panel_with_an_open_question_keeps_it_across_serialization() {
     let mut panel = PanelState::default();
     assert!(!json!(&panel).as_object().unwrap().contains_key("openQuestion"));

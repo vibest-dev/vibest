@@ -79,6 +79,27 @@ fn project_attention_tab_opens_with_pressed_question_and_count_stands_once() {
         Some("Overview")
     );
     assert!(!client.has_element("attention-back"));
+    let overview_rect = client.element("tab-overview").expect("tab-overview").rect;
+    let attention_rect = client.element("tab-attention").expect("tab-attention").rect;
+    let agents_rect = client.element("tab-agents").expect("tab-agents").rect;
+    assert!(overview_rect[0] < attention_rect[0] && attention_rect[0] < agents_rect[0]);
+
+    client.click("tab-agents");
+    client.wait_until(|c| c.state[&STORE].shows(PanelTab::Agents));
+    let strip_rect = client.element("panel-tab-strip").expect("panel-tab-strip").rect;
+    let attention_rect = client.element("tab-attention").expect("tab-attention").rect;
+    assert!(
+        attention_rect[0] >= strip_rect[0] - 0.5
+            && attention_rect[0] + attention_rect[2] <= strip_rect[0] + strip_rect[2] + 0.5
+    );
+    assert_eq!(
+        client.element("tab-attention").and_then(|el| el.label).as_deref(),
+        Some("Attention 3")
+    );
+    assert_eq!(
+        client.element("tab-overview").and_then(|el| el.label).as_deref(),
+        Some("Overview")
+    );
 
     // Switching back to Overview keeps the count only on the open Attention tab.
     client.click("tab-overview");
