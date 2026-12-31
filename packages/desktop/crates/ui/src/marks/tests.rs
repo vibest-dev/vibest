@@ -21,6 +21,8 @@ use crate::parts::written;
 use crate::style::{SIZE_TILE, SPACING_0_5, SPACING_1, SPACING_2, TEXT_SM, TEXT_SM_MEDIUM};
 use crate::theme::{DARK, LIGHT};
 
+const GEIST_REGULAR: &[u8] = include_bytes!("../../../../apps/desktop/assets/fonts/Geist-Regular.ttf");
+
 fn solid_png(width: u32, height: u32, rgba: [u8; 4]) -> Vec<u8> {
     let mut pixels = Vec::with_capacity((width * height * 4) as usize);
     for _ in 0..(width * height) {
@@ -486,8 +488,6 @@ fn floating_field_keys_footer_fold_ime_and_agent_states() {
 
 #[test]
 fn narrow_bar_keeps_tools_and_shortens_count_and_hint() {
-    const GEIST_REGULAR: &[u8] = include_bytes!("../../../../apps/desktop/assets/fonts/Geist-Regular.ttf");
-
     #[derive(Default)]
     struct BarTest {
         width: f32,
