@@ -8,7 +8,7 @@ import { initialWindowMetrics, SafeAreaProvider } from "react-native-safe-area-c
 import { Banner } from "../src/banner.tsx"
 import { Connection } from "../src/connection.tsx"
 import { deviceStore } from "../src/credentials"
-import { useOptionalYourDevices } from "../src/devices/context.tsx"
+import { useYourDevices } from "../src/devices/context.tsx"
 import { ICONS } from "../src/icon.tsx"
 import { ListPane } from "../src/list-pane.tsx"
 import { NotificationOpener } from "../src/notifications.tsx"
@@ -30,7 +30,7 @@ const WAY_BACK = new Set(["new", "connect"])
 function Pages() {
   const theme = useTheme()
   const wide = useWide()
-  const { offered: devicesOffered } = useOptionalYourDevices()
+  const { offered: devicesOffered } = useYourDevices()
   const [start, first] = useRootNavigationState().routes[0]?.state?.routes ?? []
 
   const besideTheList = {

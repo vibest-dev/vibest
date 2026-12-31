@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use rune::{Cx, El, Env, Runtime, Tx};
+use rune::{Cx, El, Env, Key, KeyEvent, Mods, Runtime, Tx};
 use serde_json::{Value, json};
 use tokio::runtime::Handle;
 use tokio::sync::Notify;
@@ -20,8 +20,9 @@ use vibest_state::comments::{Comment, PageElement};
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelFile;
+use vibest_ui::marks::{MarkShape, Tool, is_drawing};
 
-use super::marks::{PendingPicture, PictureSnapshot, PictureState};
+use super::marks::{PendingPicture, PictureSnapshot, PictureState, open_comment};
 use super::{WEB, field, sending};
 use crate::PAGE;
 use crate::preview::Target;
@@ -49,13 +50,13 @@ fn focus_fixture() -> FakeVibestd {
     vibestd
 }
 
-fn page_exec() -> Exec {
+fn page_exec_with(html: &str) -> Exec {
     Exec::played(&json!([
         { "words": ["files", "/work/"], "stdout": "d\u{0000}site\u{0000}" },
         { "words": ["files", "/work"], "stdout": "d\u{0000}site\u{0000}" },
         { "words": ["files", "/work/site"], "stdout": "f\u{0000}index.html\u{0000}" },
-        { "words": ["files", "/work/site/index.html"], "stdout": HTML },
-        { "words": ["page", "/work/site/", "index.html"], "stdout": HTML },
+        { "words": ["files", "/work/site/index.html"], "stdout": html },
+        { "words": ["page", "/work/site/", "index.html"], "stdout": html },
         { "words": ["page-sums", "/work/site/"], "stdout": "12345 140 index.html\n" },
         { "words": ["rev-parse", "--show-toplevel"], "stdout": "/work\n" },
         { "words": ["status", "--untracked-files=all"], "stdout": "" },
@@ -91,6 +92,10 @@ async fn until(woken: &Notify, mut done: impl FnMut() -> bool) {
 }
 
 async fn open_html_tab(vibestd: &FakeVibestd) -> (Runtime<App>, Arc<Notify>, PanelFile, Target) {
+    open_html_tab_with(vibestd, HTML).await
+}
+
+async fn open_html_tab_with(vibestd: &FakeVibestd, html: &str) -> (Runtime<App>, Arc<Notify>, PanelFile, Target) {
     let woken = Arc::new(Notify::new());
     let wake = woken.clone();
     let waker: rune::Waker = Arc::new(move || wake.notify_one());
@@ -98,7 +103,13 @@ async fn open_html_tab(vibestd: &FakeVibestd) -> (Runtime<App>, Arc<Notify>, Pan
     let (live_client, snapshots) = LiveClient::new(vibestd.client(), Duration::from_secs(3600), Arc::default());
     tokio::spawn(live_client.run());
     let files_settings = FileSettings::new(None, &work);
-    let mut store = Store::new(snapshots, vibestd.client(), Cores::new(|_| None), page_exec(), work);
+    let mut store = Store::new(
+        snapshots,
+        vibestd.client(),
+        Cores::new(|_| None),
+        page_exec_with(html),
+        work,
+    );
     store.set_visible(true);
     until(&woken, || {
         if store.has_news() {
@@ -215,6 +226,7 @@ async fn switching_to_another_project_still_drains_pending_pictures_and_finishes
         live.pictured.push_back(PendingPicture {
             mark_id,
             rect: [20.0, 20.0, 200.0, 80.0],
+            shape: MarkShape::Point,
         });
     }
 
@@ -283,6 +295,7 @@ async fn second_send_while_sending_waits_without_queueing_unsubmitted_words() {
         live.pictured.push_back(PendingPicture {
             mark_id,
             rect: [20.0, 20.0, 200.0, 80.0],
+            shape: MarkShape::Point,
         });
     }
 
@@ -432,5 +445,329 @@ async fn wheel_scroll_clears_hover_until_next_pointer_move() {
         rt.elements()
             .iter()
             .any(|el| el.key.as_deref() == Some("page-marks-tag"))
+    );
+}
+
+#[tokio::test]
+async fn drawing_box_arrow_and_pen_marks_sets_tool_and_sends_exact_prefixes() {
+    let vibestd = focus_fixture();
+    let (mut rt, woken, file, id) = open_html_tab(&vibestd).await;
+    let key = doc_review_key(&file);
+
+    fn step(rt: &mut Runtime<App>, t: &mut f64) {
+        for _ in 0..4 {
+            *t += 1.0 / 60.0;
+            rt.frame(*t);
+            rt.settle_all();
+        }
+    }
+
+    let mut t = 1.0;
+    let comment_btn = rt
+        .elements()
+        .into_iter()
+        .find(|el| el.key.as_deref() == Some("page-comment"))
+        .expect("Comment button")
+        .rect;
+    rt.pointer_down(
+        comment_btn[0] + comment_btn[2] / 2.0,
+        comment_btn[1] + comment_btn[3] / 2.0,
+    );
+    rt.pointer_up(
+        comment_btn[0] + comment_btn[2] / 2.0,
+        comment_btn[1] + comment_btn[3] / 2.0,
+    );
+    step(&mut rt, &mut t);
+
+    let capture = rt
+        .elements()
+        .into_iter()
+        .find(|el| el.key.as_deref() == Some("page-marks-capture"))
+        .expect("capture surface")
+        .rect;
+    let draft_key = rt.state[&WEB].live.get(&id).expect("live").draft_key.clone();
+
+    // Bar shows all three tool buttons and updates the hint as real keyboard shortcuts switch tools.
+    for tool_key in ["page-bar-tool-point", "page-bar-tool-arrow", "page-bar-tool-pen"] {
+        assert!(
+            rt.elements().iter().any(|el| el.key.as_deref() == Some(tool_key)),
+            "missing {tool_key}"
+        );
+    }
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|el| el.key.as_deref() == Some("page-bar-hint") && el.text.as_deref() == Some("Click a part, or drag"))
+    );
+    rt.key(KeyEvent {
+        key: Key::Text("a".into()),
+        mods: Mods::NONE,
+    });
+    step(&mut rt, &mut t);
+    assert_eq!(rt.state[&WEB].live.get(&id).expect("live").tool, Tool::Arrow);
+    assert!(rt.elements().iter().any(|el| {
+        el.key.as_deref() == Some("page-bar-hint") && el.text.as_deref() == Some("Drag to where it points")
+    }));
+    rt.key(KeyEvent {
+        key: Key::Text("p".into()),
+        mods: Mods::NONE,
+    });
+    step(&mut rt, &mut t);
+    assert_eq!(rt.state[&WEB].live.get(&id).expect("live").tool, Tool::Pen);
+    assert!(rt.elements().iter().any(|el| {
+        el.key.as_deref() == Some("page-bar-hint") && el.text.as_deref() == Some("Circle it or cross it out")
+    }));
+    rt.key(KeyEvent {
+        key: Key::Text("v".into()),
+        mods: Mods::NONE,
+    });
+    step(&mut rt, &mut t);
+    assert_eq!(rt.state[&WEB].live.get(&id).expect("live").tool, Tool::Point);
+
+    // Small movement (<= 5 px) stays a click at the starting point; Escape drops the empty draft.
+    rt.pointer_down(capture[0] + 40.0, capture[1] + 40.0);
+    step(&mut rt, &mut t);
+    rt.pointer_move(capture[0] + 43.0, capture[1] + 42.0);
+    step(&mut rt, &mut t);
+    rt.pointer_up(capture[0] + 43.0, capture[1] + 42.0);
+    step(&mut rt, &mut t);
+    assert!(rt.elements().iter().any(|el| {
+        el.key.as_deref() == Some("page-marks-tag-name")
+            && el.text.as_deref() == Some("Text “No card needed to start.”")
+    }));
+    rt.key(KeyEvent {
+        key: Key::Escape,
+        mods: Mods::NONE,
+    });
+    step(&mut rt, &mut t);
+    assert!(rt.state[&STORE].review(&key).is_none());
+
+    // Box smaller than 8x8 px (6x6, diagonal > 5 px) enters drawing state mid-drag and is rejected on release.
+    rt.pointer_down(capture[0] + 100.0, capture[1] + 100.0);
+    step(&mut rt, &mut t);
+    rt.pointer_move(capture[0] + 106.0, capture[1] + 106.0);
+    step(&mut rt, &mut t);
+    assert!(is_drawing(&rt.state, &draft_key));
+    rt.pointer_up(capture[0] + 106.0, capture[1] + 106.0);
+    step(&mut rt, &mut t);
+    assert!(!is_drawing(&rt.state, &draft_key));
+    assert!(rt.state[&STORE].review(&key).is_none());
+
+    // 1. Default tool is Point: drag a box >= 8x8 px around #lead (data-rect 20,20,200,80).
+    rt.pointer_down(capture[0] + 16.0, capture[1] + 16.0);
+    step(&mut rt, &mut t);
+    rt.pointer_move(capture[0] + 224.0, capture[1] + 104.0);
+    step(&mut rt, &mut t);
+    assert!(is_drawing(&rt.state, &draft_key));
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|el| el.key.as_deref() == Some("page-marks-draft")),
+        "mid-drag box preview should be rendered"
+    );
+    rt.pointer_up(capture[0] + 224.0, capture[1] + 104.0);
+    step(&mut rt, &mut t);
+    assert!(!is_drawing(&rt.state, &draft_key));
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|el| el.key.as_deref() == Some("page-marks-tag-name") && el.text.as_deref() == Some("Box around text")),
+        "box mark should name Box around text"
+    );
+    assert!(
+        rt.elements()
+            .iter()
+            .all(|el| el.key.as_deref() != Some("page-marks-tag-widen")),
+        "drawn box must not offer widen"
+    );
+    id.comments_mut(&mut rt.state)
+        .words
+        .replace_text("Tighter spacing inside this area.");
+    step(&mut rt, &mut t);
+    rt.key(KeyEvent {
+        key: Key::Enter,
+        mods: Mods::CMD,
+    });
+    step(&mut rt, &mut t);
+    rt.key(KeyEvent {
+        key: Key::Text("a".into()),
+        mods: Mods::NONE,
+    });
+    step(&mut rt, &mut t);
+    assert_eq!(rt.state[&WEB].live.get(&id).expect("live").tool, Tool::Arrow);
+
+    // 2. Arrow tool: drag from empty space into #lead.
+    rt.pointer_down(capture[0] + 320.0, capture[1] + 160.0);
+    step(&mut rt, &mut t);
+    rt.pointer_move(capture[0] + 140.0, capture[1] + 60.0);
+    step(&mut rt, &mut t);
+    rt.pointer_up(capture[0] + 140.0, capture[1] + 60.0);
+    step(&mut rt, &mut t);
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|el| el.key.as_deref() == Some("page-marks-tag-name") && el.text.as_deref() == Some("Arrow to text")),
+        "arrow mark should name Arrow to text"
+    );
+    id.comments_mut(&mut rt.state)
+        .words
+        .replace_text("Point here specifically.");
+    step(&mut rt, &mut t);
+    rt.key(KeyEvent {
+        key: Key::Enter,
+        mods: Mods::CMD,
+    });
+    step(&mut rt, &mut t);
+    rt.key(KeyEvent {
+        key: Key::Text("p".into()),
+        mods: Mods::NONE,
+    });
+    step(&mut rt, &mut t);
+    assert_eq!(rt.state[&WEB].live.get(&id).expect("live").tool, Tool::Pen);
+
+    // 3. Pen tool: freehand curved stroke over #lead.
+    rt.pointer_down(capture[0] + 30.0, capture[1] + 55.0);
+    step(&mut rt, &mut t);
+    rt.pointer_move(capture[0] + 110.0, capture[1] + 30.0);
+    step(&mut rt, &mut t);
+    rt.pointer_move(capture[0] + 200.0, capture[1] + 65.0);
+    step(&mut rt, &mut t);
+    rt.pointer_up(capture[0] + 180.0, capture[1] + 90.0);
+    step(&mut rt, &mut t);
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|el| el.key.as_deref() == Some("page-marks-tag-name") && el.text.as_deref() == Some("Line at text")),
+        "pen mark should name Line at text"
+    );
+    id.comments_mut(&mut rt.state)
+        .words
+        .replace_text("Rewrite this whole phrase.");
+    step(&mut rt, &mut t);
+
+    // Press Enter in the field to send all three drawn comments and verify exact message prefixes and attachments.
+    rt.key(KeyEvent {
+        key: Key::Enter,
+        mods: Mods::NONE,
+    });
+    until(&woken, || {
+        t += 1.0 / 60.0;
+        rt.frame(t);
+        !rt.state[&STORE].is_sending_comments(&key)
+    })
+    .await;
+
+    assert!(rt.state[&STORE].review_send_succeeded(&key));
+    assert_eq!(rt.state[&WEB].live.get(&id).expect("live").tool, Tool::Point);
+    let sent = vibestd.asked(&format!("POST /api/session/{HELPER_B}/send"));
+    assert_eq!(sent.len(), 1);
+    let body = sent[0].body.as_ref().expect("send payload");
+    let text = body["text"].as_str().expect("message text");
+    assert!(text.contains("box around #lead, comment-1.png:"), "got:\n{text}");
+    assert!(text.contains("arrow to #lead, comment-2.png:"), "got:\n{text}");
+    assert!(text.contains("free line at #lead, comment-3.png:"), "got:\n{text}");
+    let files = body["files"].as_array().expect("attachments");
+    assert_eq!(files.len(), 3);
+}
+
+#[tokio::test]
+async fn opening_a_drawn_mark_reveals_the_drawing_before_and_after_reload() {
+    const TALL_HTML: &str = "<!doctype html>\n<html><head><title>Long</title></head>\
+<body><section id=\"long\" data-rect=\"10,20,380,1600\">Tall section</section></body></html>\n";
+
+    let vibestd = focus_fixture();
+    let (mut rt, woken, file, id) = open_html_tab_with(&vibestd, TALL_HTML).await;
+    let key = doc_review_key(&file);
+
+    fn step(rt: &mut Runtime<App>, t: &mut f64) {
+        for _ in 0..4 {
+            *t += 1.0 / 60.0;
+            rt.frame(*t);
+            rt.settle_all();
+        }
+    }
+
+    let mut t = 1.0;
+    rt.state[&WEB].live.get_mut(&id).expect("live").pointing = true;
+    // Scroll down to y = 950 and draw a box near y = 1100 inside #long.
+    rt.state[&WEB]
+        .live
+        .get(&id)
+        .expect("live")
+        .page
+        .run("vibest.restore(0, 950)");
+    step(&mut rt, &mut t);
+
+    let capture = rt
+        .elements()
+        .into_iter()
+        .find(|el| el.key.as_deref() == Some("page-marks-capture"))
+        .expect("capture surface")
+        .rect;
+
+    rt.pointer_down(capture[0] + 40.0, capture[1] + 150.0);
+    step(&mut rt, &mut t);
+    rt.pointer_move(capture[0] + 180.0, capture[1] + 190.0);
+    step(&mut rt, &mut t);
+    rt.pointer_up(capture[0] + 180.0, capture[1] + 190.0);
+    step(&mut rt, &mut t);
+    id.comments_mut(&mut rt.state).words.replace_text("Deep down note.");
+    step(&mut rt, &mut t);
+    rt.key(KeyEvent {
+        key: Key::Enter,
+        mods: Mods::CMD,
+    });
+    step(&mut rt, &mut t);
+
+    let comment_id = rt.state[&STORE].review(&key).expect("review").comments[0].id;
+
+    // Scroll back to top, then open the comment: it must scroll to the drawing near y = 1100, not top of #long.
+    rt.state[&WEB]
+        .live
+        .get(&id)
+        .expect("live")
+        .page
+        .run("vibest.restore(0, 0)");
+    step(&mut rt, &mut t);
+    assert_eq!(
+        rt.state[&WEB].live.get(&id).expect("live").page.stand_in().scroll[1],
+        0.0
+    );
+
+    open_comment(&mut rt.state, id, comment_id, &mut Tx::default());
+    step(&mut rt, &mut t);
+    let sy_before = rt.state[&WEB].live.get(&id).expect("live").page.stand_in().scroll[1];
+    assert!(
+        sy_before >= 700.0,
+        "opening drawing should scroll to y~1100, got scrollY={sy_before}"
+    );
+
+    // Close the field, reload the page, restore to top, and open the comment again: it must still reveal the drawing.
+    rt.key(KeyEvent {
+        key: Key::Escape,
+        mods: Mods::NONE,
+    });
+    step(&mut rt, &mut t);
+    rt.state[&WEB].live.get(&id).expect("live").page.reload();
+    until(&woken, || {
+        t += 1.0 / 60.0;
+        rt.frame(t);
+        rt.state[&WEB].live.get(&id).is_some_and(|l| l.page.stand_in().loaded)
+    })
+    .await;
+    rt.state[&WEB]
+        .live
+        .get(&id)
+        .expect("live")
+        .page
+        .run("vibest.restore(0, 0)");
+    step(&mut rt, &mut t);
+
+    open_comment(&mut rt.state, id, comment_id, &mut Tx::default());
+    step(&mut rt, &mut t);
+    let sy_after = rt.state[&WEB].live.get(&id).expect("live").page.stand_in().scroll[1];
+    assert!(
+        sy_after >= 700.0,
+        "opening drawing after reload should still scroll to y~1100, got scrollY={sy_after}"
     );
 }

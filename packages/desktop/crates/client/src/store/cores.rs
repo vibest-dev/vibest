@@ -1,7 +1,7 @@
 //! Installing, starting or updating herdr-core on this computer, shared by New session, Settings and terminal notices.
 
 use super::{Event, Store};
-use crate::cores::Fix;
+use crate::cores::{Fix, FixOutcome, FixReport};
 
 #[derive(Default)]
 pub(super) struct CoreFix {
@@ -29,13 +29,21 @@ impl Store {
             return false;
         };
         self.core_fix.running = Some(fix);
-        let take = move |store: &mut Self, result: Result<String, String>| {
+        let take = move |store: &mut Self, outcome: FixOutcome| {
             store.core_fix.running = None;
             store.core_fix.finished += 1;
-            if result.is_ok() && store.clear_core_refusals() && store.start().is_some() {
+            if store.sync_core_refusals(outcome.checked.as_deref()) && store.start().is_some() {
                 store.events.push(Event::TerminalChosen);
             }
-            store.events.push(Event::CoreFixed { fix, result });
+            let event = match outcome.report {
+                FixReport::Running(version) => Event::CoreFixed {
+                    fix,
+                    result: Ok(version),
+                },
+                FixReport::Installed => Event::CoreInstalled,
+                FixReport::Failed(why) => Event::CoreFixed { fix, result: Err(why) },
+            };
+            store.events.push(event);
         };
         self.after(work, take).detach();
         true

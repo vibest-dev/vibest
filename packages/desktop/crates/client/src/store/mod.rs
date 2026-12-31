@@ -129,6 +129,8 @@ pub enum Event {
     TerminalOpened(RowId),
     /// herdr-core on this computer answers: what was said to help with it goes.
     CoreAnswers,
+    /// Installing herdr-core placed it on this computer, though it is not running yet.
+    CoreInstalled,
     /// Installing, starting or updating herdr-core on this computer finished.
     CoreFixed { fix: Fix, result: Result<String, String> },
     /// A link led to a file in the panel: a look into a terminal would cover it, and closes.

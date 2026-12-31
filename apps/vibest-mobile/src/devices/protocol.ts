@@ -15,7 +15,6 @@ export const RING_PAYLOAD = JSON.stringify({
 })
 
 export const SignInResponse = Schema.Struct({
-  personId: Schema.String,
   phoneId: Schema.String,
   news: Schema.Boolean,
 })
@@ -45,13 +44,6 @@ export const ReadPhonesResponse = Schema.Struct({
 })
 
 export type ReadPhonesResponse = typeof ReadPhonesResponse.Type
-
-export const RenewResponse = Schema.Struct({
-  seenOn: Schema.String,
-  canRing: Schema.Boolean,
-})
-
-export type RenewResponse = typeof RenewResponse.Type
 
 export const PairCommitLetter = Schema.Struct({
   type: Schema.Literal("pair.commit"),
@@ -107,12 +99,10 @@ export const ComputerRef = Schema.Struct({
 export type ComputerRef = typeof ComputerRef.Type
 
 export const AccountRecord = Schema.Struct({
-  personId: Schema.String,
   phoneId: Schema.String,
   linkKey: Schema.String,
   sealKey: Schema.String,
   news: Schema.Boolean,
-  seenOn: Schema.optionalKey(Schema.String),
 })
 
 export type AccountRecord = typeof AccountRecord.Type
@@ -122,10 +112,11 @@ export const TrustedPeer = Schema.Struct({
   linkKey: Schema.String,
   sealKey: Schema.String,
   name: Schema.String,
-  trustedAt: Schema.Number,
-  computers: Schema.Record(Schema.String, Schema.String),
-  pendingComputers: Schema.Array(ComputerRef),
-  needsUpgradeComputers: Schema.Array(ComputerRef),
+  computers: Schema.Record(Schema.String, Schema.Struct({ deviceId: Schema.String, name: Schema.String })),
+  pending: Schema.Array(ComputerRef),
+  tooOld: Schema.Array(ComputerRef),
+  theirPending: Schema.Array(Schema.String),
+  theirTooOld: Schema.Array(Schema.String),
 })
 
 export type TrustedPeer = typeof TrustedPeer.Type
@@ -136,7 +127,6 @@ export const ActivePairing = Schema.Struct({
   peerPhoneId: Schema.String,
   peerSealKeyFromServer: Schema.String,
   ownNonce: Schema.String,
-  ownCommit: Schema.String,
   peerCommit: Schema.optionalKey(Schema.String),
   peerLinkKey: Schema.optionalKey(Schema.String),
   peerSealKey: Schema.optionalKey(Schema.String),
@@ -147,21 +137,12 @@ export const ActivePairing = Schema.Struct({
 
 export type ActivePairing = typeof ActivePairing.Type
 
-export const IncomingPending = Schema.Struct({
-  senderName: Schema.String,
-  computers: Schema.Array(Schema.String),
-})
-
-export type IncomingPending = typeof IncomingPending.Type
-
 export const DevicesRecord = Schema.Struct({
   account: Schema.NullOr(AccountRecord),
   trusted: Schema.Record(Schema.String, TrustedPeer),
   pairings: Schema.Array(ActivePairing),
   finishedPairIds: Schema.Array(Schema.String),
   unopenedAuthLetters: Schema.Array(Schema.String),
-  incomingPending: Schema.Record(Schema.String, IncomingPending),
-  incomingTooOld: Schema.Record(Schema.String, Schema.Array(Schema.String)),
 })
 
 export type DevicesRecord = typeof DevicesRecord.Type
@@ -172,8 +153,6 @@ export const EMPTY_RECORD: DevicesRecord = {
   pairings: [],
   finishedPairIds: [],
   unopenedAuthLetters: [],
-  incomingPending: {},
-  incomingTooOld: {},
 }
 
 const decodeBaseLetterOption = Schema.decodeUnknownOption(Schema.fromJsonString(BaseLetterPayload))
@@ -185,8 +164,6 @@ const decodeRecordOption = Schema.decodeUnknownOption(Schema.fromJsonString(Devi
 const decodeSignInOption = Schema.decodeUnknownOption(Schema.fromJsonString(SignInResponse))
 
 const decodeReadPhonesOption = Schema.decodeUnknownOption(Schema.fromJsonString(ReadPhonesResponse))
-
-const decodeRenewOption = Schema.decodeUnknownOption(Schema.fromJsonString(RenewResponse))
 
 export const parseBaseLetter = (json: string): BaseLetterPayload | null =>
   Option.getOrNull(decodeBaseLetterOption(json))
@@ -201,8 +178,6 @@ export const parseSignInResponse = (json: string): SignInResponse | null => Opti
 
 export const parseReadPhonesResponse = (json: string): ReadPhonesResponse | null =>
   Option.getOrNull(decodeReadPhonesOption(json))
-
-export const parseRenewResponse = (json: string): RenewResponse | null => Option.getOrNull(decodeRenewOption(json))
 
 const encoder = new TextEncoder()
 

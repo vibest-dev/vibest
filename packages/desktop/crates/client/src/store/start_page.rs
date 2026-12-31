@@ -16,7 +16,7 @@ use vibest_state::start::{chosen_harness, names, with_task};
 use super::Store;
 use super::chat::files;
 use super::launch::{StartRefusal, Task};
-use crate::cores::Fix;
+use crate::cores::{Fix, Refusal};
 
 impl Store {
     /// What the field of the start page in use is kept under.
@@ -128,20 +128,38 @@ impl Store {
         (refused.environment_id == environment_id).then_some((refused.harness.as_str(), refused.why.as_str()))
     }
 
-    /// Clears local herdr-core launch refusals once herdr-core answers again.
-    pub(super) fn clear_core_refusals(&mut self) -> bool {
+    /// Keeps local herdr-core refusals on New session aligned with a fresh probe of this computer's core.
+    /// Returns whether any refusal was cleared.
+    pub fn sync_core_refusals(&mut self, version: Result<&str, &Refusal>) -> bool {
         let Some(local) = self.snapshot.state.local_environment_id.as_deref() else {
             return false;
         };
+        let next = match version {
+            Ok(_) => None,
+            Err(refusal) => match Fix::of(refusal) {
+                Some(fix) => Some(fix.line()),
+                None => return false,
+            },
+        };
         let mut cleared = false;
         for start in &mut self.starts {
-            if start
+            let is_local_core = start
                 .refused
                 .as_ref()
-                .is_some_and(|refused| refused.environment_id == local && Fix::of_message(&refused.why).is_some())
-            {
-                start.refused = None;
-                cleared = true;
+                .is_some_and(|refused| refused.environment_id == local && Fix::of_message(&refused.why).is_some());
+            if !is_local_core {
+                continue;
+            }
+            match next {
+                None => {
+                    start.refused = None;
+                    cleared = true;
+                }
+                Some(line) => {
+                    if let Some(refused) = start.refused.as_mut() {
+                        refused.why = line.to_owned();
+                    }
+                }
             }
         }
         cleared
@@ -185,11 +203,15 @@ impl Store {
                     }
                 }
                 Err(error) => {
+                    let raw = error.message();
+                    if Fix::of_message(&raw).is_some() {
+                        eprintln!("herdr-core: {raw}");
+                    }
                     if let Some(start) = store.start_mut(&project) {
                         start.refused = Some(StartRefusal {
                             environment_id: on,
                             harness,
-                            why: error.message(),
+                            why: raw,
                         });
                     }
                     store.returned.push((Field::Start { project }, letter));

@@ -19,7 +19,7 @@ use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::changed::line_counts;
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
-use vibest_ui::parts::{pane_text, raised};
+use vibest_ui::parts::{machine_icon, pane_text, raised};
 use vibest_ui::style::{
     EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, RADIUS_SM, SIZE_ICON, SPACING_1, SPACING_2, TEXT_SM, TEXT_XS,
 };
@@ -99,10 +99,8 @@ fn context_section(app: &App, group: &ProjectGroup, data: &ProjectData, disconne
         Some(Err(why)) => (why == NO_REPOSITORY).then(|| why.clone()),
     };
     let root = member.project.project.directory.as_str();
-    let (glyph, machine) = match &member.place.label {
-        Some(machine) => (&icons::SERVER, machine.as_str()),
-        None => (&icons::MONITOR, HERE),
-    };
+    let glyph = machine_icon(store.machine_kind(&member.place.environment_id));
+    let machine = member.place.label.as_deref().unwrap_or(HERE);
     // A session outside the project's folder has a worktree of its own; a terminal may be anywhere.
     let own = store.has_repositories() && *directory == data.directory && directory != root;
     let folder = short_folder(directory, root);

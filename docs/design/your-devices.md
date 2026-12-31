@@ -135,11 +135,15 @@ Each phone's display `name` comes from the phone itself (the same `Constants.dev
          "publicKey": "<64 hex>",
          "relays": ["https://home.relay.example/", "https://other.relay.example/"]
        }
-     ]
+     ],
+     "pending": ["MacBook Pro"],
+     "tooOld": ["old-box"]
    }
    ```
-   N stores its own `deviceId` for each computer (for _Forget_), keeps `(E, computer) -> senderDeviceId`, and connects over iroh. Offline computers are added via `device.add` when E next reaches them and sent in a later `0x02` `computers` letter.
-7. **Later computers and removal:** Whenever a phone scans a new computer, it calls `device.add` for each locally trusted peer still in `GET /phones`, records `(peer, computer) -> deviceId`, and sends each a `0x02` `computers` letter (without `ring`); the receiver records `(sender, computer) -> senderDeviceId` the same way. When the person taps _Remove_ on another phone in _Your devices_, the phone calls `device.remove` with its stored `(other phone, computer) -> deviceId` on every reachable computer (naming any that did not answer), then calls `DELETE /phones/:id`.
+   `pending` and `tooOld` are optional lists of computer names, so that both devices can say what is still missing: computers E could not reach, and computers whose Vibest has no `device.add`. A list replaces the one of the letter before; a letter without it changes nothing. When E has several letters to send, the first one carries them.
+   N stores its own `deviceId` for each computer (for _Forget_), keeps `(E, computer) -> senderDeviceId`, and connects over iroh. Offline computers are added via `device.add` when E next reaches them and sent in a later `0x02` `computers` letter; so are computers whose letter could not be sent.
+   After _Same number_, N does the same for E with the computers it already has. So it does not matter which of two devices signed in first: the one with the computers brings them over. A device without computers sends the letter with an empty list, which tells the other that nothing is on its way.
+7. **Later computers and removal:** Whenever a phone scans a new computer, it notes it as pending for each trusted peer, and as soon as it is connected calls `device.add` for each locally trusted peer still in `GET /phones`, records `(peer, computer) -> deviceId`, and sends each a `0x02` `computers` letter (without `ring`); the receiver records `(sender, computer) -> senderDeviceId` the same way. When the person taps _Remove_ on another phone in _Your devices_, the phone calls `device.remove` with its stored `(other phone, computer) -> deviceId` on every reachable computer (naming any that did not answer), then calls `DELETE /phones/:id`.
 
 ## Shared fixture
 

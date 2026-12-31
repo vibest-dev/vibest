@@ -13,12 +13,12 @@ use vibest_state::comments::{FieldPlace, FieldSide};
 
 use super::{
     BAR_CLEARANCE, BarActions, BarState, BarView, FieldActions, FieldAgent, FieldMode, FieldView, HoverTarget, Layer,
-    Mark, Placement, badge_rect_at, draw_into_png, draw_into_viewport_png, field, field_host, field_place, field_width,
-    floating_bar, is_visible, outline_rect, tag_place,
+    Mark, MarkShape, Placement, Tool, badge_rect_at, draw_into_png, draw_into_viewport_png, field, field_host,
+    field_place, field_width, floating_bar, is_visible, outline_rect, tag_place,
 };
 use crate::look;
 use crate::parts::written;
-use crate::style::{SIZE_TILE, SPACING_0_5, SPACING_1, SPACING_2, TEXT_SM_MEDIUM};
+use crate::style::{SIZE_TILE, SPACING_0_5, SPACING_1, SPACING_2, TEXT_SM, TEXT_SM_MEDIUM};
 use crate::theme::{DARK, LIGHT};
 
 fn solid_png(width: u32, height: u32, rgba: [u8; 4]) -> Vec<u8> {
@@ -33,6 +33,7 @@ fn sample_mark(number: usize, rect: [f32; 4]) -> Mark {
     Mark {
         number,
         rect,
+        shape: MarkShape::Point,
         name: format!("Text “Sample {number}”"),
         text: format!("Note {number}"),
         is_open: false,
@@ -477,13 +478,14 @@ fn floating_field_keys_footer_fold_ime_and_agent_states() {
 }
 
 #[test]
-fn narrow_bar_drops_divider_so_two_comments_fit_whole() {
+fn narrow_bar_keeps_tools_and_shortens_count_and_hint() {
     const GEIST_REGULAR: &[u8] = include_bytes!("../../../../apps/desktop/assets/fonts/Geist-Regular.ttf");
 
     #[derive(Default)]
     struct BarTest {
         width: f32,
         count: usize,
+        tool: Tool,
     }
 
     static STATE: Slot<BarTest> = Slot::new();
@@ -498,6 +500,7 @@ fn narrow_bar_drops_divider_so_two_comments_fit_whole() {
             let k = cx.kit();
             let state = &app[&STATE];
             let actions = BarActions {
+                on_tool: Rc::new(|_, _, _| {}),
                 on_toggle_list: Rc::new(|_, _| {}),
                 on_send: Rc::new(|_, _| {}),
                 on_toggle_agents: Rc::new(|_| {}),
@@ -505,16 +508,23 @@ fn narrow_bar_drops_divider_so_two_comments_fit_whole() {
                 on_open_item: Rc::new(|_, _, _| {}),
                 on_remove_item: Rc::new(|_, _, _| {}),
             };
+            let bar_state = if state.count == 0 {
+                BarState::MarkingEmpty { tool: state.tool }
+            } else {
+                BarState::MarkingWithKept {
+                    tool: state.tool,
+                    count: state.count,
+                    list_open: false,
+                    can_send: true,
+                    agents_open: false,
+                }
+            };
             let bar = floating_bar(
                 &BarView {
                     key: "test-bar",
                     viewport: [state.width, 320.0],
-                    state: BarState::MarkingWithKept {
-                        count: state.count,
-                        list_open: false,
-                        can_send: true,
-                        agents_open: false,
-                    },
+                    state: bar_state,
+                    is_drawing: false,
                     menu_key: None,
                     items: &[],
                 },
@@ -528,45 +538,105 @@ fn narrow_bar_drops_divider_so_two_comments_fit_whole() {
     let _fonts = rune::text::with_fonts(&[GEIST_REGULAR, super::png::GEIST_MEDIUM], (look::SANS, look::MONO));
     let mut app = App::new(&[register]);
     app[&STATE].width = 240.0;
-    let mut rt = Runtime::new(app, view, (240.0, 320.0), Env::new(false, 1.0));
+    let mut rt = Runtime::new(app, view, (380.0, 320.0), Env::new(false, 1.0));
     rt.add_static_font(GEIST_REGULAR);
     rt.add_static_font(super::png::GEIST_MEDIUM);
     rt.set_font_families(look::SANS, look::MONO);
     rt.core_mut().reduced_motion = true;
 
     let mut t = 0.0;
-    for (count, expected) in [(2, "2 comments"), (10, "10 comments")] {
-        rt.state[&STATE].count = count;
+    let mut step = |rt: &mut Runtime<App>| {
         rt.frame(t);
         rt.settle_all();
         t += 1.0 / 60.0;
         rt.frame(t);
         t += 1.0 / 60.0;
+    };
 
-        let bar_el = rt
-            .elements()
-            .into_iter()
+    // At 240 px with kept comments, all three tools stay visible while "comments" shortens to the bare number.
+    for (count, bare, full) in [(2, "2", "2 comments"), (10, "10", "10 comments")] {
+        rt.state[&STATE].width = 240.0;
+        rt.state[&STATE].count = count;
+        step(&mut rt);
+
+        let elems = rt.elements();
+        for tool_key in ["test-bar-tool-point", "test-bar-tool-arrow", "test-bar-tool-pen"] {
+            assert!(
+                elems.iter().any(|el| el.key.as_deref() == Some(tool_key)),
+                "tool {tool_key} must stay visible at 240px with {full}"
+            );
+        }
+        let bar_el = elems
+            .iter()
             .find(|el| el.key.as_deref() == Some("test-bar"))
             .expect("narrow bar");
         assert!(
             bar_el.rect[2] <= 240.0 - 2.0 * SPACING_2 + 0.5,
-            "bar should fit inside 240px viewport for {expected}: {:?}",
+            "bar should fit inside 240px viewport for {full}: {:?}",
             bar_el.rect
         );
-        let label_el = rt
-            .elements()
-            .into_iter()
-            .find(|el| el.text.as_deref() == Some(expected))
-            .expect("comment count label");
-        let needed = written(expected, TEXT_SM_MEDIUM);
+        let count_btn = elems
+            .iter()
+            .find(|el| el.key.as_deref() == Some("test-bar-count"))
+            .expect("count button");
+        assert_eq!(count_btn.label.as_deref(), Some(full));
+        let label_el = elems
+            .iter()
+            .find(|el| el.text.as_deref() == Some(bare))
+            .expect("bare count label");
+        let needed = written(bare, TEXT_SM_MEDIUM);
         assert!(
             !label_el.text_cut && label_el.rect[2] >= needed - 1.0,
-            "{expected} should fit without truncation at 240px wide (cut={}, got {:.1}, needed {:.1})",
+            "{bare} should fit without truncation at 240px wide (cut={}, got {:.1}, needed {:.1})",
             label_el.text_cut,
             label_el.rect[2],
             needed
         );
     }
+
+    // At 240 px without kept comments, all three tools stay and each tool shows its shortened hint without truncation.
+    rt.state[&STATE].count = 0;
+    for (tool, expected_hint) in [
+        (Tool::Point, "Click or drag"),
+        (Tool::Arrow, "Drag arrow"),
+        (Tool::Pen, "Draw a line"),
+    ] {
+        rt.state[&STATE].tool = tool;
+        step(&mut rt);
+
+        let elems = rt.elements();
+        for tool_key in ["test-bar-tool-point", "test-bar-tool-arrow", "test-bar-tool-pen"] {
+            assert!(elems.iter().any(|el| el.key.as_deref() == Some(tool_key)));
+        }
+        let hint_el = elems
+            .iter()
+            .find(|el| el.key.as_deref() == Some("test-bar-hint"))
+            .expect("short hint");
+        assert_eq!(hint_el.text.as_deref(), Some(expected_hint));
+        let needed = written(expected_hint, TEXT_SM);
+        assert!(
+            !hint_el.text_cut && hint_el.rect[2] >= needed - 1.0,
+            "{expected_hint} should fit without truncation at 240px (cut={}, got {:.1}, needed {:.1})",
+            hint_el.text_cut,
+            hint_el.rect[2],
+            needed
+        );
+    }
+
+    // At 380 px wide, the full "10 comments" label and all three tools fit whole together.
+    rt.state[&STATE].width = 380.0;
+    rt.state[&STATE].count = 10;
+    step(&mut rt);
+    let elems = rt.elements();
+    for tool_key in ["test-bar-tool-point", "test-bar-tool-arrow", "test-bar-tool-pen"] {
+        assert!(elems.iter().any(|el| el.key.as_deref() == Some(tool_key)));
+    }
+    let full_label = elems
+        .iter()
+        .find(|el| el.text.as_deref() == Some("10 comments"))
+        .expect("full comment count label at 380px");
+    let needed = written("10 comments", TEXT_SM_MEDIUM);
+    assert!(!full_label.text_cut && full_label.rect[2] >= needed - 1.0);
 }
 
 #[test]
@@ -658,98 +728,4 @@ fn hover_on_kept_mark_shows_outline_without_tag() {
     assert!(rt.elements().iter().any(
         |el| el.key.as_deref() == Some("test-marks-tag-name") && el.text.as_deref() == Some("Text “Sample 1”")
     ));
-}
-
-#[test]
-fn keep_only_field_hides_send_and_keeps_on_enter() {
-    #[derive(Default)]
-    struct State {
-        words: TextEdit,
-        added: usize,
-        sent: usize,
-    }
-    static STATE: Slot<State> = Slot::new();
-    fn register(app: &mut Builder) {
-        crate::register(app);
-        app.slot(&STATE);
-    }
-    fn view(app: &App, cx: &mut Cx<App>) -> El {
-        look::wear(app, cx, |cx| {
-            let k = cx.kit();
-            let state = &app[&STATE];
-            let field_actions = FieldActions {
-                edit_words: Rc::new(|app: &mut App| &mut app[&STATE].words),
-                on_add: Rc::new(|app: &mut App, _| app[&STATE].added += 1),
-                on_send: Rc::new(|app: &mut App, _| app[&STATE].sent += 1),
-                on_escape: Rc::new(|_, _| {}),
-                on_widen: Rc::new(|_, _| {}),
-                on_narrow: Rc::new(|_, _| {}),
-                on_toggle_agents: Rc::new(|_| {}),
-            };
-            let f = field(
-                &FieldView {
-                    key: "keep-field",
-                    words_key: "keep-words",
-                    menu_key: "keep-agents",
-                    part_name: "Heading “Hero”",
-                    words: &state.words,
-                    mode: FieldMode::KeepOnly,
-                    agent: FieldAgent::None,
-                    agents_open: false,
-                    is_sending: false,
-                    send_count: 1,
-                    at: [20.0, 20.0],
-                    width: field_width([480.0, 320.0]),
-                    side: FieldSide::Below,
-                },
-                &field_actions,
-                &k,
-            );
-            el().size(480.0, 320.0)
-                .child(field_host("keep-host", [480.0, 320.0], false, Some(f)))
-        })
-    }
-
-    let mut app = App::new(&[register]);
-    app[&STATE].words = TextEdit::new("Tighter heading");
-    let mut rt = Runtime::new(app, view, (480.0, 320.0), Env::new(false, 1.0));
-    rt.core_mut().reduced_motion = true;
-    rt.frame(0.0);
-    rt.settle_all();
-    rt.frame(1.0 / 60.0);
-
-    // KeepOnly field has Add and no Send or agent chooser.
-    assert!(
-        rt.elements()
-            .iter()
-            .any(|el| el.key.as_deref() == Some("page-field-add"))
-    );
-    assert!(
-        rt.elements()
-            .iter()
-            .all(|el| el.key.as_deref() != Some("page-field-send"))
-    );
-    assert!(
-        rt.elements()
-            .iter()
-            .all(|el| el.key.as_deref() != Some("page-field-agent"))
-    );
-
-    // Bare Enter keeps via on_add and never calls on_send.
-    let words_rect = rt
-        .elements()
-        .into_iter()
-        .find(|el| el.key.as_deref() == Some("keep-words"))
-        .expect("keep words")
-        .rect;
-    rt.pointer_down(words_rect[0] + 10.0, words_rect[1] + 10.0);
-    rt.pointer_up(words_rect[0] + 10.0, words_rect[1] + 10.0);
-    rt.frame(1.0 / 60.0);
-    rt.key(KeyEvent {
-        key: Key::Enter,
-        mods: Mods::NONE,
-    });
-    rt.frame(1.0 / 60.0);
-    assert_eq!(rt.state[&STATE].added, 1);
-    assert_eq!(rt.state[&STATE].sent, 0);
 }

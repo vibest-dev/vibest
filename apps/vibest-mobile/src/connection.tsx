@@ -173,7 +173,7 @@ function Connected({
       <AppProvider queryClient={queryClient} services={services}>
         <HomeProvider>
           <NotificationsProvider>
-            <YourDevicesProvider saveComputer={(computer) => store.add(computer)}>{children}</YourDevicesProvider>
+            <YourDevicesProvider addComputer={store.add}>{children}</YourDevicesProvider>
           </NotificationsProvider>
         </HomeProvider>
       </AppProvider>

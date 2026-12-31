@@ -5,7 +5,7 @@ use rune::{Cx, El, Key, KeyEvent, Mods, ScrollPos, ScrollSpec, Tx, col, el, row,
 use rune_kit::KitCx as _;
 use vibest_kernel::{App, Slot};
 
-use super::{HoverTarget, Layer, Mark, Placement, comment_button};
+use super::{HoverTarget, Layer, Mark, MarkShape, PenSample, Placement, Tool, active_preview, comment_button};
 use crate::parts::{card, pane, pill};
 use crate::style::{INLINE_GAP, SPACING_2, SPACING_4, SPACING_6, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS};
 use crate::theme::Palette;
@@ -44,6 +44,7 @@ fn part_at(pt: [f32; 2]) -> Option<usize> {
 pub(crate) struct Demo {
     marks: Vec<Mark>,
     active: bool,
+    tool: Tool,
     hover_idx: Option<usize>,
     hovered_badge: Option<usize>,
     scroll: [f32; 2],
@@ -58,6 +59,7 @@ pub(crate) fn setup(app: &mut App) {
             Mark {
                 number: 1,
                 rect: PARTS[0].rect,
+                shape: MarkShape::Point,
                 name: PARTS[0].name.into(),
                 text: "Say how many seats this includes.".into(),
                 is_open: false,
@@ -66,7 +68,10 @@ pub(crate) fn setup(app: &mut App) {
             Mark {
                 number: 2,
                 rect: PARTS[1].rect,
-                name: PARTS[1].name.into(),
+                shape: MarkShape::Box {
+                    rect: [358.0, 130.0, 180.0, 74.0],
+                },
+                name: "Box around card".into(),
                 text: "Clarify monthly vs annual billing.".into(),
                 is_open: false,
                 can_widen: false,
@@ -75,6 +80,7 @@ pub(crate) fn setup(app: &mut App) {
             Mark {
                 number: 3,
                 rect: PARTS[0].rect,
+                shape: MarkShape::Point,
                 name: PARTS[0].name.into(),
                 text: "Match the icon weight with Team tier.".into(),
                 is_open: false,
@@ -84,13 +90,46 @@ pub(crate) fn setup(app: &mut App) {
             Mark {
                 number: 4,
                 rect: [24.0, 1028.0, 672.0, 220.0],
-                name: "Card “Below the fold”".into(),
+                shape: MarkShape::Arrow {
+                    from: [48.0, 1054.0],
+                    to: [240.0, 1110.0],
+                },
+                name: "Arrow to card".into(),
                 text: "Check contrast here too.".into(),
+                is_open: false,
+                can_widen: false,
+            },
+            Mark {
+                number: 5,
+                rect: PARTS[1].rect,
+                shape: MarkShape::Pen {
+                    samples: vec![
+                        PenSample {
+                            at: [554.0, 146.0],
+                            time: 0.0,
+                        },
+                        PenSample {
+                            at: [592.0, 138.0],
+                            time: 0.02,
+                        },
+                        PenSample {
+                            at: [634.0, 168.0],
+                            time: 0.04,
+                        },
+                        PenSample {
+                            at: [604.0, 202.0],
+                            time: 0.06,
+                        },
+                    ],
+                },
+                name: "Line at card".into(),
+                text: "Tighten this area.".into(),
                 is_open: false,
                 can_widen: false,
             },
         ],
         active: false,
+        tool: Tool::Point,
         hover_idx: Some(2),
         hovered_badge: None,
         scroll: [0.0, 0.0],
@@ -135,8 +174,30 @@ pub(crate) fn show_page(app: &App, cx: &mut Cx<App>, _over: &mut Vec<El>) -> El 
 
     let overlay = Layer::new("marks-demo", &demo.marks, placement)
         .active(demo.active)
+        .tool(demo.tool)
+        .preview(active_preview(app, "marks-demo"))
         .hover(hover.as_ref())
         .hovered_badge(demo.hovered_badge)
+        .on_draw(|app, shape, _| {
+            let demo = &mut app[&DEMO];
+            let number = demo.marks.len() + 1;
+            let rect = shape.bounds().unwrap_or([24.0, 122.0, 120.0, 60.0]);
+            let name = match &shape {
+                MarkShape::Box { .. } => "Box around area",
+                MarkShape::Arrow { .. } => "Arrow to area",
+                MarkShape::Pen { .. } => "Line at area",
+                MarkShape::Point => "Area",
+            };
+            demo.marks.push(Mark {
+                number,
+                rect,
+                shape,
+                name: name.into(),
+                text: format!("Drawn note {number}"),
+                is_open: false,
+                can_widen: false,
+            });
+        })
         .on_badge_hover(|app, number, inside, _| {
             let demo = &mut app[&DEMO];
             if inside {

@@ -47,11 +47,12 @@ use self::menu::MenuOf;
 use self::preview::Target;
 pub use self::standalone::{
     captures_keys as standalone_captures_keys, comment_button as standalone_comment_button,
-    comment_place as standalone_comment_place, escape as escape_standalone,
+    comment_place as standalone_comment_place, drawing_ask as standalone_drawing_ask, escape as escape_standalone,
     flush_comments as flush_standalone_comments, is_mark_gone as is_standalone_mark_gone,
     loaded_text as standalone_loaded_text, on_key as standalone_on_key,
     reconcile_comments as reconcile_standalone_comments, reveal_comment as reveal_standalone_comment,
-    sync as sync_standalone, take_navigated as standalone_take_navigated, view as view_standalone,
+    sync as sync_standalone, sync_comment_words as sync_standalone_comment_words,
+    take_navigated as standalone_take_navigated, view as view_standalone,
 };
 
 /// Whether live HTML page previews are available in this build (macOS web view, or Linux developer-tools stand-in).

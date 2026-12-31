@@ -1,4 +1,4 @@
-import type { AppleSignInResult, DeviceIdentity, OpenedAuthLetter } from "../modules/vibest-push/index.ts"
+import type { DeviceIdentity, OpenedAuthLetter } from "../modules/vibest-push/index.ts"
 import type { DevicesDriver } from "../src/devices/driver.ts"
 import { LETTER_MODE_AUTH, LETTER_MODE_BASE, LETTER_PLAINTEXT_BYTES } from "../src/devices/protocol.ts"
 
@@ -325,8 +325,6 @@ export interface TestWebCryptoDriverOptions {
   readonly linkPrivateKeyHex?: string
   readonly sealPrivateKeyBase64?: string
   readonly now?: () => number
-  readonly fetch?: typeof globalThis.fetch
-  readonly signInWithApple?: (nonce: string | null, requestEmail: boolean) => Promise<AppleSignInResult | null>
 }
 
 export const createWebCryptoDevicesDriver = async (options: TestWebCryptoDriverOptions) => {
@@ -364,14 +362,10 @@ export const createWebCryptoDevicesDriver = async (options: TestWebCryptoDriverO
     return trimTrailingSpaces(plaintext)
   }
 
-  const driver: DevicesDriver = {
-    serviceUrl: options.serviceUrl,
-    deviceName: () => options.deviceName,
-    now: options.now ?? (() => Date.now()),
-    fetch: options.fetch ?? ((input, init) => fetch(input, init)),
-    readIdentity: async () => identity,
+  const native: DevicesDriver["native"] = {
+    deviceIdentity: async () => identity,
     phoneId: async (linkKeyHex) => sha256Hex(decodeHex(linkKeyHex)),
-    signRequest: async (method, path, timestamp, body) => {
+    signRequest: async (_key, method, path, timestamp, body) => {
       const bodyHash = await sha256Hex(encoder.encode(body))
       const text = `vibest-account-v1\n${method.toUpperCase()}\n${path}\n${timestamp}\n${bodyHash}`
       const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, linkPriv, encoder.encode(text)))
@@ -505,8 +499,6 @@ export const createWebCryptoDevicesDriver = async (options: TestWebCryptoDriverO
     signInWithApple: async (nonce, requestEmail) => {
       appleCalls.push({ nonce, requestEmail })
 
-      if (options.signInWithApple !== undefined) return options.signInWithApple(nonce, requestEmail)
-
       return {
         identityToken: JSON.stringify({
           sub: "apple-user-1",
@@ -516,6 +508,14 @@ export const createWebCryptoDevicesDriver = async (options: TestWebCryptoDriverO
         authorizationCode: `code-${appleCalls.length}`,
       }
     },
+  }
+
+  const driver: DevicesDriver = {
+    serviceUrl: options.serviceUrl,
+    deviceName: () => options.deviceName,
+    now: options.now ?? (() => Date.now()),
+    readLinkKey: async () => linkPrivRaw,
+    native,
   }
 
   return { driver, identity, appleCalls, openRing }
