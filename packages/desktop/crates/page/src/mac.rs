@@ -16,8 +16,8 @@ use objc2_app_kit::{
     NSUserInterfaceItemIdentification, NSView,
 };
 use objc2_foundation::{
-    NSArray, NSData, NSDictionary, NSError, NSHTTPURLResponse, NSObject, NSPoint, NSRect, NSSet, NSString, NSURL,
-    NSURLRequest, ns_string,
+    NSArray, NSData, NSDictionary, NSError, NSHTTPURLResponse, NSObject, NSRect, NSSet, NSString, NSURL, NSURLRequest,
+    ns_string,
 };
 use objc2_web_kit::{
     WKAudiovisualMediaTypes, WKContentRuleList, WKContentRuleListStore, WKContentWorld, WKFrameInfo,
@@ -72,8 +72,6 @@ struct Shared {
     web_shown: Cell<bool>,
     /// The page has been dropped; late async WebKit callbacks do nothing.
     is_gone: Cell<bool>,
-    /// It is only looked at: it gets no press and plays nothing.
-    is_still: bool,
 }
 
 impl Shared {
@@ -358,16 +356,6 @@ define_class!(
     struct PageView;
 
     impl PageView {
-        /// A still is never the view under the pointer.
-        #[unsafe(method(hitTest:))]
-        fn hit_test(&self, point: NSPoint) -> *mut NSView {
-            match self.ivars().is_still {
-                true => std::ptr::null_mut(),
-                // SAFETY: the method that is overridden.
-                false => unsafe { msg_send![super(self), hitTest: point] },
-            }
-        }
-
         /// The menu bar is asked before the page: it has the keys of our commands, and what Edit has.
         #[unsafe(method(performKeyEquivalent:))]
         fn key_equivalent(&self, event: &NSEvent) -> bool {
@@ -456,7 +444,6 @@ impl Page {
             is_ready: Cell::new(mode == Mode::Web),
             web_shown: Cell::new(false),
             is_gone: Cell::new(false),
-            is_still,
         });
         let delegate = Delegate::alloc(mtm).set_ivars(shared.clone());
         // SAFETY: the initializer of NSObject.

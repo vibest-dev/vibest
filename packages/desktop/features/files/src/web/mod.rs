@@ -25,6 +25,9 @@ mod slot_tests;
 mod still;
 #[cfg(test)]
 #[cfg(all(not(target_os = "macos"), feature = "tooling"))]
+mod still_tests;
+#[cfg(test)]
+#[cfg(all(not(target_os = "macos"), feature = "tooling"))]
 mod tests;
 
 use std::collections::HashMap;

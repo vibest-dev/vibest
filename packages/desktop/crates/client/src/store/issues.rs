@@ -5,6 +5,7 @@
 use serde_json::json;
 use vibest_api::types::{IssueCreateInput, IssueInfo, IssueStatus, IssueUpdateInput, ProjectFolder};
 use vibest_api::{Error, Target};
+use vibest_state::attention_links::AttentionLink;
 use vibest_state::model::out_of_core;
 use vibest_state::panel_data::artifact_file;
 use vibest_state::panel_state::PanelItem;
@@ -21,6 +22,28 @@ fn target(at: &IssueRef) -> Target {
 impl Store {
     pub fn issue(&self, at: &IssueRef) -> Option<&IssueInfo> {
         issue_in(self.snapshot(), &at.environment_id, &at.project_id, &at.issue_id)
+    }
+
+    /// The issue an Attention link (`I-31` or `iss_...`) leads to, in the item's environment and project.
+    pub fn linked_issue(&self, environment_id: &str, project_id: &str, link: &AttentionLink) -> Option<&IssueInfo> {
+        let snapshot = self.snapshot();
+        let updates = snapshot
+            .state
+            .issues
+            .iter()
+            .filter(|u| u.environment_id == environment_id && u.issue.project_id.as_str() == project_id)
+            .map(|u| &u.issue);
+        let listed = snapshot
+            .issues
+            .get(environment_id)
+            .and_then(|all| all.get(project_id))
+            .into_iter()
+            .flatten();
+        let mut issues = updates.chain(listed);
+        match link.number {
+            Some(number) => issues.find(|issue| issue.number.get() == number),
+            None => issues.find(|issue| issue.issue_id.as_str() == link.target),
+        }
     }
 
     /// Why an issue cannot be read now.
