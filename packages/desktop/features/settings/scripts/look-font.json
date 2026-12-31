@@ -49,7 +49,7 @@
   ],
   "frames": {
     "1.4": [
-      "any(.elements[]; .key == \"search\" and .focused)",
+      "any(.elements[]; .label == \"Search Interface font\" and .focused)",
       "any(.elements[]; .key == \"interface-font-option-Geist\")"
     ],
     "2.4": [
