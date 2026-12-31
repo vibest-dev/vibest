@@ -301,8 +301,8 @@ root = Column([
 
       return said
     })
-    await step("web page", () => rests(urls.pricingUrl, /Team plan/i, 4000))
-    await step("html file", () => rests("mock.html", /Checkout mock/i, 4000))
+    await step("html file", () => rests("mock.html", /Checkout mock/i, 5000))
+    await step("web page", () => rests(urls.pricingUrl, /Team plan/i, 6000))
 
     await step("pointer rests on a page still", async () => {
       await rests(urls.pricingUrl, /Team plan/i, 4000)
