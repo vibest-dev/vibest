@@ -1,15 +1,15 @@
 import { replaceEqualDeep } from "@tanstack/react-query"
 import type { AgentStatus } from "@vibest/schema/session"
 import { BUSY } from "@vibest/state/vibest-model"
-import { useCallback, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import type { SessionRequest } from "./api.ts"
 import { useAsks } from "./asks.ts"
 import { saidNow, unsupportedOf, useMessages, waitingOf } from "./messages.ts"
 import { openTodo } from "./progress.ts"
-import { doingOf, type Row, turnRows, workedKey } from "./rows.ts"
+import { doingOf, type Row, turnRows } from "./rows.ts"
 import { turnsOf } from "./turns.ts"
-import { notRecorded, writingRows } from "./writing.ts"
+import { notRecorded, writingKey, writingRows } from "./writing.ts"
 
 const idOf = ({ key, line }: Row) => (line.type === "item" ? line.item.id : key)
 
@@ -54,41 +54,87 @@ export const useConversation = (
   const asking = useAsks(session)
   const { transcript, writing } = reading
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  const [keptRunning, setKeptRunning] = useState<ReadonlySet<string>>(new Set())
   const before = useRef<readonly Row[]>([])
   const written = useRef<readonly Row[]>([])
+  const runningGroups = useRef<Map<string, Set<string>>>(new Map())
 
   const turns = useMemo(() => (transcript === null ? [] : turnsOf(transcript.messages, works)), [transcript, works])
 
-  const going = turns.flatMap((turn) => (turn.endedAt === null ? [workedKey(turn)] : [])).join("\n")
+  const goingIds = turns.flatMap((turn) => (turn.endedAt === null ? [turn.id] : []))
+  const going = goingIds.join("\n")
   const [went, setWent] = useState(going)
+
+  let activeKept = keptRunning
 
   if (went !== going) {
     setWent(going)
 
-    if (above && went !== "") setOpen(new Set([...open, ...went.split("\n")]))
+    const stillRunning = new Set(goingIds)
+    const endedIds = went === "" ? [] : went.split("\n").filter((id) => !stillRunning.has(id))
+
+    const keep = endedIds.filter((id) => {
+      if (above) return true
+      const groups = runningGroups.current.get(id)
+
+      return groups !== undefined && [...groups].some((group) => open.has(group))
+    })
+
+    if (keep.length > 0) {
+      activeKept = new Set([...keptRunning, ...keep])
+      setKeptRunning(activeKept)
+    }
   }
 
-  const doing = doingOf(status, turns, asking.asks)
-  const since = doing?.type === "works" ? doing.since : undefined
+  useEffect(() => {
+    const stillRunning = new Set(going === "" ? [] : going.split("\n"))
+
+    for (const id of runningGroups.current.keys()) if (!stillRunning.has(id)) runningGroups.current.delete(id)
+  }, [going])
 
   const said = useMemo(() => {
+    const rows = turns.flatMap((turn) => {
+      if (turn.endedAt !== null) return turnRows(turn, open, session.sessionId, activeKept.has(turn.id))
+      const groups = new Set<string>()
+
+      runningGroups.current.set(turn.id, groups)
+
+      return turnRows(turn, open, session.sessionId, true, (group) => groups.add(group))
+    })
+
     before.current = kept(before.current, written.current, [
-      ...turns.flatMap((turn) => turnRows(turn, open, session.sessionId)),
+      ...rows,
       ...(transcript === null ? [] : saidNow(transcript)),
     ])
 
     return before.current
-  }, [open, session.sessionId, transcript, turns])
+  }, [activeKept, open, session.sessionId, transcript, turns])
 
-  const writes = useMemo(() => {
-    written.current = transcript === null ? [] : writingRows(notRecorded(writing, transcript.messages), said)
+  const unrecorded = useMemo(() => {
+    if (transcript === null) return []
+    const matched = new Set(said.map(({ key }) => key))
 
-    return written.current
+    return notRecorded(
+      writing.filter((block) => !matched.has(writingKey(block))),
+      transcript.messages,
+    )
   }, [said, transcript, writing])
 
+  const doing = doingOf(status, turns, asking.asks, unrecorded)
+  const working = doing?.type === "works" ? doing : null
+
+  const writes = useMemo(() => {
+    written.current = transcript === null ? [] : writingRows(unrecorded, said)
+
+    return written.current
+  }, [said, transcript, unrecorded])
+
   const now = useMemo(
-    (): readonly Row[] => (since === undefined ? [] : [{ key: "now", inside: false, line: { type: "now", since } }]),
-    [since],
+    (): readonly Row[] =>
+      working === null
+        ? []
+        : [{ key: "now", inside: false, line: { type: "now", since: working.since, work: working.work } }],
+    [working],
   )
 
   const waiting = transcript === null ? [] : waitingOf(transcript)

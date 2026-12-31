@@ -2,7 +2,7 @@ import { Transcript } from "@vibest/schema/transcript"
 import { describe, expect, it } from "vitest"
 
 import { diffOf } from "../src/diff.ts"
-import { wordsOf } from "../src/step.ts"
+import { tookOf, wordsOf } from "../src/step.ts"
 import { turnsOf } from "../src/turns.ts"
 
 describe("a step", () => {
@@ -46,5 +46,26 @@ describe("a step", () => {
       folder: "src/pane",
       code: true,
     })
+  })
+
+  it("shows its time only when it is over", () => {
+    const call = Transcript.toolCall({
+      ref: "r",
+      toolCallId: "t",
+      toolName: "bash",
+      kind: "command",
+      title: "pnpm test",
+    })
+
+    const [runningTurn] = turnsOf([{ id: "m", role: "assistant", metadata: { harness: "pi" }, parts: [call] }], true)
+    const runningStep = runningTurn!.items[0]!
+
+    if (runningStep.type !== "step") throw new Error("expected step")
+
+    expect(tookOf({ ...runningStep, startedAt: 0, endedAt: null })).toBeNull()
+    expect(tookOf({ ...runningStep, startedAt: 0, endedAt: 5000 })).toBeNull()
+    expect(tookOf({ ...runningStep, state: "done", startedAt: 0, endedAt: 500 })).toBeNull()
+    expect(tookOf({ ...runningStep, state: "done", startedAt: 0, endedAt: 5000 })).toBe("5s")
+    expect(tookOf({ ...runningStep, state: "failed", startedAt: 0, endedAt: 3000 })).toBe("3s")
   })
 })

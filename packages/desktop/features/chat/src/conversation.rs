@@ -16,7 +16,7 @@ use rune_kit::{Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconB
 use vibest_api::types::SessionMessagePart;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Slot};
-use vibest_state::chat::{Chat, Doing};
+use vibest_state::chat::{Chat, Doing, Work};
 use vibest_state::live::Writing;
 use vibest_state::model::{HERE, environment_place};
 use vibest_ui::apps::{row_of, tile};
@@ -30,13 +30,18 @@ use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture;
 use vibest_ui::{clock, icons, messages};
 
+use self::live::live_rows;
 use crate::file::shown_in;
 use crate::line::{Drawing, to_terminal};
 use crate::progress::{self, Todo};
-use crate::rows::{Line, NOW, Row, turn_rows, worked_key, writes_epoch};
+use crate::rows::{Line, NOW, Row, running_work, turn_rows_with};
 use crate::step::Shown;
 use crate::turns::{Item, Sender, turns};
 use crate::{field, request};
+
+mod live;
+#[cfg(test)]
+mod tests;
 
 /// Between the column and the pane's edges. On each side of a narrow pane it is at most this part of the width.
 const SIDE: f32 = SPACING_6;
@@ -95,6 +100,14 @@ pub struct Page {
     kept: HashMap<String, String>,
     /// The turn that goes on.
     running: Option<String>,
+    /// Folded group keys of the turn that goes on.
+    running_groups: HashSet<String>,
+    /// Turns that ended while scrolled up or with a run open; they keep their running layout until reopened.
+    kept_running: HashSet<String>,
+    /// Which folded group holds each step laid out in a running group.
+    step_groups: HashMap<String, String>,
+    /// What the agent is at in the running turn, from the conversation.
+    work: Work,
     /// The to-do the agent is at, as long as one is open.
     pub todo: Option<Todo>,
     is_near_top: bool,
@@ -152,6 +165,10 @@ fn let_go(app: &mut App, shown: &[RowId]) {
         .filter(|(pane, page)| page.is_read && !shown.contains(pane))
     {
         page.pictures.clear();
+        if !page.kept_running.is_empty() {
+            page.kept_running.clear();
+            page.laid = None;
+        }
     }
     let is_gone = |pane: &RowId, page: &Page| page.is_read && app[&STORE].chat(pane).is_none();
     let gone: Vec<_> = pages.extract_if(|pane, page| is_gone(pane, page)).collect();
@@ -238,11 +255,11 @@ impl Page {
             is_new = rows != self.rows || todo != self.todo;
             (self.laid, self.told, self.rows) = (laid, rows.len(), rows);
         }
-        let mut now = written_rows(live, &self.rows, &was);
+        let (mut now, work) = live_rows(live, &self.rows, &was, &self.work);
         now.extend(doing.map(|doing| Row {
             key: NOW.into(),
             is_inside: false,
-            line: Line::Now(doing),
+            line: Line::Now(doing.with_work(work)),
         }));
         let has_same_keys = now.iter().map(|row| &row.key).eq(was.iter().map(|row| &row.key));
         if is_new || !has_same_keys {
@@ -267,32 +284,42 @@ impl Page {
         self.opened.take_if(|_| is_there)
     }
 
-    /// Whether the agent works and nothing of its turn came after this line: what it thinks there goes on. What was
-    /// just sent to it is not of its turn yet.
-    fn is_last(&self, at: usize) -> bool {
-        let mut after = self.rows.iter().skip(at + 1).map(|row| &row.line);
-        let next = after.find(|line| !matches!(line, Line::Item(Item::Message(sent)) if sent.is_on_its_way));
-        matches!(next, Some(Line::Now(Doing::Works { .. })))
-    }
-
     /// The lines of what the conversation has. `was` are those of what the agent was writing until now.
     fn told_rows(&mut self, chat: &Chat, works: bool, was: &[Row], session_id: Option<&str>) -> Vec<Row> {
         let turns = turns(&chat.messages, works);
         let running = turns.iter().rev().find(|turn| turn.ended_at.is_none());
-        let running = running.map(|turn| turn.id.clone());
-        // A turn that ends while the person reads further up does not fold under their eyes.
-        if let Some(ended) = self.running.take_if(|turn| Some(&*turn) != running.as_ref())
-            && self.is_away
+        self.work = running.map_or(Work::Any, running_work);
+        let running_id = running.map(|turn| turn.id.clone());
+        let had_open_run = self.running_groups.iter().any(|group| self.open.contains(group));
+        if let Some(ended) = self.running.take_if(|turn| Some(&*turn) != running_id.as_ref())
+            && (self.is_away || had_open_run)
         {
-            self.open.insert(worked_key(&ended));
+            self.kept_running.insert(ended);
         }
-        self.running = running;
+        self.running = running_id;
+        self.running_groups.clear();
+        self.step_groups.clear();
         self.todo = progress::todo(&turns);
-        let is_open = |key: &str| self.open.contains(key);
-        let mut rows: Vec<Row> = turns
-            .iter()
-            .flat_map(|turn| turn_rows(turn, session_id, is_open))
-            .collect();
+        let mut rows = Vec::new();
+        for turn in &turns {
+            let is_running = turn.ended_at.is_none();
+            let keep_running = is_running || self.kept_running.contains(&turn.id);
+            let is_open = |key: &str| self.open.contains(key);
+            rows.extend(turn_rows_with(
+                turn,
+                session_id,
+                keep_running,
+                is_open,
+                |step, group| {
+                    if keep_running {
+                        self.step_groups.insert(step.into(), group.into());
+                    }
+                    if is_running {
+                        self.running_groups.insert(group.into());
+                    }
+                },
+            ));
+        }
         self.keep_keys(&mut rows, was);
         rows
     }
@@ -314,8 +341,7 @@ impl Page {
         let mut new: Vec<&mut Row> = new.collect();
         for was in was {
             let became = new.iter().position(|row| match (&was.line, &row.line) {
-                (Line::Writes(words, _), Line::Item(Item::Text { text, .. })) => text.starts_with(words.trim()),
-                (Line::Thinks, Line::Item(Item::Reasoning { .. })) => true,
+                (Line::Writes(words, _), Line::Item(Item::Text { text, .. })) => text.trim().starts_with(words.trim()),
                 _ => false,
             });
             if let Some(at) = became {
@@ -399,24 +425,6 @@ impl Page {
     }
 }
 
-/// The lines of what the agent is writing. What the conversation has already is not said twice.
-fn written_rows<'a>(live: impl IntoIterator<Item = &'a Writing>, rows: &[Row], was: &[Row]) -> Vec<Row> {
-    let lines = live.into_iter().filter_map(|writing| {
-        let key = format!("live-{}", writing.id);
-        let line = match writing.is_thought {
-            true => Line::Thinks,
-            false => Line::Writes(writing.text.clone(), writes_epoch(was, &key, &writing.text)),
-        };
-        let is_empty = !writing.is_thought && writing.text.trim().is_empty();
-        (!is_empty && !rows.iter().any(|row| row.key == key)).then_some(Row {
-            key,
-            is_inside: false,
-            line,
-        })
-    });
-    lines.collect()
-}
-
 /// Opens or folds a line, whose head stays where it is.
 pub fn toggle(app: &mut App, pane: &RowId, key: &str, tx: &mut Tx) {
     let page = page_of(app, pane);
@@ -436,7 +444,9 @@ pub fn open_all(app: &mut App, pane: &RowId, key: &str, groups: &[String], tx: &
 /// Shows a step, opened, also out of the line it is `folded` into. The page stays there while the agent goes on.
 pub fn show_step(app: &mut App, pane: &RowId, step: &str, folded: Option<&str>, tx: &mut Tx) {
     let page = page_of(app, pane);
-    page.open.extend([step].into_iter().chain(folded).map(String::from));
+    let group = page.step_groups.get(step).cloned();
+    page.open
+        .extend([step].into_iter().chain(folded).map(String::from).chain(group));
     page.laid = None;
     follow(app, pane);
     tx.release_stick_bottom(list_key(pane));
@@ -556,7 +566,7 @@ fn lines(pane: &RowId, page: &Page, column: f32, height: f32, k: &std::rc::Rc<Ki
                         .hold_landing_width()
                         .fold_glide(Spring::new(SLOW, 0.0))
                         .fold_feather(FEATHER)
-                        .child(drawing.line(line, page.is_last(at)).w(column + 2.0 * CONTROL_INSET_X))
+                        .child(drawing.line(line).w(column + 2.0 * CONTROL_INSET_X))
                 })
             },
         )
@@ -659,141 +669,4 @@ fn opening(column: f32, p: &Palette) -> El {
         .justify_center()
         .looping(LoopSpec::sequence(Sequence::new(COMES)))
         .child(lines)
-}
-
-#[cfg(test)]
-mod tests {
-    use serde_json::{Value, json};
-    use vibest_state::chat::Which;
-
-    use super::*;
-    use crate::turns::{File, Message};
-
-    #[test]
-    fn a_line_that_was_being_written_stays_the_same_when_the_conversation_has_it() {
-        let take = |chat: &mut Chat, parts: Value| {
-            let metadata = json!({ "harness": "claude", "time": 5 });
-            let page = json!({ "data": [{ "id": "a", "role": "assistant", "metadata": metadata, "parts": parts }],
-                "cursor": { "previous": null, "next": null } });
-            chat.take(&Which::Newest, serde_json::from_value(page).unwrap());
-        };
-        let writing = |id, is_thought, text: &str| Writing {
-            id,
-            is_thought,
-            text: text.into(),
-        };
-        let live = |words| [writing(1, true, "Hm"), writing(2, false, words)];
-        let works = Some(Doing::Works { since: None });
-        let (mut chat, mut page) = (Chat::default(), Page::default());
-        let keys = |page: &Page| page.rows.iter().map(|row| row.key.clone()).collect::<Vec<_>>();
-        take(&mut chat, json!([{ "type": "text", "text": "I look." }]));
-        page.lay(&chat, &live("The")[..1], works, None);
-        assert!(page.is_last(1), "it thinks");
-        page.lay(&chat, &live("The"), works, None);
-        assert!(!page.is_last(1), "it thought, as it writes now");
-        assert_eq!(keys(&page), ["a/0", "live-1", "live-2", NOW]);
-        let version = page.version;
-        assert!(page.lay(&chat, &live("The wait"), works, None));
-        assert!(!page.lay(&chat, &live("The wait"), works, None));
-        assert_eq!(page.version, version, "the list has the same lines");
-
-        let thought =
-            json!({ "type": "reasoning", "text": "", "providerMetadata": { "vibest": { "ref": "r", "size": 2 } } });
-        let said = [
-            json!({ "type": "text", "text": "I look." }),
-            thought,
-            json!({ "type": "text", "text": "The wait is in seconds." }),
-        ];
-        take(&mut chat, json!(said));
-        for live in [&live("The wait")[..], &[]] {
-            page.lay(&chat, live, works, None);
-            assert_eq!(keys(&page), ["a/0", "live-1", "live-2", NOW]);
-        }
-        assert!(matches!(&page.rows[2].line, Line::Item(Item::Text { text, .. }) if text.ends_with("seconds.")));
-        page.lay(&chat, &[writing(3, false, "Next")], works, None);
-        assert_eq!(keys(&page), ["a/0", "live-1", "live-2", "live-3", NOW]);
-    }
-
-    #[test]
-    fn a_thought_goes_on_above_what_was_just_sent() {
-        let sent = Item::Message(Message {
-            id: "sent:1".into(),
-            from: Sender::Person,
-            text: "And?".into(),
-            files: vec![],
-            sent_at: None,
-            is_on_its_way: true,
-        });
-        let now = Line::Now(Doing::Works { since: None });
-        let rows = [Line::Thinks, Line::Item(sent), now].map(|line| Row {
-            key: String::new(),
-            is_inside: false,
-            line,
-        });
-        let page = Page {
-            rows: rows.into(),
-            ..Page::default()
-        };
-        assert!(page.is_last(0), "it thinks");
-    }
-
-    fn file(at: usize) -> File {
-        File {
-            part: at.to_string(),
-            name: "logo.png".into(),
-            is_picture: true,
-        }
-    }
-
-    #[test]
-    fn a_page_reads_the_small_pictures_it_has_room_for() {
-        let row = |line: Line| Row {
-            key: String::new(),
-            is_inside: false,
-            line,
-        };
-        let pictures = Line::Pictures {
-            fold: "a/worked".into(),
-            groups: vec![],
-            files: (0..12).map(file).collect(),
-        };
-        let mut page = Page {
-            rows: vec![row(pictures)],
-            sight: 0..1,
-            column: 292.0,
-            ..Page::default()
-        };
-        let mut unread = page.unread_pictures(|_| false);
-        unread.sort_unstable();
-        assert_eq!(unread, ["0", "1"], "beside them stands +10");
-    }
-
-    #[test]
-    fn a_page_reads_the_pictures_in_sight_and_keeps_those_about_them() {
-        let row = |at: usize| {
-            let (id, files) = (format!("a/{at}"), vec![file(at)]);
-            Row {
-                key: id.clone(),
-                is_inside: false,
-                line: Line::Item(Item::Files { id, files }),
-            }
-        };
-        let mut page = Page {
-            rows: (0..200).map(row).collect(),
-            ..Page::default()
-        };
-        let mut unread = |sight: Range<usize>| {
-            page.sight = sight;
-            let mut unread: Vec<usize> = page
-                .unread_pictures(|_| false)
-                .iter()
-                .map(|at| at.parse().unwrap())
-                .collect();
-            unread.sort_unstable();
-            (unread.first().copied(), unread.last().copied(), page.pictures.len())
-        };
-        assert_eq!(unread(190..200), (Some(190), Some(199), 10));
-        assert_eq!(unread(185..195), (Some(185), Some(189), 15), "a few lines further");
-        assert_eq!(unread(100..110), (Some(100), Some(109), 10), "the others went");
-    }
 }

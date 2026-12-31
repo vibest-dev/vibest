@@ -1,7 +1,5 @@
-import { duration } from "@vibest/app-api/rows"
 import { useWindowDimensions } from "react-native"
 
-import { useNow } from "../now.ts"
 import { Txt } from "../ui.tsx"
 
 export const SECOND = 1000
@@ -20,10 +18,4 @@ export function Took({ children }: { children: string }) {
       {children}
     </Txt>
   )
-}
-
-export function Elapsed({ since }: { since: number }) {
-  const now = useNow(SECOND)
-
-  return <Took>{duration(now - since)}</Took>
 }

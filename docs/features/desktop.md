@@ -183,10 +183,16 @@ still there after a restart.
 ## Conversation
 
 The button "Show chat" over an agent's panel shows its conversation instead of its terminal, and "Show terminal" goes
-back, for every harness and also while it works; the agent keeps to it after a restart. It goes back to the first message. A turn
+back, for every harness and also while it works; the agent keeps to it after a restart. It goes back to the first message.
+While a turn runs, consecutive steps of any kind fold from the first step on into one line, "1 step" or "6 steps" ("6
+steps, 1 failed" when any failed), without a working mark; a click opens the steps and stays open as more arrive. What the
+agent says between steps, an open question, a waiting plan, a command you ran yourself, messages, notices, errors and the
+pictures row under a folded line stay outside, and what the agent thinks has no line of its own while the turn runs. The
+line at the foot is the only one that moves, showing "Thinking · 9s", "Working · 14s · <step>" cut to one line while a
+step runs, or "Working · 14s", with the turn's elapsed time. A turn
 that is done folds to one line, "2m · 6 steps", above its answer, which is all the agent said after its last step; a
 click opens the steps. A step is one line: what it did, the lines an edit changed, whether it failed, and its time from
-one second on. Resting the pointer on a cut command, path or title shows its whole text. Its output and what the agent thought are in the terminal. Only a question, a plan and a list of to-dos
+one second on once it is over. Resting the pointer on a cut command, path or title shows its whole text. Its output and what the agent thought are in the terminal. Only a question, a plan and a list of to-dos
 open. Where the agent asked you something, the line says what you chose instead of the number of steps, "2m · On the
 invoice", for the programs that write it down. A turn that failed says why, also one that left nothing else, as a
 `/compact` with nothing to compact. An answer and its code can be copied. The last pictures of a turn stay

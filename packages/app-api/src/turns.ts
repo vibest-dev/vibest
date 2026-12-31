@@ -84,6 +84,7 @@ export interface TurnResult {
 export interface Turn {
   readonly id: string
   readonly startedAt: number
+  readonly beganAt: number
   readonly endedAt: number | null
   readonly outcome: Outcome
   readonly failure: string | null
@@ -104,6 +105,7 @@ const outcomeOf = (outcome: Schema.Idle["outcome"]): Outcome => {
 const begun = ({ id, metadata: { executionId, time = 0 } }: Schema.Message, goesOn: boolean): Draft => ({
   id: executionId === undefined ? id : `turn-${executionId}`,
   startedAt: time,
+  beganAt: time,
   endedAt: goesOn ? null : time,
   outcome: "done",
   failure: null,
@@ -117,6 +119,7 @@ const sumOf = (counts: ReadonlyArray<number | undefined>): number =>
 const known = (first: Schema.Message, idle: Schema.Idle): Draft => ({
   ...begun(first, false),
   startedAt: idle.allocatedAt,
+  beganAt: idle.allocatedAt,
   endedAt: idle.endedAt ?? idle.allocatedAt,
   outcome: outcomeOf(idle.outcome),
   failure: idle.error?.message ?? null,
@@ -351,6 +354,7 @@ const partsOf = (turn: Turn): readonly Turn[] => {
       ? { ...turn, ...part }
       : {
           ...part,
+          beganAt: turn.beganAt,
           endedAt: parts[at + 1]?.startedAt ?? turn.endedAt,
           outcome: "continued",
           failure: null,
