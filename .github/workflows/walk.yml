@@ -37,6 +37,7 @@ jobs:
           key: link-stills-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/Cargo.toml', 'packages/desktop/rust-toolchain.toml', 'packages/desktop/scripts/bundle.sh', 'packages/desktop/scripts/patch-info-plist.sh') }}
           restore-keys: |
             link-stills-${{ runner.arch }}-
+            desktop-app-${{ runner.os }}-
             attention-web-links-${{ runner.arch }}-
       - run: bash walk-build.sh
       - if: steps.cache.outputs.cache-hit != 'true'

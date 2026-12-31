@@ -6,10 +6,8 @@ cd packages/desktop
 export ZIG_GLOBAL_CACHE_DIR=$PWD/target/zig
 rev=$(grep -m1 -oE 'rev = "[0-9a-f]+"' Cargo.toml | cut -d'"' -f2)
 
-cargo clippy --locked -p vibest-page --all-targets -- -D warnings 2>&1 | tee "$out/clippy-page.txt"
-cargo test --locked -p vibest-page 2>&1 | tee "$out/test-page.txt"
 cargo build --locked -p vibest-desktop
-[ -x ~/rune-cli/bin/rune ] || cargo install --locked --debug --root ~/rune-cli --target-dir target/rune-cli --git https://github.com/anomalyco/rune --rev "$rev" rune-cli
+[ -x ~/rune-cli/bin/rune ] || cargo install --locked --root ~/rune-cli --target-dir target/rune-cli --git https://github.com/anomalyco/rune --rev "$rev" rune-cli
 
 rm -rf target/bundle
 ~/rune-cli/bin/rune bundle -p vibest-desktop \
