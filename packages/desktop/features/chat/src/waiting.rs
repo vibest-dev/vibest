@@ -1,6 +1,7 @@
 //! The messages that the agent has not taken yet, the next one on top. The person's last three stay as rows over the
 //! field, to take back or send at once; older ones and those of others open as a floating list from the pill above them.
 
+use rune::text::{RichLayoutOptions, measure, measure_with};
 use rune::{Cx, El, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{Kit, KitCx as _, Placement, Popover};
 use vibest_api::types::{SessionInboxItem, SessionInboxItemDelivery};
@@ -139,19 +140,39 @@ fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     );
 }
 
-fn list_height(cx: &Cx<App>, scope: &str, others: &[&SessionInboxItem], available: f32) -> f32 {
+fn list_height(cx: &Cx<App>, scope: &str, others: &[&SessionInboxItem], width: f32, available: f32) -> f32 {
     let shown = others.len().min(IN_SIGHT);
     let gaps = shown.saturating_sub(1) as f32 * INLINE_GAP_TIGHT;
     let pad = 2.0 * SPACING_2;
     let cap = available.max(LIST_ROW_HEIGHT + pad);
+    let inner = (width - 2.0 * SPACING_3).max(1.0);
     let mut measured = 0.0;
     for each in &others[..shown] {
-        let Some(size) = cx.layout_size_in(scope, &format!("chat-message-{}", each.id)) else {
-            return (shown as f32 * LIST_ROW_HEIGHT + gaps + pad).min(cap);
+        let high = match cx.layout_size_in(scope, &format!("chat-message-{}", each.id)) {
+            Some([wide, high]) if (wide - inner).abs() <= 0.5 => high,
+            _ => row_height(each, inner),
         };
-        measured += size[1];
+        measured += high;
     }
     (measured.ceil() + gaps + pad).min(cap)
+}
+
+/// Height of one waiting row drawn at `inner` width before layout has measured it.
+fn row_height(message: &SessionInboxItem, inner: f32) -> f32 {
+    let wrap = RichLayoutOptions::new().wrap_anywhere();
+    let line = match Sender::from(&message.sender) {
+        Sender::Person => LIST_ROW_HEIGHT,
+        Sender::Session { title, .. } | Sender::System(title) => {
+            let from_w = measure(&title, &[], TEXT_SM, None).0.min(inner * FROM_MAX);
+            let words_w = (inner - from_w - INLINE_GAP).max(1.0);
+            let words_h = measure_with(&summary(message), &[], TEXT_SM, Some(words_w), wrap).1;
+            (words_h + 2.0 * SPACING_1).max(LIST_ROW_HEIGHT)
+        }
+    };
+    let why = message.failed.as_ref().map_or(0.0, |why| {
+        measure_with(&format!("Not delivered: {why}"), &[], TEXT_XS, Some(inner), wrap).1
+    });
+    line + why
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -172,7 +193,7 @@ pub(crate) fn popover(
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let content_key = format!("chat-opened-{pane}");
-    let highest = list_height(cx, &content_key, others, available);
+    let highest = list_height(cx, &content_key, others, width, available);
     let rows = others
         .iter()
         .map(|each| message(pane, each, is_delivered(each.id), &k, &p));
@@ -398,5 +419,56 @@ mod tests {
             says(json!({ "type": "vibest" }), multi),
             "Ask the warehouse is blocked Needs a decision on shipping."
         );
+    }
+
+    #[test]
+    fn wrapped_rows_are_measured_at_the_lists_inner_width() {
+        const GEIST: &[u8] = include_bytes!("../../../apps/desktop/assets/fonts/Geist-Regular.ttf");
+        let _fonts = rune::text::with_fonts(&[GEIST], (vibest_ui::look::SANS, vibest_ui::look::MONO));
+        let item = |id: i64, sender, words: &str| -> SessionInboxItem {
+            let value = json!({ "id": id, "type": "user", "payload": { "text": words, "files": [] },
+                "delivery": "queue", "sender": sender, "time": { "created": 1 } });
+            serde_json::from_value(value).unwrap()
+        };
+        let from = |title: &str| {
+            json!({
+                "type": "session",
+                "environmentId": "00000000-0000-4000-8000-000000000001",
+                "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+                "agent": "general",
+                "title": title,
+            })
+        };
+        let inner = LIST_MAX_WIDTH - 2.0 * SPACING_3;
+        let rows = [
+            item(
+                21,
+                from("Check the retry"),
+                "The retry test passes on Linux now. The wait was read as seconds in one place and as milliseconds in the other.",
+            ),
+            item(
+                22,
+                from("Draw the invoice"),
+                "The invoice has its new head. Two pictures are in the folder.",
+            ),
+            item(
+                23,
+                from("Ask the warehouse"),
+                "The warehouse answers after nine seconds, so a wait of two is too short.",
+            ),
+            item(
+                24,
+                from("Write the notes for the release of the shop in December"),
+                "The notes are written, please read the part about returns.",
+            ),
+            item(
+                25,
+                json!({ "type": "vibest" }),
+                "ses_2ab7c01f4001Kq8ZtW3nXcVbLm (Check the retry) (claude) has finished",
+            ),
+        ];
+        let heights: Vec<f32> = rows.iter().map(|each| row_height(each, inner)).collect();
+        assert_eq!(heights, [68.0, 48.0, 48.0, 48.0, 28.0]);
+        assert!(row_height(&rows[4], 160.0) > LIST_ROW_HEIGHT);
     }
 }
