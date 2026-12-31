@@ -359,11 +359,15 @@ pub fn hidden_terminal_note(state: &Watched, session: &SessionInfo) -> Option<St
     environment_down(state, environment_id).or_else(|| {
         let mut environments = state.environments.iter();
         let environment = environments.find(|e| e.environment_id.as_str() == environment_id)?;
-        let mut shown = environment.here.as_ref()?.iter();
-        shown
-            .find(|item| item.runtime == terminal.runtime.as_str())?
-            .note
-            .clone()
+        let note = environment
+            .here
+            .as_ref()
+            .and_then(|shown| shown.iter().find(|item| item.runtime == terminal.runtime.as_str()))
+            .and_then(|item| item.note.clone());
+        note.or_else(|| {
+            (terminal.runtime.as_str() == "hc" && terminal.environment_id.is_some())
+                .then(|| format!("Connecting to {}…", environment.name.as_str()))
+        })
     })
 }
 
@@ -599,5 +603,83 @@ mod tests {
         .unwrap();
         state.environments.push(remote);
         assert_eq!(machine_kind(&state, REMOTE), EnvironmentInfoKind::Cloud);
+    }
+
+    #[test]
+    fn hidden_terminal_note_says_connecting_until_hc_has_a_note() {
+        const LOCAL: &str = "00000000-0000-4000-8000-000000000001";
+        const REMOTE: &str = "00000000-0000-4000-8000-000000000002";
+        let env_with = |status: &str, here: serde_json::Value| -> EnvironmentInfo {
+            let mut value = serde_json::json!({
+                "environmentId": REMOTE,
+                "name": "mac-mini",
+                "status": status,
+                "target": { "type": "ssh", "destination": "mac-mini" },
+            });
+            if !here.is_null() {
+                value["here"] = here;
+            }
+            serde_json::from_value(value).unwrap()
+        };
+        let session_with = |runtime: &str, terminal_env: Option<&str>| -> SessionInfo {
+            let mut terminal = serde_json::json!({ "runtime": runtime, "target": { "address": "t4" } });
+            if let Some(id) = terminal_env {
+                terminal["environmentId"] = id.into();
+            }
+            serde_json::from_value(serde_json::json!({
+                "sessionId": "ses_000000000004FixtureFixture",
+                "environmentId": REMOTE,
+                "projectId": "prj_000000000002FixtureFixture",
+                "parentSessionId": null,
+                "title": "Plan the release",
+                "agent": "coordinator",
+                "harness": "pi",
+                "provider": null,
+                "model": null,
+                "runtime": runtime,
+                "directory": "/work",
+                "terminal": terminal,
+                "to": [],
+                "task": null,
+                "execution": null,
+                "state": "running",
+                "createdAt": 1,
+                "activeAt": 1,
+            }))
+            .unwrap()
+        };
+        let mut state = crate::watch::empty_state("");
+        state.local_environment_id = Some(LOCAL.into());
+        let remote_hc = session_with("hc", Some(REMOTE));
+
+        for here in [
+            serde_json::Value::Null,
+            serde_json::json!([]),
+            serde_json::json!([{ "runtime": "hc", "visible": false }]),
+            serde_json::json!([{ "runtime": "hc", "visible": true, "as": "mini-hc" }]),
+        ] {
+            state.environments = vec![env_with("connected", here)];
+            assert_eq!(
+                hidden_terminal_note(&state, &remote_hc).as_deref(),
+                Some("Connecting to mac-mini…")
+            );
+        }
+
+        let reason = "mac-mini is not a machine of this herdr-core";
+        state.environments = vec![env_with(
+            "connected",
+            serde_json::json!([{ "runtime": "hc", "visible": false, "note": reason }]),
+        )];
+        assert_eq!(hidden_terminal_note(&state, &remote_hc).as_deref(), Some(reason));
+
+        state.environments = vec![env_with("connected", serde_json::Value::Null)];
+        assert_eq!(hidden_terminal_note(&state, &session_with("herdr", Some(REMOTE))), None);
+        assert_eq!(hidden_terminal_note(&state, &session_with("hc", None)), None);
+
+        state.environments = vec![env_with("unreachable", serde_json::Value::Null)];
+        assert_eq!(
+            hidden_terminal_note(&state, &remote_hc).as_deref(),
+            Some("mac-mini cannot be reached")
+        );
     }
 }
