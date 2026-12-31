@@ -541,12 +541,12 @@ describe("Claude plugin launch execution", () => {
     {
       type: "execution.end",
       reply: "",
-      failure: "Claude Code did not start its first message within 60 s; it may still stand in its input field",
+      failure: "Claude Code did not start its first message within 45 s; it may still stand in its input field",
       executionId: 7,
     },
   ]
 
-  it("a launch whose turn has not started 60 s after ready ends with an error without accepting it, and the next message is taken", async () => {
+  it("a launch whose turn has not started 45 s after ready ends with an error without accepting it, and the next message is taken", async () => {
     const h = host(WORKER, 7)
     const takes = [batch(12, [{ sender: { type: "vibest" }, text: "later" }], "later")]
     h.state.answer = (r) => inbox(r, takes)
@@ -583,13 +583,25 @@ describe("Claude plugin launch execution", () => {
     ])
   })
 
-  it("a launch whose turn started within the 60 s keeps its execution, however long the turn takes", async () => {
+  it("a launch whose turn started within the 45 s keeps its execution, however long the turn takes", async () => {
     const h = host(WORKER, 7)
     await h.start()
     await h.prompt("initial launch argv prompt", { kind: "composer" })
     await h.turnStart("initial launch argv prompt", "t1")
     await h.fire(plugin.LAUNCH_START_MS)
     assert.deepStrictEqual(reported(h), [{ type: "accepted", executionId: 7 }])
+    await h.executionComplete({ reason: "answer", answer: "done", turnId: "t1" })
+    await settle()
+    assert.deepStrictEqual(reported(h).slice(1), [{ type: "execution.end", reply: "done", executionId: 7 }])
+  })
+
+  it("a launch prompt submitted before the deadline is not failed when its turn starts late", async () => {
+    const h = host(WORKER, 7)
+    await h.start()
+    await h.prompt("initial launch argv prompt", { kind: "composer" })
+    await h.fire(plugin.LAUNCH_START_MS)
+    assert.deepStrictEqual(reported(h), [{ type: "accepted", executionId: 7 }])
+    await h.turnStart("initial launch argv prompt", "t1")
     await h.executionComplete({ reason: "answer", answer: "done", turnId: "t1" })
     await settle()
     assert.deepStrictEqual(reported(h).slice(1), [{ type: "execution.end", reply: "done", executionId: 7 }])

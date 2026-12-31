@@ -277,7 +277,9 @@ export const linkLate = (
       sql`m.recipient_session_id = ${sessionId} AND m.status = 'delivering' AND m.recipient_execution_id = (
         SELECT missed.id FROM execution missed JOIN execution e ON e.session_id = missed.session_id
           AND e.process_id = missed.process_id AND missed.id = e.id - 1
-        WHERE e.session_id = ${sessionId} AND e.id = ${execution} AND missed.outcome = 'not_started')`,
+        WHERE e.session_id = ${sessionId} AND e.id = ${execution}
+          AND (missed.outcome = 'not_started'
+            OR (missed.outcome = 'failed' AND missed.started_at IS NULL AND missed.typed IS NULL)))`,
     )
 
     if (!holds(prompt, batch)) return

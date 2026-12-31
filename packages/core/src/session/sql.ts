@@ -886,6 +886,20 @@ export const sessionSql = (
       Effect.orDie,
     )
 
+  const executionStatus = (sessionId: string, execution: number) =>
+    sql<{ outcome: ExecutionOutcome | null; started: number }>`SELECT outcome,
+        ${executionStarted(sql, "e")} AS started
+      FROM execution e WHERE e.session_id = ${sessionId} AND e.id = ${execution}`.pipe(
+      Effect.map(([row]) =>
+        row?.started === 1
+          ? ("taken" as const)
+          : row !== undefined && row.outcome === null
+            ? ("open" as const)
+            : ("ended" as const),
+      ),
+      Effect.orDie,
+    )
+
   const latestReply = (sessionId: string) =>
     sql<{
       executionId: number
@@ -932,6 +946,7 @@ export const sessionSql = (
     fromCurrentHarness,
     canResumeConversation,
     hasStartedOnHarness,
+    executionStatus,
     latestReply,
   }
 }

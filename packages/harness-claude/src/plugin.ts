@@ -26,7 +26,7 @@ export const REPORT_BACKOFF_MS = [1000, 2000, 4000, 8000, 15_000, 30_000] as con
 export const REPORT_TRY_MS = 10_000
 export const UNREACHABLE = "vibestd unreachable; the tool call is refused."
 const ANSWERED = "Answered in a Vibest client."
-const LAUNCH_NOT_SENT = "Claude Code did not start its first message within 60 s; it may still stand in its input field"
+const LAUNCH_NOT_SENT = `Claude Code did not start its first message within ${LAUNCH_START_MS / 1000} s; it may still stand in its input field`
 
 const WAKE = /vibest: you have new messages \[([a-z0-9]{6})\]$/
 
@@ -106,6 +106,7 @@ export function register(on: On) {
   }
 
   const acceptLaunch = (host: Host, ordered = false) => {
+    launchTimer?.cancel()
     const executionId = initialPending
     initialPending = undefined
 
@@ -125,15 +126,13 @@ export function register(on: On) {
     if (running === undefined && !turnSeen) running = LAUNCH_TURN
 
     if (turnSeen || commandRan) await acceptLaunch(host, true)
+    const failure = commandRan ? undefined : LAUNCH_NOT_SENT
 
-    if (!turnSeen)
-      launchTimer = host.after(LAUNCH_START_MS, () =>
-        endLaunch(host, execution, commandRan ? undefined : LAUNCH_NOT_SENT),
-      )
+    if (!turnSeen) launchTimer = host.after(LAUNCH_START_MS, () => endLaunch(host, execution, failure))
     void abortInterrupted(host)
   }
 
-  const endLaunch = (host: Host, executionId: number, failure: string | undefined) => {
+  const endLaunch = (host: Host, executionId: number, failure?: string) => {
     if (running !== LAUNCH_TURN) return
     launchTimer?.cancel()
     running = undefined
@@ -141,19 +140,14 @@ export function register(on: On) {
     void inOrder(() => {
       bound = undefined
       begun = undefined
+      const end = { type: "execution.end", reply: "", executionId, ...(failure !== undefined && { failure }) }
 
-      return report(host, hookRoute("claude", "execution-end"), {
-        type: "execution.end",
-        reply: "",
-        ...(failure !== undefined && { failure }),
-        executionId,
-      })
+      return report(host, hookRoute("claude", "execution-end"), end)
     })
   }
 
   const announce = (host: Host) => {
-    let tried = () => {}
-    const first = new Promise<void>((resolve) => (tried = resolve))
+    const { promise: first, resolve: tried } = Promise.withResolvers<void>()
 
     void inOrder(async () => {
       if (!(await identity(host).catch(() => undefined))) return tried()
@@ -631,7 +625,14 @@ export function register(on: On) {
       commandRan = true
       await launched
 
-      if (running === LAUNCH_TURN) void acceptLaunch(nativeHost($))
+      if (running === LAUNCH_TURN) {
+        const host = nativeHost($)
+        const execution = bound
+        void acceptLaunch(host)
+
+        if (e.command !== "compact" && execution !== undefined)
+          launchTimer = host.after(LAUNCH_START_MS, () => endLaunch(host, execution))
+      }
     }
 
     if (e.command === "compact") {
@@ -684,10 +685,7 @@ export function register(on: On) {
     const host = nativeHost($)
     turnSeen = true
 
-    if (running === LAUNCH_TURN) {
-      launchTimer?.cancel()
-      void acceptLaunch(host)
-    }
+    if (running === LAUNCH_TURN) void acceptLaunch(host)
 
     running = e.turnId
     writtenError = undefined

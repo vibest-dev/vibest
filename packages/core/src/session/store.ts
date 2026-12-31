@@ -707,6 +707,7 @@ export const make = Effect.gen(function* () {
 
     canResumeConversation,
     hasStartedOnHarness,
+    executionStatus: session.executionStatus,
 
     openExecution: Effect.fn("SessionStore.openExecution")((id: string) => openExecution(sql, id).pipe(Effect.orDie)),
     unattended: Effect.fn("SessionStore.unattended")((id: string) => unattended(sql, id).pipe(Effect.orDie)),
@@ -766,7 +767,7 @@ export const make = Effect.gen(function* () {
 
     launchExecution: Effect.fn("SessionStore.launchExecution")((id: string, process: number) =>
       sql<{ id: number }>`SELECT e.id FROM execution e
-        WHERE e.session_id = ${id} AND e.owner = 1 AND e.started_at IS NULL AND e.typed IS NULL
+        WHERE e.session_id = ${id} AND e.owner = 1 AND e.outcome IS NULL AND e.started_at IS NULL AND e.typed IS NULL
           AND e.process_id = ${process}
           AND NOT EXISTS (SELECT 1 FROM execution x WHERE x.session_id = ${id} AND x.process_id = ${process} AND x.id < e.id)`.pipe(
         Effect.map((rows) => rows[0]?.id),

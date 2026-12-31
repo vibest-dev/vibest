@@ -85,7 +85,7 @@ describe.concurrent("reopening a session whose first turn never began", () => {
         JSON.stringify({
           type: "execution.end",
           reply: "",
-          failure: "Claude Code did not start its first message within 60 s; it may still stand in its input field",
+          failure: "Claude Code did not start its first message within 45 s; it may still stand in its input field",
           executionId: failedLaunch,
         }),
       )
@@ -215,6 +215,79 @@ describe.concurrent("reopening a session whose first turn never began", () => {
       const next = yield* inbox.take(id, process)
       assert.isDefined(next)
       assert.include(next!.content, "follow-up message")
+    }),
+    { harnesses: [PULL_CLAUDE, PI], hooked: ["claude", "pi"] },
+  )
+
+  test(
+    "pressing Enter on a timed-out Claude launch prompt rebinds and delivers the original task so Stop + send sends only the new message",
+    Effect.gen(function* () {
+      const runtime = yield* FakeRuntime
+      const sessions = yield* Session.Service
+      const sessionStore = yield* SessionStore.Service
+      const integration = yield* Integration.Service
+      const repo = yield* makeRepository
+      yield* runtime.seedAgent("test/coord")
+
+      const original = yield* Ref.get(runtime.onStarted)
+      yield* Ref.set(runtime.onStarted, (session, launch) =>
+        launch?.harness === "claude"
+          ? Effect.flatMap(Clock.currentTimeMillis, (at) =>
+              Effect.asVoid(sessionStore.patchLive(session, { ready: at })),
+            )
+          : original(session, launch),
+      )
+
+      const { sessionId: id } = yield* sessions.run({ ...(yield* runInput(repo, "claude")), prompt: "original task" })
+
+      const firstOpen = yield* until(runtime.callsTo("open"), (calls) =>
+        calls.some((call) => harnessArgv(call.argv)[0] === "claude"),
+      )
+
+      const firstArgv = harnessArgv(firstOpen.at(-1)!.argv)
+      const firstId = flagValue(firstArgv, "--session-id")
+      const firstPrompt = firstArgv.at(-1)!
+      assert.isDefined(firstId)
+      assert.include(firstPrompt, "original task")
+
+      yield* until(sessionStore.getSession(id), (row) => row?.process?.readyAt !== null)
+      const failedLaunch = (yield* sessionStore.openExecution(id))!
+      const failedProcess = (yield* sessionStore.currentProcessId(id))!
+
+      yield* integration.executionEnd(
+        { id, harness: "claude", process: failedProcess },
+        JSON.stringify({
+          type: "execution.end",
+          reply: "",
+          failure: "Claude Code did not start its first message within 45 s; it may still stand in its input field",
+          executionId: failedLaunch,
+        }),
+      )
+      yield* untilVirtual(sessions.inMemory, (memory) => memory.locks === 0)
+
+      yield* integration.prompt(
+        { id, harness: "claude", process: failedProcess },
+        JSON.stringify({ type: "input", text: firstPrompt }),
+      )
+      yield* integration.executionEnd(
+        { id, harness: "claude", process: failedProcess },
+        JSON.stringify({ type: "execution.end", reply: "finished after enter" }),
+      )
+      assert.strictEqual(yield* replyOf(id), "finished after enter")
+      assert.isTrue(yield* sessionStore.canResumeConversation(id, firstId!))
+
+      assert.isTrue((yield* sessions.stop(id, { type: "user" })).stopped)
+      yield* Ref.set(runtime.onStarted, original)
+      const beforeSecond = (yield* runtime.callsTo("open")).length
+      yield* TestClock.adjust("1 second")
+      yield* sessions.send(id, "only the new message")
+
+      const secondCalls = yield* until(runtime.callsTo("open"), (calls) => calls.length > beforeSecond)
+      const secondArgv = harnessArgv(secondCalls.at(-1)!.argv)
+      assert.strictEqual(flagValue(secondArgv, "--resume"), firstId)
+      assert.isUndefined(flagValue(secondArgv, "--session-id"))
+      assert.include(secondArgv.at(-1)!, "only the new message")
+      assert.notInclude(secondArgv.at(-1)!, "original task")
     }),
     { harnesses: [PULL_CLAUDE, PI], hooked: ["claude", "pi"] },
   )
