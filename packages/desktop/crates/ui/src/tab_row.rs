@@ -379,9 +379,9 @@ impl Unseen {
         tx.scroll_to_x(key, self.places.start(self.first));
     }
 
-    pub fn sees(&self, key: &str) -> bool {
-        let keys = self.places.keys.get(self.seen());
-        keys.is_some_and(|keys| keys.iter().any(|each| each == key))
+    pub fn sees_named(&self, key: &str) -> bool {
+        let (mut seen, keys) = (self.seen(), &self.places.keys);
+        seen.any(|at| keys.get(at).is_some_and(|k| k == key) && self.places.widths[at] > TAB_HEIGHT)
     }
 
     pub fn before<'a, T>(&self, tabs: &'a [T]) -> &'a [T] {

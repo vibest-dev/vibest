@@ -135,21 +135,7 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
     let conversation = with_chat.then(|| conversation(store, is_chat, &p));
     let shown = items(store, place);
     let count = shown.len() + usize::from(with_chat);
-    let project_waiting = store.group().map_or(0, |group| store.attention_in(&group.key));
-    let badge_reserve = if place.pinned() && project_waiting > 0 {
-        let bare = SIZE_ICON + 2.0 * TAB_PADDING;
-        let drawn = cx
-            .layout_size(&key(&PanelItem::Tab(PanelTab::Overview)))
-            .map_or(bare, |[width, _]| width);
-        (SPACING_1_5 + written(&project_waiting.to_string(), TEXT_XS)) - (drawn - bare).max(0.0)
-    } else {
-        0.0
-    };
-    let is_tight = is_tight(
-        laid_out(&lists_key) - badge_reserve - taken,
-        if combined { 1 } else { 2 },
-        count,
-    );
+    let is_tight = is_tight(laid_out(&lists_key) - taken, if combined { 1 } else { 2 }, count);
     let shown = shown.into_iter().map(|item| {
         let is_on = !is_chat && item == *place.active();
         item_tab(app, item, is_on, &k, &p)
@@ -162,13 +148,17 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
     let attention_key = key(&attention_item);
     let attention_seen = layout.place_of(&attention_item).is_some_and(|at| {
         if at == id {
-            row_unseen.sees(&attention_key)
+            row_unseen.sees_named(&attention_key)
         } else {
             layout.tree.shown().iter().any(|(shown, _)| *shown == at)
-                && unseen(app, &named(STRIP, at)).sees(&attention_key)
+                && unseen(app, &named(STRIP, at)).sees_named(&attention_key)
         }
     });
-    let waiting = if attention_seen { 0 } else { project_waiting };
+    let waiting = if attention_seen {
+        0
+    } else {
+        store.group().map_or(0, |group| store.attention_in(&group.key))
+    };
     let overview = place
         .pinned()
         .then(|| overview_tab(waiting, store.shows(PanelTab::Overview), &p));

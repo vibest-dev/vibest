@@ -58,20 +58,20 @@
   ],
   "frames": {
     "3.1": [
-      "any(.elements[]; .key == \"tab-overview\" and .label == \"Overview 2\")",
+      "any(.elements[]; (.path | contains(\"/tab-overview/\")) and .text == \"2\" and .opacity > 0.5)",
       "any(.elements[]; .key == \"tab-attention\" and .opacity == 0)",
       "any(.elements[]; .key == \"panel-tabs-before\")",
       "any(.elements[]; (.path | contains(\"/listed-tab-attention/\")) and .key == \"shortcut\" and .text == \"2\")",
-      "any(.elements[]; (.path | contains(\"/listed-tab-agents/\")) and .key == \"shortcut\" and .text == \"5\")",
+      "any(.elements[]; .key == \"listed-tab-agents\") and all(.elements[]; ((.path | contains(\"/listed-tab-agents/\")) and .key == \"shortcut\") | not)",
       "any(.elements[]; (.path | contains(\"/listed-tab-issues/\")) and .key == \"shortcut\" and .text == \"2\")"
     ]
   },
   "expect": [
-    "any(.elements[]; .key == \"tab-overview\" and .label == \"Overview 2\")",
+    "any(.elements[]; (.path | contains(\"/tab-overview/\")) and .text == \"2\" and .opacity > 0.5)",
     "any(.elements[]; .key == \"tab-attention\" and .opacity == 0)",
     "any(.elements[]; .key == \"panel-tabs-before\")",
     "any(.elements[]; (.path | contains(\"/listed-tab-attention/\")) and .key == \"shortcut\" and .text == \"2\")",
-    "any(.elements[]; (.path | contains(\"/listed-tab-agents/\")) and .key == \"shortcut\" and .text == \"5\")",
+    "any(.elements[]; .key == \"listed-tab-agents\") and all(.elements[]; ((.path | contains(\"/listed-tab-agents/\")) and .key == \"shortcut\") | not)",
     "any(.elements[]; (.path | contains(\"/listed-tab-issues/\")) and .key == \"shortcut\" and .text == \"2\")"
   ]
 }

@@ -229,6 +229,7 @@ fn shared_view(app: &App, cx: &mut Cx<App>, place: Place, page_bar: Option<El>, 
         k.scroll_bar(scroll)
     };
 
+    let flyout_open = flyout.is_open() && listed.len() > 1;
     let (left_pane, bar_page_bar, flyout_el, narrow_unread) = if is_pair {
         let head = page_bar.map(|bar| list_head(store, bar, &p));
         let left = col()
@@ -242,7 +243,7 @@ fn shared_view(app: &App, cx: &mut Cx<App>, place: Place, page_bar: Option<El>, 
             .child(list_contents(None));
         (Some(left), None, None, None)
     } else {
-        let fly = (flyout.is_open() && listed.len() > 1).then(|| {
+        let fly = flyout_open.then(|| {
             let fly_w = LIST_W.min((view_w - 2.0 * SPACING_2).max(160.0));
             let max_h = (view_h - SIZE_BAR - SPACING_1_5).max(120.0);
             let hover_place = place.clone();
@@ -376,7 +377,6 @@ fn shared_view(app: &App, cx: &mut Cx<App>, place: Place, page_bar: Option<El>, 
         .children(flyout_el)
         .children(closed_comments_pop);
 
-    let flyout_open = flyout.is_open() && listed.len() > 1;
     if flyout_open || comments_open {
         let fly_rect = cx.window_layout("attention-flyout");
         let btn_rect = cx.window_layout("attention-list-toggle");

@@ -129,7 +129,6 @@ pub(crate) struct Asked {
     /// The name being typed, in a question for one.
     name: Option<TextEdit>,
     placeholder: Option<String>,
-    requires_name: bool,
     yes: &'static str,
     /// Whether that ends or deletes something.
     ends: bool,
@@ -138,7 +137,7 @@ pub(crate) struct Asked {
 
 impl Asked {
     fn is_empty(&self) -> bool {
-        self.requires_name && self.name.as_ref().is_some_and(|name| name.text.trim().is_empty())
+        self.placeholder.is_some() && self.name.as_ref().is_some_and(|name| name.text.trim().is_empty())
     }
 }
 
@@ -180,7 +179,6 @@ fn ask(
         text: Some(words),
         name: None,
         placeholder: None,
-        requires_name: false,
         yes,
         ends,
         answer: Box::new(|app, _, tx| on_yes(app, tx)),
@@ -199,7 +197,6 @@ pub fn rename(
         text: None,
         name: Some(TextEdit::new(name)),
         placeholder: None,
-        requires_name: false,
         yes: "Rename",
         ends: false,
         answer: Box::new(on_name),
@@ -218,14 +215,9 @@ pub fn create(
         text: None,
         name: Some(TextEdit::default()),
         placeholder: Some(placeholder.into()),
-        requires_name: true,
         yes: "Create",
         ends: false,
-        answer: Box::new(|app, name, tx| {
-            if !name.is_empty() {
-                on_name(app, name, tx);
-            }
-        }),
+        answer: Box::new(on_name),
     });
 }
 
