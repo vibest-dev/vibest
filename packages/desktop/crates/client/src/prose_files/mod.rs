@@ -2,6 +2,8 @@
 //! pull requests, workflows, and Hub pages.
 
 mod confined;
+#[cfg(test)]
+mod link_tests;
 mod scopes;
 #[cfg(test)]
 mod tests;
@@ -61,13 +63,15 @@ enum ImageEntry {
 }
 
 enum PathEntry {
-    Checking,
+    Checking { prior_missing: Vec<u64> },
     Known { state: LinkFileState, seen: u64 },
+    Missing { revisions: Vec<u64>, seen: u64 },
 }
 
 struct PathBatch {
     machine: Machine,
     roots: Vec<String>,
+    revision: u64,
     paths: Vec<String>,
     job: Job<Option<Vec<LinkFileState>>>,
 }
@@ -213,17 +217,31 @@ impl ProseFiles {
         for mut batch in std::mem::take(&mut state.path_batches) {
             if let Some(results) = batch.job.take() {
                 for (idx, path) in batch.paths.into_iter().enumerate() {
+                    let key = (batch.machine.clone(), batch.roots.clone(), path);
+                    let prior_missing = match state.paths.remove(&key) {
+                        Some(PathEntry::Checking { prior_missing }) => prior_missing,
+                        _ => Vec::new(),
+                    };
                     let file_state = results
                         .as_ref()
                         .and_then(|list| list.get(idx).copied())
                         .unwrap_or(LinkFileState::Unknown);
-                    state.paths.insert(
-                        (batch.machine.clone(), batch.roots.clone(), path),
+                    let entry = if file_state == LinkFileState::Missing {
+                        let mut revisions = prior_missing;
+                        if !revisions.contains(&batch.revision) {
+                            if revisions.len() >= 32 {
+                                revisions.remove(0);
+                            }
+                            revisions.push(batch.revision);
+                        }
+                        PathEntry::Missing { revisions, seen }
+                    } else {
                         PathEntry::Known {
                             state: file_state,
                             seen,
-                        },
-                    );
+                        }
+                    };
+                    state.paths.insert(key, entry);
                 }
                 changed = true;
             } else {
@@ -313,8 +331,14 @@ impl ProseFiles {
     }
 
     /// Returns the subset of `candidates` confirmed to exist as confined regular files on disk.
-    pub fn lookup_code_paths(&self, store: &Store, scope: &Scope, candidates: &[String]) -> HashSet<String> {
-        self.lookup_code_paths_with(store.client(), store.exec(), store.work(), scope, candidates)
+    pub fn lookup_code_paths(
+        &self,
+        store: &Store,
+        scope: &Scope,
+        revision: &str,
+        candidates: &[String],
+    ) -> HashSet<String> {
+        self.lookup_code_paths_with(store.client(), store.exec(), store.work(), scope, revision, candidates)
     }
 
     fn lookup_code_paths_with(
@@ -323,9 +347,10 @@ impl ProseFiles {
         exec: &Exec,
         work: &Work,
         scope: &Scope,
+        revision: &str,
         candidates: &[String],
     ) -> HashSet<String> {
-        self.lookup_link_files_with(client, exec, work, scope, candidates)
+        self.lookup_link_files_with(client, exec, work, scope, revision, candidates)
             .into_iter()
             .filter_map(|(path, state)| (state == LinkFileState::File).then_some(path))
             .collect()
@@ -333,8 +358,15 @@ impl ProseFiles {
 
     /// Checks confined local paths for file (`1`), folder (`d`), or missing (`0`) state in one `"exists"` batch.
     /// Failed or incomplete probes stay [`LinkFileState::Unknown`] so links are never wrongly marked gone.
-    pub fn lookup_link_files(&self, store: &Store, scope: &Scope, links: &[String]) -> HashMap<String, LinkFileState> {
-        self.lookup_link_files_with(store.client(), store.exec(), store.work(), scope, links)
+    /// Missing paths are re-probed once when a new `revision` (another document, reply, or reload) is shown.
+    pub fn lookup_link_files(
+        &self,
+        store: &Store,
+        scope: &Scope,
+        revision: &str,
+        links: &[String],
+    ) -> HashMap<String, LinkFileState> {
+        self.lookup_link_files_with(store.client(), store.exec(), store.work(), scope, revision, links)
     }
 
     fn lookup_link_files_with(
@@ -343,6 +375,7 @@ impl ProseFiles {
         exec: &Exec,
         work: &Work,
         scope: &Scope,
+        revision: &str,
         links: &[String],
     ) -> HashMap<String, LinkFileState> {
         if links.is_empty() || scope.machine == Machine::Unavailable {
@@ -359,8 +392,9 @@ impl ProseFiles {
         if roots.is_empty() {
             return HashMap::new();
         }
+        let rev = rune::memo::digest(&revision).0;
         let mut out = HashMap::new();
-        let mut to_check = Vec::new();
+        let mut to_check: Vec<(String, Vec<u64>)> = Vec::new();
         let mut queued = HashSet::new();
         let tick = state.bump();
         for link in links {
@@ -375,10 +409,21 @@ impl ProseFiles {
                         *seen = tick;
                         *kind
                     }
-                    Some(PathEntry::Checking) => LinkFileState::Unknown,
+                    Some(PathEntry::Missing { revisions, seen }) => {
+                        *seen = tick;
+                        if revisions.contains(&rev) {
+                            LinkFileState::Missing
+                        } else {
+                            if queued.insert(path.to_owned()) {
+                                to_check.push((path.to_owned(), revisions.clone()));
+                            }
+                            LinkFileState::Unknown
+                        }
+                    }
+                    Some(PathEntry::Checking { .. }) => LinkFileState::Unknown,
                     None => {
                         if queued.insert(path.to_owned()) {
-                            to_check.push(path.to_owned());
+                            to_check.push((path.to_owned(), Vec::new()));
                         }
                         LinkFileState::Unknown
                     }
@@ -389,22 +434,24 @@ impl ProseFiles {
             }
         }
         if !to_check.is_empty() {
-            for path in &to_check {
+            let mut batch_paths = Vec::with_capacity(to_check.len());
+            for (path, prior_missing) in to_check {
                 state.paths.insert(
                     (effective.machine.clone(), effective.roots.clone(), path.clone()),
-                    PathEntry::Checking,
+                    PathEntry::Checking { prior_missing },
                 );
+                batch_paths.push(path);
             }
             evict(&mut state.paths, PATH_CAP + 1, |entry| match entry {
-                PathEntry::Known { seen, .. } => Some(*seen),
-                PathEntry::Checking => None,
+                PathEntry::Known { seen, .. } | PathEntry::Missing { seen, .. } => Some(*seen),
+                PathEntry::Checking { .. } => None,
             });
             let command = confined_command(
                 on.as_deref(),
                 EXISTS_CONFINED,
                 "exists",
                 &roots,
-                to_check.iter().map(String::as_str),
+                batch_paths.iter().map(String::as_str),
             );
             let exec = exec.clone();
             let job = work.start(async move {
@@ -427,11 +474,37 @@ impl ProseFiles {
             state.path_batches.push(PathBatch {
                 machine: effective.machine,
                 roots: effective.roots,
-                paths: to_check,
+                revision: rev,
+                paths: batch_paths,
                 job,
             });
         }
         out
+    }
+
+    /// Drops cached missing-file entries under `root` on `machine` when project files change on disk so open or later
+    /// views probe them once again.
+    pub fn forget_missing_in(&self, machine: &Machine, root: &str) {
+        let root = root.trim_end_matches('/');
+        if root.is_empty() {
+            return;
+        }
+        let prefix = format!("{root}/");
+        self.state
+            .borrow_mut()
+            .paths
+            .retain(|(entry_machine, roots, path), entry| {
+                if entry_machine != machine || !matches!(entry, PathEntry::Missing { .. }) {
+                    return true;
+                }
+                let under_root = path == root
+                    || path.starts_with(&prefix)
+                    || roots.iter().any(|r| {
+                        let r = r.trim_end_matches('/');
+                        r == root || r.starts_with(&prefix)
+                    });
+                !under_root
+            });
     }
 
     /// Read-only lookup of a link's cached file/folder/missing state without starting background work.
@@ -447,6 +520,7 @@ impl ProseFiles {
             let key = (effective.machine.clone(), effective.roots.clone(), path.to_owned());
             match state.paths.get(&key) {
                 Some(PathEntry::Known { state: kind, .. }) => *kind,
+                Some(PathEntry::Missing { .. }) => LinkFileState::Missing,
                 _ => LinkFileState::Unknown,
             }
         })

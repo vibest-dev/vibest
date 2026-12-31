@@ -18,7 +18,6 @@ use vibest_state::github_links::{
 use vibest_state::markdown_files::{
     DocumentIndex, LinkFileState, Machine, Scope, find_text_paths, fit_image, reads_as_path,
 };
-use vibest_state::pulls::PullState;
 
 use super::{
     HOOKS, Hooks, LinkMeta, LinkMetaKey, TABLE_MARKER, TableSlot, cached_index, decode_table_slot, edits_transform,
@@ -45,6 +44,7 @@ pub(super) struct AttachLinks<'a> {
     pub image_edits: Vec<InputEdit>,
     pub table: Option<TableData>,
     pub scope: Scope,
+    pub revision: &'a str,
     pub caption: bool,
     pub still_key: (u64, u64),
     pub resolve_still_scope: ScopeFn,
@@ -97,34 +97,34 @@ pub(super) fn decide_link(
         AttentionLinkKind::Issue => LinkDecision::of(TileSpec::Thing(&things::ISSUE), digest(&(1u8, "issue"))),
         AttentionLinkKind::Pull => {
             let key = LinkMetaKey::Pull(parsed.repository.as_deref()?.to_ascii_lowercase(), parsed.number?);
-            let (state, req) = match lookup(&key) {
-                LinkMeta::Pull(state) => (state, None),
-                LinkMeta::Unasked => (PullState::Open, Some(key)),
-                _ => (PullState::Open, None),
-            };
-            let row = parts::pull_thing(state);
-            let has_req = req.is_some();
-            LinkDecision {
-                request: req,
-                ..LinkDecision::of(TileSpec::Thing(row), digest(&(2u8, row.id, has_req)))
+            match lookup(&key) {
+                LinkMeta::Pull(state) => {
+                    let row = parts::pull_thing(state);
+                    LinkDecision::of(TileSpec::Thing(row), digest(&(2u8, row.id)))
+                }
+                LinkMeta::Unasked => LinkDecision {
+                    request: Some(key),
+                    ..LinkDecision::of(TileSpec::PullUnknown, digest(&(2u8, "unknown", true)))
+                },
+                _ => LinkDecision::of(TileSpec::PullUnknown, digest(&(2u8, "unknown", false))),
             }
         }
         AttentionLinkKind::Web => {
             if let Some(gh) = github_issue(&parsed.target) {
                 let key = LinkMetaKey::GitHubIssue(gh.repository, gh.number);
-                let (state, req) = match lookup(&key) {
-                    LinkMeta::GitHubIssue(state) => (state, None),
-                    LinkMeta::Unasked => (GitHubIssueState::Open, Some(key)),
-                    _ => (GitHubIssueState::Open, None),
-                };
-                let row = match state {
-                    GitHubIssueState::Open => &things::GITHUB_ISSUE_OPEN,
-                    GitHubIssueState::Closed => &things::GITHUB_ISSUE_CLOSED,
-                };
-                let has_req = req.is_some();
-                LinkDecision {
-                    request: req,
-                    ..LinkDecision::of(TileSpec::Thing(row), digest(&(3u8, row.id, has_req)))
+                match lookup(&key) {
+                    LinkMeta::GitHubIssue(state) => {
+                        let row = match state {
+                            GitHubIssueState::Open => &things::GITHUB_ISSUE_OPEN,
+                            GitHubIssueState::Closed => &things::GITHUB_ISSUE_CLOSED,
+                        };
+                        LinkDecision::of(TileSpec::Thing(row), digest(&(3u8, row.id)))
+                    }
+                    LinkMeta::Unasked => LinkDecision {
+                        request: Some(key),
+                        ..LinkDecision::of(TileSpec::GitHubIssueUnknown, digest(&(3u8, "unknown", true)))
+                    },
+                    _ => LinkDecision::of(TileSpec::GitHubIssueUnknown, digest(&(3u8, "unknown", false))),
                 }
             } else if let Some(origin) = web_origin(&parsed.target) {
                 let key = LinkMetaKey::Favicon(origin);
@@ -195,6 +195,7 @@ pub fn attach_attention(
     app: &App,
     drawn: Markdown,
     words: &str,
+    revision: &str,
     caption: bool,
     still_key: impl Hash,
     scope: Scope,
@@ -214,6 +215,7 @@ pub fn attach_attention(
             image_edits: Vec::new(),
             table: None,
             scope,
+            revision,
             caption,
             still_key: digest(&still_key),
             resolve_still_scope: Box::new(resolve_scope),
@@ -231,7 +233,7 @@ pub(super) fn attach_links(
     mut drawn: Markdown,
     args: AttachLinks<'_>,
     k: &Kit,
-) -> (Markdown, Vec<InputEdit>, HashSet<String>) {
+) -> (Markdown, Vec<InputEdit>) {
     let hooks = app[&HOOKS];
     let p = k.ext::<Palette>();
     let tile_size = if args.caption { SIZE_ICON_SM } else { SIZE_TILE_SM };
@@ -251,7 +253,16 @@ pub(super) fn attach_links(
     if let Some(indexed) = args.indexed {
         let mut file_states = HashMap::new();
         if let Some(h) = hooks {
-            drawn = attach_file_paths(app, drawn, &indexed.code_paths, &indexed.text_paths, &args.scope, h, &p);
+            drawn = attach_file_paths(
+                app,
+                drawn,
+                &indexed.code_paths,
+                &indexed.text_paths,
+                &args.scope,
+                args.revision,
+                h,
+                &p,
+            );
             let mut seen_urls = HashSet::new();
             let file_urls: Vec<String> = indexed
                 .links
@@ -267,7 +278,7 @@ pub(super) fn attach_links(
                 .map(|link| link.url.clone())
                 .collect();
             if !file_urls.is_empty() {
-                file_states = (h.link_files)(app, &args.scope, &file_urls);
+                file_states = (h.link_files)(app, &args.scope, args.revision, &file_urls);
             }
         }
 
@@ -305,26 +316,19 @@ pub(super) fn attach_links(
     let mut gone_sorted: Vec<&str> = gone.iter().map(String::as_str).collect();
     gone_sorted.sort_unstable();
     let gone_sig = digest(&gone_sorted);
-    let (gone_press, on_press) = (gone.clone(), args.on_press);
+    let on_press = args.on_press;
     let shared_press: PressFn = Rc::new(move |app: &mut App, url: &str, tx: &mut Tx| {
-        if gone_press.contains(url) {
-            return;
-        }
         still::close(app);
         on_press(app, url, tx);
     });
 
-    let (fg, muted_fg, gone_style) = (p.foreground, p.muted_foreground, gone.clone());
+    let (fg, muted_fg) = (p.foreground, p.muted_foreground);
     drawn = drawn.link_style(move |url| {
-        let color = if gone_style.contains(url) { muted_fg } else { fg };
-        let hover = if gone_style.contains(url) {
-            LinkPaint::new()
-        } else {
-            LinkPaint::new()
-                .underline(muted_fg)
-                .underline_thickness(BORDER_LINE)
-                .underline_offset(SPACING_1)
-        };
+        let color = if gone.contains(url) { muted_fg } else { fg };
+        let hover = LinkPaint::new()
+            .underline(muted_fg)
+            .underline_thickness(BORDER_LINE)
+            .underline_offset(SPACING_1);
         Some((Span::new(0, 0).weight(TEXT_SM_MEDIUM.weight).color(color), hover))
     });
 
@@ -376,6 +380,7 @@ pub(super) fn attach_links(
                 }) else {
                     continue;
                 };
+                let (press, target) = (press_inline.clone(), url.clone());
                 let mut tile_box = row()
                     .key(format!("link-tile-{start}"))
                     .w(tile_size + SPACING_1)
@@ -383,13 +388,9 @@ pub(super) fn attach_links(
                     .pr(SPACING_1)
                     .center_y()
                     .a11y_hidden()
+                    .cursor(Cursor::Pointer)
+                    .on_press(move |app: &mut App, tx: &mut Tx| press(app, &target, tx))
                     .child(tile_el(&decision.tile, tile_size, &kit_inline));
-                if !decision.is_gone {
-                    let (press, target) = (press_inline.clone(), url.clone());
-                    tile_box = tile_box
-                        .cursor(Cursor::Pointer)
-                        .on_press(move |app: &mut App, tx: &mut Tx| press(app, &target, tx));
-                }
                 if let Some(fetch) = decision.request.filter(|f| seen_fetch.insert(f.clone())) {
                     let scope = scope_inline.clone();
                     tile_box = tile_box.on_intersection(IntersectionSpec::new(), move |app: &mut App, entry, tx| {
@@ -416,10 +417,10 @@ pub(super) fn attach_links(
         args.words.contains("ses_").then_some(sessions),
     );
     drawn = drawn
-        .on_link_key((args.press_key, gone_sig))
+        .on_link_key(args.press_key)
         .on_link_tx(move |app: &mut App, url: &str, tx: &mut Tx| shared_press(app, url, tx));
 
-    (drawn, edits, gone)
+    (drawn, edits)
 }
 
 fn collect_link_edits(
@@ -502,12 +503,14 @@ fn push_table_boxes(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn attach_file_paths(
     app: &App,
     mut drawn: Markdown,
     code_candidates: &[String],
     text_candidates: &[String],
     scope: &Scope,
+    revision: &str,
     hooks: Hooks,
     p: &Palette,
 ) -> Markdown {
@@ -521,7 +524,7 @@ fn attach_file_paths(
             all_candidates.push(candidate.clone());
         }
     }
-    let existing = (hooks.code_paths)(app, scope, &all_candidates);
+    let existing = (hooks.code_paths)(app, scope, revision, &all_candidates);
     if existing.is_empty() {
         return drawn;
     }

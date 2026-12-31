@@ -13,8 +13,12 @@ pub(super) fn join(app: &mut App) {
         app,
         Hooks {
             image: |app, scope, revision, src| app[&PROSE_FILES].lookup_image(&app[&STORE], scope, revision, src),
-            code_paths: |app, scope, candidates| app[&PROSE_FILES].lookup_code_paths(&app[&STORE], scope, candidates),
-            link_files: |app, scope, links| app[&PROSE_FILES].lookup_link_files(&app[&STORE], scope, links),
+            code_paths: |app, scope, revision, candidates| {
+                app[&PROSE_FILES].lookup_code_paths(&app[&STORE], scope, revision, candidates)
+            },
+            link_files: |app, scope, revision, links| {
+                app[&PROSE_FILES].lookup_link_files(&app[&STORE], scope, revision, links)
+            },
             cached_link_file: |app, scope, link| app[&PROSE_FILES].cached_link_file_state(scope, link),
             open_picture: |app, scope, path| {
                 if let Some((file, project_key)) = app[&PROSE_FILES].picture_file(scope, path) {

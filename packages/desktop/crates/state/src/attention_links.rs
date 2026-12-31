@@ -227,6 +227,35 @@ pub fn web_origin(url: &str) -> Option<String> {
     Some(format!("{}://{}", parts.scheme, parts.host_port))
 }
 
+/// Whether `candidate` belongs to the same site as `site`: identical host, or one host is a subdomain of the other
+/// (for example `linear.app` and `www.linear.app`).
+pub fn same_site_url(site: &str, candidate: &str) -> bool {
+    let (Some(a), Some(b)) = (parse_http_parts(site), parse_http_parts(candidate)) else {
+        return false;
+    };
+    same_site_host(&a.host, &b.host)
+}
+
+fn same_site_host(a: &str, b: &str) -> bool {
+    let (a, b) = (a.trim_end_matches('.'), b.trim_end_matches('.'));
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    if a == b {
+        return true;
+    }
+    let is_ip = |h: &str| h.starts_with('[') || h.bytes().all(|c| c.is_ascii_digit() || c == b'.');
+    if is_ip(a) || is_ip(b) {
+        return false;
+    }
+    let is_sub = |child: &str, parent: &str| {
+        child.len() > parent.len()
+            && child.ends_with(parent)
+            && child.as_bytes()[child.len() - parent.len() - 1] == b'.'
+    };
+    is_sub(a, b) || is_sub(b, a)
+}
+
 /// Compact `host/path` label for multi-page comment lists (without scheme, query, fragment, or root slash).
 pub fn web_display_name(url: &str) -> String {
     let Some(parts) = parse_http_parts(url) else {
@@ -248,6 +277,7 @@ pub fn web_display_name(url: &str) -> String {
 struct HttpParts<'a> {
     scheme: &'static str,
     userinfo: Option<&'a str>,
+    host: String,
     host_port: String,
     tail: &'a str,
 }
@@ -291,14 +321,15 @@ fn parse_http_parts(url: &str) -> Option<HttpParts<'_>> {
     };
     let default_port = if scheme == "https" { "443" } else { "80" };
     let host_port = match port {
-        Some("") | None => host,
-        Some(p) if p == default_port => host,
+        Some("") | None => host.clone(),
+        Some(p) if p == default_port => host.clone(),
         Some(p) if p.bytes().all(|b| b.is_ascii_digit()) => format!("{host}:{p}"),
         Some(_) => return None,
     };
     Some(HttpParts {
         scheme,
         userinfo,
+        host,
         host_port,
         tail,
     })
@@ -740,5 +771,15 @@ mod tests {
             "See Finisher, ready now. Next line."
         );
         assert_eq!(plain_words("**Done**.", 4), "Done");
+    }
+
+    #[test]
+    fn same_site_url_allows_only_same_host_or_subdomain() {
+        assert!(same_site_url("https://linear.app", "https://linear.app/icon.svg"));
+        assert!(same_site_url("https://linear.app", "https://www.linear.app/icon.svg"));
+        assert!(same_site_url("https://www.linear.app", "https://linear.app/icon.svg"));
+        assert!(!same_site_url("https://example.com", "https://cdn.example/icon.png"));
+        assert!(!same_site_url("https://linear.app", "https://evil-linear.app/icon.svg"));
+        assert!(!same_site_url("http://127.0.0.1:3000", "http://1.0.0.1/icon.ico"));
     }
 }

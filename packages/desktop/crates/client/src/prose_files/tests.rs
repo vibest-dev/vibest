@@ -29,7 +29,7 @@ use crate::pulls_page::Asked;
 use crate::store::{Page, Store};
 use crate::work::Work;
 
-fn work() -> (Work, Arc<Notify>) {
+pub(super) fn work() -> (Work, Arc<Notify>) {
     let woken = Arc::new(Notify::new());
     let wake = {
         let woken = woken.clone();
@@ -38,7 +38,7 @@ fn work() -> (Work, Arc<Notify>) {
     (Work::new(tokio::runtime::Handle::current(), wake), woken)
 }
 
-async fn settle(files: &mut ProseFiles, woken: &Notify) {
+pub(super) async fn settle(files: &mut ProseFiles, woken: &Notify) {
     while !files.ready() {
         if files.has_news() {
             files.poll();
@@ -49,7 +49,7 @@ async fn settle(files: &mut ProseFiles, woken: &Notify) {
     }
 }
 
-fn split_args(argv: &[String]) -> (&[String], &[String]) {
+pub(super) fn split_args(argv: &[String]) -> (&[String], &[String]) {
     let rest = &argv[4..];
     let Some(sep) = rest.iter().position(|arg| arg == "--") else {
         panic!("missing -- separator");
@@ -327,11 +327,11 @@ async fn code_paths_are_checked_in_one_batch() {
     let candidates = vec!["src/main.rs:12".into(), "src/nope.rs".into()];
     assert!(
         files
-            .lookup_code_paths_with(&client, &exec, &work, &scope, &candidates)
+            .lookup_code_paths_with(&client, &exec, &work, &scope, "doc:1", &candidates)
             .is_empty()
     );
     settle(&mut files, &woken).await;
-    let found = files.lookup_code_paths_with(&client, &exec, &work, &scope, &candidates);
+    let found = files.lookup_code_paths_with(&client, &exec, &work, &scope, "doc:1", &candidates);
     assert!(found.contains("src/main.rs:12"));
     assert!(!found.contains("src/nope.rs"));
 }
@@ -361,7 +361,7 @@ async fn unavailable_machine_and_escaping_paths_run_no_commands() {
     ));
     assert!(
         files
-            .lookup_code_paths_with(&client, &exec, &work, &away, &["src/main.rs".into()])
+            .lookup_code_paths_with(&client, &exec, &work, &away, "doc:1", &["src/main.rs".into()])
             .is_empty()
     );
     assert!(files.picture_file(&away, "/work/chart.svg").is_none());
@@ -383,6 +383,7 @@ async fn unavailable_machine_and_escaping_paths_run_no_commands() {
                 &exec,
                 &work,
                 &local,
+                "doc:1",
                 &["/etc/passwd".into(), "~/secret.rs".into(), "../outside.rs".into()],
             )
             .is_empty()
@@ -719,67 +720,4 @@ async fn document_reload_reopen_and_pull_switch_refresh_cached_pictures() {
     pr_a2.answered(Ok("PR A".into()));
     assert_ne!(pr_a1.version, pr_a2.version);
     assert!(pr_a1.version < pr_b.version && pr_b.version < pr_a2.version);
-}
-
-#[tokio::test]
-async fn link_files_distinguish_file_folder_missing_and_keep_failed_probe_unknown() {
-    use vibest_state::markdown_files::LinkFileState;
-
-    let vibestd = FakeVibestd::default();
-    let exec = Exec::fake(|command| {
-        assert_eq!(command.argv[3], "exists");
-        let (_, candidates) = split_args(&command.argv);
-        let out: String = candidates
-            .iter()
-            .map(|p| match p.as_str() {
-                "/work/notes.md" => "1\n",
-                "/work/src" => "d\n",
-                _ => "0\n",
-            })
-            .collect();
-        Output {
-            code: Some(0),
-            stdout: out.into_bytes(),
-            ..Output::default()
-        }
-    });
-    let (work, woken) = work();
-    let client = vibestd.client();
-    let mut files = ProseFiles::default();
-    let scope = Scope {
-        machine: Machine::Local,
-        base: Some("/work".into()),
-        roots: vec!["/work".into()],
-        ..Scope::default()
-    };
-    let links = vec!["notes.md".into(), "src".into(), "old-notes.md".into()];
-    assert!(
-        files
-            .lookup_link_files_with(&client, &exec, &work, &scope, &links)
-            .is_empty()
-    );
-    settle(&mut files, &woken).await;
-    let found = files.lookup_link_files_with(&client, &exec, &work, &scope, &links);
-    assert_eq!(found.get("notes.md"), Some(&LinkFileState::File));
-    assert_eq!(found.get("src"), Some(&LinkFileState::Folder));
-    assert_eq!(found.get("old-notes.md"), Some(&LinkFileState::Missing));
-    assert_eq!(
-        files.cached_link_file_state(&scope, "old-notes.md"),
-        LinkFileState::Missing
-    );
-    // Bare/code path lookup shares the same cache and accepts only regular files (not folders).
-    let code = files.lookup_code_paths_with(&client, &exec, &work, &scope, &links);
-    assert!(code.contains("notes.md") && !code.contains("src") && !code.contains("old-notes.md"));
-
-    let failing = Exec::fake(|_| Output {
-        code: Some(1),
-        ..Output::default()
-    });
-    let mut files_err = ProseFiles::default();
-    files_err.lookup_link_files_with(&client, &failing, &work, &scope, &["notes.md".into()]);
-    settle(&mut files_err, &woken).await;
-    assert_eq!(
-        files_err.cached_link_file_state(&scope, "notes.md"),
-        LinkFileState::Unknown
-    );
 }

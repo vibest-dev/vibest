@@ -54,10 +54,12 @@ pub(crate) fn attention_markdown(
         std::collections::HashMap::new()
     };
     let press_key = (place.clone(), ask.clone(), md_key.clone());
+    let revision = format!("att:{}:{}", ask.0, ask.1);
     markdown_files::attach_attention(
         app,
         drawn,
         words,
+        &revision,
         caption,
         ask.clone(),
         scope,

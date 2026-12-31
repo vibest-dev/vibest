@@ -22,8 +22,8 @@ use vibest_kernel::{App, Slot};
 use vibest_state::attention_links::{AttentionLinkKind, attention_link};
 use vibest_state::github_links::{FaviconImage, GitHubIssueState};
 use vibest_state::markdown_files::{
-    DocumentIndex, ImageRef, LinkFileState, Machine, Scope, fit_image, format_destination, format_markdown_link,
-    heading_slug, index, is_external_url, is_line_anchor, same_document_heading,
+    DocumentIndex, ImageRef, LinkFileState, Machine, Scope, file_link_path, fit_image, format_destination,
+    format_markdown_link, heading_slug, index, is_external_url, same_document_heading,
 };
 use vibest_state::panel_tabs::file_name;
 use vibest_state::pulls::PullState;
@@ -63,8 +63,8 @@ pub enum LinkMeta {
 #[derive(Clone, Copy)]
 pub struct Hooks {
     pub image: fn(&App, &Scope, &str, &str) -> ImageFile,
-    pub code_paths: fn(&App, &Scope, &[String]) -> HashSet<String>,
-    pub link_files: fn(&App, &Scope, &[String]) -> HashMap<String, LinkFileState>,
+    pub code_paths: fn(&App, &Scope, &str, &[String]) -> HashSet<String>,
+    pub link_files: fn(&App, &Scope, &str, &[String]) -> HashMap<String, LinkFileState>,
     pub cached_link_file: fn(&App, &Scope, &str) -> LinkFileState,
     pub open_picture: fn(&mut App, &Scope, &str),
     pub open_file_link: fn(&mut App, &Scope, &str),
@@ -245,7 +245,7 @@ fn attach_inner(
         handle_link(app, link, &scope_press, tag, &slugs_press, tx);
     });
     let of = scope.clone();
-    let (next, combined_edits, gone) = links::attach_links(
+    let (next, combined_edits) = links::attach_links(
         app,
         drawn,
         links::AttachLinks {
@@ -254,6 +254,7 @@ fn attach_inner(
             image_edits,
             table,
             scope: scope.clone(),
+            revision: &layout.revision,
             caption: false,
             still_key: digest(&of),
             resolve_still_scope: Box::new(move |_| of.clone()),
@@ -265,21 +266,11 @@ fn attach_inner(
     );
     drawn = next;
 
-    let mut gone_sorted: Vec<&str> = gone.iter().map(String::as_str).collect();
-    gone_sorted.sort_unstable();
-    let menu_key = (scope.clone(), tag, heading_slugs.clone(), digest(&gone_sorted));
+    let menu_key = (scope.clone(), tag, heading_slugs.clone());
     drawn = drawn.on_link_secondary_key(menu_key).on_link_secondary(
         move |app: &mut App, link: &str, press: PointerPress, _: &mut Tx| {
             still::close(app);
-            link_menu::open(
-                app,
-                press,
-                link.to_owned(),
-                scope.clone(),
-                tag,
-                heading_slugs.clone(),
-                gone.contains(link),
-            );
+            link_menu::open(app, press, link.to_owned(), scope.clone(), tag, heading_slugs.clone());
         },
     );
 
@@ -607,10 +598,7 @@ fn handle_link(app: &mut App, link: &str, scope: &Scope, tag: (u64, u64), headin
         prose::open_url(app, trimmed, tx);
         return;
     }
-    let target = match trimmed.split_once('#') {
-        Some((path, frag)) if !is_line_anchor(frag) => path,
-        _ => trimmed,
-    };
+    let target = file_link_path(trimmed);
     if target.is_empty() {
         messages::failed(app, "Couldn't open the link", format!("Cannot open {trimmed}"), tx);
         return;

@@ -14,7 +14,6 @@ pub(crate) struct LinkMenu {
     scope: Scope,
     tag: (u64, u64),
     heading_slugs: Vec<String>,
-    is_gone: bool,
 }
 
 pub(crate) static LINK_MENU: Slot<Option<LinkMenu>> = Slot::new();
@@ -26,7 +25,6 @@ pub(super) fn open(
     scope: Scope,
     tag: (u64, u64),
     heading_slugs: Vec<String>,
-    is_gone: bool,
 ) {
     app[&LINK_MENU] = Some(LinkMenu {
         at,
@@ -34,7 +32,6 @@ pub(super) fn open(
         scope,
         tag,
         heading_slugs,
-        is_gone,
     });
 }
 
@@ -63,12 +60,11 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             app[&LINK_MENU] = None;
             tx.copy(url_copy.as_str());
         });
-    let mut menu = Menu::new("markdown-link-menu")
+    Menu::new("markdown-link-menu")
         .at(asked.at.x, asked.at.y)
         .open(true)
-        .on_close(|app: &mut App| app[&LINK_MENU] = None);
-    if !asked.is_gone {
-        menu = menu.item(open);
-    }
-    menu.item(copy).build_overlay(&for_menu(&cx.kit()), over);
+        .on_close(|app: &mut App| app[&LINK_MENU] = None)
+        .item(open)
+        .item(copy)
+        .build_overlay(&for_menu(&cx.kit()), over);
 }

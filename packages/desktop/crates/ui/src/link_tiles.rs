@@ -1,15 +1,15 @@
 //! Native Rune icon tiles drawn ahead of Markdown links and in the footer of hover stills, using marks from
 //! `packages/ui/icons/` (`apps::mark`, `tile::card`, `icons::GLOBE`, `icons::FILE`) and decoded site favicons.
 
-use rune::{Color, El, Image, SurfaceFit, el, icon, row};
+use rune::{Color, El, Icon, Image, SurfaceFit, el, icon, row};
 use rune_kit::Kit;
 
 use crate::style::BORDER_LINE;
 use crate::theme::Palette;
 use crate::tile::{self, CORNER};
-use crate::{apps, icons};
+use crate::{apps, icons, things};
 
-const GLOBE_TILE_HEX: &str = "#64748b";
+const NEUTRAL_TILE_HEX: &str = "#64748b";
 const GONE_TILE_LIGHT: &str = "#e8e8e8";
 const GONE_TILE_DARK: &str = "#2c2c2c";
 
@@ -18,6 +18,8 @@ const GONE_TILE_DARK: &str = "#2c2c2c";
 pub enum TileSpec {
     Thing(&'static apps::Row),
     Globe,
+    PullUnknown,
+    GitHubIssueUnknown,
     GoneFile,
     Favicon { image: Image, opaque: bool },
 }
@@ -28,9 +30,22 @@ impl TileSpec {
         match self {
             Self::Thing(row) => row.id,
             Self::Globe => "globe",
+            Self::PullUnknown => "pull-request-unknown",
+            Self::GitHubIssueUnknown => "github-issue-unknown",
             Self::GoneFile => "gone-file",
             Self::Favicon { .. } => "favicon",
         }
+    }
+}
+
+fn neutral_tile(glyph: &'static Icon, size: f32, k: &Kit) -> El {
+    let base = tile::card(rune::hex(NEUTRAL_TILE_HEX).unwrap_or(Color::BLACK), size)
+        .a11y_hidden()
+        .child(icon(glyph, size * 0.6).icon_one_color().color(Color::WHITE));
+    if k.dark {
+        base.border(0.5, Color::WHITE.alpha(0.2))
+    } else {
+        base
     }
 }
 
@@ -38,16 +53,9 @@ impl TileSpec {
 pub fn tile_el(spec: &TileSpec, size: f32, k: &Kit) -> El {
     match spec {
         TileSpec::Thing(row) => apps::mark(row, size, k),
-        TileSpec::Globe => {
-            let base = tile::card(rune::hex(GLOBE_TILE_HEX).unwrap_or(Color::BLACK), size)
-                .a11y_hidden()
-                .child(icon(&icons::GLOBE, size * 0.6).color(Color::WHITE));
-            if k.dark {
-                base.border(0.5, Color::WHITE.alpha(0.2))
-            } else {
-                base
-            }
-        }
+        TileSpec::Globe => neutral_tile(&icons::GLOBE, size, k),
+        TileSpec::PullUnknown => neutral_tile(things::PULL_REQUEST_OPEN.glyph(), size, k),
+        TileSpec::GitHubIssueUnknown => neutral_tile(things::GITHUB_ISSUE_OPEN.glyph(), size, k),
         TileSpec::GoneFile => {
             let p = k.ext::<Palette>();
             let fill = rune::hex(if k.dark { GONE_TILE_DARK } else { GONE_TILE_LIGHT }).unwrap_or(Color::BLACK);

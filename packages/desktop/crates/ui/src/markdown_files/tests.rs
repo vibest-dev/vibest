@@ -126,7 +126,10 @@ fn tile_precedence_covers_agents_issues_github_favicons_and_files() {
         LinkMetaKey::Pull(_, 219) => LinkMeta::Pull(PullState::Draft),
         LinkMetaKey::Pull(_, 211) => LinkMeta::Pull(PullState::Merged),
         LinkMetaKey::Pull(_, 207) => LinkMeta::Pull(PullState::Closed),
+        LinkMetaKey::Pull(_, 220) => LinkMeta::Unasked,
+        LinkMetaKey::GitHubIssue(_, 96) => LinkMeta::GitHubIssue(GitHubIssueState::Open),
         LinkMetaKey::GitHubIssue(_, 88) => LinkMeta::GitHubIssue(GitHubIssueState::Closed),
+        LinkMetaKey::GitHubIssue(_, 97) => LinkMeta::Unasked,
         LinkMetaKey::Favicon(origin) if origin == "https://linear.app" => LinkMeta::Favicon(fav_img.clone()),
         _ => LinkMeta::Pending,
     };
@@ -155,6 +158,16 @@ fn tile_precedence_covers_agents_issues_github_favicons_and_files() {
             Some("pull-request-closed"),
         ),
         (
+            "https://github.com/acme/shop/pull/220",
+            LinkFileState::Unknown,
+            Some("pull-request-unknown"),
+        ),
+        (
+            "https://github.com/acme/shop/pull/221",
+            LinkFileState::Unknown,
+            Some("pull-request-unknown"),
+        ),
+        (
             "https://github.com/acme/shop/issues/96",
             LinkFileState::Unknown,
             Some("github-issue-open"),
@@ -163,6 +176,16 @@ fn tile_precedence_covers_agents_issues_github_favicons_and_files() {
             "https://github.com/acme/shop/issues/88",
             LinkFileState::Unknown,
             Some("github-issue-closed"),
+        ),
+        (
+            "https://github.com/acme/shop/issues/97",
+            LinkFileState::Unknown,
+            Some("github-issue-unknown"),
+        ),
+        (
+            "https://github.com/acme/shop/issues/98",
+            LinkFileState::Unknown,
+            Some("github-issue-unknown"),
         ),
         ("https://linear.app/docs", LinkFileState::Unknown, Some("favicon")),
         ("https://example.com/docs", LinkFileState::Unknown, Some("globe")),
@@ -206,8 +229,8 @@ fn offscreen_web_links_do_not_request_favicons_until_visible() {
         &mut app,
         Hooks {
             image: |_, _, _, _| ImageFile::Missing,
-            code_paths: |_, _, _| HashSet::new(),
-            link_files: |_, _, _| HashMap::new(),
+            code_paths: |_, _, _, _| HashSet::new(),
+            link_files: |_, _, _, _| HashMap::new(),
             cached_link_file: |_, _, _| LinkFileState::Unknown,
             open_picture: |_, _, _| {},
             open_file_link: |_, _, _| {},
@@ -268,4 +291,68 @@ fn offscreen_web_links_do_not_request_favicons_until_visible() {
     rt.frame(0.0);
     rt.frame(0.016);
     assert_eq!(*rt.state[&REQUESTED].borrow(), vec!["https://visible.example"]);
+}
+
+#[test]
+fn missing_file_link_still_opens_when_pressed() {
+    use rune::{Cx, Env, Runtime, col};
+    use rune_kit::KitCx as _;
+
+    static OPENED: Slot<RefCell<Vec<String>>> = Slot::new();
+    const GEIST: &[u8] = include_bytes!("../../../../apps/desktop/assets/fonts/Geist-Regular.ttf");
+
+    fn register_test(b: &mut vibest_kernel::Builder) {
+        b.slot(&OPENED);
+    }
+
+    let mut app = App::new(&[crate::register, register_test]);
+    join(
+        &mut app,
+        Hooks {
+            image: |_, _, _, _| ImageFile::Missing,
+            code_paths: |_, _, _, _| HashSet::new(),
+            link_files: |_, _, _, urls| urls.iter().map(|u| (u.clone(), LinkFileState::Missing)).collect(),
+            cached_link_file: |_, _, _| LinkFileState::Missing,
+            open_picture: |_, _, _| {},
+            open_file_link: |app, _, link| app[&OPENED].borrow_mut().push(link.to_owned()),
+            open_pull: |_, _| false,
+            known_sessions: |_, _| HashMap::new(),
+            open_session: |_, _, _| {},
+            lookup_meta: |_, _| LinkMeta::Pending,
+            request_meta: |_, _, _| false,
+        },
+    );
+    app.start(Arc::new(|| {}));
+
+    fn view(app: &App, cx: &mut Cx<App>) -> El {
+        crate::look::wear(app, cx, |cx| {
+            let k = cx.kit();
+            let doc = "See [old-notes.md](docs/old-notes.md).";
+            let drawn = prose::markdown(app, "gone-press", doc, &k).windowed(false);
+            let drawn = attach(
+                app,
+                drawn,
+                "gone-press",
+                doc,
+                Scope::default(),
+                Layout {
+                    text_width: 360.0,
+                    pane_height: 200.0,
+                    image_key: "gone-img".into(),
+                    revision: "gone#1".into(),
+                    is_live: false,
+                },
+                &k,
+            )
+            .build(&k);
+            col().size(400.0, 200.0).child(drawn)
+        })
+    }
+
+    let mut rt = Runtime::new(app, view, (400.0, 200.0), Env::new(false, 1.0));
+    rt.add_static_font(GEIST);
+    rt.set_font_families(crate::look::SANS, crate::look::MONO);
+    rt.frame(0.0);
+    rt.click("docs/old-notes.md");
+    assert_eq!(*rt.state[&OPENED].borrow(), vec!["docs/old-notes.md"]);
 }

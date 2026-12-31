@@ -127,12 +127,12 @@
   "events": [
     { "t": 0.2, "type": "tap", "key": "attention", "wait_s": 2 },
     { "t": 1.0, "type": "wait", "key": "bare-exists.ts", "wait_s": 5 },
-    { "t": 2.0, "type": "tap", "key": "artifacts/old-notes.md", "wait_s": 2 },
     { "t": 2.4, "type": "move", "key": "artifacts/old-notes.md", "wait_s": 2 },
     { "t": 3.6, "type": "move", "key": "https://github.com/acme/shop/issues/96", "wait_s": 2 },
     { "t": 4.6, "type": "move", "key": "attention-dismiss", "wait_s": 2 },
     { "t": 4.9, "type": "tap", "key": "toggle-sidebar", "wait_s": 2 },
-    { "t": 5.1, "type": "resize", "dw": -620, "dh": 0, "dur": 0.1 }
+    { "t": 5.1, "type": "resize", "dw": -620, "dh": 0, "dur": 0.1 },
+    { "t": 5.8, "type": "tap", "key": "artifacts/old-notes.md", "wait_s": 2 }
   ],
   "frames": {
     "1.6": [
@@ -160,7 +160,7 @@
     ]
   },
   "expect": [
-    "all(.elements[]; .key != \"attention-close-thing\")",
-    "any(.elements[]; .role == \"link\" and .key == \"artifacts/numbers.json\")"
+    "any(.elements[]; .key == \"attention-close-thing\")",
+    "any(.elements[]; .text == \"Cannot find artifacts/old-notes.md.\")"
   ]
 }

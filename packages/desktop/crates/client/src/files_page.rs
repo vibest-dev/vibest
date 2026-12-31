@@ -5,6 +5,7 @@
 
 use vibest_state::comments::{Subject, message};
 use vibest_state::file_meta::{Breadcrumb, FolderEntry, PROJECT_FILES, TreeRoot, breadcrumb_menus, tree_root};
+use vibest_state::markdown_files::Machine;
 use vibest_state::model::Session;
 use vibest_state::panel_data::folder_unavailable;
 use vibest_state::panel_state::PanelItem;
@@ -205,6 +206,13 @@ impl FilesPage {
     /// None until the page was shown once.
     pub fn folder(&self) -> Option<&Folder> {
         self.folder.as_ref()
+    }
+
+    /// Machine and root folder whose files changed on disk or in a listing during the last `poll`.
+    pub fn changed_root(&self) -> Option<(Machine, String)> {
+        let folder = self.folder.as_ref().filter(|folder| folder.media_changed)?;
+        let root = folder.root().cwd.as_deref().filter(|cwd| !cwd.is_empty())?;
+        Some((Machine::from_hc(folder.root().on.clone()), root.to_owned()))
     }
 
     pub fn search_contents(&mut self, store: &Store, words: String) {

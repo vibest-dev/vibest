@@ -128,12 +128,13 @@ pub fn parse_pull_state(value: &Value) -> Option<PullState> {
     if value["merged"].as_bool() == Some(true) || value["merged_at"].as_str().is_some_and(|s| !s.is_empty()) {
         return Some(PullState::Merged);
     }
-    if value["draft"].as_bool() == Some(true) {
-        return Some(PullState::Draft);
-    }
     match value["state"].as_str()? {
         s if s.eq_ignore_ascii_case("closed") => Some(PullState::Closed),
-        s if s.eq_ignore_ascii_case("open") => Some(PullState::Open),
+        s if s.eq_ignore_ascii_case("open") => Some(if value["draft"].as_bool() == Some(true) {
+            PullState::Draft
+        } else {
+            PullState::Open
+        }),
         _ => None,
     }
 }
@@ -185,6 +186,10 @@ mod tests {
         );
         assert_eq!(
             parse_pull_state(&json!({"state":"closed","draft":false,"merged":false})),
+            Some(PullState::Closed)
+        );
+        assert_eq!(
+            parse_pull_state(&json!({"state":"closed","draft":true,"merged":false})),
             Some(PullState::Closed)
         );
         let issue = parse_issue_info(
