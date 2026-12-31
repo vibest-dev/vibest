@@ -16,11 +16,6 @@ actions:
     hugeicon: ArrowUp02
     ios: arrow.up
     android: arrow_upward
-  asleep:
-    meaning: Offline or asleep computer
-    hugeicon: Moon02
-    ios: moon.zzz
-    android: bedtime
   attention:
     meaning: Attention notifications and questions
     hugeicon: Notification02
@@ -241,6 +236,11 @@ actions:
     hugeicon: Computer
     ios: desktopcomputer
     android: computer
+  moon:
+    meaning: Dark theme or offline computer
+    hugeicon: Moon02
+    ios: moon.zzz
+    android: bedtime
   overview:
     meaning: Project overview
     hugeicon: DashboardSquare01
@@ -263,7 +263,7 @@ actions:
     hugeicon: ours
     note: Hugeicons PanelRight with a filled strip
   pause:
-    meaning: Pause an automation
+    meaning: Pause playback or an automation
     hugeicon: Pause
     ios: pause.fill
     android: pause
@@ -274,7 +274,7 @@ actions:
     meaning: Unpin a session or tab
     hugeicon: PinOff
   play:
-    meaning: Start, run, or current item
+    meaning: Play, start, run, or current item
     hugeicon: Play
     ios: play.fill
     android: play_arrow
@@ -350,7 +350,7 @@ actions:
     meaning: Issue status blocked
     hugeicon: AlertCircle
   status-in-progress:
-    meaning: Issue status in progress
+    meaning: Issue status in progress or loading spinner
     hugeicon: Loading03
   status-in-review:
     meaning: Issue status in review
@@ -360,11 +360,17 @@ actions:
     hugeicon: Circle
     ios: circle
     android: radio_button_unchecked
+  sun:
+    meaning: Light theme
+    hugeicon: Sun03
   terminal:
     meaning: Terminal or command
     hugeicon: ComputerTerminal01
     ios: terminal
     android: terminal
+  trash:
+    meaning: Delete or remove
+    hugeicon: Delete02
   unfold:
     meaning: Expand diff lines or open selector
     hugeicon: UnfoldMore

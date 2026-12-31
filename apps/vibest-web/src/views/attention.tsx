@@ -1,7 +1,6 @@
 import type { OpenAsk } from "@vibest/state/project-focus"
 import { fullName } from "@vibest/state/project-groups"
 import { Page, SectionLabel, Stack, Text } from "@vibest/ui"
-import { InboxIcon } from "lucide-react"
 
 import { AttentionCard, EmptyState } from "./common.tsx"
 import { useOpenAttention } from "./project-data.ts"
@@ -20,7 +19,7 @@ export function AttentionView() {
       <Page>
         <EmptyState
           description="Requests agents send you, in any project, show up here."
-          icon={InboxIcon}
+          icon="attention"
           title="Nothing needs you"
         />
       </Page>

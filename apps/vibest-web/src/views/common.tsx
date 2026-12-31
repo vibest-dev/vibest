@@ -4,6 +4,7 @@ import { type FocusItem, type VibestAttention, waitsForYou } from "@vibest/state
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { STATUS_TONE, statusLabel } from "@vibest/state/vibest-model"
 import {
+  type ActionIcon,
   Alert,
   AlertDescription,
   AlertTitle,
@@ -15,6 +16,7 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  Icon,
   Inline,
   ReplyBox,
   SectionLabel,
@@ -22,7 +24,6 @@ import {
   Text,
   Tile,
 } from "@vibest/ui"
-import { CircleAlertIcon, CircleCheckIcon, InboxIcon } from "lucide-react"
 import type * as React from "react"
 
 import type { PlacedIssue, ProjectData } from "./project-data.ts"
@@ -41,12 +42,12 @@ export function StatusWord({ status }: { status: AgentStatus }) {
 }
 
 export function EmptyState({
-  icon: Icon,
+  icon,
   title,
   description,
   children,
 }: {
-  icon: React.ComponentType
+  icon: ActionIcon
   title: string
   description?: string
   children?: React.ReactNode
@@ -55,7 +56,7 @@ export function EmptyState({
     <Empty>
       <EmptyHeader>
         <EmptyMedia variant="icon">
-          <Icon />
+          <Icon name={icon} />
         </EmptyMedia>
         <EmptyTitle>{title}</EmptyTitle>
         {description ? <EmptyDescription>{description}</EmptyDescription> : null}
@@ -71,7 +72,7 @@ export function NotFound({
   description?: string
 }) {
   return (
-    <EmptyState description={description} icon={InboxIcon} title="Not found">
+    <EmptyState description={description} icon="attention" title="Not found">
       <Button render={<Link to="/" />} variant="outline">
         Back to Home
       </Button>
@@ -101,7 +102,7 @@ export function AttentionCard({
 
   return (
     <Alert variant={disconnected ? "default" : "warning"}>
-      <CircleAlertIcon />
+      <Icon name="warning" />
       <AlertTitle>
         <Text tone={disconnected ? "muted" : "default"} weight="medium">
           {ask.summary}
@@ -222,7 +223,7 @@ export function Overview({
       {waitsForYou(focus.status) ? (
         <Text weight="medium">{focus.headline}</Text>
       ) : (
-        <EmptyState icon={CircleCheckIcon} title={focus.headline} />
+        <EmptyState icon="circle-check" title={focus.headline} />
       )}
       {focus.needsYou.length > 0 ? (
         <Stack gap="sm">

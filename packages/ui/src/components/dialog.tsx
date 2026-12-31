@@ -6,8 +6,9 @@ import { useRender } from "@base-ui/react/use-render"
 import { Button } from "@vibest/ui/components/button"
 import { ScrollArea } from "@vibest/ui/components/scroll-area"
 import { cn } from "@vibest/ui/lib/utils"
-import { XIcon } from "lucide-react"
 import type React from "react"
+
+import { Icon } from "../vibest/icon.tsx"
 
 export const DialogCreateHandle: typeof DialogPrimitive.createHandle = DialogPrimitive.createHandle
 
@@ -82,7 +83,7 @@ export function DialogPopup({
               render={<Button size="icon" variant="ghost" />}
               {...closeProps}
             >
-              <XIcon />
+              <Icon name="x" />
             </DialogPrimitive.Close>
           )}
         </DialogPrimitive.Popup>
