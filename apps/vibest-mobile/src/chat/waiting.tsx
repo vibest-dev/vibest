@@ -47,6 +47,8 @@ function WaitingMessage({ message, disabled, onEdit, onNow }: WaitingActions & {
   const large = useWindowDimensions().fontScale > LARGE_TYPE
   const { id, text, files, delivery, failed } = message
   const from = waitsFrom(message)
+  const canEdit = id > 0 && from === null
+  const canSendNow = id > 0 && delivery === "queue" && failed === undefined
 
   return (
     <View style={[styles.message, large ? null : styles.across]}>
@@ -56,7 +58,7 @@ function WaitingMessage({ message, disabled, onEdit, onNow }: WaitingActions & {
             {from}
           </Txt>
         )}
-        <Txt numberOfLines={from === null ? 2 : 1}>
+        <Txt numberOfLines={from === null ? 2 : undefined}>
           {[waitingText(message), text === "" ? "" : files.join(", ")].filter(Boolean).join(" · ")}
         </Txt>
         {failed === undefined ? null : (
@@ -68,18 +70,20 @@ function WaitingMessage({ message, disabled, onEdit, onNow }: WaitingActions & {
           </View>
         )}
       </View>
-      {id > 0 && from === null ? (
+      {canEdit || canSendNow ? (
         <View style={styles.actions}>
-          <Button
-            disabled={disabled}
-            kind="plain"
-            label={failed === undefined ? "Edit the waiting message" : UNDELIVERED}
-            onPress={() => onEdit(id)}
-            small
-          >
-            Edit
-          </Button>
-          {delivery === "queue" && failed === undefined ? (
+          {canEdit ? (
+            <Button
+              disabled={disabled}
+              kind="plain"
+              label={failed === undefined ? "Edit the waiting message" : UNDELIVERED}
+              onPress={() => onEdit(id)}
+              small
+            >
+              Edit
+            </Button>
+          ) : null}
+          {canSendNow ? (
             <Button
               disabled={disabled}
               kind="secondary"
@@ -195,7 +199,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     boxShadow: "0 6px 20px rgba(0,0,0,0.14)",
   },
-  message: { gap: space.xs, paddingLeft: space.lg, paddingRight: space.md, paddingVertical: 10 },
+  message: { gap: space.sm, paddingLeft: space.lg, paddingRight: space.md, paddingVertical: 10 },
   across: { flexDirection: "row", alignItems: "center" },
   actions: { flexDirection: "row", alignItems: "center", gap: space.xs },
   words: { flex: 1 },

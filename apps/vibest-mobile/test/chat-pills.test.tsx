@@ -31,11 +31,16 @@ const ownWait = (id: number, text: string): InboxItem.Info => ({
   time: { created: 1 },
 })
 
-const otherWait = (id: number, title: string, text: string): InboxItem.Info => ({
+const otherWait = (
+  id: number,
+  title: string,
+  text: string,
+  delivery: InboxItem.Info["delivery"] = "queue",
+): InboxItem.Info => ({
   id,
   type: "user",
   payload: { text, files: [] },
-  delivery: "queue",
+  delivery,
   sender: {
     type: "session",
     environmentId: Environment.Id.make(DEMO_MACHINE),
@@ -165,6 +170,38 @@ describe("the row of pills over the chat field", () => {
     )
 
     expect(screen.queryByTestId("waiting-popover")).toBeNull()
+  })
+
+  it("wraps a colleague's waiting message and lets the person send it now", async () => {
+    const user = userEvent.setup()
+    const steered: number[] = []
+
+    const report =
+      "Handoff complete: Crate Picker logged US mono in crates.txt and Sound Desk updated listening.txt with both booths."
+
+    showAgent(DEMO.release, {
+      inbox: async () => [
+        otherWait(21, "Sound Desk", report),
+        otherWait(22, "Crate Picker", "Already steering.", "steer"),
+      ],
+      steer: async ({ inboxId }) => {
+        steered.push(inboxId)
+      },
+    })
+
+    await user.click(await button("2 messages waiting"))
+
+    const words = await screen.findByText(report)
+
+    expect(getComputedStyle(words).whiteSpace).toBe("pre-wrap")
+    expect(getComputedStyle(words).textOverflow).not.toBe("ellipsis")
+    expect(screen.queryByRole("button", { name: "Edit the waiting message" })).toBeNull()
+
+    const sendNow = screen.getAllByRole("button", { name: "Send the waiting message now" })
+
+    expect(sendNow).toHaveLength(1)
+    await user.click(sendNow[0]!)
+    await waitFor(() => expect(steered).toEqual([21]))
   })
 
   it("opens the details sheet from the to-do pill too", async () => {
