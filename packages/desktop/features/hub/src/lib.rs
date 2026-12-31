@@ -72,20 +72,43 @@ pub struct Asking {
     pub follow: fn(&mut App, &RowId, &mut Tx) -> Option<String>,
 }
 
-/// File target passed to Attention's standalone viewer.
-pub type StandaloneFile = (AskKey, PanelFile, Option<FileMark>);
+/// Target passed to Attention's standalone viewer (a local project file or a live web address).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StandaloneTarget {
+    File {
+        ask: AskKey,
+        file: PanelFile,
+        mark: Option<FileMark>,
+    },
+    Web {
+        ask: AskKey,
+        url: String,
+    },
+}
+
+/// Destination reached by following a link inside Attention's standalone viewer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StandaloneNavigated {
+    File { ask: AskKey, file: PanelFile },
+    Web { ask: AskKey, url: String },
+}
+
 /// Pull request target passed to Attention's standalone viewer.
 pub type StandalonePull = (ProjectKey, String, String, GitHub, Pull);
 
 /// Reads the currently loaded body (and optional raw Markdown document) for `review_key` from Attention's file viewer.
 pub type LoadedTextFn = fn(&App, &str) -> Option<(String, Option<String>)>;
 
-/// Standalone viewers for files, pull requests and issues shown in place under Attention's header, wired from the real
-/// `files`, `pulls` and `project` features via [`join`].
+/// Reads the current URL and optional `<title>` of a web page open in Attention's standalone viewer.
+pub type WebMetaFn = fn(&App) -> Option<(String, Option<String>)>;
+
+/// Standalone viewers for files, web pages, pull requests and issues shown in place under Attention's header, wired
+/// from the real `files`, `pulls` and `project` features via [`join`].
 #[derive(Clone, Copy)]
 pub struct Viewers {
-    pub sync_file: fn(&mut App, Option<StandaloneFile>) -> bool,
-    pub take_navigated_file: fn(&mut App) -> Option<(AskKey, PanelFile)>,
+    pub sync_file: fn(&mut App, Option<StandaloneTarget>) -> bool,
+    pub take_navigated_file: fn(&mut App) -> Option<StandaloneNavigated>,
+    pub web_meta: WebMetaFn,
     pub view_file: fn(&App, &mut Cx<App>, f32) -> El,
     pub file_comment_button: fn(&App, &Kit) -> Option<El>,
     pub flush_file_comments: fn(&mut App),

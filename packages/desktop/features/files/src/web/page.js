@@ -5,6 +5,7 @@ const boot = () => {
 
   const tell = (t, data) => webkit.messageHandlers.vibest.postMessage(JSON.stringify({ t, ...data }))
   const D = document
+  const isWeb = location.protocol === "http:" || location.protocol === "https:"
 
   const NO_TEXT = new Set(["script", "style", "noscript", "template", "textarea", "select", "input", "iframe"])
   const SKIP_BOX = new Set(["script", "style", "noscript", "template"])
@@ -477,10 +478,24 @@ const boot = () => {
   const kept = new Map()
   let hoveredEl = null
   let last = ""
+  let lastMeta = ""
   let waits = false
+
+  const reportMeta = () => {
+    if (!isWeb) return
+
+    const said = { url: location.href, title: D.title || "" }
+    const words = JSON.stringify(said)
+
+    if (words === lastMeta) return
+
+    lastMeta = words
+    tell("meta", said)
+  }
 
   const places = () => {
     waits = false
+    reportMeta()
 
     const marks = [...kept].map(([number, { el }]) => ({
       number,
@@ -508,59 +523,67 @@ const boot = () => {
   addEventListener("resize", soon, { passive: true })
   addEventListener("load", soon, { capture: true })
 
+  if (isWeb) {
+    addEventListener("popstate", soon)
+    addEventListener("hashchange", soon)
+  }
+
   for (const name of ["transitionend", "animationend", "toggle"]) {
     addEventListener(name, soon, { capture: true })
   }
 
   new MutationObserver(soon).observe(D, { subtree: true, childList: true, attributes: true, characterData: true })
-  new ResizeObserver(soon).observe(D.documentElement)
 
-  addEventListener(
-    "click",
-    (event) => {
-      if (!event.isTrusted || event.button !== 0 || event.defaultPrevented) return
+  if (D.documentElement) new ResizeObserver(soon).observe(D.documentElement)
 
-      const path = event.composedPath?.() ?? []
-      let link = null
+  if (!isWeb) {
+    addEventListener(
+      "click",
+      (event) => {
+        if (!event.isTrusted || event.button !== 0 || event.defaultPrevented) return
 
-      for (const node of path) {
-        if (node instanceof Element && node.matches("a[href]")) {
-          link = node
+        const path = event.composedPath?.() ?? []
+        let link = null
 
-          break
+        for (const node of path) {
+          if (node instanceof Element && node.matches("a[href]")) {
+            link = node
+
+            break
+          }
         }
-      }
 
-      if (!link && event.target instanceof Element) link = event.target.closest("a[href]")
+        if (!link && event.target instanceof Element) link = event.target.closest("a[href]")
 
-      if (!link) return
+        if (!link) return
 
-      const raw = (link.getAttribute("href") || "").trim()
+        const raw = (link.getAttribute("href") || "").trim()
 
-      if (!raw || raw.startsWith("#")) return
+        if (!raw || raw.startsWith("#")) return
 
-      const href = link.href?.baseVal ?? link.href ?? ""
+        const href = link.href?.baseVal ?? link.href ?? ""
 
-      if (!href) return
+        if (!href) return
 
-      try {
-        const dest = new URL(href, location.href)
+        try {
+          const dest = new URL(href, location.href)
 
-        if (
-          dest.origin === location.origin &&
-          dest.pathname === location.pathname &&
-          dest.search === location.search &&
-          dest.hash
-        ) {
-          return
-        }
-      } catch {}
+          if (
+            dest.origin === location.origin &&
+            dest.pathname === location.pathname &&
+            dest.search === location.search &&
+            dest.hash
+          ) {
+            return
+          }
+        } catch {}
 
-      event.preventDefault()
-      tell("link", { href })
-    },
-    { capture: true },
-  )
+        event.preventDefault()
+        tell("link", { href })
+      },
+      { capture: true },
+    )
+  }
 
   const scrolls = (el, dx, dy) => {
     const style = getComputedStyle(el)
@@ -649,7 +672,7 @@ const boot = () => {
 
       const delta = dir === "prev" ? -1 : 1
 
-      const all = [...D.body.querySelectorAll(STEP_SELECTOR)].filter((el) => isVisibleRect(el))
+      const all = [...(D.body?.querySelectorAll(STEP_SELECTOR) ?? [])].filter((el) => isVisibleRect(el))
 
       if (!all.length) return
 
@@ -860,6 +883,7 @@ const boot = () => {
     },
   }
 
+  reportMeta()
   soon()
 }
 

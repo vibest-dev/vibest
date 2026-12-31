@@ -427,22 +427,33 @@ jobs:
         env:
           SIGNED: ${{ steps.apple.outputs.signed }}
         run: |
-          args=(
-            bundle
-            -p vibest-desktop
-            --target "$TARGET"
-            --bin-path "$RUNNER_TEMP/desktop-build/vibest-desktop"
-            --out-dir "$RUNNER_TEMP/bundle"
-            --version "$VERSION"
-            --build-version "$SHORT_SHA"
-            --resource "$RUNNER_TEMP/stage/vibest:vibest"
+          "$RUNNER_TEMP/desktop-build/rune" bundle \
+            -p vibest-desktop \
+            --target "$TARGET" \
+            --bin-path "$RUNNER_TEMP/desktop-build/vibest-desktop" \
+            --out-dir "$RUNNER_TEMP/bundle" \
+            --version "$VERSION" \
+            --build-version "$SHORT_SHA" \
+            --resource "$RUNNER_TEMP/stage/vibest:vibest" \
             --format app
-            --format dmg
-          )
+
+          app="$RUNNER_TEMP/bundle/Vibest.app"
+          bash scripts/patch-info-plist.sh "$app/Contents/Info.plist"
           if [ "$SIGNED" = true ]; then
-            args+=(--sign-identity "$SIGN_IDENTITY")
+            codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$app"
+          else
+            codesign --force --sign - "$app"
           fi
-          "$RUNNER_TEMP/desktop-build/rune" "${args[@]}"
+
+          dmg_stage=$(mktemp -d)
+          trap 'rm -rf "$dmg_stage"' EXIT
+          ditto "$app" "$dmg_stage/Vibest.app"
+          ln -s /Applications "$dmg_stage/Applications"
+          dmg_path="$RUNNER_TEMP/bundle/vibest-macos-arm64.dmg"
+          hdiutil create -volname Vibest -srcfolder "$dmg_stage" -ov -format UDZO "$dmg_path"
+          if [ "$SIGNED" = true ]; then
+            codesign --force --timestamp --sign "$SIGN_IDENTITY" "$dmg_path"
+          fi
 
       - name: Write the App Store Connect key
         if: steps.apple.outputs.signed == 'true'
@@ -512,6 +523,15 @@ jobs:
           got_ver=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
           if [ "$got_ver" != "$VERSION" ]; then
             echo "::error::Info.plist CFBundleShortVersionString is '$got_ver', expected '$VERSION'"
+            exit 1
+          fi
+          got_ats=$(/usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity:NSAllowsArbitraryLoadsInWebContent' "$app/Contents/Info.plist")
+          if [ "$got_ats" != "true" ]; then
+            echo "::error::Info.plist NSAllowsArbitraryLoadsInWebContent is '$got_ats', expected 'true'"
+            exit 1
+          fi
+          if /usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity:NSAllowsArbitraryLoads' "$app/Contents/Info.plist" >/dev/null 2>&1; then
+            echo "::error::Info.plist must not set NSAllowsArbitraryLoads"
             exit 1
           fi
           bundled_ver=$(tr -d '[:space:]' < "$app/Contents/Resources/vibest/version")

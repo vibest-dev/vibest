@@ -47,6 +47,14 @@ pub fn attention_review_key(ask: &AskKey, file: &PanelFile) -> String {
     )
 }
 
+/// Key in `Store::reviews` for page comments on web address `url` (stripped of its fragment) opened from Attention
+/// item `ask`. Shares the `"att\0<env>\0<ask>\0"` prefix so counts, sending, and clearing cover files and web pages
+/// together without colliding with local paths.
+pub fn attention_web_review_key(ask: &AskKey, url: &str) -> String {
+    let canonical = vibest_state::attention_links::canonical_web_url(url);
+    format!("att\0{}\0{}\0\0{canonical}", ask.0, ask.1)
+}
+
 /// Parses an Attention page review key into `(env_id, ask_id, file_on, file_path)`.
 pub fn parse_attention_review_key(key: &str) -> Option<(&str, &str, Option<&str>, &str)> {
     let rest = key.strip_prefix("att\0")?;

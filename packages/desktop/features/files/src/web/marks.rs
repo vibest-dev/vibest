@@ -13,7 +13,6 @@ use vibest_kernel::App;
 use vibest_state::comments::{
     Comment, FieldPlace, GONE_PART, PageElement, PagePoint, PageRect, PageShape, Place, Review,
 };
-use vibest_state::panel_tabs::{PanelFile, file_name};
 use vibest_ui::comments::WORDS;
 use vibest_ui::marks::{
     self, FIELD_MIN_HEIGHT, FIELD_OPEN_HEIGHT, Layer, Mark, MarkShape, Placement, StepKey, active_preview, field_width,
@@ -230,7 +229,7 @@ pub(super) fn find_on_load(app: &mut App, id: Target, review_key: &str) {
 
 /// Handles `Said::Kept` and `Said::Changed`: records element details, relative offset, and field placement, and
 /// requests a screenshot (always retaking it when widen/narrow changed the marked part).
-pub(super) fn on_mark_snapshot(app: &mut App, id: Target, file: &PanelFile, snap: MarkSnapshot, retake_picture: bool) {
+pub(super) fn on_mark_snapshot(app: &mut App, id: Target, review_key: &str, snap: MarkSnapshot, retake_picture: bool) {
     let MarkSnapshot {
         number: mark_id,
         about,
@@ -245,7 +244,7 @@ pub(super) fn on_mark_snapshot(app: &mut App, id: Target, file: &PanelFile, snap
         .live
         .get(&id)
         .map(|live| live.review_key.clone())
-        .unwrap_or_else(|| id.review_key_for(app, file));
+        .unwrap_or_else(|| review_key.to_owned());
     let click_at = app[&STORE].review(&key).and_then(|review| {
         let comment = review
             .all()
@@ -315,12 +314,12 @@ pub(super) fn on_mark_snapshot(app: &mut App, id: Target, file: &PanelFile, snap
 }
 
 /// Handles `Said::Missed` (click on empty page): drops the placeholder draft while keeping any earlier comment.
-pub(super) fn on_missed(app: &mut App, id: Target, file: &PanelFile, mark_id: u64, tx: &mut Tx) {
+pub(super) fn on_missed(app: &mut App, id: Target, review_key: &str, mark_id: u64, tx: &mut Tx) {
     let key = app[&WEB]
         .live
         .get(&id)
         .map(|live| live.review_key.clone())
-        .unwrap_or_else(|| id.review_key_for(app, file));
+        .unwrap_or_else(|| review_key.to_owned());
     let is_placeholder = app[&STORE]
         .review(&key)
         .and_then(|review| review.writing.as_ref())
@@ -498,17 +497,17 @@ fn keep_shape_script(mark_id: u64, shape: &MarkShape) -> Option<String> {
 }
 
 fn begin_mark(app: &mut App, id: Target, shape: PageShape, at: [f32; 2]) -> Option<u64> {
-    let (file, key) = app[&WEB]
+    let (label, key) = app[&WEB]
         .live
         .get(&id)
-        .map(|live| (live.file.clone(), live.review_key.clone()))?;
+        .map(|live| (live.comment_label(), live.review_key.clone()))?;
     super::bar::close_list(app, id);
     app[&WEB].marks.exit_sent.insert(id, false);
     id.comments_mut(app).agents = MenuState::default();
     crate::comments::flush_target(app, id);
     super::bar::clear_sent(app, &key);
     let mark_id = next_mark_id();
-    let comment = Comment::on_page_shape(file_name(&file.path).into(), mark_id, shape, at);
+    let comment = Comment::on_page_shape(label, mark_id, shape, at);
     if id != Target::Slot {
         app[&WEB].marks.pictures.insert(
             mark_id,

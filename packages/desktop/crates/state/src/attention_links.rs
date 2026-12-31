@@ -146,6 +146,160 @@ pub fn same_attention_link(a: &AttentionLink, b: &AttentionLink) -> bool {
     attention_link_key(a) == attention_link_key(b)
 }
 
+/// What pressing a link inside an Attention question should do.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AttentionLinkAction {
+    /// Open in place in Attention's stage (local file/page/picture, pull request, project issue, or web address).
+    InPlace(AttentionLink),
+    /// Open in the system browser or OS handler (Command-held web address, or mailto/tel/sms).
+    Browser(String),
+    /// Ignore (empty, fragment-only, or unsupported/unsafe scheme).
+    Ignore,
+}
+
+/// Decides where pressing `href` inside an Attention question goes.
+/// Web addresses open in place on an ordinary press and in the browser when Command is held;
+/// pull requests and project issues always keep their own in-place views.
+pub fn attention_link_action(href: &str, cmd_held: bool) -> AttentionLinkAction {
+    if let Some(link) = attention_link(href) {
+        if link.kind == AttentionLinkKind::Web && cmd_held {
+            return AttentionLinkAction::Browser(link.target);
+        }
+        return AttentionLinkAction::InPlace(link);
+    }
+    let raw = href.trim();
+    if is_external_contact_url(raw) {
+        return AttentionLinkAction::Browser(raw.to_owned());
+    }
+    AttentionLinkAction::Ignore
+}
+
+/// Whether `url` is an `http://` or `https://` address with a valid non-empty host.
+pub fn is_web_url(url: &str) -> bool {
+    parse_http_parts(url).is_some()
+}
+
+/// Canonical web address without its `#fragment`, with lowercased scheme and host, default port omitted, and `/` path
+/// on bare origins so comments survive fragment navigation and match WebKit's normalized `URL`.
+pub fn canonical_web_url(url: &str) -> String {
+    let trimmed = url.trim();
+    let without_frag = trimmed.split('#').next().unwrap_or(trimmed);
+    let Some(parts) = parse_http_parts(without_frag) else {
+        return without_frag.to_owned();
+    };
+    let mut out = String::with_capacity(without_frag.len() + 1);
+    out.push_str(parts.scheme);
+    out.push_str("://");
+    if let Some(userinfo) = parts.userinfo {
+        out.push_str(userinfo);
+        out.push('@');
+    }
+    out.push_str(&parts.host_port);
+    if parts.tail.is_empty() {
+        out.push('/');
+    } else if parts.tail.starts_with('?') {
+        out.push('/');
+        out.push_str(parts.tail);
+    } else {
+        out.push_str(parts.tail);
+    }
+    out
+}
+
+/// Display host (with any non-default port, without credentials) shown in Attention's head before `<title>` arrives.
+pub fn web_host(url: &str) -> Option<String> {
+    parse_http_parts(url).map(|parts| parts.host_port)
+}
+
+/// Compact `host/path` label for multi-page comment lists (without scheme, query, fragment, or root slash).
+pub fn web_display_name(url: &str) -> String {
+    let Some(parts) = parse_http_parts(url) else {
+        return url.trim().to_owned();
+    };
+    let path = parts
+        .tail
+        .split(['?', '#'])
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches('/');
+    if path.is_empty() {
+        parts.host_port
+    } else {
+        format!("{}{path}", parts.host_port)
+    }
+}
+
+struct HttpParts<'a> {
+    scheme: &'static str,
+    userinfo: Option<&'a str>,
+    host_port: String,
+    tail: &'a str,
+}
+
+fn parse_http_parts(url: &str) -> Option<HttpParts<'_>> {
+    let raw = url.trim();
+    let (scheme, after) = if let Some(rest) = strip_ascii_prefix(raw, "https://") {
+        ("https", rest)
+    } else {
+        ("http", strip_ascii_prefix(raw, "http://")?)
+    };
+    let tail_at = after.find(['/', '?', '#']).unwrap_or(after.len());
+    let (authority, tail) = after.split_at(tail_at);
+    if authority.is_empty() || authority.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return None;
+    }
+    let (userinfo, raw_host_port) = match authority.rsplit_once('@') {
+        Some((user, hp)) => (Some(user), hp),
+        None => (None, authority),
+    };
+    let (host, port) = if let Some(rest) = raw_host_port.strip_prefix('[') {
+        let (ipv6, after_bracket) = rest.split_once(']')?;
+        if ipv6.is_empty() {
+            return None;
+        }
+        let port = match after_bracket {
+            "" => None,
+            p => Some(p.strip_prefix(':')?),
+        };
+        (format!("[{}]", ipv6.to_ascii_lowercase()), port)
+    } else if let Some((h, p)) = raw_host_port.split_once(':') {
+        if h.is_empty() || h.contains(['[', ']']) {
+            return None;
+        }
+        (h.to_ascii_lowercase(), Some(p))
+    } else {
+        if raw_host_port.is_empty() || raw_host_port.contains(['[', ']']) {
+            return None;
+        }
+        (raw_host_port.to_ascii_lowercase(), None)
+    };
+    let default_port = if scheme == "https" { "443" } else { "80" };
+    let host_port = match port {
+        Some("") | None => host,
+        Some(p) if p == default_port => host,
+        Some(p) if p.bytes().all(|b| b.is_ascii_digit()) => format!("{host}:{p}"),
+        Some(_) => return None,
+    };
+    Some(HttpParts {
+        scheme,
+        userinfo,
+        host_port,
+        tail,
+    })
+}
+
+fn is_external_contact_url(raw: &str) -> bool {
+    if raw.is_empty() || raw.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return false;
+    }
+    for prefix in ["mailto:", "tel:", "sms:"] {
+        if let Some(rest) = strip_ascii_prefix(raw, prefix) {
+            return !rest.is_empty() && !rest.starts_with("//");
+        }
+    }
+    false
+}
+
 pub fn attention_links<'a>(texts: impl IntoIterator<Item = &'a str>) -> Vec<AttentionLink> {
     let mut out = Vec::new();
     let mut seen = HashSet::new();
@@ -338,4 +492,128 @@ fn is_page_file(name: &str) -> bool {
         return false;
     };
     !stem.is_empty() && (ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn attention_link_action_routes_web_pr_issue_files_and_command_clicks() {
+        // Plain click on web address opens in place.
+        assert_eq!(
+            attention_link_action("https://example.com/pricing", false),
+            AttentionLinkAction::InPlace(AttentionLink {
+                kind: AttentionLinkKind::Web,
+                target: "https://example.com/pricing".into(),
+                name: "example.com/pricing".into(),
+                repository: None,
+                number: None,
+            })
+        );
+        assert_eq!(
+            attention_link_action("http://100.64.0.10:8765/app", false),
+            AttentionLinkAction::InPlace(AttentionLink {
+                kind: AttentionLinkKind::Web,
+                target: "http://100.64.0.10:8765/app".into(),
+                name: "100.64.0.10:8765/app".into(),
+                repository: None,
+                number: None,
+            })
+        );
+
+        // Command-held click on web address opens in the browser.
+        assert_eq!(
+            attention_link_action("https://example.com/pricing", true),
+            AttentionLinkAction::Browser("https://example.com/pricing".into())
+        );
+
+        // GitHub PRs and project issues always keep their own in-place views.
+        let pr = attention_link_action("https://github.com/org/repo/pull/42", false);
+        assert!(matches!(
+            pr,
+            AttentionLinkAction::InPlace(AttentionLink {
+                kind: AttentionLinkKind::Pull,
+                number: Some(42),
+                ..
+            })
+        ));
+        let pr_cmd = attention_link_action("https://github.com/org/repo/pull/42", true);
+        assert_eq!(pr_cmd, pr);
+
+        let issue = attention_link_action("I-823", false);
+        assert!(matches!(
+            issue,
+            AttentionLinkAction::InPlace(AttentionLink {
+                kind: AttentionLinkKind::Issue,
+                number: Some(823),
+                ..
+            })
+        ));
+
+        // Local project HTML page, image, and document keep their own views.
+        assert!(matches!(
+            attention_link_action("preview/index.html", false),
+            AttentionLinkAction::InPlace(AttentionLink {
+                kind: AttentionLinkKind::Page,
+                ..
+            })
+        ));
+        assert!(matches!(
+            attention_link_action("shot.png", false),
+            AttentionLinkAction::InPlace(AttentionLink {
+                kind: AttentionLinkKind::Picture,
+                ..
+            })
+        ));
+        assert!(matches!(
+            attention_link_action("src/main.rs#L10", false),
+            AttentionLinkAction::InPlace(AttentionLink {
+                kind: AttentionLinkKind::Document,
+                ..
+            })
+        ));
+
+        // External contact schemes go to the browser/OS handler; unsafe schemes are ignored.
+        assert_eq!(
+            attention_link_action("mailto:team@example.com", false),
+            AttentionLinkAction::Browser("mailto:team@example.com".into())
+        );
+        assert_eq!(
+            attention_link_action("javascript:alert(1)", false),
+            AttentionLinkAction::Ignore
+        );
+        assert_eq!(attention_link_action("#section", false), AttentionLinkAction::Ignore);
+    }
+
+    #[test]
+    fn canonical_web_url_drops_fragment_normalizes_origin_and_extracts_host() {
+        assert_eq!(
+            canonical_web_url("https://Example.COM:443/pricing#team"),
+            "https://example.com/pricing"
+        );
+        assert_eq!(
+            canonical_web_url("http://100.64.0.10:8765#top"),
+            "http://100.64.0.10:8765/"
+        );
+        assert_eq!(
+            canonical_web_url("http://100.64.0.10:80/?a=1#frag"),
+            "http://100.64.0.10/?a=1"
+        );
+        assert_eq!(
+            web_host("https://Example.COM:443/pricing").as_deref(),
+            Some("example.com")
+        );
+        assert_eq!(
+            web_host("http://100.64.0.10:8765/pricing").as_deref(),
+            Some("100.64.0.10:8765")
+        );
+        assert_eq!(
+            web_display_name("https://example.com/pricing?x=1#team"),
+            "example.com/pricing"
+        );
+        assert_eq!(web_display_name("http://100.64.0.10:8765/"), "100.64.0.10:8765");
+        assert!(is_web_url("http://100.64.0.10:8765/"));
+        assert!(!is_web_url("file:///tmp/a.html"));
+    }
 }

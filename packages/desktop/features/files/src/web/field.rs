@@ -327,7 +327,7 @@ fn send_from_field(app: &mut App, id: Target, tx: &mut Tx) {
     let Some((file, key)) = app[&WEB]
         .live
         .get(&id)
-        .map(|live| (live.file.clone(), live.review_key.clone()))
+        .and_then(|live| Some((live.file()?.clone(), live.review_key.clone())))
     else {
         return;
     };
@@ -493,7 +493,9 @@ fn build_open_field(app: &App, id: Target, live: &Live, viewport: [f32; 2], cx: 
             } else {
                 FieldMode::Send
             },
-            agent: field_agent_of(app, id, &live.file),
+            agent: live
+                .file()
+                .map_or(FieldAgent::None, |file| field_agent_of(app, id, file)),
             agents_open: state.agents.is_open(),
             is_sending: app[&STORE].is_sending_comments(review_key),
             send_count,

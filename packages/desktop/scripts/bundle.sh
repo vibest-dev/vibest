@@ -108,4 +108,17 @@ cargo build --locked --release ${published:+--no-default-features} --target "$ta
 rune bundle -p vibest-desktop --target "$target" --bin-path "target/$target/release/vibest-desktop" \
   --out-dir target/bundle --version "$version" \
   --build-version "$(git rev-parse --short=9 HEAD)" \
+  --format app \
   ${resource_args[@]+"${resource_args[@]}"}
+
+bash scripts/patch-info-plist.sh target/bundle/Vibest.app/Contents/Info.plist
+codesign --force --sign - target/bundle/Vibest.app
+codesign --verify --deep --strict target/bundle/Vibest.app
+
+case "$target" in
+  aarch64-apple-darwin) arch=arm64 ;;
+  x86_64-apple-darwin) arch=x64 ;;
+  *) arch=$(uname -m) ;;
+esac
+rm -f target/bundle/*.zip
+ditto -c -k --sequesterRsrc --keepParent target/bundle/Vibest.app "target/bundle/vibest-macos-${arch}.app.zip"

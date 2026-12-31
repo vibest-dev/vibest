@@ -11,9 +11,17 @@ impl Page {
         None
     }
 
+    pub fn new_web(_: &NativeView, _: &str, _: Waker) -> Option<Self> {
+        None
+    }
+
     pub fn open(&self, _: &str) {}
 
+    pub fn open_url(&self, _: &str) {}
+
     pub fn reload(&self) {}
+
+    pub fn stop(&self) {}
 
     pub fn answer(&self, _: u64, _: Option<(&str, &[u8])>) {}
 
