@@ -334,8 +334,14 @@ async fn a_request_closed_elsewhere_stays_with_unsent_words_and_auto_advances_wi
     let mut shown = Attention::default();
     shown.scopes.entry(Place::Page).or_default().selected = Some(k2.clone());
     written(&mut shown, &open, &woken, &k2).await;
+    let was = shown.open_question();
     shown.follow(&closed);
     assert_eq!(selected(&shown, &Place::Page), Some(&k3));
+    assert_ne!(
+        shown.open_question(),
+        was,
+        "what was loaded for the question before is kept"
+    );
     assert_ne!(selected(&shown, &Place::Page), Some(&k1));
 }
 
