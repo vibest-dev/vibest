@@ -220,13 +220,19 @@ const tap = async (key: string) => {
 }
 
 const waitForNode = async (pred: (n: A11yNode) => boolean, label: string, seconds = 20) => {
+  let lastError = ""
+
   for (const end = Date.now() + seconds * 1000; ; await Bun.sleep(250)) {
-    const { nodes } = await getTree()
-    const found = nodes.find(pred)
+    try {
+      const { nodes } = await getTree()
+      const found = nodes.find(pred)
 
-    if (found) return found
+      if (found) return found
+    } catch (error) {
+      lastError = String(error)
+    }
 
-    if (Date.now() > end) throw new Error(`timed out waiting for node: ${label}`)
+    if (Date.now() > end) throw new Error(`timed out waiting for node: ${label} (${lastError})`)
   }
 }
 
@@ -235,13 +241,15 @@ const waitForShellFill = async (expectedHex: string, seconds = 10) => {
   let lastFill: string | undefined
 
   for (const end = Date.now() + seconds * 1000; ; await Bun.sleep(250)) {
-    const { elements } = await getTree()
-    const page = elements.find((e) => e.key === "shell-page")
-    const fill = page?.fill?.toLowerCase()
+    try {
+      const { elements } = await getTree()
+      const page = elements.find((e) => e.key === "shell-page")
+      const fill = page?.fill?.toLowerCase()
 
-    if (fill === want) return fill
+      if (fill === want) return fill
 
-    if (fill !== undefined) lastFill = fill
+      if (fill !== undefined) lastFill = fill
+    } catch {}
 
     if (Date.now() > end) {
       if (lastFill === undefined) {
@@ -438,8 +446,22 @@ const main = async () => {
     await waitForNode((n) => n.key === "project-github.com/acme/website", "website project in sidebar", 20)
 
     await desk("hide-others", client.pid)
+    await desk("activate", client.pid)
+    await Bun.sleep(500)
 
-    const placed = await desk<Rect>("position", client.pid, winX, winY, winW, winH)
+    let placed: Rect | undefined
+
+    for (let i = 0; i < 20; i++) {
+      try {
+        placed = await desk<Rect>("position", client.pid, winX, winY, winW, winH)
+        break
+      } catch {
+        await Bun.sleep(250)
+      }
+    }
+
+    if (!placed) throw new Error(`window bounds not found for pid ${client.pid}`)
+
     const active = await desk<ActivateResult>("activate", client.pid)
     await log("window placed & activated:", { placed, active })
 
