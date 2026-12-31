@@ -37,6 +37,7 @@ pub(super) fn focus_fixture() -> FakeVibestd {
     let raw = include_str!("../../../../../state/fixtures/focus.json");
     let fixture: Value = serde_json::from_str(raw).expect("parse focus fixture");
     let vibestd = FakeVibestd::from_state_fixture(&fixture);
+    vibestd.data().otherwise = Some(json!({ "_tag": "NoAnswer", "message": "" }));
     vibestd
         .data()
         .answers

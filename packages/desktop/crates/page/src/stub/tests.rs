@@ -121,7 +121,7 @@ fn stand_in_answers_over_keep_widen_narrow_step_find_forget_and_picture() {
     assert_eq!(
         events[1],
         Event::Said(
-            r#"{"t":"places","at":[0,0],"view":[640,480],"marks":[{"number":7,"rect":[20,80,200,50],"canWiden":true}]}"#
+            r##"{"t":"places","at":[0,0],"view":[640,480],"marks":[{"number":7,"rect":[20,80,200,50],"canWiden":true,"snap":{"markup":"article|id=\"team\" data-rect=\"20,80,200,50\"|Team $10","style":"id=\"team\" data-rect=\"20,80,200,50\"","size":[200,50],"vw":640}}]}"##
                 .into()
         )
     );

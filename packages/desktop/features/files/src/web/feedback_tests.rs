@@ -8,7 +8,7 @@ use vibest_kernel::App;
 use super::WEB;
 use super::feedback::{self, BarFeedback};
 use super::feedback_view;
-use super::tests::{ENV, HELPER_B, focus_fixture, open_html_tab, until};
+use super::tests::{ENV, HELPER_B, focus_fixture, open_html_tab};
 use crate::preview::Target;
 
 fn step(rt: &mut Runtime<App>, t: &mut f64) {
@@ -17,6 +17,17 @@ fn step(rt: &mut Runtime<App>, t: &mut f64) {
         rt.frame(*t);
         rt.settle_all();
     }
+}
+
+async fn wait_for(woken: &tokio::sync::Notify, what: &str, mut done: impl FnMut() -> bool) {
+    let wait = async {
+        while !done() {
+            woken.notified().await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(5), wait)
+        .await
+        .unwrap_or_else(|_| panic!("timed out waiting for: {what}"));
 }
 
 fn send_event_enqueued(session: &str, msg_id: i64, req_id: &str) -> Value {
@@ -99,10 +110,10 @@ async fn busy_agent_and_two_messages_track_independently_and_pause_clear_on_hove
 
     // Message 1 sent while agent is busy in execution 4.
     click_and_send(&mut rt, id, &mut t, "First comment.");
-    until(&woken, || {
+    wait_for(&woken, "send 1 request", || {
         t += 1.0 / 60.0;
         rt.frame(t);
-        !vibestd.asked(&route).is_empty()
+        !vibestd.asked(&route).is_empty() && !rt.state[&vibest_client::store::STORE].is_sending_comments(&key)
     })
     .await;
     let req1 = vibestd.asked(&route)[0]
@@ -118,7 +129,7 @@ async fn busy_agent_and_two_messages_track_independently_and_pause_clear_on_hove
         // Prior busy turn 4 ends: must NOT mark message 1 as Answered!
         send_event_completed(HELPER_B, 4),
     ]);
-    until(&woken, || {
+    wait_for(&woken, "batch 1 working", || {
         t += 1.0 / 60.0;
         rt.frame(t);
         matches!(feedback::bar_state(&rt.state, &key), Some(BarFeedback::Working { .. }))
@@ -134,7 +145,7 @@ async fn busy_agent_and_two_messages_track_independently_and_pause_clear_on_hove
 
     // Turn 5 picks up message 1.
     vibestd.say(&[send_event_delivered(HELPER_B, 10, 5)]);
-    until(&woken, || {
+    wait_for(&woken, "req1 delivered to turn 5", || {
         t += 1.0 / 60.0;
         rt.frame(t);
         matches!(
@@ -146,10 +157,10 @@ async fn busy_agent_and_two_messages_track_independently_and_pause_clear_on_hove
 
     // Send message 2 while turn 5 is still running.
     click_and_send(&mut rt, id, &mut t, "Second comment.");
-    until(&woken, || {
+    wait_for(&woken, "send 2 request", || {
         t += 1.0 / 60.0;
         rt.frame(t);
-        vibestd.asked(&route).len() == 2
+        vibestd.asked(&route).len() == 2 && !rt.state[&vibest_client::store::STORE].is_sending_comments(&key)
     })
     .await;
     let req2 = vibestd.asked(&route)[1]
@@ -160,7 +171,7 @@ async fn busy_agent_and_two_messages_track_independently_and_pause_clear_on_hove
         .expect("requestId 2")
         .to_owned();
     vibestd.say(&[send_event_enqueued(HELPER_B, 11, &req2)]);
-    until(&woken, || {
+    wait_for(&woken, "req2 enqueued", || {
         t += 1.0 / 60.0;
         rt.frame(t);
         matches!(
@@ -172,7 +183,7 @@ async fn busy_agent_and_two_messages_track_independently_and_pause_clear_on_hove
 
     // Turn 5 finishes: message 2 is still Waiting so the bar MUST still show Working (for batch 2).
     vibestd.say(&[send_event_completed(HELPER_B, 5)]);
-    until(&woken, || {
+    wait_for(&woken, "req1 answered by turn 5", || {
         t += 1.0 / 60.0;
         rt.frame(t);
         matches!(
@@ -188,7 +199,7 @@ async fn busy_agent_and_two_messages_track_independently_and_pause_clear_on_hove
 
     // Turn 6 takes message 2 and finishes -> bar becomes Answered.
     vibestd.say(&[send_event_delivered(HELPER_B, 11, 6), send_event_completed(HELPER_B, 6)]);
-    until(&woken, || {
+    wait_for(&woken, "batch 2 answered by turn 6", || {
         t += 1.0 / 60.0;
         rt.frame(t);
         matches!(feedback::bar_state(&rt.state, &key), Some(BarFeedback::Answered { .. }))
@@ -234,7 +245,7 @@ async fn unconfirmed_session_falls_back_to_sent_notice_and_clears_marks() {
 
     // Send with NO session.inbox.enqueued SSE event (simulating an older server / untracked session).
     click_and_send(&mut rt, id, &mut t, "Fallback check.");
-    until(&woken, || {
+    wait_for(&woken, "unconfirmed send request", || {
         t += 1.0 / 60.0;
         rt.frame(t);
         !vibestd.asked(&route).is_empty()
@@ -242,7 +253,7 @@ async fn unconfirmed_session_falls_back_to_sent_notice_and_clears_marks() {
     .await;
 
     // Wait for the 350 ms confirmation grace timer -> falls back to "Sent to Helper B" and clears feedback.
-    until(&woken, || {
+    wait_for(&woken, "page-bar-sent fallback", || {
         t += 1.0 / 60.0;
         rt.frame(t);
         rt.settle_all();
