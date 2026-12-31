@@ -119,9 +119,17 @@ pub fn need_you(count: usize) -> String {
     }
 }
 
+/// What the helpers of a main agent do, with the total count for narrow views.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Helpers {
+    pub total: usize,
+    pub words: String,
+    pub need: Option<String>,
+}
+
 /// What the helpers of a main agent do, "3 agents · 2 working", and after it how many of them need the person. None
 /// while all of them rest.
-pub fn helpers_at_work(group: &ProjectGroup, main: &Session) -> Option<(String, Option<String>)> {
+pub fn helpers_at_work(group: &ProjectGroup, main: &Session) -> Option<Helpers> {
     let [all, working, waiting] = tally(group, main);
     let mut words = match all {
         1 => "1 agent".to_string(),
@@ -130,7 +138,11 @@ pub fn helpers_at_work(group: &ProjectGroup, main: &Session) -> Option<(String, 
     if working > 0 {
         words += &format!(" · {working} working");
     }
-    (working + waiting > 0).then(|| (words, (waiting > 0).then(|| need_you(waiting))))
+    (working + waiting > 0).then(|| Helpers {
+        total: all,
+        words,
+        need: (waiting > 0).then(|| need_you(waiting)),
+    })
 }
 
 /// How many agents stand under one, and how many of those work and wait for the person.

@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use rune::{Cx, El, Image, ImageCache, col, el, text};
+use rune::{Cx, El, Image, ImageCache, col, el, row};
 use rune_kit::KitCx as _;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -11,6 +11,7 @@ use vibest_api::types::{SessionInboxItem, SessionMessagePart};
 use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
+use vibest_state::agent_tree::Helpers;
 use vibest_state::asked::Ask;
 use vibest_state::chat::{Chat, Doing, Which};
 use vibest_state::identity::{Field, RowId};
@@ -18,7 +19,7 @@ use vibest_state::live::Writing;
 use vibest_state::model::AgentStatus;
 use vibest_ui::parts::pill;
 use vibest_ui::stories::{Story, show};
-use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, SPACING_3, TEXT_XS};
+use vibest_ui::style::{BORDER_LINE, EDGE, SPACING_3};
 use vibest_ui::theme::Palette;
 
 use crate::conversation::{CHATS, Page, view};
@@ -415,7 +416,8 @@ fn drawing(at: usize) -> Option<Image> {
     image.wait().is_ok().then_some(image)
 }
 
-/// What waits for the agent, and how many of it are the person's: nothing, one, three, and twenty, which are open below.
+/// What waits for the agent, and how many of it are the person's: nothing, one, three, and twenty, which are open on the
+/// right.
 fn waits(app: &mut App) {
     const EACH: [(i64, i64, bool); 5] = [
         (0, 0, false),
@@ -424,69 +426,76 @@ fn waits(app: &mut App) {
         (20, 4, false),
         (20, 4, true),
     ];
-    show(app, |_, cx, _| {
-        let (k, size) = (cx.kit(), cx.window_size());
-        let p = k.ext::<Palette>();
-        let each = EACH.into_iter().enumerate().map(|(at, (many, own, is_open))| {
-            let waiting = (0..many).map(|id| {
-                let (sender, words) = match (id < own, id % 3) {
-                    (true, _) => (person(), "Then open a pull request."),
-                    (_, 0) => (
-                        json!({ "type": "vibest" }),
-                        "ses_000000000016FixtureFixture (Look for other waits) (pi) has finished",
-                    ),
-                    (_, 1) => (
-                        agent(WORKS, "Look for other waits"),
-                        "There are two more, both in the checkout.",
-                    ),
-                    _ => (
-                        agent(DONE, "Check the retry on Linux and on Windows"),
-                        "It passes on both now.",
-                    ),
-                };
-                json!({ "id": id, "type": "user", "payload": { "text": words, "files": [] }, "delivery": "queue",
-                    "sender": sender, "time": { "created": ago(60) } })
-            });
-            let waiting: Vec<SessionInboxItem> = sent(waiting.collect());
-            let head = text(format!("{many} waiting")).font(TEXT_XS).color(p.muted_foreground);
-            let drawn = waiting::list(
-                &RowId::session(MACHINE, &at.to_string()),
-                &waiting,
-                |_| false,
-                is_open,
-                &k,
-                &p,
-            );
-            col().w(640.0).gap(INLINE_GAP).child(head).children(drawn)
-        });
-        let all = col().gap(SPACING_3).children(each);
+    show(app, |_, cx, over| {
+        let size = cx.window_size();
+        let mut items: Vec<El> = EACH
+            .into_iter()
+            .enumerate()
+            .map(|(at, (many, own, is_open))| {
+                let waiting: Vec<SessionInboxItem> = sent(
+                    (0..many)
+                        .map(|id| {
+                            let (sender, words) = match (id < own, id % 3) {
+                                (true, _) => (person(), "Then open a pull request."),
+                                (_, 0) => (
+                                    json!({ "type": "vibest" }),
+                                    "ses_000000000016FixtureFixture (Look for other waits) (pi) has finished",
+                                ),
+                                (_, 1) => (
+                                    agent(WORKS, "Look for other waits"),
+                                    "There are two more, both in the checkout.",
+                                ),
+                                _ => (
+                                    agent(DONE, "Check the retry on Linux and on Windows"),
+                                    "It passes on both now.",
+                                ),
+                            };
+                            json!({ "id": id, "type": "user", "payload": { "text": words, "files": [] },
+                                "delivery": "queue", "sender": sender, "time": { "created": ago(60) } })
+                        })
+                        .collect(),
+                );
+                let row_id = RowId::session(MACHINE, &at.to_string());
+                waiting::story_block(&row_id, &waiting, is_open, cx, over)
+            })
+            .collect();
+        let opened = items.pop();
+        let all = row()
+            .gap(SPACING_3)
+            .items_start()
+            .child(col().gap(SPACING_3).children(items))
+            .children(opened);
         el().size(size.0, size.1).child(all.padding(SPACING_3))
     });
 }
 
-/// The line over the field, as wide as the field in two chats side by side.
+/// The row of pills over the field at four widths: all full, to-do name cut, agents short, and messages short too.
 fn progress_line(app: &mut App) {
     works(app);
     show(app, |app, cx, _| {
         let (k, size) = (cx.kit(), cx.window_size());
         let p = k.ext::<Palette>();
         let todo = app[&CHATS].pages.get(&pane()).and_then(|page| page.todo.as_ref());
-        let each = [126.0_f32, 210.0].map(|width| {
-            let agents = ("3 agents · 2 working".to_string(), Some("1 needs you".to_string()));
+        let agents = Helpers {
+            total: 3,
+            words: "3 agents · 2 working".into(),
+            need: Some("1 needs you".into()),
+        };
+        let waiting = progress::Waiting {
+            count: 18,
+            is_open: false,
+        };
+        let each = [760.0_f32, 640.0, 420.0, 260.0].map(|width| {
+            let row_id = RowId::session(MACHINE, &width.to_string());
+            let row = progress::line(&row_id, Some(agents.clone()), todo, Some(waiting), width, &k);
             col()
                 .key(format!("frame-{width}"))
                 .w(width)
                 .border(BORDER_LINE, p.border)
-                .children(progress::line(
-                    &RowId::session(MACHINE, &width.to_string()),
-                    Some(agents),
-                    todo,
-                    width,
-                    &k,
-                ))
+                .children(row)
         });
-        let all = col().gap(SPACING_3).children(each);
-        el().size(size.0, size.1).child(all.padding(SPACING_3))
+        el().size(size.0, size.1)
+            .child(col().gap(SPACING_3).children(each).padding(SPACING_3))
     });
 }
 

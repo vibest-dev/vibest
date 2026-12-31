@@ -250,3 +250,177 @@ fn a_machine_that_begins_to_connect_moves_no_project() {
     assert!(line[0] >= settings[0] + settings[2]);
     assert!(line[1] >= settings[1] && line[1] + line[3] <= settings[1] + settings[3]);
 }
+
+fn pills_text_in(client: &Client, key: &str) -> Vec<String> {
+    let prefix = format!("{key}/");
+    client
+        .elements()
+        .into_iter()
+        .filter(|el| !el.exiting && el.path.contains(&prefix))
+        .filter_map(|el| el.text)
+        .collect()
+}
+
+#[test]
+fn pills_over_the_field_stay_one_row_narrow_in_order_and_float_waiting_messages() {
+    let row = shop_row();
+    let helpers_key = format!("chat-helpers-{row}");
+    let todo_key = format!("chat-todo-{row}");
+    let others_key = format!("chat-others-{row}");
+    let opened_key = format!("chat-opened-{row}");
+    let waiting_key = format!("chat-waiting-{row}");
+    let dock_key = format!("chat-dock-{row}");
+    let frame_key = format!("chat-frame-{row}");
+    let field_key = format!("chat-field-{row}");
+    let list_key = format!("chat-{row}");
+    let context_key = format!("chat-context-{row}");
+
+    let mut client = Client::open_script("features/chat/scripts/pills-over-the-field.json");
+    client.click("project-github.com/me/shop");
+    client.click(&format!("pane-chat-{row}"));
+    client.click("toggle-panel");
+    client.wait_until(|c| {
+        c.has_element(&helpers_key)
+            && c.has_element(&todo_key)
+            && c.has_element(&others_key)
+            && c.has_element(&context_key)
+    });
+
+    // Wide viewport with right panel hidden: agents, to-do, messages sit on one row flush left with the field.
+    client.set_viewport((1200.0, 800.0), 1.0);
+    client.settle();
+    let a = client.element(&helpers_key).unwrap().rect;
+    let t = client.element(&todo_key).unwrap().rect;
+    let m = client.element(&others_key).unwrap().rect;
+    let own = client.element(&waiting_key).unwrap().rect;
+    let frame = client.element(&frame_key).unwrap().rect;
+    assert!(a[0] < t[0] && t[0] < m[0], "order must be agents, to-do, messages");
+    assert_eq!(a[1], t[1]);
+    assert_eq!(t[1], m[1]);
+    assert_eq!(a[3], 32.0);
+    assert!((a[0] - frame[0]).abs() < 0.5, "first pill aligns with field left edge");
+    assert!((t[0] - (a[0] + a[2]) - 8.0).abs() < 0.5);
+    assert!((m[0] - (t[0] + t[2]) - 8.0).abs() < 0.5);
+    assert!((own[1] - (a[1] + a[3]) - 8.0).abs() < 0.5);
+    assert!((frame[1] - (own[1] + own[3]) - 8.0).abs() < 0.5);
+    let context = client.element(&format!("chat-context-{row}")).unwrap().rect;
+    let page = client.element(&format!("chat-page-{row}")).unwrap().rect;
+    assert!(
+        (context[1] - (frame[1] + frame[3]) - 8.0).abs() < 0.5,
+        "8 pt above the context ring"
+    );
+    assert!(
+        ((page[1] + page[3]) - (context[1] + context[3]) - 8.0).abs() < 0.5,
+        "8 pt below the context ring"
+    );
+    assert!(
+        pills_text_in(&client, &helpers_key)
+            .iter()
+            .any(|s| s == "3 agents · 2 working · 1 needs you")
+    );
+    assert!(
+        pills_text_in(&client, &todo_key)
+            .iter()
+            .any(|s| s == "Cover a wait of zero")
+    );
+    assert!(
+        pills_text_in(&client, &others_key)
+            .iter()
+            .any(|s| s == "6 messages waiting")
+    );
+
+    // Opening the waiting list floats above the pill without moving anything above or below it.
+    let before_dock = client.element(&dock_key).unwrap().rect;
+    let before_list = client.element(&list_key).unwrap().rect;
+    let before_frame = client.element(&frame_key).unwrap().rect;
+    let before_own = client.element(&waiting_key).unwrap().rect;
+    let before_others = client.element(&others_key).unwrap().rect;
+
+    client.click(&others_key);
+    client.wait_until(|c| c.has_element(&opened_key));
+
+    let opened = client.element(&opened_key).unwrap().rect;
+    assert!(
+        opened[1] + opened[3] <= before_others[1],
+        "floating list must sit above the pill"
+    );
+    assert!(
+        opened[3] > 156.0 && opened[3] < 185.0,
+        "at most five rows in sight before scrolling"
+    );
+    assert!(client.has_text("Ask the warehouse"));
+    assert_eq!(client.element(&dock_key).unwrap().rect, before_dock);
+    assert_eq!(client.element(&list_key).unwrap().rect, before_list);
+    assert_eq!(client.element(&frame_key).unwrap().rect, before_frame);
+    assert_eq!(client.element(&waiting_key).unwrap().rect, before_own);
+    assert_eq!(client.element(&others_key).unwrap().rect, before_others);
+
+    // Escape closes the list without stopping the busy agent or taking focus from the field.
+    client.press(Key::Escape);
+    client.settle();
+    assert!(!client.has_element(&opened_key));
+    assert!(client.has_focus(&field_key));
+    assert!(
+        client
+            .request_bodies(&format!("POST /api/session/{SHOP_LEAD}/interrupt"))
+            .is_empty()
+    );
+
+    // Pressing elsewhere closes the list too.
+    client.click(&others_key);
+    client.wait_until(|c| c.has_element(&opened_key));
+    client.click(&field_key);
+    client.settle();
+    assert!(!client.has_element(&opened_key));
+
+    // Narrowing keeps one row at every width and cuts to-do name, then agents, then messages.
+    let mut saw_todo_cut = false;
+    let mut saw_agents_short_messages_full = false;
+    let mut saw_all_short = false;
+    let full_todo_w = t[2];
+
+    for win_w in (500u16..=1100).step_by(20).rev() {
+        client.set_viewport((win_w as f32, 800.0), 1.0);
+        client.settle();
+        let a = client.element(&helpers_key).unwrap().rect;
+        let t = client.element(&todo_key).unwrap().rect;
+        let m = client.element(&others_key).unwrap().rect;
+        let frame = client.element(&frame_key).unwrap().rect;
+        assert!(a[0] < t[0] && t[0] < m[0], "order at width {win_w}");
+        assert_eq!(a[1], t[1], "one row at width {win_w}");
+        assert_eq!(t[1], m[1], "one row at width {win_w}");
+        assert!(
+            m[0] + m[2] <= frame[0] + frame[2] + 0.5,
+            "inside column at width {win_w}"
+        );
+
+        let a_texts = pills_text_in(&client, &helpers_key);
+        let t_texts = pills_text_in(&client, &todo_key);
+        let m_texts = pills_text_in(&client, &others_key);
+        let a_full = a_texts.iter().any(|s| s == "3 agents · 2 working · 1 needs you");
+        let a_short = a_texts.iter().any(|s| s == "3");
+        let m_full = m_texts.iter().any(|s| s == "6 messages waiting");
+        let m_short = m_texts.iter().any(|s| s == "6");
+        let t_bare = t_texts.iter().any(|s| s == "2 of 3");
+
+        assert!(a_full || a_short);
+        assert!(m_full || m_short);
+        assert!(t_bare || t_texts.iter().any(|s| s == "· 2 of 3"));
+
+        if a_full && m_full && (t[2] < full_todo_w - 1.0 || t_bare) {
+            saw_todo_cut = true;
+        }
+        if a_short && t_bare && m_full {
+            saw_agents_short_messages_full = true;
+        }
+        if a_short && t_bare && m_short {
+            saw_all_short = true;
+        }
+    }
+    assert!(saw_todo_cut, "expected to-do name to cut before agents or messages");
+    assert!(
+        saw_agents_short_messages_full,
+        "expected agents to shorten before messages"
+    );
+    assert!(saw_all_short, "expected messages to shorten at narrowest widths");
+}

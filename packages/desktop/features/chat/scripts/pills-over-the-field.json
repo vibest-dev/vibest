@@ -1,0 +1,528 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "answers": {
+    "GET /api/session 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+          "projectId": "prj_2ab7c0000001ShopShopShopSh",
+          "parentSessionId": null,
+          "title": "Fix the retry test",
+          "agent": "general",
+          "harness": "claude",
+          "provider": null,
+          "model": "claude-opus-5-6",
+          "variant": "high",
+          "runtime": "hc",
+          "directory": "/home/me/shop",
+          "terminal": {
+            "runtime": "hc",
+            "target": {
+              "address": "t1"
+            }
+          },
+          "to": [],
+          "task": null,
+          "execution": null,
+          "state": "running",
+          "createdAt": 1799996400000,
+          "activeAt": 1799996400000
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+          "projectId": "prj_2ab7c0000001ShopShopShopSh",
+          "parentSessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+          "title": "Check the retry",
+          "agent": "reviewer",
+          "harness": "claude",
+          "provider": null,
+          "model": null,
+          "runtime": "hc",
+          "directory": "/home/me/shop",
+          "terminal": {
+            "runtime": "hc",
+            "target": {
+              "address": "t2"
+            }
+          },
+          "to": [],
+          "task": null,
+          "execution": null,
+          "state": "running",
+          "createdAt": 1799999400000,
+          "activeAt": 1799999400000
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVb3a",
+          "projectId": "prj_2ab7c0000001ShopShopShopSh",
+          "parentSessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+          "title": "Look for other waits",
+          "agent": "reviewer",
+          "harness": "claude",
+          "provider": null,
+          "model": null,
+          "runtime": "hc",
+          "directory": "/home/me/shop",
+          "terminal": {
+            "runtime": "hc",
+            "target": {
+              "address": "t3"
+            }
+          },
+          "to": [],
+          "task": null,
+          "execution": null,
+          "state": "running",
+          "createdAt": 1799999400000,
+          "activeAt": 1799999400000
+        },
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000001",
+          "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVb4b",
+          "projectId": "prj_2ab7c0000001ShopShopShopSh",
+          "parentSessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+          "title": "Read the release notes",
+          "agent": "reviewer",
+          "harness": "claude",
+          "provider": null,
+          "model": null,
+          "runtime": "hc",
+          "directory": "/home/me/shop",
+          "terminal": {
+            "runtime": "hc",
+            "target": {
+              "address": "t4"
+            }
+          },
+          "to": [],
+          "task": null,
+          "execution": null,
+          "state": "running",
+          "createdAt": 1799999400000,
+          "activeAt": 1799999400000
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
+      "data": [
+        {
+          "id": "c41:5020",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999931000,
+            "executionId": 5
+          },
+          "parts": [
+            {
+              "type": "dynamic-tool",
+              "toolName": "Read",
+              "toolCallId": "toolu_03",
+              "input": {
+                "path": "test/retry.test.ts"
+              },
+              "state": "input-available",
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:5020",
+                  "size": 34,
+                  "title": "test/retry.test.ts",
+                  "kind": "read",
+                  "startedAt": 1799999931000
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "c41:4096",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999928000,
+            "executionId": 5,
+            "delivered": [
+              {
+                "messageId": 8,
+                "text": "Please also cover a wait of zero.\nIt fails on Linux.",
+                "sender": {
+                  "type": "session",
+                  "environmentId": "00000000-0000-4000-8000-000000000001",
+                  "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+                  "agent": "reviewer",
+                  "title": "Check the retry"
+                }
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Message from @Reviewer · Check the retry (ses_2ab7c01f4001Kq8ZtW3nXcVbLm)\nPlease also cover a wait of zero."
+            }
+          ]
+        },
+        {
+          "id": "idle:4",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999888000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999868000,
+                "endedAt": 1799999888000,
+                "files": [
+                  {
+                    "path": "src/retry.ts",
+                    "added": 1,
+                    "removed": 1
+                  }
+                ],
+                "commands": {
+                  "total": 1,
+                  "failed": 1
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "c41:612",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999871000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "I run the test first."
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "TodoWrite",
+              "toolCallId": "toolu_04",
+              "input": {
+                "todos": [
+                  {
+                    "content": "Find the wait",
+                    "status": "completed",
+                    "activeForm": "Finding the wait"
+                  },
+                  {
+                    "content": "Cover a wait of zero",
+                    "status": "in_progress",
+                    "activeForm": "Covering a wait of zero"
+                  },
+                  {
+                    "content": "Open a pull request",
+                    "status": "pending",
+                    "activeForm": "Opening a pull request"
+                  }
+                ]
+              },
+              "state": "output-available",
+              "output": {
+                "newTodos": [
+                  {
+                    "content": "Find the wait",
+                    "status": "completed",
+                    "activeForm": "Finding the wait"
+                  },
+                  {
+                    "content": "Cover a wait of zero",
+                    "status": "in_progress",
+                    "activeForm": "Covering a wait of zero"
+                  },
+                  {
+                    "content": "Open a pull request",
+                    "status": "pending",
+                    "activeForm": "Opening a pull request"
+                  }
+                ]
+              },
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:3000",
+                  "size": 210,
+                  "title": "TodoWrite",
+                  "kind": "other",
+                  "startedAt": 1799999885000,
+                  "endedAt": 1799999885000
+                }
+              }
+            },
+            {
+              "type": "text",
+              "text": "Fixed: the wait was in **seconds**, not in milliseconds."
+            }
+          ]
+        },
+        {
+          "id": "c41:0",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999868000,
+            "executionId": 4,
+            "delivered": [
+              {
+                "messageId": 7,
+                "text": "The retry test fails. Fix it."
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "The retry test fails. Fix it."
+            }
+          ]
+        }
+      ],
+      "cursor": {
+        "previous": "newer:c41:4096",
+        "next": null
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+      "data": [
+        {
+          "id": 20,
+          "type": "user",
+          "payload": {
+            "text": "Then open a pull request.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "user"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 21,
+          "type": "user",
+          "payload": {
+            "text": "The retry test passes on Linux now. The wait was read as seconds in one place and as milliseconds in the other.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "agent": "general",
+            "title": "Check the retry"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 22,
+          "type": "user",
+          "payload": {
+            "text": "The invoice has its new head. Two pictures are in the folder.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "agent": "general",
+            "title": "Draw the invoice"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 23,
+          "type": "user",
+          "payload": {
+            "text": "The warehouse answers after nine seconds, so a wait of two is too short.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "agent": "general",
+            "title": "Ask the warehouse"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 24,
+          "type": "user",
+          "payload": {
+            "text": "The notes are written, please read the part about returns.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "agent": "general",
+            "title": "Write the notes for the release of the shop in December"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 25,
+          "type": "user",
+          "payload": {
+            "text": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm (Check the retry) (claude) has finished",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "vibest"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        },
+        {
+          "id": 26,
+          "type": "user",
+          "payload": {
+            "text": "Two more files pass now.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "session",
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVb3a",
+            "agent": "general",
+            "title": "Look for other waits"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_2ab7c01f4001Kq8ZtW3nXcVbLm/message": {
+      "data": [],
+      "cursor": {
+        "previous": null,
+        "next": null
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c01f4001Kq8ZtW3nXcVbLm/inbox": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_2ab7c01f4001Kq8ZtW3nXcVbLm/permission": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_2ab7c01f4001Kq8ZtW3nXcVbLm/form": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/session/status 00000000-0000-4000-8000-000000000001": {
+      "ses_2ab7c0315001Qm4RtY8uIoPaSd": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+        "status": "working",
+        "git": {
+          "type": "known",
+          "branch": "fix/retry",
+          "pushed": false,
+          "saved": true,
+          "why": ""
+        }
+      },
+      "ses_2ab7c01f4001Kq8ZtW3nXcVbLm": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+        "status": "blocked",
+        "git": null
+      }
+    }
+  },
+  "events": [
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "project-github.com/me/shop"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 1.4,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 2.2,
+      "type": "tap",
+      "key": "chat-others-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 3.2,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 3.6,
+      "menu": "panel.toggle"
+    },
+    {
+      "t": 4.0,
+      "type": "drag",
+      "key": "panel-edge",
+      "dx": -400
+    }
+  ],
+  "frames": {
+    "1.9": [
+      "[(\"helpers\", \"todo\", \"others\", \"waiting\", \"frame\") as $p | first(.elements[] | select(.key == \"chat-\\($p)-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") | .rect)] as [$a, $t, $m, $own, $field] | ($a[0] - $field[0] | fabs) < 0.5 and $a[0] < $t[0] and $t[0] < $m[0] and $a[1] == $t[1] and $t[1] == $m[1] and $a[3] == 32 and ($own[1] - ($a[1] + $a[3]) - 8 | fabs) < 0.5 and ($field[1] - ($own[1] + $own[3]) - 8 | fabs) < 0.5",
+      "any(.elements[]; .text == \"3 agents · 2 working · 1 needs you\")",
+      "any(.elements[]; .text == \"Cover a wait of zero\")",
+      "any(.elements[]; .text == \"6 messages waiting\")",
+      "all(.elements[]; .key != \"chat-opened-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")"
+    ],
+    "2.8": [
+      "[(\"helpers\", \"todo\", \"others\", \"opened\", \"waiting\", \"frame\") as $p | first(.elements[] | select(.key == \"chat-\\($p)-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") | .rect)] as [$a, $t, $m, $box, $own, $field] | $box[1] + $box[3] <= $m[1] and $box[3] > 156 and $box[3] < 185 and $a[1] == $t[1] and $t[1] == $m[1] and ($own[1] - ($m[1] + $m[3]) - 8 | fabs) < 0.5 and ($field[1] - ($own[1] + $own[3]) - 8 | fabs) < 0.5",
+      "any(.elements[]; .text == \"Ask the warehouse\")"
+    ],
+    "4.6": [
+      "[(\"helpers\", \"todo\", \"others\", \"frame\") as $p | first(.elements[] | select(.key == \"chat-\\($p)-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") | .rect)] as [$a, $t, $m, $field] | ($a[0] - $field[0] | fabs) < 0.5 and $a[0] < $t[0] and $t[0] < $m[0] and $a[1] == $t[1] and $t[1] == $m[1] and $a[3] == 32 and $m[0] + $m[2] <= $field[0] + $field[2] + 0.5",
+      "any(.elements[]; (.path | contains(\"chat-helpers-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd/\")) and .text == \"3\")",
+      "any(.elements[]; (.path | contains(\"chat-todo-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd/\")) and .text == \"2 of 3\")",
+      "any(.elements[]; (.path | contains(\"chat-others-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd/\")) and .text == \"6\")"
+    ]
+  },
+  "expect": [
+    "all(.elements[]; .key != \"chat-opened-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")",
+    "[(\"helpers\", \"todo\", \"others\", \"frame\") as $p | first(.elements[] | select(.key == \"chat-\\($p)-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") | .rect)] as [$a, $t, $m, $field] | $a[0] < $t[0] and $t[0] < $m[0] and $a[1] == $t[1] and $t[1] == $m[1] and $m[0] + $m[2] <= $field[0] + $field[2] + 0.5"
+  ]
+}

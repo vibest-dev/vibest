@@ -1,25 +1,26 @@
-//! The messages that the agent has not taken yet, the next one on top. The person takes their own back into the field, or
-//! has the agent read it at its next step. Those of others are one quiet line, which opens to them.
+//! The messages that the agent has not taken yet, the next one on top. The person's last three stay as rows over the
+//! field, to take back or send at once; older ones and those of others open as a floating list from the pill above them.
 
-use rune::{El, ScrollSpec, Tx, col, row, text};
-use rune_kit::Kit;
+#[cfg(feature = "tooling")]
+use rune::el;
+use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
+use rune_kit::{Kit, KitCx as _, Placement, Popover};
 use vibest_api::types::{SessionInboxItem, SessionInboxItemDelivery};
 use vibest_client::store::{STORE, Store};
-use vibest_kernel::App;
+use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::attention::one_line;
 use vibest_state::identity::{Field, RowId};
-use vibest_ui::icons;
-use vibest_ui::parts::{chevron, pill};
+use vibest_ui::parts::pill;
 use vibest_ui::style::{
-    CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, SPACING_1, SPACING_2, TEXT_SM, TEXT_XS,
+    INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, MENU_POPUP_ROUNDED, SPACING_1, SPACING_2, SPACING_3, TEXT_SM,
+    TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 
-use crate::conversation::{CHATS, page_of};
+use crate::conversation::{dock_key, page_key};
 use crate::field::choose;
 use crate::line::{framed, side_by_side, single_line};
-use crate::progress::part;
-use crate::rows::{count, notice_title};
+use crate::rows::notice_title;
 use crate::turns::Sender;
 
 /// With less room than this for the words of a message, what can be done with it goes below them.
@@ -30,71 +31,201 @@ const FROM_MAX: f32 = 0.4;
 const OWN: usize = 3;
 /// So many of those of others are in sight where they are open.
 const IN_SIGHT: f32 = 5.0;
-/// The name of their line among those the person opened.
-const OTHERS: &str = "waiting";
+/// The widest the floating list of waiting messages gets, clamped to the conversation column.
+const LIST_MAX_WIDTH: f32 = 480.0;
 
-pub fn view(app: &App, pane: &RowId, k: &Kit, p: &Palette) -> Option<El> {
-    let page = app[&CHATS].pages.get(pane);
-    let is_open = page.is_some_and(|page| page.open.contains(OTHERS));
-    let chat = app[&STORE].chat(pane)?;
-    list(pane, &chat.waiting, |id| chat.is_delivered(id), is_open, k, p)
+static OPEN: Slot<Option<RowId>> = Slot::new();
+
+pub fn register(app: &mut Builder) {
+    app.slot(&OPEN).layer(Layer::Menu, draw);
 }
 
-pub fn list(
+pub fn trigger_key(pane: &RowId) -> String {
+    format!("chat-others-{pane}")
+}
+
+pub fn is_open(app: &App, pane: &RowId) -> bool {
+    app[&OPEN].as_ref() == Some(pane)
+}
+
+pub fn toggle(app: &mut App, pane: &RowId) {
+    if app[&OPEN].as_ref() == Some(pane) {
+        app[&OPEN] = None;
+    } else {
+        app[&OPEN] = Some(pane.clone());
+    }
+}
+
+pub fn close(app: &mut App, pane: &RowId) -> bool {
+    if app[&OPEN].as_ref() != Some(pane) {
+        return false;
+    }
+    app[&OPEN] = None;
+    others_count(app, pane) > 0
+}
+
+pub fn others_count(app: &App, pane: &RowId) -> usize {
+    app[&STORE].chat(pane).map_or(0, |chat| split(&chat.waiting).1.len())
+}
+
+/// The person's own waiting messages, which stay between the pills and the field.
+pub fn view(app: &App, pane: &RowId, k: &Kit, p: &Palette) -> Option<El> {
+    let chat = app[&STORE].chat(pane)?;
+    own_list(pane, &chat.waiting, |id| chat.is_delivered(id), k, p)
+}
+
+pub fn own_list(
     pane: &RowId,
     waiting: &[SessionInboxItem],
     is_delivered: impl Fn(i64) -> bool,
-    is_open: bool,
     k: &Kit,
     p: &Palette,
 ) -> Option<El> {
-    let (own, others) = split(waiting);
-    let rows = |name: &str, messages: &[&SessionInboxItem]| {
-        let rows = messages
-            .iter()
-            .map(|each| message(pane, each, is_delivered(each.id), k, p));
-        let list = framed(col(), p)
-            .key(format!("chat-{name}-{pane}"))
+    let (own, _) = split(waiting);
+    if own.is_empty() {
+        return None;
+    }
+    let rows = own.iter().map(|each| message(pane, each, is_delivered(each.id), k, p));
+    Some(
+        framed(col(), p)
+            .key(format!("chat-waiting-{pane}"))
             .w_full()
             .shrink()
             .min_h(0.0)
             .gap(INLINE_GAP_TIGHT)
-            .scroll(ScrollSpec::default());
-        (!messages.is_empty()).then(|| list.children(rows))
+            .scroll(ScrollSpec::default())
+            .children(rows),
+    )
+}
+
+/// Draws the open floating list of waiting messages above its pill, over the conversation, without moving anything.
+fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
+    let Some(pane) = app[&OPEN].as_ref() else {
+        return;
     };
-    let line = (!others.is_empty()).then(|| {
-        let words = format!("{} waiting", count(others.len(), "message", "messages"));
-        let pane = pane.to_owned();
-        let line = part(format!("chat-others-{pane}"), &icons::MESSAGE_SQUARE, p)
-            .label(words.clone())
-            .expanded(is_open)
-            .self_start()
-            .max_w_full()
-            .px(CONTROL_INSET_X);
-        line.child(
-            text(words)
-                .font(TEXT_SM)
-                .color(p.muted_foreground)
-                .group_color(p.foreground)
-                .truncate(),
-        )
-        .child(chevron(is_open, p))
-        .on_press(move |app: &mut App| {
-            let open = &mut page_of(app, &pane).open;
-            if !open.remove(OTHERS) {
-                open.insert(OTHERS.into());
-            }
-        })
-    });
+    let Some(chat) = app[&STORE].chat(pane) else {
+        return;
+    };
+    let (_, others) = split(&chat.waiting);
+    if others.is_empty() {
+        return;
+    }
+    let Some(trigger) = cx.layout(&trigger_key(pane)) else {
+        return;
+    };
+    let Some(dock) = cx.layout(&dock_key(pane)) else {
+        return;
+    };
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let width = dock[2].min(LIST_MAX_WIDTH);
+    let max_left = (dock[0] + dock[2] - width).max(dock[0]);
+    let left = trigger[0].clamp(dock[0], max_left);
+    let anchor = [left, trigger[1], width, trigger[3]];
+    popover(
+        pane,
+        &others,
+        |id| chat.is_delivered(id),
+        anchor,
+        Some(page_key(pane)),
+        width,
+        &k,
+        &p,
+        over,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn popover(
+    pane: &RowId,
+    others: &[&SessionInboxItem],
+    is_delivered: impl Fn(i64) -> bool,
+    anchor: [f32; 4],
+    boundary: Option<String>,
+    width: f32,
+    k: &Kit,
+    p: &Palette,
+    over: &mut Vec<El>,
+) {
+    if others.is_empty() {
+        return;
+    }
     let highest = IN_SIGHT * LIST_ROW_HEIGHT + (IN_SIGHT - 1.0) * INLINE_GAP_TIGHT + 2.0 * SPACING_2;
-    let opened = is_open.then(|| rows("opened", &others)).flatten();
-    let all = col().w_full().shrink().min_h(0.0).gap(INLINE_GAP_TIGHT);
-    let all = all.children(line).children(opened.map(|opened| opened.max_h(highest)));
-    (!waiting.is_empty()).then(|| all.children(rows("waiting", &own)))
+    let rows = others
+        .iter()
+        .map(|each| message(pane, each, is_delivered(each.id), k, p));
+    let list = col()
+        .w_full()
+        .max_h(highest)
+        .px(SPACING_3)
+        .py(SPACING_2)
+        .gap(INLINE_GAP_TIGHT)
+        .scroll(ScrollSpec::default())
+        .children(rows);
+    let body = col()
+        .w_full()
+        .clip_rounded(MENU_POPUP_ROUNDED)
+        .child(k.scroll_bar(list));
+    let pane_close = pane.clone();
+    let mut pop = Popover::new(format!("chat-others-popover-{pane}"))
+        .content_key(format!("chat-opened-{pane}"))
+        .anchor_rect(anchor)
+        .placement(Placement::TopStart)
+        .gutter(INLINE_GAP)
+        .width(width)
+        .padding(0.0)
+        .label("Waiting messages")
+        .open(true)
+        .close_on_escape(true)
+        .focus_return(false)
+        .non_blocking_dismiss(true)
+        .exclude_dismiss_key(trigger_key(pane))
+        .on_close(move |app: &mut App| {
+            close(app, &pane_close);
+        })
+        .child(body);
+    if let Some(boundary) = boundary {
+        pop = pop.boundary(boundary);
+    }
+    pop.build_overlay(k, over);
+}
+
+#[cfg(feature = "tooling")]
+pub(crate) fn story_block(
+    row_id: &RowId,
+    waiting: &[SessionInboxItem],
+    is_open: bool,
+    cx: &mut Cx<App>,
+    over: &mut Vec<El>,
+) -> El {
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let (_, others) = split(waiting);
+    let wait = (!others.is_empty()).then_some(crate::progress::Waiting {
+        count: others.len(),
+        is_open,
+    });
+    let pill_row = crate::progress::line(row_id, None, None, wait, 560.0, &k);
+    if is_open && let Some(trigger) = cx.layout(&trigger_key(row_id)) {
+        let anchor = [trigger[0], trigger[1], LIST_MAX_WIDTH, trigger[3]];
+        popover(row_id, &others, |_| false, anchor, None, LIST_MAX_WIDTH, &k, &p, over);
+    }
+    let head = text(format!("{} waiting", waiting.len()))
+        .font(TEXT_XS)
+        .color(p.muted_foreground);
+    let drawn = own_list(row_id, waiting, |_| false, &k, &p);
+    let top = is_open.then(|| el().h(200.0));
+    col()
+        .w(560.0)
+        .gap(INLINE_GAP)
+        .children(top)
+        .child(head)
+        .children(pill_row)
+        .children(drawn)
 }
 
 /// The person's own that have a row each, and all others.
-fn split(waiting: &[SessionInboxItem]) -> (Vec<&SessionInboxItem>, Vec<&SessionInboxItem>) {
+pub(crate) fn split(waiting: &[SessionInboxItem]) -> (Vec<&SessionInboxItem>, Vec<&SessionInboxItem>) {
     let is_own = |each: &&SessionInboxItem| Sender::from(&each.sender) == Sender::Person;
     let mut own: Vec<_> = waiting.iter().filter(is_own).collect();
     own.drain(..own.len().saturating_sub(OWN));
@@ -149,7 +280,6 @@ fn own(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit, p:
     if message.failed.is_some() {
         return vec![button("edit", "Edit", Store::take_back)];
     }
-    // One that vibestd does not have yet has a number below zero.
     if id < 0 {
         return vec![];
     }
@@ -165,7 +295,6 @@ fn own(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit, p:
     }
     let now = waits_for_the_end.then(|| button("now", "Send now", Store::send_now));
     let back = button("back", "Take back", Store::take_back);
-    // Both go below the words together.
     let buttons = side_by_side(now.into_iter().chain([back])).gap(INLINE_GAP);
     waits.into_iter().chain([buttons]).collect()
 }
