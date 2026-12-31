@@ -40,8 +40,7 @@ import { ToEnd } from "../chat/to-end.tsx"
 import { Unsupported } from "../chat/unsupported.tsx"
 import { popoverRoom } from "../chat/waiting.tsx"
 import { useComputers } from "../computers.ts"
-import { ICONS } from "../icon.tsx"
-import { HarnessIcon, harnessName, StatusDot, toneOf } from "../marks.tsx"
+import { HarnessIcon, harnessName, StatusDot, TILE_LG, toneOf } from "../marks.tsx"
 import { IOS } from "../platform.ts"
 import { Sheet } from "../sheet.tsx"
 import { READABLE_WIDTH, space, useTheme } from "../theme.ts"
@@ -237,13 +236,29 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   useEffect(() => {
     navigation.setOptions({
       headerTitle: () => <HeaderTitle agent={agent} />,
-      headerRight: () => <IconButton label="About this agent" name={ICONS.details} onPress={openAbout} />,
+      headerRight: () => <IconButton label="About this agent" name="info" onPress={openAbout} />,
     })
   }, [agent, navigation, openAbout])
 
+  const sessions = useLive((state) => state.sessions)
+
+  const harnesses = useMemo(
+    () => new Map(sessions.map(({ session }) => [sessionRefKey(session), session.harness])),
+    [sessions],
+  )
+
   const place = useMemo(
-    () => ({ environmentId, sessionId, directory, open, toggle, show: setShown, say: connected ? say : null }),
-    [connected, directory, environmentId, open, say, sessionId, toggle],
+    () => ({
+      environmentId,
+      sessionId,
+      directory,
+      harnesses,
+      open,
+      toggle,
+      show: setShown,
+      say: connected ? say : null,
+    }),
+    [connected, directory, environmentId, harnesses, open, say, sessionId, toggle],
   )
 
   const toEnd = useCallback(() => list.current?.toEnd(), [])
@@ -266,11 +281,8 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
       return (
         <View style={[styles.middle, { paddingTop: top, paddingBottom: FIRST_HEIGHT + keyboard }]}>
           {failed ? (
-            <EmptyState
-              icon={needs === null ? ICONS.offline : ICONS.computer}
-              title={needs ?? "Couldn't load this chat"}
-            >
-              <Button icon={ICONS.retry} kind="secondary" onPress={conversation.readNewer}>
+            <EmptyState icon={needs === null ? "wifi-off" : "monitor"} title={needs ?? "Couldn't load this chat"}>
+              <Button icon="refresh-cw" kind="secondary" onPress={conversation.readNewer}>
                 Try again
               </Button>
             </EmptyState>
@@ -286,7 +298,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
     if (rows.length === 0)
       return (
         <View style={[styles.middle, { paddingTop: top, paddingBottom: FIRST_HEIGHT + keyboard }]}>
-          <HarnessIcon harness={session.harness} size={56} />
+          <HarnessIcon harness={session.harness} size={TILE_LG} />
           <Txt color={theme.mutedForeground} style={styles.centered}>
             Nothing has been said yet.
           </Txt>
@@ -434,7 +446,7 @@ export function AgentScreen({ environmentId, sessionId }: { environmentId: strin
       {isPending ? (
         <Loading />
       ) : (
-        <EmptyState icon={ICONS.archive} text="It is not here, or it was archived." title="This agent isn't here" />
+        <EmptyState icon="archive" text="It is not here, or it was archived." title="This agent isn't here" />
       )}
     </Screen>
   )

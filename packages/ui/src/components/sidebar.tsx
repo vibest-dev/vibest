@@ -12,8 +12,9 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "@vibest/ui/components/too
 import { useMediaQuery } from "@vibest/ui/hooks/use-media-query"
 import { cn } from "@vibest/ui/lib/utils"
 import { cva, type VariantProps } from "class-variance-authority"
-import { PanelLeftIcon } from "lucide-react"
 import * as React from "react"
+
+import { Icon } from "../vibest/icon.tsx"
 
 const SIDEBAR_COOKIE_NAME: string = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE: number = 60 * 60 * 24 * 7
@@ -284,7 +285,7 @@ export function SidebarTrigger({
       variant="ghost"
       {...props}
     >
-      <PanelLeftIcon />
+      <Icon name="panel-left" />
       <span className="sr-only">Toggle Sidebar</span>
     </Button>
   )

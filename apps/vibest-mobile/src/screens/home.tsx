@@ -6,7 +6,6 @@ import { ComputerStrip } from "../computer-strip.tsx"
 import { useDemoExit } from "../demo-mark.tsx"
 import { HeaderActions } from "../header-actions"
 import type { AgentLine } from "../home.ts"
-import { ICONS } from "../icon.tsx"
 import { LastSeen } from "../last-seen-section.tsx"
 import { useNow } from "../now.ts"
 import { IOS } from "../platform.ts"
@@ -34,7 +33,7 @@ function Overview({ now, onStart, connected }: { now: number; onStart: () => voi
     <>
       {empty ? (
         <EmptyState
-          icon={ICONS.agents}
+          icon="layers"
           text={
             state.projects.length === 0
               ? ADD_PROJECT
@@ -43,7 +42,7 @@ function Overview({ now, onStart, connected }: { now: number; onStart: () => voi
           title={state.projects.length === 0 ? "No projects yet" : "No agents yet"}
         >
           {state.projects.length === 0 ? null : (
-            <Button disabled={!connected} icon={ICONS.add} onPress={onStart}>
+            <Button disabled={!connected} icon="plus" onPress={onStart}>
               New agent
             </Button>
           )}
@@ -98,10 +97,10 @@ export function HomeScreen() {
     <>
       <HeaderActions
         demo={useDemoExit()}
-        left={{ label: "Settings", icon: ICONS.settings, onPress: () => router.push(SETTINGS) }}
-        right={IOS ? { label: "New agent", icon: ICONS.add, onPress: start, disabled: !connected } : undefined}
+        left={{ label: "Settings", icon: "settings", onPress: () => router.push(SETTINGS) }}
+        right={IOS ? { label: "New agent", icon: "plus", onPress: start, disabled: !connected } : undefined}
       />
-      <Screen fab={{ icon: ICONS.add, label: "New agent", onPress: start, disabled: !connected }} onRefresh={refresh}>
+      <Screen fab={{ icon: "plus", label: "New agent", onPress: start, disabled: !connected }} onRefresh={refresh}>
         {query === "" ? <ComputerStrip /> : null}
         <StaleBanner />
         {query === "" ? (

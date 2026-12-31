@@ -25,6 +25,7 @@ use super::feedback;
 use super::feedback_view;
 use super::field::{self, Settle};
 use super::marks::{self, PendingPicture};
+use super::pictures::{self, PictureToSave};
 use super::protocol::{MarkSnapshot, Said, parse_said};
 use super::remote::{self, WebSource};
 use super::{Key, WEB, key, shown};
@@ -312,6 +313,7 @@ fn hear(app: &mut App, id: Target, drawn: bool, now: f64, tx: &mut Tx) -> bool {
     let mut reloaded_slot = false;
     let mut mark_updates: Vec<MarkUpdate> = vec![];
     let mut missed_marks: Vec<(String, u64)> = vec![];
+    let mut pictured_saves: Vec<PictureToSave> = vec![];
     let mut web_navs: Vec<(String, Option<String>, bool)> = vec![];
     let mut web_asks: Vec<(u64, String)> = vec![];
     let mut peek_rects: Vec<Option<[f32; 4]>> = vec![];
@@ -435,7 +437,11 @@ fn hear(app: &mut App, id: Target, drawn: bool, now: f64, tx: &mut Tx) -> bool {
                         live.page.run(&format!("vibest.restore({x}, {y})"));
                     }
                 }
-                Event::Pictured(bytes) => marks::on_pictured(&mut webs.marks, live, bytes),
+                Event::Pictured(bytes) => {
+                    if let Some(save) = marks::on_pictured(&mut webs.marks, live, bytes) {
+                        pictured_saves.push(save);
+                    }
+                }
                 Event::Failed(why) => {
                     live.entry_ok = false;
                     live.phase = Phase::Failed(Problem::Unread(why));
@@ -523,6 +529,7 @@ fn hear(app: &mut App, id: Target, drawn: bool, now: f64, tx: &mut Tx) -> bool {
         marks::on_mark_snapshot(app, id, &update.review_key, update.snap, update.is_change);
         places_changed = true;
     }
+    pictures::persist_captured(app, pictured_saves);
     for (review_key, mark_id) in missed_marks {
         if drawn {
             marks::on_missed(app, id, &review_key, mark_id, tx);

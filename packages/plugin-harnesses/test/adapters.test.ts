@@ -605,24 +605,26 @@ describe("harness output", () => {
       })
 
     const hook = j({ type: "system", subtype: "hook_started" })
-    assert.deepStrictEqual(claudeModels([hook, claudeList, claudeApplied("claude-sonnet-5-5")]), [
-      {
-        model: "opus",
-        name: "Opus 5.5",
-        description: "complex work",
-        default: false,
-        resolved: "claude-opus-5-5",
-        efforts: ["low", "high"],
-      },
-      {
-        model: "sonnet",
-        name: "Sonnet 5.5",
-        description: "routine",
-        default: true,
-        resolved: "claude-sonnet-5-5",
-        efforts: undefined,
-      },
-    ])
+
+    for (const applied of ["claude-sonnet-5-5", "sonnet"])
+      assert.deepStrictEqual(claudeModels([hook, claudeList, claudeApplied(applied)]), [
+        {
+          model: "opus",
+          name: "Opus 5.5",
+          description: "complex work",
+          default: false,
+          resolved: "claude-opus-5-5",
+          efforts: ["low", "high"],
+        },
+        {
+          model: "sonnet",
+          name: "Sonnet 5.5",
+          description: "routine",
+          default: true,
+          resolved: "claude-sonnet-5-5",
+          efforts: undefined,
+        },
+      ])
     assert.deepStrictEqual(claudeModels([claudeList, claudeApplied("grok-4.6")])?.at(-1), {
       model: "grok-4.6",
       default: true,

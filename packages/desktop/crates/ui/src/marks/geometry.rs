@@ -1,7 +1,7 @@
 //! Geometry types and viewport placement helpers for marks over a live HTML page.
 
 use rune::Image;
-use vibest_state::comments::{FieldPlace, FieldSide};
+use vibest_state::comments::{FieldPlace, FieldSide, PageDrawing, PagePoint, PageRect, StrokePoint};
 
 use super::paint::PEN_WIDTH;
 use super::stroke::{build_outline, outline_bounds};
@@ -53,6 +53,46 @@ pub enum MarkShape {
 }
 
 impl MarkShape {
+    /// Converts a drawn shape (in element-relative coordinates) into its serializable state representation.
+    pub fn to_page_drawing(&self) -> Option<PageDrawing> {
+        match self {
+            Self::Point => None,
+            Self::Box { rect } => Some(PageDrawing::Box {
+                rect: PageRect::from_array(*rect),
+            }),
+            Self::Arrow { from, to } => Some(PageDrawing::Arrow {
+                from: PagePoint::from_array(*from),
+                to: PagePoint::from_array(*to),
+            }),
+            Self::Pen { samples } => Some(PageDrawing::Pen {
+                samples: samples
+                    .iter()
+                    .map(|sample| StrokePoint::new(sample.at, sample.time))
+                    .collect(),
+            }),
+        }
+    }
+
+    /// Reconstructs a drawn shape from its persisted `PageDrawing`.
+    pub fn from_page_drawing(drawing: &PageDrawing) -> Self {
+        match drawing {
+            PageDrawing::Box { rect } => Self::Box { rect: rect.array() },
+            PageDrawing::Arrow { from, to } => Self::Arrow {
+                from: from.array(),
+                to: to.array(),
+            },
+            PageDrawing::Pen { samples } => Self::Pen {
+                samples: samples
+                    .iter()
+                    .map(|sample| PenSample {
+                        at: sample.at.array(),
+                        time: sample.time,
+                    })
+                    .collect(),
+            },
+        }
+    }
+
     /// Tight axis-aligned bounding box `[x, y, width, height]` for drawn shapes, or `None` for `Point`.
     pub fn bounds(&self) -> Option<[f32; 4]> {
         match self {

@@ -16,6 +16,7 @@ export interface ChatPlace {
   readonly environmentId: string
   readonly sessionId: string
   readonly directory: string
+  readonly harnesses: ReadonlyMap<string, string>
   readonly open: ReadonlySet<Row["key"]>
   readonly toggle: Conversation["toggle"]
   readonly show: (shown: Shown) => void

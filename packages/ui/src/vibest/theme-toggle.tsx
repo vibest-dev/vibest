@@ -1,6 +1,7 @@
 import { Button } from "@vibest/ui/components/button"
-import { MoonIcon, SunIcon } from "lucide-react"
 import * as React from "react"
+
+import { Icon } from "./icon.tsx"
 
 const storageKey = "vibest-theme"
 
@@ -38,7 +39,7 @@ export function ThemeToggle(): React.ReactElement {
       size="icon-sm"
       variant="ghost"
     >
-      {theme === "dark" ? <SunIcon /> : <MoonIcon />}
+      {theme === "dark" ? <Icon name="sun" /> : <Icon name="moon" />}
     </Button>
   )
 }

@@ -1,7 +1,8 @@
 import { Button } from "@vibest/ui/components/button"
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@vibest/ui/components/menu"
-import { ArrowUpIcon, PlusIcon } from "lucide-react"
 import type * as React from "react"
+
+import { Icon } from "./icon.tsx"
 
 export type Delivery = "queue" | "steer"
 
@@ -47,7 +48,7 @@ export function Composer({
           disabled={disabled}
           render={<Button aria-label="Delivery" className="rounded-full" size="icon" variant="ghost" />}
         >
-          <PlusIcon />
+          <Icon name="plus" />
         </MenuTrigger>
         <MenuPopup align="start" side="top">
           <MenuRadioGroup
@@ -80,7 +81,7 @@ export function Composer({
         {DELIVERY_LABEL[delivery]}
       </span>
       <Button aria-label="Send" className="rounded-full" disabled={!canSend} size="icon" type="submit">
-        <ArrowUpIcon />
+        <Icon name="arrow-up" />
       </Button>
     </form>
   )

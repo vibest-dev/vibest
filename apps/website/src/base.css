@@ -47,10 +47,6 @@ b {
   font-weight: 500;
 }
 
-.sprite {
-  position: absolute;
-}
-
 .wrap {
   width: min(1200px, 100% - 2 * var(--side));
   margin-inline: auto;

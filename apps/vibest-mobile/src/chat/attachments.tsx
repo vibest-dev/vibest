@@ -4,7 +4,8 @@ import { Image } from "expo-image"
 import { useRef } from "react"
 import { Pressable, ScrollView, StyleSheet, View } from "react-native"
 
-import { Icon, type IconName, ICONS } from "../icon.tsx"
+import { type ActionIcon, Icon } from "../icon.tsx"
+import { FileTile, TILE_SM } from "../marks.tsx"
 import { Sheet } from "../sheet.tsx"
 import { space, useTheme } from "../theme.ts"
 import { ListRow, RowIcon, Section, tap, Txt } from "../ui.tsx"
@@ -31,7 +32,7 @@ export function AttachmentStrip({ files, onRemove }: { files: readonly Attachmen
             </PictureButton>
           ) : (
             <View style={[styles.file, { backgroundColor: theme.fill }]}>
-              <Icon color={theme.mutedForeground} name={ICONS.file} size={18} />
+              <FileTile path={file.name} size={TILE_SM} />
               <Txt kind="small" numberOfLines={2} style={styles.name}>
                 {file.name}
               </Txt>
@@ -47,7 +48,7 @@ export function AttachmentStrip({ files, onRemove }: { files: readonly Attachmen
             }}
             style={[styles.remove, { backgroundColor: theme.foreground }]}
           >
-            <Icon color={theme.background} name={ICONS.close} size={10} />
+            <Icon color={theme.background} name="x" size={10} />
           </Pressable>
         </View>
       ))}
@@ -55,11 +56,12 @@ export function AttachmentStrip({ files, onRemove }: { files: readonly Attachmen
   )
 }
 
-const SOURCES: ReadonlyArray<{ readonly label: string; readonly icon: IconName; readonly choose: typeof takePhoto }> = [
-  { label: "Take a photo", icon: ICONS.camera, choose: takePhoto },
-  { label: "Choose photos", icon: ICONS.photo, choose: choosePhotos },
-  { label: "Choose files", icon: ICONS.file, choose: chooseFiles },
-]
+const SOURCES: ReadonlyArray<{ readonly label: string; readonly icon: ActionIcon; readonly choose: typeof takePhoto }> =
+  [
+    { label: "Take a photo", icon: "camera", choose: takePhoto },
+    { label: "Choose photos", icon: "image", choose: choosePhotos },
+    { label: "Choose files", icon: "file-text", choose: chooseFiles },
+  ]
 
 export function AttachSheet({
   open,

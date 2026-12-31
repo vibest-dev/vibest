@@ -90,7 +90,7 @@ run_task() {
         folder=$(dirname "$(dirname "$file")")
         out=captures/$(basename "$folder")-$(basename "$file" .json)
         echo "$file"
-        rm -f "$out.state.json"
+        rm -rf "$out.state.json" "$out.state.pictures"
         if ! make_fixture "$file" "$out.state.json" "$out.fixture.json"; then
           fail
         else

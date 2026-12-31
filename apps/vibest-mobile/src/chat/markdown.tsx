@@ -3,7 +3,7 @@ import MarkdownIt from "markdown-it"
 import { Fragment, memo, type ReactNode, useMemo, useState } from "react"
 import { type ColorValue, Linking, PixelRatio, StyleSheet, Text, type TextStyle, View } from "react-native"
 
-import { Icon, ICONS } from "../icon.tsx"
+import { Icon } from "../icon.tsx"
 import { inlineCode, space, type Theme, useTheme } from "../theme.ts"
 import { Txt } from "../ui.tsx"
 import { CodeBlock } from "./code.tsx"
@@ -195,7 +195,7 @@ function ListBlock({ node, color }: { node: Node; color: ColorValue }) {
               <Marker>{ordered ? `${first + n}.` : "•"}</Marker>
             ) : (
               <View accessibilityLabel={task ? "Done" : "Not done"} accessible style={styles.box}>
-                <Icon color={theme.mutedForeground} name={task ? ICONS.checked : ICONS.unchecked} size={17} />
+                <Icon color={theme.mutedForeground} name={task ? "check-square" : "square-empty"} size={17} />
               </View>
             )}
             <View style={styles.itemBody}>
