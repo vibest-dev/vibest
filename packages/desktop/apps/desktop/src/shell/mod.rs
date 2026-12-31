@@ -76,8 +76,6 @@ pub(crate) fn build(started: Started) -> App {
         vibest_feature_project::Others {
             agent_menu: vibest_feature_panes::open_agent_menu,
             waiting: vibest_feature_hub::overview_section,
-            project_attention: vibest_feature_hub::project_attention_view,
-            show_waiting: vibest_feature_hub::show_waiting,
             pulls: vibest_feature_pulls::known,
             show_last_reply: vibest_feature_chat::show_last_reply,
         },

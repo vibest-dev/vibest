@@ -1,0 +1,355 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/session/status 00000000-0000-4000-8000-000000000001": {},
+    "GET /api/project/current": {
+      "directory": "/home/project",
+      "preferences": "/home/project/preferences.md",
+      "notes": "/home/project/notes.md",
+      "memory": "/home/project/memory",
+      "artifacts": "/home/project/artifacts"
+    },
+    "GET /api/issue 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "issueId": "iss_000000000004FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 13,
+          "title": "Pay with Apple Pay",
+          "status": "blocked",
+          "sessions": [
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_00000000001fFixtureFixture"
+            }
+          ],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1799999900000
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/attention 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "attentionId": "att_000000000003FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": "iss_000000000004FixtureFixture",
+          "summary": "Add Apple Pay to checkout?",
+          "ui": {
+            "type": "a2ui",
+            "source": ""
+          },
+          "createdAt": 1799999990000,
+          "updatedAt": 1799999990000,
+          "resolvedAt": null
+        },
+        {
+          "attentionId": "att_000000000002FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": null,
+          "summary": "How long should a customer stay signed in on mobile?",
+          "ui": null,
+          "createdAt": 1799999985000,
+          "updatedAt": 1799999985000,
+          "resolvedAt": null
+        },
+        {
+          "attentionId": "att_000000000004FixtureFixture",
+          "projectId": "prj_00000000000bFixtureFixture",
+          "sessionId": "ses_000000000015FixtureFixture",
+          "issueId": null,
+          "summary": "Keep shuffled deck between rounds?",
+          "ui": null,
+          "createdAt": 1799999980000,
+          "updatedAt": 1799999980000,
+          "resolvedAt": null
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/attention/att_000000000003FixtureFixture/ui": {
+      "type": "a2ui",
+      "messages": [
+        {
+          "version": "v1.0",
+          "createSurface": {
+            "surfaceId": "main",
+            "dataModel": {
+              "note": ""
+            },
+            "components": [
+              {
+                "id": "root",
+                "component": "Column",
+                "children": ["text", "note", "row"]
+              },
+              {
+                "id": "text",
+                "component": "Text",
+                "text": "Review [the rollout plan](artifacts/plan.md) and [the checkout screen](artifacts/checkout.svg) before we enable Apple Pay."
+              },
+              {
+                "id": "note",
+                "component": "TextField",
+                "label": "Reply",
+                "value": {
+                  "@path": "/note"
+                },
+                "placeholder": "Any adjustment"
+              },
+              {
+                "id": "row",
+                "component": "Row",
+                "children": ["build", "skip"]
+              },
+              {
+                "id": "build-label",
+                "component": "Text",
+                "text": "Build it"
+              },
+              {
+                "id": "build",
+                "component": "Button",
+                "child": "build-label",
+                "variant": "primary",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Build Apple Pay."
+                  }
+                }
+              },
+              {
+                "id": "skip-label",
+                "component": "Text",
+                "text": "Not now"
+              },
+              {
+                "id": "skip",
+                "component": "Button",
+                "child": "skip-label",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Not now."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "programs": [
+    {
+      "words": ["markdown-link", "/home/project/artifacts/plan.md"],
+      "stdout": "1\u0000text\u0000/home/project/artifacts/plan.md"
+    },
+    {
+      "words": ["markdown-link", "/home/project/artifacts/checkout.svg"],
+      "stdout": "1\u0000file\u0000/home/project/artifacts/checkout.svg"
+    },
+    {
+      "words": ["markdown-image", "/home/project/artifacts/checkout.svg"],
+      "stdout": "/home/project/artifacts/checkout.svg\u0000<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 200\" width=\"320\" height=\"200\"><rect width=\"320\" height=\"200\" rx=\"12\" fill=\"#f4f4f5\"/><rect x=\"24\" y=\"24\" width=\"272\" height=\"44\" rx=\"8\" fill=\"#18181b\"/><rect x=\"108\" y=\"40\" width=\"104\" height=\"12\" rx=\"6\" fill=\"#ffffff\"/></svg>"
+    },
+    {
+      "words": ["files", "/home/project/artifacts/plan.md"],
+      "stdout": "# Payments rollout plan\n\nApple Pay uses the existing Stripe merchant account.\n\n1. Serve the domain file.\n2. Enable for 10% of Safari sessions.\n3. Roll out to 100%.\n"
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "resize",
+      "dw": 240,
+      "dh": 140,
+      "dur": 0.1
+    },
+    {
+      "t": 0.35,
+      "type": "tap",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture"
+    },
+    {
+      "t": 0.85,
+      "type": "tap",
+      "key": "ask-att_000000000003FixtureFixture",
+      "wait_s": 2
+    },
+    {
+      "t": 1.6,
+      "type": "tap",
+      "key": "artifacts/plan.md",
+      "wait_s": 2
+    },
+    {
+      "t": 2.4,
+      "type": "tap",
+      "key": "attention-card-handle"
+    },
+    {
+      "t": 3.1,
+      "type": "tap",
+      "key": "attention-card-handle"
+    },
+    {
+      "t": 3.4,
+      "type": "tap",
+      "key": "attention-close-thing"
+    },
+    {
+      "t": 3.8,
+      "type": "tap",
+      "key": "attention-list-toggle"
+    },
+    {
+      "t": 4.5,
+      "type": "tap",
+      "key": "attention-list-toggle"
+    },
+    {
+      "t": 4.8,
+      "type": "resize",
+      "dw": 34,
+      "dh": 0,
+      "dur": 0.1
+    },
+    {
+      "t": 5.1,
+      "type": "tap",
+      "key": "panel-full"
+    },
+    {
+      "t": 5.8,
+      "type": "tap",
+      "key": "artifacts/plan.md",
+      "wait_s": 2
+    },
+    {
+      "t": 6.6,
+      "type": "tap",
+      "key": "attention-card-handle"
+    },
+    {
+      "t": 7.3,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 7.6,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 8.0,
+      "type": "tap",
+      "key": "attention-list-toggle"
+    },
+    {
+      "t": 8.7,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 9.0,
+      "type": "tap",
+      "key": "attention",
+      "wait_s": 2
+    }
+  ],
+  "frames": {
+    "1.3": [
+      "any(.elements[]; .key == \"tab-attention\" and .itemSelected and .label == \"Attention 2\")",
+      "any(.elements[]; .key == \"tab-overview\" and .label == \"Overview\")",
+      "any(.elements[]; .key == \"attention-view\" and (.rect[2] - 580 | fabs) < 2)",
+      "any(.elements[]; .key == \"attention-qbar\")",
+      "any(.elements[]; .key == \"attention-list-toggle\" and .label == \"Questions, 1 of 2\")",
+      "any(.elements[]; .key == \"attention-issue-link\" and .label == \"I-13\")",
+      "any(.elements[]; .key == \"question-body-att_000000000003FixtureFixture\")",
+      "all(.elements[]; .key != \"attention-back\" and .key != \"attention-sidebar-list\" and .key != \"attention-flyout\" and .key != \"attention-stage\")"
+    ],
+    "2.1": [
+      "any(.elements[]; .key == \"attention-view\" and (.rect[2] - 580 | fabs) < 2)",
+      "any(.elements[]; .key == \"attention-stage\")",
+      "any(.elements[]; .key == \"attention-close-thing\")",
+      "any(.elements[]; .key == \"attention-switch\")",
+      "any(.elements[]; .key == \"attention-card\")",
+      "any(.elements[]; .key == \"attention-card-handle\" and .label == \"Add Apple Pay to checkout?\")",
+      "any(.elements[]; (.text // \"\") | contains(\"Payments rollout plan\"))",
+      "all(.elements[]; .key != \"attention-card-body-att_000000000003FixtureFixture\" and .key != \"attention-issue-link\")"
+    ],
+    "2.8": [
+      "any(.elements[]; .key == \"attention-view\" and (.rect[2] - 580 | fabs) < 2)",
+      "any(.elements[]; .key == \"attention-stage\")",
+      "any(.elements[]; .key == \"attention-card\")",
+      "any(.elements[]; .key == \"attention-card-body-att_000000000003FixtureFixture\")",
+      "any(.elements[]; .key == \"att-att_000000000003FixtureFixture-build\")",
+      "all(.elements[]; .key != \"attention-switch\")"
+    ],
+    "4.2": [
+      "any(.elements[]; .key == \"attention-view\" and (.rect[2] - 580 | fabs) < 2)",
+      "any(.elements[]; .key == \"attention-flyout\")",
+      "any(.elements[]; .key == \"ask-att_000000000003FixtureFixture\" and .itemSelected)",
+      "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\")",
+      "all(.elements[]; .key != \"ask-att_000000000004FixtureFixture\" and .key != \"attention-sidebar-list\")"
+    ],
+    "5.5": [
+      "any(.elements[]; .key == \"tab-attention\" and .itemSelected and .label == \"Attention 2\")",
+      "any(.elements[]; .key == \"tab-overview\" and .label == \"Overview\")",
+      "any(.elements[]; .key == \"attention-view\" and (.rect[2] - 1200 | fabs) < 2)",
+      "any(.elements[]; .key == \"attention-list-toggle\" and .label == \"Questions, 1 of 2\")",
+      "any(.elements[]; .key == \"question-body-att_000000000003FixtureFixture\")",
+      "all(.elements[]; .key != \"attention-back\" and .key != \"attention-sidebar-list\" and .key != \"attention-stage\")"
+    ],
+    "6.3": [
+      "any(.elements[]; .key == \"attention-view\" and (.rect[2] - 1200 | fabs) < 2)",
+      "any(.elements[]; .key == \"attention-stage\")",
+      "any(.elements[]; .key == \"attention-close-thing\")",
+      "any(.elements[]; .key == \"attention-switch\")",
+      "any(.elements[]; .key == \"attention-card\")",
+      "any(.elements[]; .key == \"attention-card-handle\" and .label == \"Add Apple Pay to checkout?\")",
+      "all(.elements[]; .key != \"attention-sidebar-list\" and .key != \"attention-card-body-att_000000000003FixtureFixture\")"
+    ],
+    "7.0": [
+      "any(.elements[]; .key == \"attention-view\" and (.rect[2] - 1200 | fabs) < 2)",
+      "any(.elements[]; .key == \"attention-stage\")",
+      "any(.elements[]; .key == \"attention-card\")",
+      "any(.elements[]; .key == \"attention-card-body-att_000000000003FixtureFixture\")",
+      "all(.elements[]; .key != \"attention-sidebar-list\" and .key != \"attention-switch\")"
+    ],
+    "8.4": [
+      "any(.elements[]; .key == \"attention-view\" and (.rect[2] - 1200 | fabs) < 2)",
+      "any(.elements[]; .key == \"attention-flyout\")",
+      "any(.elements[]; .key == \"ask-att_000000000003FixtureFixture\" and .itemSelected)",
+      "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\")",
+      "all(.elements[]; .key != \"attention-sidebar-list\" and .key != \"ask-att_000000000004FixtureFixture\")"
+    ],
+    "9.5": [
+      "any(.elements[]; .key == \"attention-view\" and (.rect[2] - 1200 | fabs) < 2)",
+      "any(.elements[]; .key == \"attention-sidebar-list\")",
+      "any(.elements[]; .key == \"ask-att_000000000003FixtureFixture\" and .itemSelected)",
+      "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\")",
+      "any(.elements[]; .key == \"ask-att_000000000004FixtureFixture\")",
+      "any(.elements[]; .key == \"question-body-att_000000000003FixtureFixture\")",
+      "any(.elements[]; .key == \"attention-qbar\")",
+      "any(.elements[]; .key == \"attention-dismiss\")",
+      "all(.elements[]; .key != \"attention-list-toggle\" and .key != \"attention-flyout\")"
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .key == \"attention-view\" and (.rect[2] - 1200 | fabs) < 2)",
+    "any(.elements[]; .key == \"attention-sidebar-list\")",
+    "any(.elements[]; .key == \"ask-att_000000000003FixtureFixture\" and .itemSelected)",
+    "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\")",
+    "any(.elements[]; .key == \"ask-att_000000000004FixtureFixture\")",
+    "any(.elements[]; .key == \"question-body-att_000000000003FixtureFixture\")",
+    "any(.elements[]; .key == \"attention-issue-link\" and .label == \"I-13\")",
+    "all(.elements[]; .key != \"attention-list-toggle\" and .key != \"attention-flyout\")"
+  ]
+}

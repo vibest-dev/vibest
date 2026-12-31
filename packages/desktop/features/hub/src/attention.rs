@@ -1,5 +1,5 @@
-//! Attention state, actions, keyboard navigation, and polling — shared by `Page::Attention` and a project's `Overview`
-//! tab.
+//! Attention state, actions, keyboard navigation, and polling — shared by `Page::Attention` and a project's
+//! `Attention` tab.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
@@ -14,17 +14,17 @@ use vibest_state::comments::{Comment, append_attention_comments};
 use vibest_state::focus::{OpenAsk, Waiting};
 use vibest_state::identity::ProjectKey;
 use vibest_state::model::{HERE, environment_place, is_disconnected};
+use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::pulls::PullRow;
+use vibest_ui::messages;
 use vibest_ui::still;
-use vibest_ui::{messages, reading as scroll_memory};
 
 pub use self::nav::on_key;
 use self::nav::step_flyout_timer;
 pub(crate) use self::nav::{
-    close_comments_list, close_flyout, close_open, enter_question, flyout_hover, fold_card_if_open, go_back,
-    on_key_preview, open_file, open_target, open_web, pick_question, step_question, toggle_card, toggle_comments_list,
-    toggle_flyout,
+    close_comments_list, close_flyout, close_open, enter_question, flyout_hover, fold_card_if_open, on_key_preview,
+    open_file, open_target, open_web, pick_question, step_question, toggle_card, toggle_comments_list, toggle_flyout,
 };
 use self::state::{
     FileLookup, Known, OwnDraft, Place, ScopeState, find, neighbor_after_removal, still_loading, sync_viewers,
@@ -132,8 +132,7 @@ impl Attention {
     }
 
     pub(crate) fn open_story(&mut self, project: ProjectKey, ask: AskKey) {
-        let scope = self.scopes.entry(Place::Overview(project)).or_default();
-        scope.inside = true;
+        let scope = self.scopes.entry(Place::Project(project)).or_default();
         scope.selected = Some(ask);
         scope.open = None;
         scope.close_flyout();
@@ -171,14 +170,6 @@ impl Attention {
 
     fn is_sent(&self, ask: &AskKey) -> bool {
         self.sent.iter().any(|sent| sent.ask == *ask)
-    }
-
-    fn active_place(&self, store: &Store) -> Option<Place> {
-        let place = Place::on_screen(store)?;
-        if matches!(place, Place::Overview(_)) && !self.scopes.get(&place).is_some_and(|s| s.inside) {
-            return None;
-        }
-        Some(place)
     }
 
     pub(crate) fn listed<'a>(
@@ -246,16 +237,25 @@ impl Attention {
         self.drafts
             .retain(|key, draft| known.contains_key(key) || draft.is_filled());
 
+        if let Some(group) = store.group()
+            && store
+                .panel()
+                .layout
+                .place_of(&PanelItem::Tab(PanelTab::Attention))
+                .is_none()
+        {
+            self.scopes.remove(&Place::Project(group.key.clone()));
+        }
+
         let Some(at) = self.at.clone() else { return dropped };
         let listed = at.listed(store, waiting, &self.known);
 
-        if let Place::Overview(_) = &at
+        if let Place::Project(_) = &at
             && !self.scopes.contains_key(&at)
             && let Some(saved) = store.panel().open_question.clone()
         {
             if find(&listed, Some(&saved)).is_some() {
                 let scope = self.scopes.entry(at.clone()).or_default();
-                scope.inside = true;
                 scope.selected = Some(saved);
             } else if still_loading(&store.snapshot().state, &saved) {
                 return dropped;
@@ -263,10 +263,6 @@ impl Attention {
         }
 
         let scope = self.scopes.entry(at.clone()).or_default();
-        if matches!(at, Place::Overview(_)) && !scope.inside {
-            scope.last_order = listed.iter().map(waiting_key).collect();
-            return dropped;
-        }
 
         let current_keys: Vec<AskKey> = listed.iter().map(waiting_key).collect();
         let prev_selected = scope.selected.clone();
@@ -364,11 +360,19 @@ impl Attention {
 }
 
 pub(crate) fn sync_saved_question(app: &mut App, project: &ProjectKey) {
-    let Some(scope) = app[&ATTENTION].scopes.get(&Place::Overview(project.clone())) else {
+    let Some(scope) = app[&ATTENTION].scopes.get(&Place::Project(project.clone())) else {
         return;
     };
-    let wanted = scope.inside.then(|| scope.selected.clone()).flatten();
-    if app[&STORE].group().is_some_and(|group| group.key == *project) && app[&STORE].panel().open_question != wanted {
+    let wanted = scope.selected.clone();
+    let store = &app[&STORE];
+    if store.group().is_some_and(|group| group.key == *project)
+        && store
+            .panel()
+            .layout
+            .place_of(&PanelItem::Tab(PanelTab::Attention))
+            .is_some()
+        && store.panel().open_question != wanted
+    {
         app[&STORE].update_panel(project, |panel| panel.open_question = wanted);
     }
 }
@@ -380,7 +384,7 @@ pub fn ready(app: &App) -> bool {
 
 /// Where toast notifications must not sit on top of Attention's answer area or floating card.
 pub(crate) fn answers(app: &App) -> Vec<String> {
-    let Some(place) = app[&ATTENTION].active_place(&app[&STORE]) else {
+    let Some(place) = Place::on_screen(&app[&STORE]) else {
         return vec![];
     };
     let Some(scope) = app[&ATTENTION].scopes.get(&place) else {
@@ -463,21 +467,23 @@ pub(crate) fn clear_dropped_comments(app: &mut App, dropped: Vec<AskKey>) {
     }
 }
 
-/// Shows an item in its project's Attention view while in that project, else on the page Attention.
+/// Shows an item in its project's Attention tab while in that project, else on the page Attention.
 pub fn show_ask(app: &mut App, ask: AskKey) {
-    let store = &app[&STORE];
-    let overview = store.group().map(|group| Place::Overview(group.key.clone()));
-    let is_there = |place: &Place| {
-        store
-            .waiting()
-            .into_iter()
-            .any(|each| place.has(&each) && waiting_key(&each) == ask)
+    let place = {
+        let store = &app[&STORE];
+        let project = store.group().map(|group| Place::Project(group.key.clone()));
+        let is_there = |place: &Place| {
+            app[&ATTENTION]
+                .listed(place, store)
+                .0
+                .iter()
+                .any(|each| waiting_key(each) == ask)
+        };
+        project.filter(is_there).unwrap_or(Place::Page)
     };
-    let place = overview.filter(is_there).unwrap_or(Place::Page);
     match &place {
-        Place::Overview(project) => {
-            scroll_memory::forget(app, Some(project.clone()), "overview");
-            app[&STORE].show_tab(PanelTab::Overview);
+        Place::Project(_) => {
+            app[&STORE].show_tab(PanelTab::Attention);
         }
         Place::Page => {
             app[&STORE].open(Page::Attention);
@@ -486,25 +492,13 @@ pub fn show_ask(app: &mut App, ask: AskKey) {
     enter_question(app, place, ask);
 }
 
-/// Clicking the Overview tab: returns to Overview's landing page when already showing a project's Attention view,
-/// otherwise switches to Overview.
-pub fn show_waiting(app: &mut App) {
-    let is_showing = app[&STORE].shows(PanelTab::Overview);
-    let project = app[&STORE].group().map(|group| group.key.clone());
-    if is_showing
-        && let Some(project) = project
-        && app[&ATTENTION]
-            .scopes
-            .get(&Place::Overview(project.clone()))
-            .is_some_and(|scope| scope.inside)
-    {
-        go_back(app, &Place::Overview(project));
-        return;
-    }
-    app[&STORE].show_tab(PanelTab::Overview);
+/// Opens the project's Attention tab with `ask` selected.
+pub(crate) fn open_project_ask(app: &mut App, project: ProjectKey, ask: AskKey) {
+    app[&STORE].show_tab(PanelTab::Attention);
+    enter_question(app, Place::Project(project), ask);
 }
 
-/// Opens the newest waiting item or request of a session in its project's Attention view (or `Page::Attention`).
+/// Opens the newest waiting item or request of a session in its project's Attention tab (or `Page::Attention`).
 pub fn show_session_ask(app: &mut App, environment_id: &str, session_id: &str) {
     let ask = app[&STORE]
         .waiting()
@@ -619,7 +613,9 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         }
     }
 
-    if Place::on_screen(&app[&STORE]).is_some() && app[&STORE].has_unread_asked() {
+    if (Place::on_screen(&app[&STORE]).is_some() || app[&STORE].shows(PanelTab::Overview))
+        && app[&STORE].has_unread_asked()
+    {
         app[&STORE].read_asked();
     }
 
@@ -641,7 +637,7 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
             still::forget(app);
         }
         clear_dropped_comments(app, dropped);
-        if let Some(Place::Overview(project)) = app[&ATTENTION].at.clone() {
+        if let Some(Place::Project(project)) = app[&ATTENTION].at.clone() {
             sync_saved_question(app, &project);
         }
         agent::follow_cards(app, tx);
@@ -655,7 +651,7 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         .is_some_and(|viewers| (viewers.file_captures_keys)(app));
     if page_marking
         && !app[&ATTENTION].was_page_marking
-        && let Some(place) = app[&ATTENTION].active_place(&app[&STORE])
+        && let Some(place) = Place::on_screen(&app[&STORE])
     {
         fold_card_if_open(app, &place);
         close_comments_list(app, &place);

@@ -109,21 +109,35 @@
     {
       "t": 4.1,
       "type": "tap",
-      "key": "tab-agents"
+      "key": "panel-tabs-before",
+      "wait_s": 2
     },
     {
       "t": 4.6,
       "type": "tap",
+      "key": "listed-tab-agents",
+      "wait_s": 2
+    },
+    {
+      "t": 5.1,
+      "type": "tap",
       "key": "chat-option-once-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
     },
     {
-      "t": 5.6,
+      "t": 6.1,
       "type": "tap",
-      "key": "tab-overview"
+      "key": "panel-tabs-after",
+      "wait_s": 2
+    },
+    {
+      "t": 6.6,
+      "type": "tap",
+      "key": "listed-tab-attention",
+      "wait_s": 2
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"tab-overview\" and .itemSelected)",
+    "any(.elements[]; .key == \"tab-attention\" and .itemSelected)",
     "any(.elements[]; .text == \"Closed elsewhere. Your answer was not sent.\")",
     "[.elements[] | select(.text == \"Only the first\")] | length == 1",
     "all(.elements[]; (.key // \"\") | startswith(\"chat-option-once-\") | not)"

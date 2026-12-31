@@ -248,22 +248,22 @@
       {
         "from": 0.8,
         "to": 1.6,
-        "keys": ["attention-list-toggle", "attention-head", "attention-title"]
+        "keys": ["attention-list-toggle", "attention-qbar"]
       },
       {
         "from": 1.6,
         "to": 2.3,
-        "keys": ["attention-list-toggle", "attention-head", "attention-title"]
+        "keys": ["attention-list-toggle", "attention-qbar"]
       },
       {
         "from": 2.3,
         "to": 3.0,
-        "keys": ["attention-list-toggle", "attention-head", "attention-title"]
+        "keys": ["attention-list-toggle", "attention-qbar"]
       },
       {
         "from": 3.6,
         "to": 4.3,
-        "keys": ["attention-list-toggle", "attention-head", "attention-title"]
+        "keys": ["attention-list-toggle", "attention-qbar"]
       },
       {
         "from": 5.3,
@@ -272,8 +272,7 @@
           "attention-list",
           "ask-att_000000000003FixtureFixture",
           "ask-att_000000000002FixtureFixture",
-          "attention-head",
-          "attention-title"
+          "attention-qbar"
         ]
       },
       {
@@ -283,8 +282,7 @@
           "attention-list",
           "ask-att_000000000003FixtureFixture",
           "ask-att_000000000002FixtureFixture",
-          "attention-head",
-          "attention-title"
+          "attention-qbar"
         ]
       },
       {
@@ -294,8 +292,7 @@
           "attention-list",
           "ask-att_000000000003FixtureFixture",
           "ask-att_000000000002FixtureFixture",
-          "attention-head",
-          "attention-title"
+          "attention-qbar"
         ]
       },
       {
@@ -305,8 +302,7 @@
           "attention-list",
           "ask-att_000000000003FixtureFixture",
           "ask-att_000000000002FixtureFixture",
-          "attention-head",
-          "attention-title"
+          "attention-qbar"
         ]
       }
     ]

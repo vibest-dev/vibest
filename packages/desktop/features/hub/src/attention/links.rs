@@ -6,10 +6,9 @@ use rune_kit::Kit;
 use vibest_client::prose_files::scope_attention;
 use vibest_client::store::{AskKey, STORE};
 use vibest_kernel::App;
-use vibest_state::attention::one_line;
 use vibest_state::attention_links::{
     AttentionLink, AttentionLinkAction, AttentionLinkKind, attention_link, attention_link_action, attention_links,
-    plain_preview, raw_link_href,
+    raw_link_href,
 };
 use vibest_state::focus::Waiting;
 use vibest_state::markdown_files::Scope;
@@ -157,23 +156,6 @@ pub(crate) fn question_texts(app: &App, waiting: &Waiting) -> Vec<String> {
 pub(crate) fn in_place_links(app: &App, waiting: &Waiting) -> Vec<AttentionLink> {
     let texts = question_texts(app, waiting);
     attention_links(texts.iter().map(String::as_str))
-}
-
-/// First plain words of the question's body text, shown in the folded floating card bar.
-pub(crate) fn first_words(app: &App, waiting: &Waiting) -> String {
-    let key = waiting_key(waiting);
-    match waiting {
-        Waiting::Item(ask) => {
-            let texts = question_texts(app, waiting);
-            let first = texts.iter().map(|t| plain_preview(t, 200)).find(|t| !t.is_empty());
-            first.unwrap_or_else(|| one_line(ask.ask.info.summary.as_str()))
-        }
-        Waiting::Agent { session, .. } => {
-            let asked = agent::asked_by_agent(app, session);
-            let before = app[&ATTENTION].known.get(&key).and_then(|k| k.asked());
-            one_line(before.unwrap_or(asked.line.as_str()))
-        }
-    }
 }
 
 /// Display name for a link: enriches known pull requests with their title (`#218 New token format`).

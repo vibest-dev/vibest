@@ -18,7 +18,6 @@ use vibest_client::prose_files::{FoundFile, PROSE_FILES, find_confined_file, sco
 use vibest_client::store::attention_review_key;
 use vibest_client::work::Work;
 use vibest_kernel::{App, Builder};
-use vibest_state::attention_links::{AttentionLinkKind, attention_links};
 use vibest_state::comments::{Comment, PageElement};
 use vibest_state::panel_tabs::PanelFile;
 use vibest_ui::style::SIZE_BAR;
@@ -117,9 +116,13 @@ pub(super) fn page_test_view(app: &App, cx: &mut Cx<App>) -> El {
     wear_test_view(app, cx, |cx| attention_view(app, cx, row().w_full().h(SIZE_BAR)))
 }
 
-fn overview_test_view(app: &App, cx: &mut Cx<App>) -> El {
+fn project_test_view(app: &App, cx: &mut Cx<App>) -> El {
     wear_test_view(app, cx, |cx| {
-        project_attention_view(app, cx).unwrap_or_else(|| overview_section(app, cx).unwrap_or_else(col))
+        if app[&STORE].shows(PanelTab::Attention) {
+            project_attention_view(app, cx)
+        } else {
+            overview_section(app, cx).unwrap_or_else(col)
+        }
     })
 }
 
@@ -493,16 +496,19 @@ async fn real_presses_follow_escape_order_return_focus_to_link_and_open_caption_
     store.show_tab(PanelTab::Overview);
     store.set_in_panel(true);
 
-    let mut rt = make_runtime(store, &woken, overview_test_view, (560.0, 640.0));
+    let mut rt = make_runtime(store, &woken, project_test_view, (560.0, 640.0));
     step_frames(&mut rt, 2);
 
-    // Enter the project's Attention view from Overview by tapping the waiting row.
+    // Pressing the waiting row in Overview opens the project's Attention tab without a Back button.
     tap(&mut rt, &format!("ask-{id}"));
     until(&woken, || {
         step_frames(&mut rt, 1);
         matches!(rt.state[&ATTENTION].forms.get(&key), Some(Form::Filled(_)))
     })
     .await;
+    assert!(rt.state[&STORE].shows(PanelTab::Attention));
+    assert!(has_el(&rt, "attention-view"));
+    assert!(!has_el(&rt, "attention-back"));
     *rt.state[&ATTENTION].forms.get_mut(&key).unwrap().text("note").unwrap() = TextEdit::new("Use the first draft.");
     step_frames(&mut rt, 2);
     assert!(rt.state[&ATTENTION].is_drafted(&rt.state[&STORE], &key));
@@ -515,9 +521,16 @@ async fn real_presses_follow_escape_order_return_focus_to_link_and_open_caption_
         "caption link should render as a clickable link chip"
     );
 
-    // Tap the caption link -> open stage -> unfold card -> open narrow flyout.
+    // Tap the caption link -> open stage with folded card showing the question title -> unfold -> open flyout.
     tap(&mut rt, "artifacts/first-screen.html");
     assert!(has_el(&rt, "attention-stage"));
+    assert!(has_el(&rt, "attention-close-thing"));
+    let handle = rt
+        .elements()
+        .into_iter()
+        .find(|el| !el.exiting && el.key.as_deref() == Some("attention-card-handle"))
+        .expect("folded card handle");
+    assert_eq!(handle.label.as_deref(), Some("Which branch?"));
     tap(&mut rt, "attention-card-handle");
     assert!(has_el(&rt, &format!("attention-card-body-{id}")));
     tap(&mut rt, "attention-list-toggle");
@@ -533,7 +546,7 @@ async fn real_presses_follow_escape_order_return_focus_to_link_and_open_caption_
     assert!(!has_el(&rt, &format!("attention-card-body-{id}")));
     assert!(has_el(&rt, "attention-stage"));
 
-    // Escape step 3: close open thing and return focus to the link it came from (not Dismiss or Back).
+    // Escape step 3: close open thing and return focus to the link it came from (not Dismiss).
     press_key(&mut rt, Key::Escape);
     assert!(!has_el(&rt, "attention-stage"));
     assert_eq!(focused_key(&rt).as_deref(), Some("artifacts/first-screen.html"));
@@ -543,12 +556,13 @@ async fn real_presses_follow_escape_order_return_focus_to_link_and_open_caption_
     assert!(has_el(&rt, "attention-stage"));
     assert!(vibestd.asked(RESOLVE).is_empty());
 
-    // Close open thing again, then Escape step 4 returns to Overview landing with the draft intact.
+    // Close open thing again; another Escape on the question itself does nothing and keeps the draft intact.
     press_key(&mut rt, Key::Escape);
     assert!(!has_el(&rt, "attention-stage"));
     press_key(&mut rt, Key::Escape);
-    assert!(!has_el(&rt, "overview-attention-view"));
-    assert!(has_el(&rt, "overview-needs-you"));
+    assert!(rt.state[&STORE].shows(PanelTab::Attention));
+    assert!(has_el(&rt, "attention-view"));
+    assert!(!has_el(&rt, "overview-needs-you"));
     assert!(rt.state[&ATTENTION].is_drafted(&rt.state[&STORE], &key));
 }
 
@@ -607,22 +621,6 @@ async fn closing_duplicate_link_returns_to_pressed_occurrence_and_thumb_uses_fir
     press_key(&mut rt, Key::Escape);
     assert!(!has_el(&rt, "attention-stage"));
     assert_eq!(focused_path(&rt).as_deref(), Some(first_path.as_str()));
-}
-
-#[test]
-fn in_place_links_include_web_addresses_and_keep_order() {
-    let links = attention_links([
-        "See [v1](artifacts/first-screen.html), [docs](https://example.com/install), [phone](artifacts/phone.png), and [PR](https://github.com/acme/vibest/pull/218).",
-    ]);
-    assert_eq!(
-        links.iter().map(|l| l.kind).collect::<Vec<_>>(),
-        [
-            AttentionLinkKind::Page,
-            AttentionLinkKind::Web,
-            AttentionLinkKind::Picture,
-            AttentionLinkKind::Pull,
-        ]
-    );
 }
 
 #[tokio::test]

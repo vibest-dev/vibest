@@ -30,8 +30,8 @@
   "expect": [
     "any(.elements[]; .key == \"context-folder\")",
     "all(.elements[]; .key != \"context-branch\")",
-    "any(.elements[]; .key == \"panel-add-item2\")",
-    "all(.elements[]; .key != \"panel-add-item3\")",
+    "any(.elements[]; .key == \"panel-add-item3\")",
+    "all(.elements[]; .key != \"panel-add-item4\")",
     "all(.elements[]; .text != \"Changes\" and .text != \"PRs\")"
   ]
 }

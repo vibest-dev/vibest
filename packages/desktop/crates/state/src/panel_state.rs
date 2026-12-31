@@ -476,6 +476,9 @@ impl PanelState {
         }
         if let PanelItem::Tab(tab) = item {
             self.lists.back(*tab);
+            if *tab == PanelTab::Attention {
+                self.open_question = None;
+            }
         }
         let Some(id) = self.layout.place_of(item).map(str::to_owned) else {
             return;

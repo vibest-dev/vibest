@@ -1,5 +1,5 @@
 //! Per-scope state, open-thing resolution, and viewer synchronization for Attention (shared by the Attention page and a
-//! project's Overview tab).
+//! project's `Attention` tab).
 
 use std::collections::HashMap;
 
@@ -32,7 +32,7 @@ pub(crate) const GRACE: f64 = 0.30;
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Place {
     Page,
-    Overview(ProjectKey),
+    Project(ProjectKey),
 }
 
 impl Place {
@@ -40,14 +40,14 @@ impl Place {
         if *store.page() == Page::Attention {
             return Some(Self::Page);
         }
-        let project = store.group().filter(|_| store.shows(PanelTab::Overview))?;
-        Some(Self::Overview(project.key.clone()))
+        let project = store.group().filter(|_| store.shows(PanelTab::Attention))?;
+        Some(Self::Project(project.key.clone()))
     }
 
     pub fn has(&self, waiting: &Waiting) -> bool {
         match self {
             Self::Page => true,
-            Self::Overview(project) => waiting.group().key == *project,
+            Self::Project(project) => waiting.group().key == *project,
         }
     }
 
@@ -158,11 +158,9 @@ pub(crate) struct RevealLink {
     pub mounted: bool,
 }
 
-/// State per scope (`Page::Attention` or one project's `Overview`).
+/// State per scope (`Page::Attention` or one project's `Attention` tab).
 pub(crate) struct ScopeState {
     pub selected: Option<AskKey>,
-    /// Inside a project: true when showing the Attention view, false when showing Overview's landing page.
-    pub inside: bool,
     pub open: Option<OpenThing>,
     pub comments_list_open: bool,
     /// Link to focus and reveal after an open thing closes and `reading::remember` restores scroll on mount.
@@ -179,7 +177,6 @@ impl Default for ScopeState {
     fn default() -> Self {
         Self {
             selected: None,
-            inside: false,
             open: None,
             comments_list_open: false,
             reveal_link: None,
@@ -465,7 +462,7 @@ pub(crate) fn sync_viewers(app: &mut App) -> bool {
             file: nav_file,
         }) => {
             let mut matched_link = super::comments::record_navigated_page(app, &nav_ask, &nav_file);
-            let active_place = app[&ATTENTION].active_place(&app[&STORE]);
+            let active_place = Place::on_screen(&app[&STORE]);
             if matched_link.is_none()
                 && let Some(place) = active_place.as_ref()
                 && let (_, Some(waiting)) = app[&ATTENTION].listed(place, &app[&STORE])
@@ -503,7 +500,7 @@ pub(crate) fn sync_viewers(app: &mut App) -> bool {
             url: nav_url,
         }) => {
             let mut matched_link = super::comments::record_navigated_web_page(app, &nav_ask, &nav_url);
-            let active_place = app[&ATTENTION].active_place(&app[&STORE]);
+            let active_place = Place::on_screen(&app[&STORE]);
             if let Some(place) = active_place.as_ref()
                 && let (_, Some(waiting)) = app[&ATTENTION].listed(place, &app[&STORE])
                 && waiting_key(&waiting) == nav_ask
@@ -543,9 +540,6 @@ pub(crate) fn sync_viewers(app: &mut App) -> bool {
         let Some(place) = Place::on_screen(store) else {
             return changed | clear_viewers(app, viewers);
         };
-        if matches!(place, Place::Overview(_)) && !app[&ATTENTION].scopes.get(&place).is_some_and(|s| s.inside) {
-            return changed | clear_viewers(app, viewers);
-        }
         let (_, shown) = app[&ATTENTION].listed(&place, store);
         let open = app[&ATTENTION]
             .scopes

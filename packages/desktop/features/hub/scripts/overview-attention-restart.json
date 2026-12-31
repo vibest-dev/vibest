@@ -94,7 +94,7 @@
   ],
   "restart": [],
   "expect": [
-    "any(.elements[]; .key == \"tab-overview\" and .itemSelected)",
+    "any(.elements[]; .key == \"tab-attention\" and .itemSelected)",
     "any(.elements[]; .key == \"question-body-att_000000000002FixtureFixture\")",
     "any(.elements[]; .key == \"att-att_000000000002FixtureFixture-live\")",
     "all(.elements[]; .key != \"question-pane\")"
