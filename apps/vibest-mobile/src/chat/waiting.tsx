@@ -1,18 +1,17 @@
-import { type Waiting as WaitingItem, waitingShown, waitingText, waitsFrom } from "@vibest/app-api/messages"
-import { count } from "@vibest/app-api/rows"
-import { useState } from "react"
+import { type Waiting as WaitingItem, waitingText, waitsFrom } from "@vibest/app-api/messages"
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
 
 import { Icon, ICONS } from "../icon.tsx"
-import { space, useTheme } from "../theme.ts"
+import { radius, space, useTheme } from "../theme.ts"
 import { Button, Txt } from "../ui.tsx"
 import { LARGE_TYPE } from "./card.tsx"
-import { Fold } from "./step.tsx"
 import { Surface } from "./surface.tsx"
 
 const PART = 0.3
 
 const FIVE_ROWS = 5 * 63
+
+const POPOVER_MAX_WIDTH = 480
 
 const UNDELIVERED = "Edit the message that was not delivered"
 
@@ -95,33 +94,56 @@ function Rows({
   )
 }
 
-export function Waiting({ messages, ...actions }: WaitingActions & { messages: readonly WaitingItem[] }) {
+export function WaitingPopover({ messages, ...actions }: WaitingActions & { messages: readonly WaitingItem[] }) {
+  const theme = useTheme()
   const { height, fontScale } = useWindowDimensions()
-  const [open, setOpen] = useState(false)
-  const { mine, others } = waitingShown(messages)
-  const title = `${count(others.length, "message")} waiting`
+
+  if (messages.length === 0) return null
+
+  return (
+    <View
+      accessibilityLabel="Waiting messages"
+      style={[
+        styles.popover,
+        {
+          backgroundColor: theme.raised,
+          borderColor: theme.separator,
+        },
+      ]}
+      testID="waiting-popover"
+    >
+      <Rows messages={messages} tallest={Math.min(height * PART, FIVE_ROWS * fontScale)} {...actions} />
+    </View>
+  )
+}
+
+export function Waiting({ messages, ...actions }: WaitingActions & { messages: readonly WaitingItem[] }) {
+  const { height } = useWindowDimensions()
 
   if (messages.length === 0) return null
 
   return (
     <Surface shrinks>
-      {others.length === 0 ? null : (
-        <View style={styles.line}>
-          <Fold icon={ICONS.waiting} label={title} onPress={() => setOpen(!open)} open={open}>
-            {title}
-          </Fold>
-        </View>
-      )}
-      {others.length > 0 && open ? (
-        <Rows messages={others} tallest={Math.min(height * PART, FIVE_ROWS * fontScale)} {...actions} />
-      ) : null}
-      {mine.length === 0 ? null : <Rows messages={mine} tallest={height * PART} {...actions} />}
+      <Rows messages={messages} tallest={height * PART} {...actions} />
     </Surface>
   )
 }
 
 const styles = StyleSheet.create({
-  line: { paddingHorizontal: space.lg, paddingVertical: 2 },
+  popover: {
+    position: "absolute",
+    bottom: "100%",
+    left: 0,
+    right: 0,
+    maxWidth: POPOVER_MAX_WIDTH,
+    marginBottom: space.sm,
+    zIndex: 20,
+    borderRadius: radius.group,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+    boxShadow: "0 6px 20px rgba(0,0,0,0.14)",
+  },
   message: { gap: space.xs, paddingLeft: space.lg, paddingRight: space.md, paddingVertical: 10 },
   across: { flexDirection: "row", alignItems: "center" },
   actions: { flexDirection: "row", alignItems: "center", gap: space.xs },

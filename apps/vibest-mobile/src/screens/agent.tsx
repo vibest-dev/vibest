@@ -5,6 +5,7 @@ import { CHAT_SINCE } from "@vibest/app-api/connection-problem"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { useConversation } from "@vibest/app-api/conversation"
 import { RETRY_MS } from "@vibest/app-api/live"
+import { waitingShown } from "@vibest/app-api/messages"
 import { cardOf, useDisconnected } from "@vibest/app-api/project-data"
 import { sessionKey } from "@vibest/app-api/queries"
 import { useMarkSeen } from "@vibest/app-api/seen"
@@ -12,7 +13,15 @@ import { sessionKey as sessionRefKey, shownStatus, statusLabel, type VibestSessi
 import { useNavigation } from "expo-router"
 import { useHeaderHeight, useIsFocused } from "expo-router/react-navigation"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AccessibilityInfo, StyleSheet, useWindowDimensions, View } from "react-native"
+import {
+  AccessibilityInfo,
+  BackHandler,
+  Platform,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native"
 import { KeyboardStickyView, useKeyboardState } from "react-native-keyboard-controller"
 import { useSharedValue } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -102,6 +111,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const dockHeight = useSharedValue(FIRST_HEIGHT)
   const [above, setAbove] = useState(false)
   const [about, setAbout] = useState(false)
+  const [waitingOpen, setWaitingOpen] = useState(false)
   const [shown, setShown] = useState<Shown | null>(null)
   const status = agent.status === "unknown" && session.state === "running" ? "working" : agent.status
   const appOpen = useAppOpen()
@@ -158,9 +168,41 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
 
   const { say } = chat
   const asked = useAsked(conversation, chat.draft.text !== "")
+  const hasWaitingOthers = !asked.open && waitingShown(conversation.waiting).others.length > 0
+  const waitingPopoverOpen = waitingOpen && hasWaitingOthers
   const [leftAt, setLeftAt] = useState(newest)
 
+  if (waitingOpen && !hasWaitingOthers) setWaitingOpen(false)
+
   if (!above && leftAt !== newest) setLeftAt(newest)
+
+  useEffect(() => {
+    if (!waitingPopoverOpen) return
+
+    if (Platform.OS === "android") {
+      const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+        setWaitingOpen(false)
+
+        return true
+      })
+
+      return () => subscription.remove()
+    }
+
+    if (Platform.OS === "web") {
+      const onKey = (event: KeyboardEvent) => {
+        if (event.key !== "Escape") return
+        event.preventDefault()
+        setWaitingOpen(false)
+      }
+
+      window.addEventListener("keydown", onKey)
+
+      return () => window.removeEventListener("keydown", onKey)
+    }
+
+    return undefined
+  }, [waitingPopoverOpen])
 
   useMarkSeen(session, useAfter(SLIDES_IN) && watched)
 
@@ -267,9 +309,12 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
         chat={chat}
         connected={connected}
         conversation={conversation}
+        onCloseWaiting={() => setWaitingOpen(false)}
         onDetails={() => setAbout(true)}
         onSent={toEnd}
         onStop={stop}
+        onToggleWaiting={() => setWaitingOpen((current) => !current)}
+        waitingOpen={waitingPopoverOpen}
       >
         {asks}
       </Dock>
@@ -290,12 +335,20 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
             { height: top + StyleSheet.hairlineWidth, backgroundColor: theme.bar, borderBottomColor: theme.separator },
           ]}
         />
+        {waitingPopoverOpen ? (
+          <Pressable
+            accessibilityLabel="Close waiting messages"
+            onPress={() => setWaitingOpen(false)}
+            style={StyleSheet.absoluteFill}
+            testID="waiting-backdrop"
+          />
+        ) : null}
         <KeyboardStickyView
           offset={{ closed: 0, opened: underKeyboard }}
           pointerEvents="box-none"
           style={styles.sticky}
         >
-          {above && !asked.open ? <ToEnd fresh={leftAt !== newest} onPress={toEnd} /> : null}
+          {above && !asked.open && !waitingPopoverOpen ? <ToEnd fresh={leftAt !== newest} onPress={toEnd} /> : null}
           {IOS ? (
             <View
               pointerEvents="none"

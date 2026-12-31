@@ -107,7 +107,12 @@ describe("the conversation of an agent", () => {
     const user = userEvent.setup()
 
     open(DEMO.release)
-    await user.click(await button("2 helpers, 1 working, Read each change before it goes in, 3 of 5"))
+
+    const agents = await button("2 helpers · 1 working")
+    const todo = await button("Read each change before it goes in · 3 of 5")
+
+    expect(agents.compareDocumentPosition(todo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await user.click(agents)
     expect(await screen.findByText("Write the notes")).toBeTruthy()
     expect(screen.getByText("Its helpers")).toBeTruthy()
     expect(screen.getAllByRole("button", { name: "Live state" })).toHaveLength(1)

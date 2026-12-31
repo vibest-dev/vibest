@@ -15,6 +15,7 @@ export const isMain = (sessions: readonly VibestSession[], { session, parent }: 
   !sessions.some((each) => each.session.sessionId === parent && each.session.environmentId === session.environmentId)
 
 export interface HelpersAtWork {
+  readonly total: number
   readonly all: string
   readonly working: string | null
   readonly needs: string | null
@@ -28,6 +29,7 @@ export const helpersAtWork = (helpers: readonly VibestSession[]): HelpersAtWork 
   if (working + needs === 0) return null
 
   return {
+    total: helpers.length,
     all: count(helpers.length, "helper"),
     working: working === 0 ? null : `${working} working`,
     needs: needs === 0 ? null : count(needs, "needs you", "need you"),

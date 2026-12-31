@@ -105,14 +105,17 @@ The field takes text, photos and files, and `/` lists the commands of the harnes
 and opens to be zoomed before it is sent, also in New agent. Text that was not sent is there again
 after the app was closed. One button sends, and stops the agent while the field is empty; what waited then comes back
 into the field. What the person wrote for an agent that works waits above the field, the last three messages: each can
-be taken back to change it, or sent now into the running turn. All others that wait are one line (_18 messages
-waiting_), which opens a list of five rows. One that could not be sent is in the field again. Below the text stand the
-model with its effort, which open a sheet to change them when another choice exists, and a ring that shows how full the
-context is once above 0 %, opening the sheet with the exact percentage and token counts.
+be taken back to change it, or sent now into the running turn. All others that wait are a pill in the row above them
+(_18 messages waiting_), which opens a floating list of at most five rows above the pill without moving the conversation
+or the field; Escape, Back or a tap elsewhere closes it. One that could not be sent is in the field again. Below the text
+stand the model with its effort, which open a sheet to change them when another choice exists, and a ring that shows how
+full the context is once above 0 %, opening the sheet with the exact percentage and token counts.
 
-While helpers of a main agent work or need somebody, or one of its to-dos is open, a line over the field says so: _3
-helpers · 2 working · 1 needs you_, and _Run the tests · 2 of 5_. It opens the details with both lists. A question of the
-agent itself takes its place.
+While helpers of a main agent work or need somebody, one of its to-dos is open, or messages from others wait, one row of
+pills stands over the field in that order: helpers (_3 helpers · 2 working · 1 needs you_), the to-do (_Run the tests ·
+2 of 5_), and waiting messages (_18 messages waiting_). Helpers and the to-do open the details with both lists; a
+question of the agent itself takes their place. When the row is too narrow for all of them, the name of the to-do is cut
+first, then helpers shorten to their number and messages to theirs, keeping the icons, numbers and _2 of 5_ on one row.
 
 The field stays above the keyboard. Everything has a label for VoiceOver and TalkBack, follows the text size of the phone
 and has a light and a dark look. The demo shows each of these states without an environment.
