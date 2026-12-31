@@ -2,7 +2,9 @@ import { screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { Api } from "@vibest/app-api/api"
 import { DEMO, DEMO_MACHINE } from "@vibest/app-api/demo"
+import { Environment } from "@vibest/schema/environment"
 import type { InboxItem } from "@vibest/schema/inbox-item"
+import { Session } from "@vibest/schema/session"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { AgentScreen } from "../src/screens/agent.tsx"
@@ -30,7 +32,13 @@ const otherWait = (id: number, title: string, text: string): InboxItem.Info => (
   type: "user",
   payload: { text, files: [] },
   delivery: "queue",
-  sender: { type: "session", environmentId: DEMO_MACHINE, sessionId: DEMO.runner, agent: "reviewer", title },
+  sender: {
+    type: "session",
+    environmentId: Environment.Id.make(DEMO_MACHINE),
+    sessionId: Session.Id.make(DEMO.runner),
+    agent: "reviewer",
+    title,
+  },
   time: { created: 1 },
 })
 
@@ -76,6 +84,33 @@ describe("the row of pills over the chat field", () => {
     expect(await screen.findByTestId("waiting-popover")).toBeTruthy()
     await user.click(screen.getByTestId("waiting-backdrop"))
     await waitFor(() => expect(screen.queryByTestId("waiting-popover")).toBeNull())
+  })
+
+  it("closes the floating list when About opens and does not reopen when messages return", async () => {
+    const user = userEvent.setup()
+    let items: InboxItem.Info[] = [otherWait(2, "Reviewer", "The release notes are ready.")]
+
+    const app = showAgent(DEMO.release, { inbox: async () => items })
+
+    await user.click(await button("1 message waiting"))
+    expect(await screen.findByTestId("waiting-popover")).toBeTruthy()
+
+    await user.click(await button("2 helpers · 1 working"))
+    await waitFor(() => expect(screen.queryByTestId("waiting-popover")).toBeNull())
+    expect(await screen.findByText("Its helpers")).toBeTruthy()
+    await user.click(await button("Close"))
+
+    await user.click(await button("1 message waiting"))
+    expect(await screen.findByTestId("waiting-popover")).toBeTruthy()
+
+    items = []
+    app.push(DEMO_MACHINE, { type: "session.message.updated", data: { sessionId: DEMO.release } })
+    await waitFor(() => expect(screen.queryByTestId("waiting-popover")).toBeNull(), { timeout: 10_000 })
+
+    items = [otherWait(3, "Live state", "A new report arrived.")]
+    app.push(DEMO_MACHINE, { type: "session.message.updated", data: { sessionId: DEMO.release } })
+    await screen.findByRole("button", { name: "1 message waiting" }, { timeout: 10_000 })
+    expect(screen.queryByTestId("waiting-popover")).toBeNull()
   })
 
   it("opens the details sheet from the to-do pill too", async () => {

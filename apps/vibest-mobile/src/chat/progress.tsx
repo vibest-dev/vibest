@@ -7,9 +7,8 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-na
 
 import { Icon, type IconName, ICONS } from "../icon.tsx"
 import { IOS } from "../platform.ts"
-import { radius, READABLE_WIDTH, space, useTheme } from "../theme.ts"
+import { radius, space, useTheme } from "../theme.ts"
 import { tap, Txt } from "../ui.tsx"
-import { useWide } from "../wide.ts"
 
 const PILL_PADDING_X = 14
 
@@ -17,63 +16,71 @@ const PILL_ICON = 14
 
 const PILL_GAP = 6
 
-const PILL_CHROME = PILL_PADDING_X * 2 + PILL_ICON + PILL_GAP
-
-const CHAR_WIDTH = 7.6
-
-const ELLIPSIS_WIDTH = 12
-
 const HIT_SLOP = { top: 6, bottom: 6 } as const
 
-export type TodoFit = "full" | "cut" | "bare"
+export const MIN_TODO_NAME = 16
+
+export interface PillPresence {
+  readonly agents: boolean
+  readonly todo: boolean
+  readonly messages: boolean
+}
+
+export interface PillMeasure {
+  readonly row: number
+  readonly agentsFull?: number
+  readonly agentsShort?: number
+  readonly todoPill?: number
+  readonly todoName?: number
+  readonly todoBare?: number
+  readonly messagesFull?: number
+  readonly messagesShort?: number
+}
 
 export interface PillFit {
   readonly agentsShort: boolean
-  readonly todo: TodoFit
+  readonly todoBare: boolean
   readonly messagesShort: boolean
+  readonly tight: boolean
 }
 
-export interface PillWidths {
-  readonly full: number
-  readonly short: number
-}
+export function fitPills(has: PillPresence, m: PillMeasure): PillFit {
+  if (m.row <= 0) return { agentsShort: false, todoBare: false, messagesShort: false, tight: false }
 
-export interface TodoPillWidths {
-  readonly full: number
-  readonly minName: number
-  readonly bare: number
-}
+  const present = Number(has.agents) + Number(has.todo) + Number(has.messages)
+  const budget = Math.max(0, m.row - Math.max(0, present - 1) * space.sm)
+  const aFull = has.agents ? (m.agentsFull ?? 0) : 0
+  const aShort = has.agents ? (m.agentsShort ?? 0) : 0
+  const tBare = has.todo ? (m.todoBare ?? 0) : 0
+  const mFull = has.messages ? (m.messagesFull ?? 0) : 0
+  const mShort = has.messages ? (m.messagesShort ?? 0) : 0
 
-export function fitPills(
-  width: number,
-  agents: PillWidths | null,
-  todo: TodoPillWidths | null,
-  messages: PillWidths | null,
-): PillFit {
-  const present = Number(agents !== null) + Number(todo !== null) + Number(messages !== null)
-  const budget = Math.max(0, width - Math.max(0, present - 1) * space.sm)
-  const aFull = agents?.full ?? 0
-  const aShort = agents?.short ?? 0
-  const tFull = todo?.full ?? 0
-  const tMinName = todo?.minName ?? 0
-  const tBare = todo?.bare ?? 0
-  const mFull = messages?.full ?? 0
+  const namedTodoFits =
+    !has.todo ||
+    ((m.todoName === undefined || m.todoName >= MIN_TODO_NAME) &&
+      (m.todoPill === undefined || aFull + m.todoPill + mFull <= budget + 0.5))
 
-  if (aFull + tFull + mFull <= budget) return { agentsShort: false, todo: "full", messagesShort: false }
+  if (aFull + mFull <= budget + 0.5 && namedTodoFits)
+    return { agentsShort: false, todoBare: false, messagesShort: false, tight: false }
 
-  if (todo !== null && aFull + tBare + mFull <= budget) {
-    const room = budget - aFull - mFull
+  if (has.todo && aFull + tBare + mFull <= budget + 0.5)
+    return { agentsShort: false, todoBare: true, messagesShort: false, tight: false }
 
-    return { agentsShort: false, todo: room >= tMinName ? "cut" : "bare", messagesShort: false }
+  if (has.agents && aShort + tBare + mFull <= budget + 0.5)
+    return { agentsShort: true, todoBare: true, messagesShort: false, tight: false }
+
+  const allShortMeasured =
+    (!has.agents || m.agentsShort !== undefined) &&
+    (!has.todo || m.todoBare !== undefined) &&
+    (!has.messages || m.messagesShort !== undefined)
+
+  return {
+    agentsShort: has.agents,
+    todoBare: has.todo,
+    messagesShort: has.messages,
+    tight: allShortMeasured && aShort + tBare + mShort > budget + 0.5,
   }
-
-  if (agents !== null && aShort + tBare + mFull <= budget)
-    return { agentsShort: true, todo: "bare", messagesShort: false }
-
-  return { agentsShort: agents !== null, todo: "bare", messagesShort: messages !== null }
 }
-
-const estimate = (words: string, fontScale: number) => Math.ceil(words.length * CHAR_WIDTH * fontScale)
 
 function Pill({
   icon,
@@ -81,7 +88,9 @@ function Pill({
   hint,
   expanded,
   onPress,
+  onWidth,
   shrink = false,
+  tight = false,
   testID,
   children,
 }: {
@@ -90,7 +99,9 @@ function Pill({
   hint?: string
   expanded?: boolean
   onPress: () => void
+  onWidth?: (width: number) => void
   shrink?: boolean
+  tight?: boolean
   testID?: string
   children: ReactNode
 }) {
@@ -104,12 +115,20 @@ function Pill({
       accessibilityState={expanded === undefined ? undefined : { expanded }}
       android_ripple={{ color: theme.pressed }}
       hitSlop={HIT_SLOP}
+      onLayout={
+        onWidth === undefined
+          ? undefined
+          : ({ nativeEvent }) => {
+              if (nativeEvent.layout.width > 0) onWidth(nativeEvent.layout.width)
+            }
+      }
       onPress={() => {
         tap()
         onPress()
       }}
       style={({ pressed }) => [
         styles.pill,
+        tight ? styles.pillTight : null,
         shrink ? styles.shrink : null,
         {
           backgroundColor: theme.raised,
@@ -119,7 +138,9 @@ function Pill({
       ]}
       testID={testID}
     >
-      <Icon color={theme.foreground} name={icon} size={PILL_ICON} />
+      <View style={styles.keep}>
+        <Icon color={theme.foreground} name={icon} size={PILL_ICON} />
+      </View>
       {children}
     </Pressable>
   )
@@ -133,6 +154,7 @@ export function Progress({
   waitingOpen,
   onDetails,
   onToggleWaiting,
+  onAnchorY,
   popover,
 }: {
   agent: VibestSession
@@ -142,63 +164,84 @@ export function Progress({
   waitingOpen: boolean
   onDetails: () => void
   onToggleWaiting: () => void
+  onAnchorY?: (y: number) => void
   popover?: ReactNode
 }) {
   const theme = useTheme()
-  const window = useWindowDimensions()
-  const wide = useWide()
+  const { fontScale } = useWindowDimensions()
   const sessions = useLive((state) => state.sessions)
-  const [measured, setMeasured] = useState<number>()
   const main = showProgress && isMain(sessions, agent)
   const helpers = main ? helpersAtWork(helpersOf(sessions, agent)) : null
   const activeTodo = main ? todo : null
   const hasWaiting = waitingCount > 0
 
-  if (helpers === null && activeTodo === null && !hasWaiting) return null
-
-  const scale = window.fontScale
-  const width = measured ?? Math.min(wide?.page ?? window.width, READABLE_WIDTH) - 2 * space.md
   const agentsBase = helpers === null ? "" : [helpers.all, helpers.working].filter(Boolean).join(" · ")
   const agentsFull = helpers === null ? "" : [agentsBase, helpers.needs].filter(Boolean).join(" · ")
   const agentsShort = helpers === null ? "" : String(helpers.total)
 
-  const agentsWidths: PillWidths | null =
-    helpers === null
-      ? null
-      : { full: PILL_CHROME + estimate(agentsFull, scale), short: PILL_CHROME + estimate(agentsShort, scale) }
-
   const dotPlace = activeTodo === null ? "" : ` · ${activeTodo.done}`
+  const shownTodoWords = activeTodo === null ? "" : activeTodo.words.replace(/\s+/g, " ").trim()
   const todoFull = activeTodo === null ? "" : `${activeTodo.words}${dotPlace}`
-
-  const todoWidths: TodoPillWidths | null =
-    activeTodo === null
-      ? null
-      : {
-          full: PILL_CHROME + estimate(todoFull, scale),
-          minName:
-            PILL_CHROME +
-            Math.min(Math.ceil(ELLIPSIS_WIDTH * scale), estimate(activeTodo.words, scale)) +
-            estimate(dotPlace, scale),
-          bare: PILL_CHROME + estimate(activeTodo.done, scale),
-        }
 
   const waitingFull = hasWaiting ? `${count(waitingCount, "message")} waiting` : ""
   const waitingShort = hasWaiting ? String(waitingCount) : ""
 
-  const waitingWidths: PillWidths | null = hasWaiting
-    ? { full: PILL_CHROME + estimate(waitingFull, scale), short: PILL_CHROME + estimate(waitingShort, scale) }
-    : null
+  const signature = `${fontScale}|${agentsFull}|${todoFull}|${waitingFull}`
 
-  const fitted = fitPills(width, agentsWidths, todoWidths, waitingWidths)
+  const [measure, setMeasure] = useState<{ signature: string; widths: PillMeasure }>({
+    signature,
+    widths: { row: 0 },
+  })
+
+  if (measure.signature !== signature) setMeasure({ signature, widths: { row: measure.widths.row } })
+
+  if (helpers === null && activeTodo === null && !hasWaiting) return null
+
+  const widths = measure.signature === signature ? measure.widths : { row: measure.widths.row }
+  const presence: PillPresence = { agents: helpers !== null, todo: activeTodo !== null, messages: hasWaiting }
+  const fitted = fitPills(presence, widths)
+
+  const record = (key: keyof PillMeasure, value: number) => {
+    setMeasure((current) => {
+      const base = current.signature === signature ? current.widths : { row: current.widths.row }
+      const prior = base[key]
+
+      if (prior !== undefined && Math.abs(prior - value) < 0.5) return current
+
+      return { signature, widths: { ...base, [key]: value } }
+    })
+  }
+
+  const onRowWidth = (nextRow: number) => {
+    if (nextRow <= 0) return
+    setMeasure((current) => {
+      const base = current.signature === signature ? current.widths : { row: 0 }
+
+      if (Math.abs(base.row - nextRow) < 0.5) return current
+
+      return {
+        signature,
+        widths: {
+          row: nextRow,
+          ...(base.agentsFull !== undefined && { agentsFull: base.agentsFull }),
+          ...(base.agentsShort !== undefined && { agentsShort: base.agentsShort }),
+          ...(base.todoBare !== undefined && { todoBare: base.todoBare }),
+          ...(base.messagesFull !== undefined && { messagesFull: base.messagesFull }),
+          ...(base.messagesShort !== undefined && { messagesShort: base.messagesShort }),
+        },
+      }
+    })
+  }
 
   return (
-    <View style={styles.anchor}>
+    <View
+      onLayout={onAnchorY === undefined ? undefined : ({ nativeEvent }) => onAnchorY(nativeEvent.layout.y)}
+      style={styles.anchor}
+    >
       {popover}
       <View
-        onLayout={({ nativeEvent }) => {
-          if (nativeEvent.layout.width > 0) setMeasured(nativeEvent.layout.width)
-        }}
-        style={styles.row}
+        onLayout={({ nativeEvent }) => onRowWidth(nativeEvent.layout.width)}
+        style={[styles.row, fitted.tight ? styles.rowTight : null]}
         testID="progress"
       >
         {helpers === null ? null : (
@@ -207,18 +250,20 @@ export function Progress({
             icon={ICONS.layers}
             label={agentsFull}
             onPress={onDetails}
+            onWidth={fitted.tight ? undefined : (w) => record(fitted.agentsShort ? "agentsShort" : "agentsFull", w)}
             testID="progress-agents"
+            tight={fitted.tight}
           >
             {fitted.agentsShort ? (
               <Txt
                 color={helpers.needs === null ? theme.foreground : theme.tones["needs-you"].text}
                 numberOfLines={1}
-                style={styles.label}
+                style={[styles.label, styles.keep]}
               >
                 {agentsShort}
               </Txt>
             ) : (
-              <Txt color={theme.foreground} numberOfLines={1} style={styles.label}>
+              <Txt color={theme.foreground} numberOfLines={1} style={[styles.label, styles.keep]}>
                 {agentsBase}
                 {helpers.needs === null ? null : (
                   <Text>
@@ -236,19 +281,28 @@ export function Progress({
             icon={ICONS.todos}
             label={todoFull}
             onPress={onDetails}
-            shrink={fitted.todo === "cut"}
+            onWidth={fitted.tight ? undefined : (w) => record(fitted.todoBare ? "todoBare" : "todoPill", w)}
+            shrink={!fitted.todoBare}
             testID="progress-todo"
+            tight={fitted.tight}
           >
-            {fitted.todo === "bare" ? (
-              <Txt color={theme.foreground} numberOfLines={1} style={styles.label}>
+            {fitted.todoBare ? (
+              <Txt color={theme.foreground} numberOfLines={1} style={[styles.label, styles.keep]}>
                 {activeTodo.done}
               </Txt>
             ) : (
               <View style={styles.todo}>
-                <Txt color={theme.foreground} numberOfLines={1} style={[styles.label, styles.current]}>
-                  {activeTodo.words}
+                <Txt
+                  color={theme.foreground}
+                  numberOfLines={1}
+                  onLayout={({ nativeEvent }) => {
+                    if (!fitted.tight) record("todoName", nativeEvent.layout.width)
+                  }}
+                  style={[styles.label, styles.current]}
+                >
+                  {shownTodoWords}
                 </Txt>
-                <Txt color={theme.foreground} numberOfLines={1} style={styles.label}>
+                <Txt color={theme.foreground} numberOfLines={1} style={[styles.label, styles.keep]}>
                   {dotPlace}
                 </Txt>
               </View>
@@ -261,9 +315,13 @@ export function Progress({
             icon={ICONS.chats}
             label={waitingFull}
             onPress={onToggleWaiting}
+            onWidth={
+              fitted.tight ? undefined : (w) => record(fitted.messagesShort ? "messagesShort" : "messagesFull", w)
+            }
             testID="progress-waiting"
+            tight={fitted.tight}
           >
-            <Txt color={theme.foreground} numberOfLines={1} style={styles.label}>
+            <Txt color={theme.foreground} numberOfLines={1} style={[styles.label, styles.keep]}>
               {fitted.messagesShort ? waitingShort : waitingFull}
             </Txt>
           </Pill>
@@ -282,6 +340,7 @@ const styles = StyleSheet.create({
     gap: space.sm,
     overflow: "hidden",
   },
+  rowTight: { gap: space.xs },
   pill: {
     flexDirection: "row",
     alignItems: "center",
@@ -294,7 +353,9 @@ const styles = StyleSheet.create({
     boxShadow: "0 1px 2px rgba(0,0,0,0.06)",
     flexShrink: 0,
   },
+  pillTight: { paddingHorizontal: space.sm },
   shrink: { flexShrink: 1, minWidth: 0 },
+  keep: { flexShrink: 0 },
   label: { fontSize: 14, lineHeight: 20, fontWeight: "500" },
   todo: { flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: 0 },
   current: { flexShrink: 1, minWidth: 0 },

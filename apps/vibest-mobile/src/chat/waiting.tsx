@@ -1,4 +1,5 @@
 import { type Waiting as WaitingItem, waitingText, waitsFrom } from "@vibest/app-api/messages"
+import { useState } from "react"
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native"
 
 import { Icon, ICONS } from "../icon.tsx"
@@ -9,11 +10,31 @@ import { Surface } from "./surface.tsx"
 
 const PART = 0.3
 
-const FIVE_ROWS = 5 * 63
+const IN_SIGHT = 5
+
+const FIVE_ROWS = IN_SIGHT * 63
+
+const MIN_POPOVER_HEIGHT = 63
 
 const POPOVER_MAX_WIDTH = 480
 
 const UNDELIVERED = "Edit the message that was not delivered"
+
+export function popoverRoom({
+  page,
+  top,
+  keyboard,
+  dock,
+  pillY,
+}: {
+  readonly page: number
+  readonly top: number
+  readonly keyboard: number
+  readonly dock: number
+  readonly pillY: number
+}): number {
+  return Math.max(MIN_POPOVER_HEIGHT, page - top - keyboard - dock + pillY - space.sm)
+}
 
 export interface WaitingActions {
   readonly disabled: boolean
@@ -78,14 +99,28 @@ function WaitingMessage({ message, disabled, onEdit, onNow }: WaitingActions & {
 function Rows({
   messages,
   tallest,
+  onRowHeight,
   ...actions
-}: WaitingActions & { messages: readonly WaitingItem[]; tallest: number }) {
+}: WaitingActions & {
+  messages: readonly WaitingItem[]
+  tallest: number
+  onRowHeight?: (id: number, height: number) => void
+}) {
   const theme = useTheme()
 
   return (
     <ScrollView keyboardShouldPersistTaps="handled" persistentScrollbar style={{ maxHeight: tallest }}>
       {messages.map((message, n) => (
-        <View key={message.id}>
+        <View
+          key={message.id}
+          onLayout={
+            onRowHeight === undefined || n >= IN_SIGHT
+              ? undefined
+              : ({ nativeEvent }) => {
+                  if (nativeEvent.layout.height > 0) onRowHeight(message.id, nativeEvent.layout.height)
+                }
+          }
+        >
           {n === 0 ? null : <View style={[styles.rule, { backgroundColor: theme.separator }]} />}
           <WaitingMessage message={message} {...actions} />
         </View>
@@ -94,11 +129,26 @@ function Rows({
   )
 }
 
-export function WaitingPopover({ messages, ...actions }: WaitingActions & { messages: readonly WaitingItem[] }) {
+export function WaitingPopover({
+  messages,
+  maxHeight,
+  ...actions
+}: WaitingActions & { messages: readonly WaitingItem[]; maxHeight: number }) {
   const theme = useTheme()
-  const { height, fontScale } = useWindowDimensions()
+  const { fontScale } = useWindowDimensions()
+  const [heights, setHeights] = useState<Readonly<Record<number, number>>>({})
 
   if (messages.length === 0) return null
+
+  const first = messages.slice(0, IN_SIGHT)
+  const measured = first.map((each) => heights[each.id])
+  const allMeasured = measured.every((each): each is number => each !== undefined)
+  const wanted = allMeasured ? Math.ceil(measured.reduce((sum, each) => sum + each, 0)) : FIVE_ROWS * fontScale
+  const tallest = Math.min(maxHeight, wanted)
+
+  const recordHeight = (id: number, rowHeight: number) => {
+    setHeights((current) => (current[id] === rowHeight ? current : { ...current, [id]: rowHeight }))
+  }
 
   return (
     <View
@@ -112,7 +162,7 @@ export function WaitingPopover({ messages, ...actions }: WaitingActions & { mess
       ]}
       testID="waiting-popover"
     >
-      <Rows messages={messages} tallest={Math.min(height * PART, FIVE_ROWS * fontScale)} {...actions} />
+      <Rows messages={messages} onRowHeight={recordHeight} tallest={tallest} {...actions} />
     </View>
   )
 }

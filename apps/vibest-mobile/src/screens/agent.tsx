@@ -37,6 +37,7 @@ import { type KeptModel, rememberedModel, rememberModel } from "../chat/models.t
 import { Spinner } from "../chat/spinner.tsx"
 import { ToEnd } from "../chat/to-end.tsx"
 import { Unsupported } from "../chat/unsupported.tsx"
+import { popoverRoom } from "../chat/waiting.tsx"
 import { useComputers } from "../computers.ts"
 import { ICONS } from "../icon.tsx"
 import { HarnessIcon, harnessName, StatusDot, toneOf } from "../marks.tsx"
@@ -99,11 +100,14 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const navigation = useNavigation()
   const insets = useSafeAreaInsets()
   const headerHeight = useHeaderHeight()
+  const windowHeight = useWindowDimensions().height
   const top = IOS ? headerHeight : 0
   const bottom = Math.max(insets.bottom, BOTTOM_GAP)
   const underKeyboard = bottom - space.sm
   const keyboard = useKeyboardState(({ isVisible, height }) => (isVisible ? height - underKeyboard : 0))
   const [page, setPage] = useState<number>()
+  const [dockRoom, setDockRoom] = useState(FIRST_HEIGHT)
+  const [pillY, setPillY] = useState(0)
   const { session } = agent
   const { sessionId, environmentId, directory } = session
   const connected = !useDisconnected(environmentId)
@@ -116,7 +120,8 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const status = agent.status === "unknown" && session.state === "running" ? "working" : agent.status
   const appOpen = useAppOpen()
   const { hostName, wake } = useComputers()
-  const watched = useIsFocused() && appOpen
+  const focused = useIsFocused()
+  const watched = focused && appOpen
   const archived = session.state === "archived"
 
   const hasRemote = useLive(
@@ -168,13 +173,20 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
 
   const { say } = chat
   const asked = useAsked(conversation, chat.draft.text !== "")
-  const hasWaitingOthers = !asked.open && waitingShown(conversation.waiting).others.length > 0
-  const waitingPopoverOpen = waitingOpen && hasWaitingOthers
+  const waiting = waitingShown(conversation.waiting)
+  const hasWaitingOthers = !asked.open && waiting.others.length > 0
+  const waitingPopoverOpen = waitingOpen && hasWaitingOthers && focused && !about
+  const waitingMaxHeight = popoverRoom({ page: page ?? windowHeight, top, keyboard, dock: dockRoom, pillY })
   const [leftAt, setLeftAt] = useState(newest)
 
-  if (waitingOpen && !hasWaitingOthers) setWaitingOpen(false)
+  if (waitingOpen && (!hasWaitingOthers || !focused || about)) setWaitingOpen(false)
 
   if (!above && leftAt !== newest) setLeftAt(newest)
+
+  const openAbout = useCallback(() => {
+    setWaitingOpen(false)
+    setAbout(true)
+  }, [])
 
   useEffect(() => {
     if (!waitingPopoverOpen) return
@@ -218,9 +230,9 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   useEffect(() => {
     navigation.setOptions({
       headerTitle: () => <HeaderTitle agent={agent} />,
-      headerRight: () => <IconButton label="About this agent" name={ICONS.details} onPress={() => setAbout(true)} />,
+      headerRight: () => <IconButton label="About this agent" name={ICONS.details} onPress={openAbout} />,
     })
-  }, [agent, navigation])
+  }, [agent, navigation, openAbout])
 
   const place = useMemo(
     () => ({ environmentId, sessionId, directory, open, toggle, show: setShown, say: connected ? say : null }),
@@ -310,10 +322,13 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
         connected={connected}
         conversation={conversation}
         onCloseWaiting={() => setWaitingOpen(false)}
-        onDetails={() => setAbout(true)}
+        onDetails={openAbout}
+        onPillY={setPillY}
         onSent={toEnd}
         onStop={stop}
         onToggleWaiting={() => setWaitingOpen((current) => !current)}
+        waiting={waiting}
+        waitingMaxHeight={waitingMaxHeight}
         waitingOpen={waitingPopoverOpen}
       >
         {asks}
@@ -359,6 +374,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
             onLayout={({ nativeEvent }) => {
               list.current?.dockChanges()
               dockHeight.value = nativeEvent.layout.height
+              setDockRoom(nativeEvent.layout.height)
             }}
             style={[
               styles.dock,

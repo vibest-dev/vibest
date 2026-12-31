@@ -1,6 +1,6 @@
 import type { AgentChat } from "@vibest/app-api/chat"
 import type { Conversation } from "@vibest/app-api/conversation"
-import { waitingShown } from "@vibest/app-api/messages"
+import type { Waiting as WaitingItem } from "@vibest/app-api/messages"
 import type { VibestSession } from "@vibest/state/vibest-model"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import { AccessibilityInfo, Keyboard, StyleSheet, View } from "react-native"
@@ -61,7 +61,10 @@ export function Dock({
   chat,
   conversation,
   connected,
+  waiting,
   waitingOpen,
+  waitingMaxHeight,
+  onPillY,
   onToggleWaiting,
   onCloseWaiting,
   onSent,
@@ -74,7 +77,10 @@ export function Dock({
   chat: AgentChat
   conversation: Conversation
   connected: boolean
+  waiting: { readonly mine: readonly WaitingItem[]; readonly others: readonly WaitingItem[] }
   waitingOpen: boolean
+  waitingMaxHeight: number
+  onPillY: (y: number) => void
   onToggleWaiting: () => void
   onCloseWaiting: () => void
   onSent: () => void
@@ -84,10 +90,10 @@ export function Dock({
 }) {
   const theme = useTheme()
   const { session } = agent
-  const { doing, asks: all = [], waiting } = conversation
+  const { doing, asks: all = [] } = conversation
   const [ask] = all
   const asks = ask?.id
-  const { mine, others } = waitingShown(waiting)
+  const { mine, others } = waiting
   const showProgress = ask === undefined && agent.status !== "blocked"
   const showWaiting = !open && others.length > 0
   const popoverOpen = waitingOpen && showWaiting
@@ -124,6 +130,7 @@ export function Dock({
       )}
       <Progress
         agent={agent}
+        onAnchorY={onPillY}
         onDetails={() => {
           onCloseWaiting()
           onDetails()
@@ -131,7 +138,13 @@ export function Dock({
         onToggleWaiting={onToggleWaiting}
         popover={
           popoverOpen ? (
-            <WaitingPopover disabled={!connected} messages={others} onEdit={chat.edit} onNow={chat.sendNow} />
+            <WaitingPopover
+              disabled={!connected}
+              maxHeight={waitingMaxHeight}
+              messages={others}
+              onEdit={chat.edit}
+              onNow={chat.sendNow}
+            />
           ) : null
         }
         showProgress={showProgress}
