@@ -326,9 +326,10 @@ impl Drawing<'_> {
     /// A message of an agent: who sent it leads to that session, but not from a reminder that this one set for itself.
     fn agents_message(&self, key: &str, message: &Message, (machine, id): (&str, &str), title: &str) -> El {
         let p = self.p;
-        let mut sessions = self.app[&STORE].snapshot().state.sessions.iter();
+        let store = &self.app[&STORE];
+        let mut sessions = store.snapshot().state.sessions.iter();
         let session = sessions.find(|session| session.is(machine, id));
-        let harness = session.map_or("", |session| session.session.harness.as_str());
+        let harness = store.session_harness(machine, id).unwrap_or("");
         let name = single_line(title).font(TEXT_SM_MEDIUM).color(p.foreground);
         let is_own = *self.pane == RowId::session(machine, id);
         let name = match session {

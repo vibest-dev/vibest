@@ -165,23 +165,29 @@ fn follow(app: &mut App) -> bool {
         issues.ended.clear();
     }
     let mut links = std::mem::take(&mut app[&ISSUES].links);
-    let store = &app[&STORE];
-    let list_open = store
-        .shows(PanelTab::Issues)
-        .then(|| store.panel().lists.open(PanelTab::Issues))
-        .flatten();
-    let pages = store
-        .panel()
-        .layout
-        .visible()
-        .filter_map(PanelItem::file)
-        .chain(list_open);
-    for at in pages.filter_map(|file| file.issue.as_ref()) {
-        if let Some(issue) = store.issue(at) {
-            links.read(store, &at.environment_id, issue);
+    let mut past = vec![];
+    {
+        let store = &app[&STORE];
+        let list_open = store
+            .shows(PanelTab::Issues)
+            .then(|| store.panel().lists.open(PanelTab::Issues))
+            .flatten();
+        let pages = store
+            .panel()
+            .layout
+            .visible()
+            .filter_map(PanelItem::file)
+            .chain(list_open);
+        for at in pages.filter_map(|file| file.issue.as_ref()) {
+            if let Some(issue) = store.issue(at) {
+                past.extend(links.read(store, &at.environment_id, issue));
+            }
         }
     }
     app[&ISSUES].links = links;
+    for (environment_id, session_id, again) in past {
+        app[&STORE].read_past_session(&environment_id, &session_id, again);
+    }
     is_another
 }
 

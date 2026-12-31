@@ -687,3 +687,89 @@ fn sidebar_hides_automation_count_when_only_target_archived_automations_remain()
     assert!(client.has_element("automation"));
     assert!(!client.has_element("automation-count"));
 }
+
+#[test]
+fn chat_colleague_cards_keep_harness_mark_when_stopped_or_archived() {
+    const STOPPED: &str = "ses_2ab7c01f4001Kq8ZtW3nXcVbLm";
+    const ARCHIVED: &str = "ses_2ab7c0999001ArchivedHelper";
+    let session = |id: &str, parent: Option<&str>, title: &str, agent: &str, harness: &str, state: &str| {
+        json!({
+            "environmentId": LOCAL_ENV, "sessionId": id, "projectId": "prj_2ab7c0000001ShopShopShopSh",
+            "parentSessionId": parent, "title": title, "agent": agent, "harness": harness,
+            "provider": null, "model": (state == "running").then_some("claude-opus-5-6"),
+            "variant": (state == "running").then_some("high"), "runtime": "hc", "directory": "/home/me/shop",
+            "terminal": (state == "running").then(|| json!({ "runtime": "hc", "target": { "address": "t1" } })),
+            "to": [], "task": null, "execution": null, "state": state,
+            "createdAt": 1_799_996_400_000_i64, "activeAt": 1_799_996_400_000_i64,
+        })
+    };
+    let from = |id: u64, session_id: &str, title: &str, text: &str| {
+        json!({
+            "messageId": id, "text": text,
+            "sender": {
+                "type": "session", "environmentId": LOCAL_ENV, "sessionId": session_id,
+                "agent": "reviewer", "title": title,
+            },
+        })
+    };
+    let archived_route = format!("GET /api/session/{ARCHIVED}");
+    let overrides = json!({
+        "answers": {
+            format!("GET /api/session {LOCAL_ENV}"): {
+                "data": [
+                    session(SHOP_LEAD, None, "Fix the retry test", "general", "claude", "running"),
+                    session(STOPPED, Some(SHOP_LEAD), "Check the retry", "reviewer", "pi", "stopped"),
+                ],
+                "cursor": {},
+            },
+            format!("{archived_route} {LOCAL_ENV}"): {
+                "session": session(ARCHIVED, Some(SHOP_LEAD), "Verify the deploy", "reviewer", "grok", "archived"),
+                "reply": null,
+            },
+            format!("GET /api/experimental/session/{SHOP_LEAD}/message"): {
+                "data": [
+                    {
+                        "id": "c41:4096", "role": "user", "parts": [],
+                        "metadata": {
+                            "harness": "claude", "time": 1_799_999_928_000_i64, "executionId": 5,
+                            "delivered": [
+                                from(8, STOPPED, "Check the retry", "Please also cover a wait of zero."),
+                                from(9, ARCHIVED, "Verify the deploy", "Deploy verified."),
+                            ],
+                        },
+                    },
+                    {
+                        "id": "c41:0", "role": "user",
+                        "metadata": {
+                            "harness": "claude", "time": 1_799_999_868_000_i64, "executionId": 4,
+                            "delivered": [{ "messageId": 7, "text": "The retry test fails. Fix it." }],
+                        },
+                        "parts": [{ "type": "text", "text": "The retry test fails. Fix it." }],
+                    },
+                ],
+                "cursor": { "previous": "newer:c41:4096", "next": null },
+            },
+        }
+    });
+    let has_mark = |client: &Client, card_key: &str, mark_key: &str| {
+        client.element(card_key).is_some_and(|card| {
+            client.elements().into_iter().any(|el| {
+                !el.exiting
+                    && el.key.as_deref() == Some(mark_key)
+                    && el
+                        .path
+                        .strip_prefix(&card.path)
+                        .is_some_and(|rest| rest.starts_with('/'))
+            })
+        })
+    };
+    let (mut client, _) = open_shop_chat(overrides);
+    client.wait_until(|c| c.has_element("chat-message-message-8") && c.has_element("chat-message-message-9"));
+    assert!(has_mark(&client, "chat-message-message-8", "-pi"));
+    assert!(!has_mark(&client, "chat-message-message-8", "-agent"));
+    assert!(client.request_bodies(&format!("GET /api/session/{STOPPED}")).is_empty());
+
+    client.wait_until(|c| has_mark(c, "chat-message-message-9", "-grok"));
+    assert!(!has_mark(&client, "chat-message-message-9", "-agent"));
+    assert_eq!(client.request_bodies(&archived_route).len(), 1);
+}

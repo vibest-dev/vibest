@@ -18,6 +18,7 @@ use vibest_state::panel_data::{ISSUES_NOT_LOADED, steady_agents};
 use vibest_state::panel_tabs::{FileMark, PanelFile};
 use vibest_state::watch::{List, why_unread};
 
+use super::Store;
 use crate::live::Snapshot;
 
 /// An attention item: (environment id, attention id).
@@ -186,3 +187,23 @@ const FAVICONS: [&str; 22] = [
     ".idea/icon.svg",
     "web/favicon.png",
 ];
+
+impl Store {
+    /// Open attention in every project, without what was answered here.
+    pub fn open_asks(&self) -> Vec<OpenAsk<'_, '_>> {
+        let mut asks = open_asks(&self.snapshot, &self.groups);
+        asks.retain(|a| !self.answered.contains(&ask_key(a.ask.environment_id, a.ask.info)));
+        asks
+    }
+
+    /// The active automations of every machine.
+    pub fn automation_count(&self) -> usize {
+        self.automations
+    }
+
+    /// Hides an attention item that was answered here.
+    pub fn answered(&mut self, ask: AskKey) {
+        self.answered.insert(ask);
+        self.derive();
+    }
+}

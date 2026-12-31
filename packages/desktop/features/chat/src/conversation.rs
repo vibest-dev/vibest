@@ -196,12 +196,36 @@ fn follow(app: &mut App, pane: &RowId) -> bool {
     let mut unread = page.unread_parts();
     unread.retain(|part| store.chat_part(pane, part).is_none());
     let has_part = page.take_parts(|part| store.chat_part(pane, part));
+    let mut past = vec![];
+    for row in &page.rows {
+        let target = match &row.line {
+            Line::Item(Item::Message(message)) => match &message.from {
+                Sender::Session {
+                    environment_id,
+                    session_id,
+                    ..
+                } => Some((environment_id.as_str(), session_id.as_str())),
+                _ => None,
+            },
+            Line::Item(Item::Step(step)) => step.agent.as_ref().map(|(env, id)| (env.as_str(), id.as_str())),
+            _ => None,
+        };
+        if let Some((env, id)) = target {
+            let env = if env.is_empty() { pane.environment_id() } else { env };
+            if store.needs_past_session(env, id, false) {
+                past.push((env.to_owned(), id.to_owned()));
+            }
+        }
+    }
     app[&CHATS].pages.insert(pane.clone(), page);
     if wants_older {
         app[&STORE].read_older_chat(pane);
     }
     for part in unread {
         app[&STORE].read_chat_part(pane, &part);
+    }
+    for (env, id) in past {
+        app[&STORE].read_past_session(&env, &id, false);
     }
     is_new | has_part | show_pictures(app, pane)
 }
