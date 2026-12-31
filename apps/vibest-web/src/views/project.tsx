@@ -26,7 +26,6 @@ import {
   SegmentedControlItem,
   Stack,
   Text,
-  ThingTile,
   Tile,
 } from "@vibest/ui"
 import { useEffect } from "react"
@@ -137,7 +136,7 @@ export function AgentTile({
         <Inline gap="sm" wrap>
           {card.issues.map((issue) => (
             <Chip key={issue.issueId} render={issueLink(issuesOn(issue), issue.issueId)}>
-              <ThingTile id="issue" size={14} />
+              <IssueIcon status={issue.status} />
               I-{issue.number}
             </Chip>
           ))}

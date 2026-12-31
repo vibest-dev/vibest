@@ -1,17 +1,17 @@
-import { type CSSProperties, useId } from "react"
+import { useId } from "react"
 
-import { ACTION_ICONS, type ActionIcon, HARNESS_ORDER, THINGS, type HarnessId } from "../icons.ts"
+import { ACTION_ICONS, type ActionIcon } from "../icons.ts"
 
-export type { HarnessId }
+export const harnessOrder = ["claude", "grok", "pi", "antigravity", "opencode"] as const
 
-export const harnessOrder = HARNESS_ORDER
+export type HarnessId = (typeof harnessOrder)[number]
 
 export const harnessNames: Readonly<Record<HarnessId, string>> = {
-  claude: THINGS.claude.label,
-  grok: THINGS.grok.label,
-  pi: THINGS.pi.label,
-  antigravity: THINGS.antigravity.label,
-  opencode: THINGS.opencode.label,
+  claude: "Claude Code",
+  grok: "Grok Build",
+  pi: "Pi",
+  antigravity: "Antigravity",
+  opencode: "OpenCode",
 }
 
 export const ActionIconSvg = ({
@@ -313,24 +313,17 @@ export const MakerMark = ({ who }: { readonly who: HarnessId }) => {
   }
 }
 
-export const HarnessTile = ({ who, size }: { readonly who: HarnessId; readonly size?: string }) => {
-  const thing = THINGS[who]
+export const MakerTile = ({ who, size }: { readonly who: HarnessId; readonly size?: string }) => (
+  <span className="tile maker" data-who={who} style={size ? { "--s": size } : undefined}>
+    <MakerMark who={who} />
+  </span>
+)
 
-  const style: CSSProperties =
-    size === undefined
-      ? { "--tile": thing.tile, "--ink": thing.ink }
-      : { "--tile": thing.tile, "--ink": thing.ink, "--s": size }
-
-  return (
-    <span
-      aria-hidden="true"
-      className="tile"
-      dangerouslySetInnerHTML={{ __html: thing.svg }}
-      data-who={who}
-      style={style}
-    />
-  )
-}
+export const HarnessTile = ({ who, size }: { readonly who: HarnessId; readonly size?: string }) => (
+  <span className="tile" data-who={who} style={size ? { "--s": size } : undefined}>
+    <MakerMark who={who} />
+  </span>
+)
 
 export const WorkingStatus = () => (
   <em className="working">

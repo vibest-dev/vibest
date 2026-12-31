@@ -2,8 +2,6 @@ import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import type * as React from "react"
 
-import { ThingTile } from "./icon.tsx"
-
 export function TopBar({ children }: { children: React.ReactNode }): React.ReactElement {
   return (
     <header
@@ -31,9 +29,13 @@ export function Logo({ name, render, ...props }: useRender.ComponentProps<"a"> &
   const defaultProps = {
     "aria-label": name,
     className:
-      "relative flex size-7 shrink-0 items-center justify-center rounded-md hover:bg-accent pointer-coarse:after:absolute pointer-coarse:after:-inset-2",
+      "relative flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground pointer-coarse:after:absolute pointer-coarse:after:-inset-2",
     "data-slot": "logo",
-    children: <ThingTile id="vibest" size={18} />,
+    children: (
+      <svg width="18" height="15" viewBox="0 0 6 5" fill="currentColor" aria-hidden="true">
+        <path d="M0 0h2v2h2V0h2v2H5v2H4v1H2V4H1V2H0z" />
+      </svg>
+    ),
   }
 
   return useRender({ defaultTagName: "a", render, props: mergeProps<"a">(defaultProps, props) })

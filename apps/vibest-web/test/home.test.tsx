@@ -353,7 +353,7 @@ describe("Project tabs", () => {
     ])
     expect(within(tiles[2]!).getByText("Working")).toBeDefined()
     expect(within(tiles[2]!).getByText("pi")).toBeDefined()
-    expect((await within(tiles[2]!).findByRole("link", { name: "I-1" })).getAttribute("href")).toBe(
+    expect((await within(tiles[2]!).findByRole("link", { name: "In progress I-1" })).getAttribute("href")).toBe(
       `/p/${PROJECT}/issues/${issues[0]!.issueId}`,
     )
   })
@@ -546,7 +546,7 @@ describe("Agent page", () => {
 
     expect(await screen.findByText("Rebased and pushed feat/live")).toBeDefined()
     expect(screen.getByText("Working")).toBeDefined()
-    expect(screen.getByRole("link", { name: "I-1" })).toBeDefined()
+    expect(screen.getByRole("link", { name: "In progress I-1" })).toBeDefined()
   })
 
   it("sends a message, stops and archives the agent", async () => {
@@ -738,7 +738,7 @@ describe("Review fixes", () => {
     const tile = title.closest("[data-slot=tile]") as HTMLElement
 
     expect(title.getAttribute("href")).toBe(`/p/${PROJECT}/agents/${PEER_RUNNER}?env=${PEER}`)
-    expect(within(tile).getByRole("link", { name: "I-1" }).getAttribute("href")).toBe(
+    expect(within(tile).getByRole("link", { name: "In progress I-1" }).getAttribute("href")).toBe(
       `/p/${PROJECT}/issues/${issues[0]!.issueId}`,
     )
 
@@ -752,7 +752,7 @@ describe("Review fixes", () => {
       return found!
     })
 
-    expect(within(header).getByRole("link", { name: "I-1" }).getAttribute("href")).toBe(
+    expect(within(header).getByRole("link", { name: "In progress I-1" }).getAttribute("href")).toBe(
       `/p/${PROJECT}/issues/${issues[0]!.issueId}`,
     )
   })

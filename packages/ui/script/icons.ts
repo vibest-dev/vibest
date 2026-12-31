@@ -44,7 +44,6 @@ export const WEBSITE_ICONS_TS = "apps/website/src/icons.ts"
 export const LICENSES_MD = `${ICONS_DIR}/LICENSES.md`
 
 const WEBSITE_ACTIONS = ["arrow-up", "chevron-down", "pause", "play"] as const
-const WEBSITE_THINGS = ["claude", "grok", "pi", "antigravity", "opencode"] as const
 
 const GENERATED_RUST =
   "//! Generated from packages/ui/icons/icons.yaml; `pnpm --filter @vibest/ui design` writes it again."
@@ -711,23 +710,12 @@ export type ActionIcon = keyof typeof ACTION_ICONS`
 
 export type ActionIcon = keyof typeof ACTION_ICONS`
 
-  const thingsByName = new Map(index.things.map((thing) => [thing.name, thing]))
-
   const websiteActionEntries = WEBSITE_ACTIONS.map((name) => {
     const svg = uiActions.get(name)
 
     if (svg === undefined) throw new Error(`Missing website action icon ${name} in ${ICONS_INDEX}`)
 
     return `${JSON.stringify(name)}: ${JSON.stringify(svg)},`
-  })
-
-  const websiteThingEntries = WEBSITE_THINGS.map((name) => {
-    const thing = thingsByName.get(name)
-    const svg = thingSvgs.get(name)
-
-    if (thing === undefined || svg === undefined) throw new Error(`Missing website thing ${name} in ${ICONS_INDEX}`)
-
-    return `${JSON.stringify(name)}: { label: ${JSON.stringify(thing.label)}, tile: ${JSON.stringify(thing.tile)}, ink: ${JSON.stringify(thing.ink)}, svg: ${JSON.stringify(svg)} },`
   })
 
   const websiteSource = formatTs(
@@ -738,21 +726,6 @@ export type ActionIcon = keyof typeof ACTION_ICONS`
 } as const
 
 export type ActionIcon = keyof typeof ACTION_ICONS
-
-export interface HarnessTileIcon {
-  readonly label: string
-  readonly tile: \`#\${string}\`
-  readonly ink: \`#\${string}\`
-  readonly svg: string
-}
-
-export const THINGS = {
-  ${websiteThingEntries.join("\n")}
-} as const satisfies Record<string, HarnessTileIcon>
-
-export type HarnessId = keyof typeof THINGS
-
-export const HARNESS_ORDER: readonly HarnessId[] = [${WEBSITE_THINGS.map((name) => JSON.stringify(name)).join(", ")}]
 `,
   )
 

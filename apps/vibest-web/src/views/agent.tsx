@@ -60,7 +60,7 @@ import {
   useGroup,
   useProjectData,
 } from "./project-data.ts"
-import { agentLink, issueLink, latestReply, stateWord } from "./project.tsx"
+import { agentLink, IssueIcon, issueLink, latestReply, stateWord } from "./project.tsx"
 
 const failed = (title: string) => (error: Error) => {
   toastManager.add({ title, description: error.message, type: "error" })
@@ -213,7 +213,7 @@ export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
         </Text>
         {card.issues.map((issue) => (
           <Chip key={issue.issueId} render={issueLink(issuesOn(issue), issue.issueId)}>
-            <ThingTile id="issue" size={14} />
+            <IssueIcon status={issue.status} />
             I-{issue.number}
           </Chip>
         ))}
