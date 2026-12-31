@@ -15,6 +15,7 @@ use vibest_state::focus::{
 use vibest_state::groups::{ProjectGroup, ProjectMember, agents_under};
 use vibest_state::model::Session;
 use vibest_state::panel_data::{ISSUES_NOT_LOADED, steady_agents};
+use vibest_state::panel_tabs::{FileMark, PanelFile};
 use vibest_state::watch::{List, why_unread};
 
 use crate::live::Snapshot;
@@ -24,6 +25,27 @@ pub type AskKey = (String, String);
 
 pub fn ask_key(environment_id: &str, info: &AttentionInfo) -> AskKey {
     (environment_id.to_string(), info.attention_id.to_string())
+}
+
+/// What Attention's standalone viewer shows: a local project file or a live web address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StandaloneTarget {
+    File {
+        ask: AskKey,
+        file: PanelFile,
+        mark: Option<FileMark>,
+    },
+    Web {
+        ask: AskKey,
+        url: String,
+    },
+}
+
+/// Destination reached by following a link inside that viewer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StandaloneNavigated {
+    File { ask: AskKey, file: PanelFile },
+    Web { ask: AskKey, url: String },
 }
 
 /// The session of a pane; None for a terminal, and until the machine of the pane was read.

@@ -8,11 +8,13 @@ use rune::{Cx, El, KeyEvent, Tx, col};
 use rune_kit::line_selection::LineSelection;
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::preview::{Content, Preview};
-use vibest_client::store::{AskKey, STORE, attention_review_key, doc_review_key};
+use vibest_client::store::{
+    AskKey, STORE, StandaloneNavigated, StandaloneTarget, attention_review_key, doc_review_key,
+};
 use vibest_kernel::{App, Slot};
 use vibest_state::attention_links::canonical_web_url;
 use vibest_state::comments::Place;
-use vibest_state::panel_tabs::{FileMark, PanelFile};
+use vibest_state::panel_tabs::PanelFile;
 use vibest_ui::comments::CommentBox;
 use vibest_ui::motion::at_once;
 use vibest_ui::theme::Palette;
@@ -20,27 +22,6 @@ use vibest_ui::tile::Arriving;
 
 use crate::target::DocCommentUi;
 use crate::{comments, preview, web};
-
-/// Target shown inside Attention's standalone viewer: either a local project file or a live web address.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum StandaloneTarget {
-    File {
-        ask: AskKey,
-        file: PanelFile,
-        mark: Option<FileMark>,
-    },
-    Web {
-        ask: AskKey,
-        url: String,
-    },
-}
-
-/// Destination reached by following a link inside Attention's standalone viewer.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum StandaloneNavigated {
-    File { ask: AskKey, file: PanelFile },
-    Web { ask: AskKey, url: String },
-}
 
 #[derive(Default)]
 pub(crate) struct Standalone {
@@ -96,15 +77,8 @@ fn settle_leave_slot(app: &mut App) {
 fn same_target(current: &Standalone, next: &Option<StandaloneTarget>) -> bool {
     match (&current.synced, next) {
         (Some(StandaloneTarget::Web { ask: a1, url: u1 }), Some(StandaloneTarget::Web { ask: a2, url: u2 })) => {
-            if a1 != a2 {
-                return false;
-            }
-            let next_canon = canonical_web_url(u2);
-            canonical_web_url(u1) == next_canon
-                || current
-                    .web_url
-                    .as_deref()
-                    .is_some_and(|live| canonical_web_url(live) == next_canon)
+            // Where the page is now counts as much as where it was sent.
+            a1 == a2 && (u1 == u2 || current.web_url.as_ref() == Some(u2))
         }
         (a, b) => a == b,
     }

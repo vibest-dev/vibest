@@ -8,9 +8,7 @@ use rune::{El, NativeView, Tx, WakeKey, col, row, text};
 use rune_kit::Kit;
 #[cfg(all(not(target_os = "macos"), feature = "tooling"))]
 use vibest_client::exec::{Command, Exec, Output};
-#[cfg(all(not(target_os = "macos"), feature = "tooling"))]
-use vibest_client::store::STORE;
-use vibest_client::store::{AskKey, attention_web_review_key};
+use vibest_client::store::{AskKey, STORE, attention_web_review_key};
 #[cfg(all(not(target_os = "macos"), feature = "tooling"))]
 use vibest_client::work::{Job, Work};
 use vibest_kernel::App;
@@ -18,6 +16,7 @@ use vibest_page::Page;
 use vibest_state::attention_links::canonical_web_url;
 #[cfg(all(not(target_os = "macos"), feature = "tooling"))]
 use vibest_state::attention_links::web_host;
+use vibest_state::comments::Comment;
 use vibest_ui::marks::Tool;
 use vibest_ui::parts::pill;
 use vibest_ui::prose::{open_url, selectable};
@@ -56,7 +55,6 @@ pub(super) struct WebSource {
     pub(super) url: String,
     pub(super) canonical_url: String,
     pub(super) pending_url: Option<String>,
-    pub(super) title: Option<String>,
     clock: LoadClock,
     #[cfg(all(not(target_os = "macos"), feature = "tooling"))]
     fetches: Vec<PendingFetch>,
@@ -70,7 +68,6 @@ impl WebSource {
             url,
             canonical_url,
             pending_url: None,
-            title: None,
             clock: LoadClock::Pending,
             #[cfg(all(not(target_os = "macos"), feature = "tooling"))]
             fetches: Vec::new(),
@@ -190,10 +187,11 @@ pub(super) fn sync_web(app: &mut App, id: Target) -> Option<bool> {
         return None;
     }
     let (ask, url) = standalone::web_target(app)?;
-    let canonical = canonical_web_url(&url);
-    let matches = app[&WEB].live.get(&id).is_some_and(
-        |live| matches!(&live.source, Source::Web(web) if web.ask == ask && web.canonical_url == canonical),
-    );
+    // The whole address moves the page; without its anchor it is only the key of the comments.
+    let matches = app[&WEB]
+        .live
+        .get(&id)
+        .is_some_and(|live| matches!(&live.source, Source::Web(web) if web.ask == ask && web.url == url));
     if matches {
         return Some(false);
     }
@@ -280,6 +278,25 @@ pub(super) fn check_timeout(app: &mut App, id: Target, drawn: bool, now: f64, tx
     timed_out
 }
 
+/// The elements of the marks left behind are not gone, only not shown: the answer still names them.
+fn forget_places(app: &mut App, id: Target) {
+    let Some(review) = app[&WEB]
+        .live
+        .get(&id)
+        .and_then(|live| app[&STORE].review(&live.review_key))
+    else {
+        return;
+    };
+    let marks: Vec<u64> = review
+        .all()
+        .filter_map(Comment::page)
+        .map(|page| page.mark_id)
+        .collect();
+    for mark_id in marks {
+        app[&WEB].marks.rects.remove(&mark_id);
+    }
+}
+
 /// Applies a web URL/title update; returns `true` when an SPA navigation switched canonical URL on an already-settled
 /// page so `marks::find_on_load` restores marks for the new address.
 pub(super) fn apply_navigation(app: &mut App, id: Target, url: String, title: Option<String>, is_spa: bool) -> bool {
@@ -293,6 +310,7 @@ pub(super) fn apply_navigation(app: &mut App, id: Target, url: String, title: Op
     };
     if old_canon != next_canon {
         field::settle(app, id, Settle::Leave);
+        forget_places(app, id);
         let settled = if let Some(live) = app[&WEB].live.get_mut(&id)
             && let Source::Web(web) = &mut live.source
         {
@@ -300,7 +318,6 @@ pub(super) fn apply_navigation(app: &mut App, id: Target, url: String, title: Op
             web.url = url.clone();
             web.canonical_url = next_canon;
             web.pending_url = None;
-            web.title = title.clone();
             live.review_key = next_key;
             live.draft_key = marks::draft_key(id, &live.review_key);
             live.tracked.clear();
@@ -316,9 +333,6 @@ pub(super) fn apply_navigation(app: &mut App, id: Target, url: String, title: Op
         && let Source::Web(web) = &mut live.source
     {
         web.url = url.clone();
-        if title.is_some() {
-            web.title = title.clone();
-        }
     }
     standalone::update_web(app, url, title);
     false

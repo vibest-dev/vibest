@@ -364,11 +364,12 @@ fn web_stand_in_opens_navigates_opens_external_and_fails() {
         ]
     );
 
-    // New-window link and mailto open externally; file:// is cancelled.
+    // A new-window link and mailto are reported as pressed links; file:// is refused.
+    let pressed = |href: &str| Event::Said(format!(r#"{{"t":"link","href":"{href}"}}"#));
     page.click_web_link("https://example.com/docs", true);
-    assert_eq!(page.take_events(), [Event::External("https://example.com/docs".into())]);
+    assert_eq!(page.take_events(), [pressed("https://example.com/docs")]);
     page.click_web_link("mailto:hi@example.com", false);
-    assert_eq!(page.take_events(), [Event::External("mailto:hi@example.com".into())]);
+    assert_eq!(page.take_events(), [pressed("mailto:hi@example.com")]);
     page.click_web_link("file:///etc/passwd", false);
     assert!(page.take_events().is_empty());
 

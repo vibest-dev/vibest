@@ -365,8 +365,9 @@ button at the right of the agent line; files use the readers of the Files panel 
 pages) searched in the project folder and then the session's worktree on the item's computer, and missing files say so
 in the same area. Web addresses (`http://` and `https://`, including plain HTTP on a local network) open in place in an
 ephemeral private web view with the page's title (or host while loading), **Comment**, **Open in browser**, and close;
-holding Command opens the address in the browser directly. Same-window links inside the page navigate in place, while
-new-window links and other schemes (`mailto:`, etc.) open in the browser; downloads, camera, microphone, location,
+holding Command opens the address in the browser directly. Same-window links inside the page navigate in place; only the
+reader's own press on a new-window link or a `mailto:`, `tel:` or `sms:` link opens it outside, and nothing a page does by
+itself does; downloads, camera, microphone, location,
 blocking dialogs, and local file access are refused. When a page fails to load or does not answer within ten seconds,
 the area says so with **Try again** and **Open in browser**. While something is open, the question's text and form float over its foot as a card (at most
 640 wide, 16 from foot and sides, radius 16) folded to one line showing the agent's icon, the first words, **Draft** when

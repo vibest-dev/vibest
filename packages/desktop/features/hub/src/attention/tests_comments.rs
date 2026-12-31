@@ -25,9 +25,9 @@ use crate::Viewers;
 
 #[derive(Default)]
 pub(super) struct StubViewerState {
-    pub(super) synced: Option<crate::StandaloneTarget>,
+    pub(super) synced: Option<vibest_client::store::StandaloneTarget>,
     pub(super) sync_log: Vec<Option<PanelFile>>,
-    pub(super) navigated: Option<crate::StandaloneNavigated>,
+    pub(super) navigated: Option<vibest_client::store::StandaloneNavigated>,
     pub(super) web_meta: Option<(String, Option<String>)>,
     pub(super) marking: bool,
     pub(super) drawing_ask: Option<AskKey>,
@@ -39,14 +39,14 @@ pub(super) struct StubViewerState {
 impl StubViewerState {
     pub(super) fn synced_file(&self) -> Option<&PanelFile> {
         match &self.synced {
-            Some(crate::StandaloneTarget::File { file, .. }) => Some(file),
+            Some(vibest_client::store::StandaloneTarget::File { file, .. }) => Some(file),
             _ => None,
         }
     }
 
     pub(super) fn synced_web(&self) -> Option<&str> {
         match &self.synced {
-            Some(crate::StandaloneTarget::Web { url, .. }) => Some(url.as_str()),
+            Some(vibest_client::store::StandaloneTarget::Web { url, .. }) => Some(url.as_str()),
             _ => None,
         }
     }
@@ -62,11 +62,11 @@ fn stub_viewers() -> Viewers {
                 return false;
             }
             s.sync_log.push(match &target {
-                Some(crate::StandaloneTarget::File { file, .. }) => Some(file.clone()),
+                Some(vibest_client::store::StandaloneTarget::File { file, .. }) => Some(file.clone()),
                 _ => None,
             });
             s.web_meta = match &target {
-                Some(crate::StandaloneTarget::Web { url, .. }) => Some((url.clone(), None)),
+                Some(vibest_client::store::StandaloneTarget::Web { url, .. }) => Some((url.clone(), None)),
                 _ => None,
             };
             s.synced = target;
@@ -109,8 +109,12 @@ fn stub_viewers() -> Viewers {
         reveal_file_comment: |app, review_key, comment_id, _| {
             let mut s = app[&STUB].lock().unwrap();
             let current = match &s.synced {
-                Some(crate::StandaloneTarget::File { ask, file, .. }) => Some(attention_review_key(ask, file)),
-                Some(crate::StandaloneTarget::Web { ask, url }) => Some(attention_web_review_key(ask, url)),
+                Some(vibest_client::store::StandaloneTarget::File { ask, file, .. }) => {
+                    Some(attention_review_key(ask, file))
+                }
+                Some(vibest_client::store::StandaloneTarget::Web { ask, url }) => {
+                    Some(attention_web_review_key(ask, url))
+                }
                 None => None,
             };
             if current.as_deref() != Some(review_key) {
@@ -313,12 +317,12 @@ async fn navigated_page_is_recorded_and_reopened_from_comment_list_with_distinct
     // Follow an in-page link from v1/index.html to v2/index.html (which is not in the question's links).
     {
         let mut s = stub.lock().unwrap();
-        s.synced = Some(crate::StandaloneTarget::File {
+        s.synced = Some(vibest_client::store::StandaloneTarget::File {
             ask: key.clone(),
             file: file_b.clone(),
             mark: None,
         });
-        s.navigated = Some(crate::StandaloneNavigated::File {
+        s.navigated = Some(vibest_client::store::StandaloneNavigated::File {
             ask: key.clone(),
             file: file_b.clone(),
         });

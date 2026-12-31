@@ -476,6 +476,16 @@ const boot = () => {
   }
 
   const kept = new Map()
+  const address = () => location.href.split("#")[0]
+  let keptAt = address()
+
+  const turn = () => {
+    if (!isWeb || keptAt === address()) return
+
+    keptAt = address()
+    kept.clear()
+  }
+
   let hoveredEl = null
   let last = ""
   let lastMeta = ""
@@ -495,13 +505,20 @@ const boot = () => {
 
   const places = () => {
     waits = false
+    turn()
     reportMeta()
 
-    const marks = [...kept].map(([number, { el }]) => ({
-      number,
-      rect: isVisibleRect(el) ? rectOf(el) : null,
-      canWiden: isVisibleRect(el) && Boolean(wider(el)),
-    }))
+    const marks = [...kept].map(([number, entry]) => {
+      if (entry.path && !entry.el?.isConnected) entry.el = D.querySelector(entry.path)
+
+      const { el } = entry
+
+      return {
+        number,
+        rect: isVisibleRect(el) ? rectOf(el) : null,
+        canWiden: isVisibleRect(el) && Boolean(wider(el)),
+      }
+    })
 
     const said = { at: [scrollX, scrollY], view: viewportSize(), marks }
     const words = JSON.stringify(said)
@@ -536,54 +553,63 @@ const boot = () => {
 
   if (D.documentElement) new ResizeObserver(soon).observe(D.documentElement)
 
-  if (!isWeb) {
-    addEventListener(
-      "click",
-      (event) => {
-        if (!event.isTrusted || event.button !== 0 || event.defaultPrevented) return
+  const leaves = (event, link) => {
+    const target = link.getAttribute("target") ?? D.querySelector("base[target]")?.getAttribute("target") ?? ""
+    const own = !target || ["_self", "_top", "_parent"].includes(target.toLowerCase())
 
-        const path = event.composedPath?.() ?? []
-        let link = null
-
-        for (const node of path) {
-          if (node instanceof Element && node.matches("a[href]")) {
-            link = node
-
-            break
-          }
-        }
-
-        if (!link && event.target instanceof Element) link = event.target.closest("a[href]")
-
-        if (!link) return
-
-        const raw = (link.getAttribute("href") || "").trim()
-
-        if (!raw || raw.startsWith("#")) return
-
-        const href = link.href?.baseVal ?? link.href ?? ""
-
-        if (!href) return
-
-        try {
-          const dest = new URL(href, location.href)
-
-          if (
-            dest.origin === location.origin &&
-            dest.pathname === location.pathname &&
-            dest.search === location.search &&
-            dest.hash
-          ) {
-            return
-          }
-        } catch {}
-
-        event.preventDefault()
-        tell("link", { href })
-      },
-      { capture: true },
-    )
+    return event.metaKey || event.shiftKey || (!own && !D.getElementsByName(target).length)
   }
+
+  addEventListener(
+    "click",
+    (event) => {
+      if (!event.isTrusted || event.button !== 0 || event.defaultPrevented) return
+
+      const path = event.composedPath?.() ?? []
+      let link = null
+
+      for (const node of path) {
+        if (node instanceof Element && node.matches("a[href]")) {
+          link = node
+
+          break
+        }
+      }
+
+      if (!link && event.target instanceof Element) link = event.target.closest("a[href]")
+
+      if (!link) return
+
+      const raw = (link.getAttribute("href") || "").trim()
+
+      if (!raw || (!isWeb && raw.startsWith("#"))) return
+
+      const href = link.href?.baseVal ?? link.href ?? ""
+
+      if (!href) return
+
+      try {
+        const dest = new URL(href, location.href)
+
+        if (isWeb) {
+          const inWindow = /^https?:$/.test(dest.protocol) && !leaves(event, link)
+
+          if (inWindow || !/^(https?|mailto|tel|sms):$/.test(dest.protocol)) return
+        } else if (
+          dest.origin === location.origin &&
+          dest.pathname === location.pathname &&
+          dest.search === location.search &&
+          dest.hash
+        ) {
+          return
+        }
+      } catch {}
+
+      event.preventDefault()
+      tell("link", { href })
+    },
+    { capture: true },
+  )
 
   const scrolls = (el, dx, dy) => {
     const style = getComputedStyle(el)
@@ -609,6 +635,8 @@ const boot = () => {
   }
 
   const keepElement = (number, el, clickPt) => {
+    turn()
+
     const [, vh] = viewportSize()
     const b0 = el.getBoundingClientRect()
     const hid = b0.bottom - (vh - 70)
@@ -703,6 +731,8 @@ const boot = () => {
       keepElement(number, el, place)
     },
     keepDrawn(number, kind, rect, pt) {
+      turn()
+
       const el = (kind === "arrow" ? pick(pt[0], pt[1]) : inBox(rect)) || D.body
       const before = rectOf(el)
       const [, vh] = viewportSize()
@@ -752,6 +782,7 @@ const boot = () => {
       const b = up.getBoundingClientRect()
 
       entry.was.push(entry.el)
+      entry.path = null
       entry.at = [entry.at[0] + a.x - b.x, entry.at[1] + a.y - b.y]
       entry.el = up
       emitChanged(number, entry)
@@ -767,6 +798,7 @@ const boot = () => {
 
       entry.at = [entry.at[0] + a.x - b.x, entry.at[1] + a.y - b.y]
       entry.el = prev
+      entry.path = null
       emitChanged(number, entry)
     },
     forget(number) {
@@ -774,6 +806,8 @@ const boot = () => {
       soon()
     },
     find(marks) {
+      turn()
+
       for (const { number, path } of marks) {
         let el = null
 
@@ -781,7 +815,7 @@ const boot = () => {
           el = D.querySelector(path)
         } catch {}
 
-        kept.set(number, { el, was: [], at: [0, 0] })
+        kept.set(number, { el, path, was: [], at: [0, 0] })
       }
 
       last = ""
