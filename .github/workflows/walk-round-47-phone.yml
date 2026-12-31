@@ -79,7 +79,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: round47-phone-p2
+          name: round47-phone-p3
           path: |
             walk-out/sheets/
             walk-out/*.txt

@@ -162,7 +162,7 @@ try {
   timings.pair_ms = Date.now() - tPair
   await sleep(900)
 
-  // 2. Open Catalog Lead -> "About this agent" (check Line 21 actions: Stop / Put away / Archive?)
+  // 2. Open Catalog Lead -> "About this agent" (check Line 21 actions), close sheet cleanly, return to Home
   nodes = await dumpUI()
   await tapNode(findNode(nodes, (n) => n.rid === "agent-Catalog Lead" || /Catalog Lead/i.test(txt(n))), "Open Catalog Lead")
   await sleep(1000)
@@ -172,12 +172,17 @@ try {
     await tapNode(aboutBtn, "About this agent")
     await sleep(900)
     nodes = await snap("04-lead-about")
-    await adb("shell", "input", "swipe", "540", "1750", "540", "650", "300")
-    await sleep(600)
-    nodes = await snap("04b-lead-about-scrolled")
-    nodes = await navUp(nodes)
+    const closeSheet = findNode(nodes, (n) => /^Close$/i.test(n.desc))
+    if (closeSheet) {
+      await tapNode(closeSheet, "Close About sheet")
+      await sleep(700)
+      nodes = await dumpUI()
+    } else {
+      nodes = await navUp(nodes)
+    }
   }
   nodes = await navUp(nodes)
+  await waitFor((n) => /^Projects$/i.test(n.desc) && n.bounds[1] > 2050, 15_000, "Bottom tabs visible")
 
   // 3. Open Projects tab -> shop (inspect Price Checker worktree helper + Earlier: Seed Counter stopped, Old Order archived?)
   nodes = await tapTab(await dumpUI(), "Projects")
@@ -185,10 +190,10 @@ try {
   const shopRow = findNode(nodes, (n) => /\bshop\b/i.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2000)
   if (shopRow) {
     await tapNode(shopRow, "Open shop project")
-    await sleep(1000)
+    await sleep(1100)
     nodes = await snap("07b-project-shop-top")
     await adb("shell", "input", "swipe", "540", "1750", "540", "650", "300")
-    await sleep(600)
+    await sleep(700)
     nodes = await snap("07c-project-shop-scrolled")
     await adb("shell", "input", "swipe", "540", "650", "540", "1750", "300")
     await sleep(600)
@@ -220,25 +225,19 @@ try {
 
   // 5. Find stopped Seed Counter in Projects -> shop -> Earlier and resume it!
   nodes = await dumpUI()
-  await adb("shell", "input", "swipe", "540", "1750", "540", "650", "300")
-  await sleep(600)
-  nodes = await dumpUI()
-  const seedRow = findNode(nodes, (n) => /Seed Counter/i.test(txt(n)) && n.bounds[1] > 200)
+  let seedRow = findNode(nodes, (n) => /Seed Counter/i.test(txt(n)) && n.bounds[1] > 200)
+  if (!seedRow) {
+    await adb("shell", "input", "swipe", "540", "1750", "540", "650", "300")
+    await sleep(600)
+    nodes = await dumpUI()
+    seedRow = findNode(nodes, (n) => /Seed Counter/i.test(txt(n)) && n.bounds[1] > 200)
+  }
   if (seedRow) {
     const tOpen = Date.now()
     await tapNode(seedRow, "Open stopped Seed Counter")
     await sleep(1100)
     timings.open_stopped_ms = Date.now() - tOpen
     nodes = await snap("08-stopped-seed-chat")
-
-    // Also inspect About this agent on stopped Seed Counter
-    const sAbout = findNode(nodes, (n) => /About this agent/i.test(n.desc))
-    if (sAbout) {
-      await tapNode(sAbout, "Stopped Seed Counter About")
-      await sleep(800)
-      nodes = await snap("08a-stopped-seed-about")
-      nodes = await navUp(nodes)
-    }
 
     const msgInput = findNode(nodes, (n) => n.rid === "message")
     if (msgInput) {
@@ -275,14 +274,14 @@ try {
   nodes = await snap("09-shop-after-terminal-archive")
   nodes = await navUp(nodes)
 
-  // 7. Search on Agents Home for "Old Order" (archived) and "Seed Counter" (resumed)
+  // 7. Search on Agents Home for "Old Order" (archived)
   nodes = await tapTab(await dumpUI(), "Agents")
   const searchBtn = findNode(nodes, (n) => n.rid === "search_button" || /^Search$/i.test(n.desc))
   if (searchBtn) {
     await tapNode(searchBtn, "Search button")
     await sleep(600)
     await adb("shell", "input", "text", "Old%sOrder")
-    await sleep(700)
+    await sleep(800)
     nodes = await snap("10-search-archived-old-order")
   }
 
