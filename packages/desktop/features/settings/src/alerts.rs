@@ -21,10 +21,6 @@ use crate::rows::{Row, switch};
 const FILE: &str = "Choose a file…";
 
 pub fn page(app: &App, k: &Kit) -> Vec<Group> {
-    let menu_bar = vec![
-        switch(app, "Show in menu bar", |s| s.menu_bar, |s, on| s.menu_bar = on)
-            .about("Shows open questions and Claude's usage in the macOS menu bar."),
-    ];
     let sounds = vec![
         switch(app, "Play sounds", |s| s.sounds, |s, on| s.sounds = on)
             .about("When an agent needs you, and when one finishes while you look at something else."),
@@ -42,7 +38,18 @@ pub fn page(app: &App, k: &Kit) -> Vec<Group> {
         ),
         Row::own("listen", "Listen", listen(k)),
     ];
-    vec![("Sounds", sounds), ("Menu bar", menu_bar)]
+    #[cfg(target_os = "macos")]
+    {
+        let menu_bar = vec![
+            switch(app, "Show in menu bar", |s| s.menu_bar, |s, on| s.menu_bar = on)
+                .about("Shows open questions and Claude's usage in the macOS menu bar."),
+        ];
+        vec![("Sounds", sounds), ("Menu bar", menu_bar)]
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        vec![("Sounds", sounds)]
+    }
 }
 
 /// Plays each of the two.

@@ -104,11 +104,15 @@ fn icon_tracks_attention_count_and_settings_switch_toggles_visibility() {
     assert_eq!(mock.state().visible, vec![true]);
     assert_eq!(mock.state().counts, vec![expected]);
 
-    // Opening then disabling the setting closes the panel and removes the icon.
+    // Opening builds one snapshot and does not spuriously update on unrelated polls.
     mock.push(HostEvent::ToggleIcon);
     client.advance(0.0);
     assert_eq!(mock.state().opened.len(), 1);
     assert_eq!(mock.state().opened[0].total, expected);
+    assert!(mock.state().updated.is_empty());
+
+    client.advance(1.0);
+    assert!(mock.state().updated.is_empty());
 
     client.state[&FILES].change(|settings| settings.menu_bar = false);
     client.advance(0.0);
