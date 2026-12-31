@@ -1,0 +1,71 @@
+name: Walk icons
+
+on:
+  push:
+    branches: ["walk/ios-icons"]
+    paths: [".github/walk/**", ".github/workflows/walk.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  pictures:
+    name: Pictures in the simulator, ${{ matrix.runner }} · ses_d34fe1bf0ffeuMSOprOeHOp8Sr
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26-intel]
+    env:
+      LANG: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Xcode and simulators
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+      - name: Let a launch argument choose the page and its state (only on this branch)
+        run: node .github/walk/patch.mjs
+      - name: Prebuild and pods
+        working-directory: apps/vibest-mobile
+        run: |
+          jq '.expo.ios.buildNumber = "99"' app.json > "$RUNNER_TEMP/app.json"
+          mv "$RUNNER_TEMP/app.json" app.json
+          pnpm exec expo prebuild --platform ios --no-install
+          pod install --project-directory=ios
+      - name: Build for the simulator
+        working-directory: apps/vibest-mobile
+        run: |
+          workspace=$(find ios -maxdepth 1 -name '*.xcworkspace')
+          xcodebuild -quiet -workspace "$workspace" -scheme "$(basename "$workspace" .xcworkspace)" \
+            -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/derived" ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
+          mkdir -p "$RUNNER_TEMP/app"
+          tar -czf "$RUNNER_TEMP/app/Vibest.app.tar.gz" -C "$RUNNER_TEMP/derived/Build/Products/Release-iphonesimulator" Vibest.app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: simulator-app-${{ matrix.runner }}
+          path: ${{ runner.temp }}/app/
+          retention-days: 3
+      - name: Take the pictures, light and dark
+        run: bash .github/walk/pictures.sh "$RUNNER_TEMP/derived/Build/Products/Release-iphonesimulator/Vibest.app" walk-out
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pictures-${{ matrix.runner }}
+          path: walk-out/
+          if-no-files-found: ignore
+          retention-days: 7
