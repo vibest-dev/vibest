@@ -34,7 +34,7 @@ use self::live::live_rows;
 use crate::file::shown_in;
 use crate::line::{Drawing, to_terminal};
 use crate::progress::{self, Todo};
-use crate::rows::{Line, NOW, Row, group_key_of, running_work, turn_rows_with, worked_key};
+use crate::rows::{Line, NOW, Row, running_work, turn_rows_with};
 use crate::step::Shown;
 use crate::turns::{Item, Sender, turns};
 use crate::{field, request};
@@ -100,8 +100,12 @@ pub struct Page {
     kept: HashMap<String, String>,
     /// The turn that goes on.
     running: Option<String>,
-    /// Which folded group holds each step of the running turn.
-    running_groups: HashMap<String, String>,
+    /// Folded group keys of the turn that goes on.
+    running_groups: HashSet<String>,
+    /// Turns that ended while scrolled up or with a run open; they keep their running layout until reopened.
+    kept_running: HashSet<String>,
+    /// Which folded group holds each step laid out in a running group.
+    step_groups: HashMap<String, String>,
     /// What the agent is at in the running turn, from the conversation.
     work: Work,
     /// The to-do the agent is at, as long as one is open.
@@ -161,6 +165,10 @@ fn let_go(app: &mut App, shown: &[RowId]) {
         .filter(|(pane, page)| page.is_read && !shown.contains(pane))
     {
         page.pictures.clear();
+        if !page.kept_running.is_empty() {
+            page.kept_running.clear();
+            page.laid = None;
+        }
     }
     let is_gone = |pane: &RowId, page: &Page| page.is_read && app[&STORE].chat(pane).is_none();
     let gone: Vec<_> = pages.extract_if(|pane, page| is_gone(pane, page)).collect();
@@ -282,35 +290,35 @@ impl Page {
         let running = turns.iter().rev().find(|turn| turn.ended_at.is_none());
         self.work = running.map_or(Work::Any, running_work);
         let running_id = running.map(|turn| turn.id.clone());
-        let prev_groups = std::mem::take(&mut self.running_groups);
-        let ended = self.running.take_if(|turn| Some(&*turn) != running_id.as_ref());
-        let mut opened_groups = HashSet::new();
-        if let Some(ended) = &ended {
-            for (step, group) in prev_groups {
-                if self.open.contains(&group) {
-                    opened_groups.insert(group_key_of(&step));
-                }
-            }
-            if !opened_groups.is_empty() {
-                self.open.insert(worked_key(ended));
-            }
+        let had_open_run = self.running_groups.iter().any(|group| self.open.contains(group));
+        if let Some(ended) = self.running.take_if(|turn| Some(&*turn) != running_id.as_ref())
+            && (self.is_away || had_open_run)
+        {
+            self.kept_running.insert(ended);
         }
         self.running = running_id;
+        self.running_groups.clear();
+        self.step_groups.clear();
         self.todo = progress::todo(&turns);
         let mut rows = Vec::new();
         for turn in &turns {
             let is_running = turn.ended_at.is_none();
-            let is_ended = ended.as_deref() == Some(turn.id.as_str());
-            let mut carried = Vec::new();
-            let turn_open = |key: &str| self.open.contains(key) || (is_ended && opened_groups.contains(key));
-            rows.extend(turn_rows_with(turn, session_id, turn_open, |step, group| {
-                if is_running {
-                    self.running_groups.insert(step.into(), group.into());
-                } else if is_ended && opened_groups.contains(group) {
-                    carried.push(group.to_owned());
-                }
-            }));
-            self.open.extend(carried);
+            let keep_running = is_running || self.kept_running.contains(&turn.id);
+            let is_open = |key: &str| self.open.contains(key);
+            rows.extend(turn_rows_with(
+                turn,
+                session_id,
+                keep_running,
+                is_open,
+                |step, group| {
+                    if keep_running {
+                        self.step_groups.insert(step.into(), group.into());
+                    }
+                    if is_running {
+                        self.running_groups.insert(group.into());
+                    }
+                },
+            ));
         }
         self.keep_keys(&mut rows, was);
         rows
@@ -436,7 +444,7 @@ pub fn open_all(app: &mut App, pane: &RowId, key: &str, groups: &[String], tx: &
 /// Shows a step, opened, also out of the line it is `folded` into. The page stays there while the agent goes on.
 pub fn show_step(app: &mut App, pane: &RowId, step: &str, folded: Option<&str>, tx: &mut Tx) {
     let page = page_of(app, pane);
-    let group = page.running_groups.get(step).cloned();
+    let group = page.step_groups.get(step).cloned();
     page.open
         .extend([step].into_iter().chain(folded).map(String::from).chain(group));
     page.laid = None;

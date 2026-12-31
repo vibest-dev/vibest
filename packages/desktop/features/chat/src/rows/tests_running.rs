@@ -44,6 +44,7 @@ fn running_steps_fold_from_the_first_step_and_name_failures() {
     let rows = turn_rows_with(
         &six,
         None,
+        true,
         |_| false,
         |step, group| {
             recorded.push((step.to_owned(), group.to_owned()));

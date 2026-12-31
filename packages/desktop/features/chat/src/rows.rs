@@ -81,13 +81,15 @@ pub fn writes_epoch(was: &[Row], key: &str, next: &str) -> u64 {
 /// lines the person opened.
 #[cfg(test)]
 fn turn_rows(turn: &Turn, session_id: Option<&str>, open: impl Fn(&str) -> bool) -> Vec<Row> {
-    turn_rows_with(turn, session_id, open, |_, _| {})
+    turn_rows_with(turn, session_id, turn.ended_at.is_none(), open, |_, _| {})
 }
 
-/// Like `turn_rows`, also reporting `(step_id, group_key)` for each step folded into a group.
+/// Like `turn_rows`, choosing whether to keep the running layout and reporting `(step_id, group_key)` for each grouped
+/// step.
 pub fn turn_rows_with(
     turn: &Turn,
     session_id: Option<&str>,
+    as_running: bool,
     open: impl Fn(&str) -> bool,
     mut on_group: impl FnMut(&str, &str),
 ) -> Vec<Row> {
@@ -141,7 +143,7 @@ pub fn turn_rows_with(
         (None, took) => took,
     };
     let folded_steps = steps - usize::from(open_question.is_some());
-    let mut worked = took.filter(|_| folded_steps > 0).map(|_| {
+    let mut worked = took.filter(|_| !as_running && folded_steps > 0).map(|_| {
         // What the person decided says more than how many steps there were.
         let what = match answers.is_empty() {
             true => count(folded_steps, "step", "steps"),
@@ -154,11 +156,10 @@ pub fn turn_rows_with(
         row(worked_key(&turn.id), Line::Worked(title))
     });
     let is_folded = worked.as_ref().is_some_and(|row| !open(&row.key));
-    let is_running = turn.ended_at.is_none();
     let mut rows = vec![];
     let mut at = 0;
     while at < items.len() {
-        if is_running && matches!(items[at], Item::Reasoning { .. }) {
+        if as_running && matches!(items[at], Item::Reasoning { .. }) {
             at += 1;
             continue;
         }
@@ -175,7 +176,7 @@ pub fn turn_rows_with(
                 continue;
             }
         }
-        let grouped = if is_running {
+        let grouped = if as_running {
             step_run(&items[at..], 1, |item| running_step(item).is_some())
         } else {
             step_run(&items[at..], 2, |item| look(item).is_some())
@@ -191,7 +192,7 @@ pub fn turn_rows_with(
                 }
             }
             is_shown = open(&key);
-            let title = if is_running {
+            let title = if as_running {
                 steps_title(together)
             } else {
                 group_title(together)
@@ -203,7 +204,7 @@ pub fn turn_rows_with(
                 key,
                 Line::Group {
                     title,
-                    is_looks: !is_running,
+                    is_looks: !as_running,
                 },
             ));
             rows.extend(pictures);
@@ -212,7 +213,7 @@ pub fn turn_rows_with(
             rows.extend(
                 together
                     .iter()
-                    .filter(|item| !(is_running && matches!(item, Item::Reasoning { .. })))
+                    .filter(|item| !(as_running && matches!(item, Item::Reasoning { .. })))
                     .map(|item| Row {
                         key: item.id().into(),
                         is_inside: grouped > 0,
@@ -239,7 +240,7 @@ pub fn turn_rows_with(
             _ => None,
         });
         let answer = said.reduce(|(_, said), (id, more)| (id, format!("{said}\n\n{more}")));
-        let took = went.filter(|_| steps == 0 && (word.is_some() || answer.is_some()));
+        let took = went.filter(|_| (steps == 0 || as_running) && (word.is_some() || answer.is_some()));
         let result = turn.result;
         let is_empty = took.is_none() && answer.is_none() && result.files == 0 && result.failed == 0;
         let line = Line::Ended { took, result, answer };
@@ -362,12 +363,7 @@ pub fn running_work(turn: &Turn) -> Work {
 
 /// The key of the group that begins with this item.
 fn group_key(first: &Item) -> String {
-    group_key_of(first.id())
-}
-
-/// The key of the group that begins with the step of this id.
-pub(crate) fn group_key_of(first_id: &str) -> String {
-    format!("{first_id}/group")
+    format!("{}/group", first.id())
 }
 
 /// Whether this step is an open question or a plan that waits for the person.

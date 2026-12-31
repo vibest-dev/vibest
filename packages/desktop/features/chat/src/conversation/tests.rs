@@ -202,7 +202,7 @@ fn a_line_being_written_with_a_leading_empty_line_stays_once_and_keeps_its_key()
 }
 
 #[test]
-fn ending_a_running_turn_while_scrolled_up_keeps_folded_folded_and_opened_open() {
+fn ending_a_running_turn_keeps_its_layout_when_scrolled_up_or_open_and_folds_at_the_foot() {
     let tool = |id: &str, kind: &str, title: &str| {
         json!({
             "type": "dynamic-tool",
@@ -214,32 +214,30 @@ fn ending_a_running_turn_while_scrolled_up_keeps_folded_folded_and_opened_open()
             "callProviderMetadata": { "vibest": { "ref": id, "size": 1, "title": title, "kind": kind } }
         })
     };
-    let thought = json!({
-        "type": "reasoning",
-        "text": "",
-        "providerMetadata": { "vibest": { "ref": "r1", "size": 1 } }
-    });
     let meta = json!({ "harness": "claude", "time": 1_000, "executionId": 1 });
     let user = json!({ "id": "u1", "role": "user", "metadata": meta, "parts": [{ "type": "text", "text": "Fix it" }] });
-    let steps = [
+    let parts = [
         tool("s1", "command", "pnpm test"),
-        tool("s2", "read", "a.rs"),
+        tool("s2", "edit", "a.rs"),
+        json!({ "type": "text", "text": "Found it." }),
         tool("s3", "read", "b.rs"),
-        thought,
-        tool("s4", "edit", "a.rs"),
+        tool("s4", "command", "pnpm check"),
+        json!({ "type": "text", "text": "Fixed." }),
     ];
-    let running_msg = json!({ "id": "a1", "role": "assistant", "metadata": meta, "parts": steps });
-    let mut done_parts = steps.to_vec();
-    done_parts.push(json!({ "type": "text", "text": "Fixed." }));
-    let done_msg = json!({ "id": "a1", "role": "assistant", "metadata": meta, "parts": done_parts });
+    let assistant = json!({ "id": "a1", "role": "assistant", "metadata": meta, "parts": parts });
     let idle = json!({
         "id": "idle:1",
         "role": "system",
         "metadata": { "harness": "claude", "time": 21_000, "executionId": 1 },
         "parts": [{
             "type": "data-vibest-idle",
-            "data": { "outcome": "completed", "allocatedAt": 1_000, "endedAt": 21_000, "files": [],
-                "commands": { "total": 1, "failed": 0 } }
+            "data": {
+                "outcome": "completed",
+                "allocatedAt": 1_000,
+                "endedAt": 21_000,
+                "files": [{ "path": "a.rs", "added": 2, "removed": 1 }],
+                "commands": { "total": 2, "failed": 0 }
+            }
         }]
     });
     let load = |chat: &mut Chat, mut messages: Vec<Value>| {
@@ -252,54 +250,60 @@ fn ending_a_running_turn_while_scrolled_up_keeps_folded_folded_and_opened_open()
         at: Work::Any,
     });
 
-    // Folded while running and scrolled up -> stays folded when over.
-    let (mut chat, mut folded_page) = (
+    // (a) Scrolled up with nothing open: keeps running layout, paragraph stays, foot goes, ended line appears.
+    let (mut chat, mut away_page) = (
         Chat::default(),
         Page {
             is_away: true,
             ..Page::default()
         },
     );
-    load(&mut chat, vec![user.clone(), running_msg.clone()]);
-    folded_page.lay(&chat, &[], works.clone(), None);
-    assert_eq!(keys(&folded_page), ["u1", "s1/group", NOW]);
-    assert_eq!(folded_page.running_groups["s4"], "s1/group");
+    load(&mut chat, vec![user.clone(), assistant.clone()]);
+    away_page.lay(&chat, &[], works.clone(), None);
+    assert_eq!(keys(&away_page), ["u1", "s1/group", "a1/2", "s3/group", "a1/5", NOW]);
 
-    load(&mut chat, vec![user.clone(), done_msg.clone(), idle.clone()]);
-    folded_page.lay(&chat, &[], None, None);
-    assert_eq!(keys(&folded_page), ["u1", "turn-1/worked", "a1/5", "turn-1/end"]);
-    assert!(!folded_page.open.contains("turn-1/worked"));
-
-    // Opened while running and scrolled up -> stays open when over, including looks inside it.
-    let (mut chat, mut opened_page) = (
-        Chat::default(),
-        Page {
-            is_away: true,
-            ..Page::default()
-        },
-    );
-    load(&mut chat, vec![user.clone(), running_msg]);
-    opened_page.open.insert("s1/group".into());
-    opened_page.lay(&chat, &[], works, None);
-    assert_eq!(keys(&opened_page), ["u1", "s1/group", "s1", "s2", "s3", "s4", NOW]);
-
-    load(&mut chat, vec![user, done_msg, idle]);
-    opened_page.lay(&chat, &[], None, None);
+    load(&mut chat, vec![user.clone(), assistant.clone(), idle.clone()]);
+    away_page.lay(&chat, &[], None, None);
     assert_eq!(
-        keys(&opened_page),
-        [
-            "u1",
-            "turn-1/worked",
-            "s1",
-            "s2/group",
-            "s2",
-            "s3",
-            "a1/3",
-            "s4",
-            "a1/5",
-            "turn-1/end"
-        ]
+        keys(&away_page),
+        ["u1", "s1/group", "a1/2", "s3/group", "a1/5", "turn-1/end"]
     );
-    assert!(opened_page.open.contains("turn-1/worked"));
-    assert!(opened_page.open.contains("s2/group"));
+    assert!(matches!(
+        &away_page.rows[5].line,
+        Line::Ended { took: Some(took), result, .. } if took == "20s" && result.files == 1
+    ));
+    assert_eq!(away_page.step_groups["s4"], "s3/group");
+
+    // Reopened fresh: lays out as finished.
+    let mut reopened = Page::default();
+    reopened.lay(&chat, &[], None, None);
+    assert_eq!(keys(&reopened), ["u1", "turn-1/worked", "a1/5", "turn-1/end"]);
+
+    // (b) At the foot with the second run open: keeps running layout, first run stays folded, second stays open.
+    let (mut chat, mut open_page) = (Chat::default(), Page::default());
+    load(&mut chat, vec![user.clone(), assistant.clone()]);
+    open_page.open.insert("s3/group".into());
+    open_page.lay(&chat, &[], works.clone(), None);
+    assert_eq!(
+        keys(&open_page),
+        ["u1", "s1/group", "a1/2", "s3/group", "s3", "s4", "a1/5", NOW]
+    );
+
+    load(&mut chat, vec![user.clone(), assistant.clone(), idle.clone()]);
+    open_page.lay(&chat, &[], None, None);
+    assert_eq!(
+        keys(&open_page),
+        ["u1", "s1/group", "a1/2", "s3/group", "s3", "s4", "a1/5", "turn-1/end"]
+    );
+
+    // (c) At the foot with nothing open: takes the finished layout at once.
+    let (mut chat, mut foot_page) = (Chat::default(), Page::default());
+    load(&mut chat, vec![user.clone(), assistant.clone()]);
+    foot_page.lay(&chat, &[], works, None);
+    assert_eq!(keys(&foot_page), ["u1", "s1/group", "a1/2", "s3/group", "a1/5", NOW]);
+
+    load(&mut chat, vec![user, assistant, idle]);
+    foot_page.lay(&chat, &[], None, None);
+    assert_eq!(keys(&foot_page), ["u1", "turn-1/worked", "a1/5", "turn-1/end"]);
+    assert_eq!(foot_page.rows[1].line, Line::Worked("20s · 4 steps".into()));
 }
