@@ -6,7 +6,7 @@ import type { ProjectGroup } from "@vibest/state/project-groups"
 import { describe, expect, it } from "vitest"
 
 import { askKey } from "./attention-selection.ts"
-import { AttentionState, listedForScope, neighborAfterRemoval } from "./attention-state.ts"
+import { AttentionState, listedForScope, neighborAfterRemoval, showsSidebarList } from "./attention-state.ts"
 
 const agentAsk = (sessionId: string, requestId?: string, updatedAt = 100): AgentQuestion => ({
   agent: sessionOf({ sessionId, environmentId: LOCAL, projectId: "prj_1" }),
@@ -77,45 +77,66 @@ describe("listedForScope", () => {
   })
 })
 
+describe("showsSidebarList", () => {
+  it("shows a list beside only on the all-projects page from 860 wide, never inside a project", () => {
+    expect(showsSidebarList(false, 580)).toBe(false)
+    expect(showsSidebarList(false, 1400)).toBe(false)
+    expect(showsSidebarList(true, 859)).toBe(false)
+    expect(showsSidebarList(true, 860)).toBe(true)
+    expect(showsSidebarList(true, 1400)).toBe(true)
+  })
+})
+
 describe("AttentionState", () => {
-  it("auto-selects the first question on the page and advances to the neighbor when answered", () => {
+  it("auto-selects the first question and advances to the neighbor when answered", () => {
     const state = new AttentionState()
     const items = [ask("a1", "prj_1", 30), ask("a2", "prj_1", 20), ask("a3", "prj_1", 10)]
 
-    const first = state.sync("page", true, items)
+    const first = state.sync("page", items)
     expect(first && askKey(first)).toBe(`${LOCAL}:a1`)
 
     state.pickQuestion("page", `${LOCAL}:a2`, true)
-    const afterRemove = state.sync("page", true, [items[0]!, items[2]!])
+    const afterRemove = state.sync("page", [items[0]!, items[2]!])
     expect(afterRemove && askKey(afterRemove)).toBe(`${LOCAL}:a3`)
 
-    const afterLast = state.sync("page", true, [items[0]!])
+    const afterLast = state.sync("page", [items[0]!])
     expect(afterLast && askKey(afterLast)).toBe(`${LOCAL}:a1`)
+
+    expect(state.sync("page", [])).toBeNull()
   })
 
-  it("stays on Overview landing until a question is entered, then Escape unwinds flyout -> fold -> close -> back", () => {
+  it("unwinds Escape as flyout -> fold -> close -> nothing, staying on the question", () => {
     const state = new AttentionState()
     const items = [ask("a1", "prj_1", 30), ask("a2", "prj_1", 20)]
 
-    expect(state.sync("overview:alpha", false, items)).toBeNull()
-    expect(state.isInside("overview:alpha")).toBe(false)
-
-    state.enterQuestion("overview:alpha", `${LOCAL}:a1`)
-    expect(state.isInside("overview:alpha")).toBe(true)
+    const shown = state.sync("project:alpha", items)
+    expect(shown && askKey(shown)).toBe(`${LOCAL}:a1`)
 
     const linkA = docLink("artifacts/a.md", "a.md")
     const linkB = docLink("artifacts/b.md", "b.md")
-    state.openTarget("overview:alpha", `${LOCAL}:a1`, { kind: "link", link: linkA })
-    expect(state.stepLink("overview:alpha", [linkA, linkB], 1)).toEqual(linkB)
-    expect(state.unfoldCard("overview:alpha")).toBe(true)
-    state.toggleFlyout("overview:alpha")
+    state.openTarget("project:alpha", `${LOCAL}:a1`, { kind: "link", link: linkA })
+    expect(state.stepLink("project:alpha", [linkA, linkB], 1)).toEqual(linkB)
+    expect(state.unfoldCard("project:alpha")).toBe(true)
+    state.toggleFlyout("project:alpha")
 
-    expect(state.handleEscape("overview:alpha", false)).toBe("flyout")
-    expect(state.handleEscape("overview:alpha", false)).toBe("fold")
-    expect(state.handleEscape("overview:alpha", false)).toBe("close")
-    expect(state.handleEscape("overview:alpha", false)).toBe("back")
-    expect(state.isInside("overview:alpha")).toBe(false)
-    expect(state.handleEscape("overview:alpha", false)).toBeNull()
+    expect(state.handleEscape("project:alpha")).toBe("flyout")
+    expect(state.handleEscape("project:alpha")).toBe("fold")
+    expect(state.handleEscape("project:alpha")).toBe("close")
+    expect(state.handleEscape("project:alpha")).toBeNull()
+    expect(state.peek("project:alpha")?.selected).toBe(`${LOCAL}:a1`)
+  })
+
+  it("restores a saved question after restart and resets when the scope is cleared", () => {
+    const state = new AttentionState()
+    const items = [ask("a1", "prj_1", 30), ask("a2", "prj_1", 20)]
+
+    expect(state.sync("project:alpha", [], `${LOCAL}:a2`)).toBeNull()
+    const restored = state.sync("project:alpha", items, `${LOCAL}:a2`)
+    expect(restored && askKey(restored)).toBe(`${LOCAL}:a2`)
+
+    expect(state.clearScope("project:alpha")).toBe(true)
+    const fresh = state.sync("project:alpha", items)
+    expect(fresh && askKey(fresh)).toBe(`${LOCAL}:a1`)
   })
 
   it("steps between questions and tracks the hold guard and transient confirmation", () => {
@@ -143,7 +164,7 @@ describe("AttentionState", () => {
     const k1 = askKey(a1)
     const k2 = askKey(a2)
 
-    state.sync("page", true, [a1, a2])
+    state.sync("page", [a1, a2])
     state.openTarget("page", k1, { kind: "link", link: docLink("artifacts/a.md", "a.md") })
 
     expect(state.isBodyVisible("page")).toBe(false)
@@ -195,16 +216,16 @@ describe("AttentionState", () => {
     const unread = agentAsk("ses_agent", undefined, 40)
     const loaded = agentAsk("ses_agent", "req_42", 40)
 
-    state.sync("page", true, [top, unread])
+    state.sync("page", [top, unread])
     state.pickQuestion("page", askKey(unread), true)
     expect(state.peek("page")?.selected).toBe(`${LOCAL}:ses_agent:`)
 
-    const afterRead = state.sync("page", true, [top, loaded])
+    const afterRead = state.sync("page", [top, loaded])
     expect(afterRead && askKey(afterRead)).toBe(`${LOCAL}:ses_agent:req_42`)
     expect(state.peek("page")?.selected).toBe(`${LOCAL}:ses_agent:req_42`)
 
-    state.enterQuestion("overview:alpha", askKey(unread))
-    const overviewAfterRead = state.sync("overview:alpha", false, [top, loaded])
-    expect(overviewAfterRead && askKey(overviewAfterRead)).toBe(`${LOCAL}:ses_agent:req_42`)
+    state.pickQuestion("project:alpha", askKey(unread), true)
+    const projectAfterRead = state.sync("project:alpha", [top, loaded])
+    expect(projectAfterRead && askKey(projectAfterRead)).toBe(`${LOCAL}:ses_agent:req_42`)
   })
 })

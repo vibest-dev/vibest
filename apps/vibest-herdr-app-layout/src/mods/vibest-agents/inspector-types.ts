@@ -31,9 +31,11 @@ export interface InspectorUi {
   readonly attention: readonly VibestAttention[]
   readonly groups: readonly ProjectGroup[]
   readonly projectTile: Element | null
-  readonly overviewAttention: AttentionView
+  readonly attentionView: AttentionView
   readonly overviewScroll: ScrollHandle
   readonly overviewVisible: boolean
+  readonly attentionVisible: boolean
+  readonly savedAttentionQuestion: string | null
   readonly panelKey: string
   readonly ready: ReadyUi
   readonly now: number

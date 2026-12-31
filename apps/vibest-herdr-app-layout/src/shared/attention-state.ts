@@ -8,6 +8,9 @@ import { askKey, chosenOf } from "./attention-selection.ts"
 
 export const HOLD_MS = 500
 export const SAID_MS = 3000
+export const PAIR_MIN = 860
+
+export const showsSidebarList = (isPage: boolean, width: number): boolean => isPage && width >= PAIR_MIN
 
 export type OpenTarget =
   | { readonly kind: "link"; readonly link: AttentionLink }
@@ -20,7 +23,6 @@ export interface OpenThing {
 
 export interface ScopeState {
   selected: string | null
-  inside: boolean
   open: OpenThing | null
   flyoutOpen: boolean
   lastOrder: readonly string[]
@@ -31,7 +33,7 @@ export interface SaidNote {
   readonly until: number
 }
 
-export type EscapeOutcome = "flyout" | "fold" | "close" | "back" | null
+export type EscapeOutcome = "flyout" | "fold" | "close" | null
 
 export const matchesTargetLink = (target: OpenTarget, link: AttentionLink): boolean => {
   if (target.kind === "link") return sameAttentionLink(target.link, link)
@@ -86,7 +88,6 @@ export const listedForScope = (
 
 const emptyScope = (): ScopeState => ({
   selected: null,
-  inside: false,
   open: null,
   flyoutOpen: false,
   lastOrder: [],
@@ -113,32 +114,25 @@ export class AttentionState {
     return this.scopes.get(scopeKey)
   }
 
-  isInside(scopeKey: string): boolean {
-    return this.scopes.get(scopeKey)?.inside ?? false
+  clearScope(scopeKey: string): boolean {
+    return this.scopes.delete(scopeKey)
   }
 
-  sync(scopeKey: string, isPage: boolean, items: readonly Waiting[]): Waiting | null {
+  sync(scopeKey: string, items: readonly Waiting[], savedSelected: string | null = null): Waiting | null {
     const scope = this.scopeOf(scopeKey)
     const keys = items.map(askKey)
-
-    if (!isPage && !scope.inside) {
-      scope.lastOrder = keys
-
-      return null
-    }
-
-    const prev = scope.selected
+    const prev = scope.selected ?? savedSelected
     const kept = chosenOf(items, prev)
     const promoted = kept !== null && prev !== null && askKey(kept) !== prev
 
     const nextKey =
       kept !== null
         ? askKey(kept)
-        : prev !== null
-          ? neighborAfterRemoval(scope.lastOrder, keys, prev)
+        : scope.selected !== null
+          ? neighborAfterRemoval(scope.lastOrder, keys, scope.selected)
           : (keys[0] ?? null)
 
-    if (nextKey !== prev && !promoted) scope.open = null
+    if (nextKey !== scope.selected && !promoted) scope.open = null
 
     if (promoted && this.seenClosed === prev) this.seenClosed = nextKey
 
@@ -155,33 +149,17 @@ export class AttentionState {
     return kept ?? items.find((item) => askKey(item) === nextKey) ?? items[0] ?? null
   }
 
-  enterQuestion(scopeKey: string, key: string): void {
-    this.pickQuestion(scopeKey, key, true)
-  }
-
   pickQuestion(scopeKey: string, key: string, closeFlyout: boolean): boolean {
     const scope = this.scopeOf(scopeKey)
     const changed = scope.selected !== key
 
     this.said = null
-    scope.inside = true
     scope.selected = key
     scope.open = null
 
     if (closeFlyout) scope.flyoutOpen = false
 
     return changed
-  }
-
-  goBack(scopeKey: string): void {
-    const scope = this.scopes.get(scopeKey)
-
-    if (!scope) return
-
-    scope.inside = false
-    scope.open = null
-    scope.flyoutOpen = false
-    this.said = null
   }
 
   openTarget(scopeKey: string, key: string, target: OpenTarget): void {
@@ -290,18 +268,12 @@ export class AttentionState {
     return target
   }
 
-  handleEscape(scopeKey: string, isPage: boolean): EscapeOutcome {
+  handleEscape(scopeKey: string): EscapeOutcome {
     if (this.closeFlyout(scopeKey)) return "flyout"
 
     if (this.foldCard(scopeKey)) return "fold"
 
     if (this.closeOpen(scopeKey)) return "close"
-
-    if (!isPage && this.isInside(scopeKey)) {
-      this.goBack(scopeKey)
-
-      return "back"
-    }
 
     return null
   }

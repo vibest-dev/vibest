@@ -94,6 +94,17 @@ const showItem = (item: PanelItem, keep = false, key?: string): void => {
 
 export const showPanelTab = (tab: PanelTab): void => showItem(tab)
 
+export const showPanelAttention = (questionKey?: string, key?: string): void => {
+  setShared(SIGNAL.panelShownAt, String(Date.now()))
+  const opened = openItem(readPanel(key), "attention")
+
+  setPanel(questionKey !== undefined ? { ...opened, openQuestion: questionKey } : opened, key)
+
+  if (panelMode(liveLayout()) === "chat") setPanelMode("panel")
+
+  if (findNode(liveLayout(), RIGHT_PANEL)?.hidden) setPanelMode("split")
+}
+
 export const clickPanelTab = (tab: PanelTab, visible = true): void => {
   if (isInspectorTab(tab)) setShared(SIGNAL.panelShownAt, String(Date.now()))
   setPanel(clickTab(readPanel(), tab, visible))

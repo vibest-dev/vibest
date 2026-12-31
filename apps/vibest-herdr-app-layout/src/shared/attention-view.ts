@@ -8,35 +8,35 @@ import type { ProjectGroup } from "@vibest/state/project-groups"
 import type { PullRow } from "@vibest/state/pulls"
 import { isDisconnected, sameSession, sessionKey, type SessionRef, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, ScrollHandle, v_flex } from "gpui-base"
-import { type AsyncContext, type Context, div, type Element, type KeyEvent } from "gpui-kit"
+import { type AsyncContext, type Context, type Element, type KeyEvent } from "gpui-kit"
 import { checking, notify, panes, settings } from "herdr"
 
 import { inPlaceAttentionLinks } from "./attention-links-resolve.ts"
 import {
-  dismissButton,
   LEAD_TILE,
   leadGlyph,
   listContents,
   listHeadBar,
-  narrowQuestionBar,
-  questionHead,
   questionRow,
+  questionTitle,
   type RowInfo,
+  topBar,
 } from "./attention-list.ts"
-import { firstWordsOf, questionBodyView, questionTexts } from "./attention-question.ts"
+import { questionBodyView, questionTexts } from "./attention-question.ts"
 import { answerFor, askKey, plainTitleOf, subagentOf } from "./attention-selection.ts"
-import { AttentionStageViewer, headerStatus, stageView } from "./attention-stage.ts"
-import { AttentionState, listedForScope, type OpenTarget, SAID_MS } from "./attention-state.ts"
+import { AttentionStageViewer, openThingBack, stageView } from "./attention-stage.ts"
+import { AttentionState, listedForScope, type OpenTarget, SAID_MS, showsSidebarList } from "./attention-state.ts"
 import { emptyState, sectionLabel } from "./card.ts"
 import type { HubView } from "./hub-data.ts"
 import { Inputs } from "./inputs.ts"
 import { panelMode } from "./layout-tree.ts"
 import { liveLayout } from "./live-layout.ts"
+import { showPanelAttention, updatePanel } from "./panel-tabs.ts"
 import { projectPageKey } from "./project-selection.ts"
 import { heldConversation, sessionInFront } from "./project-tabs-store.ts"
 import type { QuestionAnswer } from "./question-answer.ts"
 import { ShownBodies } from "./selectable-text.ts"
-import { openSessionOrStart, takeOverviewAttention } from "./session-ui.ts"
+import { openSessionOrStart } from "./session-ui.ts"
 import { asks } from "./shared-asks.ts"
 import { BAR_HEIGHT, barInset } from "./sidebar-toggle.ts"
 import type { Theme } from "./theme-colors.ts"
@@ -50,7 +50,6 @@ import {
 import { hubData } from "./view-state.ts"
 
 const LIST_W = 300
-const PAIR_MIN = 860
 const BODY_MAX_W = 680
 const PAGE_SCOPE = "page"
 
@@ -62,11 +61,13 @@ export interface AttentionViewOptions {
   onFocusContainer?(): void
 }
 
-export interface OverviewRenderContext {
+export interface ProjectRenderContext {
   readonly folder: Project.Folder | null
   readonly folderMemberKey: string | null
   readonly issues: readonly VibestIssue[]
   readonly pulls: readonly PullRow[]
+  readonly panelKey: string
+  readonly savedQuestion: string | null
 }
 
 interface ScopedItems {
@@ -143,14 +144,19 @@ export class AttentionView {
     asks.questions.retry()
   }
 
+  clearProjectScope(groupKey: string): void {
+    const scopeKey = `project:${groupKey}`
+
+    if (this.state.clearScope(scopeKey) && this.lastScope === scopeKey) {
+      this.lastScope = null
+      this.stage.reset()
+    }
+  }
+
   onKeyDown(e: KeyEvent, cx: Context): boolean {
     if (this.lastScope === null) return false
 
     const scope = this.lastScope
-    const isPage = this.options.isPage
-
-    if (!isPage && !this.state.isInside(scope)) return false
-
     const plainMods = !e.modifiers.control && !e.modifiers.alt && !e.modifiers.shift && !e.modifiers.platform
 
     if (e.modifiers.alt && !e.modifiers.control && !e.modifiers.shift && !e.modifiers.platform) {
@@ -162,10 +168,10 @@ export class AttentionView {
     if (!plainMods) return false
 
     if (e.key === "escape") {
-      const outcome = this.state.handleEscape(scope, isPage)
+      const outcome = this.state.handleEscape(scope)
 
       if (outcome !== null) {
-        if (outcome === "close" || outcome === "back") this.stage.reset()
+        if (outcome === "close") this.stage.reset()
 
         this.options.onFocusContainer?.()
         cx.stop_propagation()
@@ -234,10 +240,10 @@ export class AttentionView {
     if (dropped !== null) asks.forget(dropped)
   }
 
-  private afterQuestionSwitch(key: string): void {
+  private afterQuestionSwitch(key: string, picked?: Waiting): void {
     this.forgetSeenClosed(key)
     this.stage.reset()
-    const item = this.lastItems.get(key)
+    const item = picked ?? this.lastItems.get(key)
 
     if (item && "agent" in item) asks.questions.retry(item.agent.session)
   }
@@ -344,7 +350,7 @@ export class AttentionView {
     state: VibestState,
     sessionDir: string | null,
     link: AttentionLink,
-    ctx: OverviewRenderContext | undefined,
+    ctx: ProjectRenderContext | undefined,
     cx: Context,
   ): void {
     if (link.kind === "web") {
@@ -413,7 +419,6 @@ export class AttentionView {
     t: Theme,
     scopeKey: string,
     isPage: boolean,
-    from: string | null,
     state: VibestState,
     groups: readonly ProjectGroup[],
     listed: readonly Waiting[],
@@ -421,28 +426,20 @@ export class AttentionView {
     now: number,
     sidebarHidden: boolean,
     windowButtons: Element | null,
-    ctx?: OverviewRenderContext,
+    ctx?: ProjectRenderContext,
   ): Element {
     this.on = true
     this.lastScope = scopeKey
     this.lastOrder = listed.map(askKey)
     this.lastItems = new Map(listed.map((item) => [askKey(item), item]))
 
-    const shown = this.state.sync(scopeKey, isPage, listed)
-    const isPair = this.viewWidth >= PAIR_MIN
+    const shown = this.state.sync(scopeKey, listed, ctx?.savedQuestion ?? null)
+    const isPair = showsSidebarList(isPage, this.viewWidth)
     const inset = isPage ? barInset(sidebarHidden) : 0
-
-    const goBack = (cx: Context): void => {
-      this.forgetSeenClosed(null)
-      this.state.goBack(scopeKey)
-      this.stage.reset()
-      this.options.onFocusContainer?.()
-      cx.notify()
-    }
 
     const wrap = (child: Element): Element =>
       v_flex()
-        .id(isPage ? "attention-view" : "overview-attention-view")
+        .id("attention-view")
         .size_full()
         .min_w(0)
         .min_h(0)
@@ -459,8 +456,6 @@ export class AttentionView {
         })
         .child(child)
 
-    const leftHead = (): Element => listHeadBar(t, { isPage, from, sidebarHidden, inset, onBack: goBack })
-
     if (shown === null) {
       this.lastLinks = []
 
@@ -468,12 +463,21 @@ export class AttentionView {
         v_flex()
           .size_full()
           .min_h(0)
-          .child(leftHead().when(windowButtons !== null, (el) => el.child(div().flex_1()).child(windowButtons!)))
+          .when(isPage, (el) =>
+            el.child(
+              listHeadBar(t, { sidebarHidden, inset }).when(windowButtons !== null, (bar) => bar.child(windowButtons!)),
+            ),
+          )
           .child(emptyState(t, "hub-quiet", "Nothing needs you right now.")),
       )
     }
 
     const selectedKey = askKey(shown)
+
+    if (!checking() && ctx && ctx.panelKey !== "" && selectedKey !== ctx.savedQuestion) {
+      updatePanel({ openQuestion: selectedKey }, ctx.panelKey)
+    }
+
     const scope = this.state.scopeOf(scopeKey)
     const open = scope.open
 
@@ -578,35 +582,76 @@ export class AttentionView {
       return (cx) => openSessionOrStart(group, target, cx)
     })()
 
-    const head = questionHead(t, {
-      state,
-      item: shown,
-      info,
-      isPair,
-      open,
-      linkedIssue:
-        "agent" in shown ? null : asks.readIssue(this.cx, shown, info.disconnected, this.feed.issues, knownIssues),
-      openSession,
-      statusRight: headerStatus(t, {
-        open,
-        said: this.state.activeSaid(now),
-        environmentId: shown.environmentId,
-        projectId,
-        pulls,
-        issues: knownIssues,
-        feedIssues: this.feed.issues,
-        pullLookup: (url) => this.stage.loadedPull(shown.environmentId, projectId, url),
-        issueLookup: (issueId) =>
-          this.stage.lookupIssueById(shown.environmentId, projectId, issueId, knownIssues, this.feed.issues),
-        onClose: (cx) => {
-          this.state.closeOpen(scopeKey)
-          this.stage.reset()
+    const drawList = (closeFlyout: boolean): Element =>
+      listContents(t, {
+        isPage,
+        groups,
+        listed,
+        selectedKey,
+        now,
+        infoOf: (item, itemGroup) =>
+          this.rowInfo(state, itemGroup ?? findGroup(item), item, closedKeys.has(askKey(item))),
+        onPick: (key, cx) => {
+          if (this.state.pickQuestion(scopeKey, key, closeFlyout)) this.afterQuestionSwitch(key)
+
           this.options.onFocusContainer?.()
           cx.notify()
         },
-      }),
+      })
+
+    const bar = topBar(t, {
+      state,
+      item: shown,
+      info,
+      isPage,
+      isPair,
+      sidebarHidden,
+      inset,
+      index,
+      total: listed.length,
+      flyoutOpen: scope.flyoutOpen,
+      listWidth: LIST_W,
+      flyoutMaxH: Math.max(160, Math.min(480, this.viewHeight - BAR_HEIGHT - 16)),
+      listContent: () => drawList(true),
+      openLeft:
+        open !== null
+          ? openThingBack(t, {
+              open,
+              environmentId: shown.environmentId,
+              projectId,
+              pulls,
+              issues: knownIssues,
+              feedIssues: this.feed.issues,
+              pullLookup: (url) => this.stage.loadedPull(shown.environmentId, projectId, url),
+              issueLookup: (issueId) =>
+                this.stage.lookupIssueById(shown.environmentId, projectId, issueId, knownIssues, this.feed.issues),
+              onClose: (cx) => {
+                this.state.closeOpen(scopeKey)
+                this.stage.reset()
+                this.options.onFocusContainer?.()
+                cx.notify()
+              },
+            })
+          : null,
+      said: this.state.activeSaid(now),
+      linkedIssue:
+        "agent" in shown ? null : asks.readIssue(this.cx, shown, info.disconnected, this.feed.issues, knownIssues),
+      openSession,
       now,
       windowButtons,
+      onToggleFlyout: (cx) => {
+        this.state.toggleFlyout(scopeKey)
+        cx.notify()
+      },
+      onSetFlyout: (next, cx) => {
+        if (next || this.state.scopeOf(scopeKey).flyoutOpen) {
+          this.state.setFlyout(scopeKey, next)
+          cx.notify()
+        }
+      },
+      onStep: (delta, cx) => {
+        this.stepQuestion(scopeKey, delta, cx)
+      },
       onDismiss: (item, cx) => this.resolveItem(item, null, "Dismissed", cx),
       onOpenIssue: (ref, cx) => this.openTarget(scopeKey, info.key, { kind: "issue", issue: ref }, cx),
     })
@@ -636,9 +681,7 @@ export class AttentionView {
             issues: knownIssues,
             feedIssues: this.feed.issues,
             lead: leadGlyph(t, info, LEAD_TILE),
-            askerName: info.askerName,
             title: info.title,
-            preview: firstWordsOf(shown, tree, draft),
             drafted: info.drafted,
             questionBody: body,
             thumbPath: (link) => this.stage.thumbPathFor(state, group, shown, info.sessionDir, link, readFolder),
@@ -666,24 +709,26 @@ export class AttentionView {
             .min_h(0)
             .overflow_y_scrollbar()
             .track_scroll(this.bodyScroll)
-            .child(v_flex().w_full().max_w(BODY_MAX_W).px(16).pt(8).pb(24).child(body))
+            .child(
+              v_flex()
+                .w_full()
+                .max_w(BODY_MAX_W)
+                .px(16)
+                .pt(8)
+                .pb(24)
+                .gap(12)
+                .child(questionTitle(t, info.id, info.title))
+                .child(body),
+            )
 
-    const drawList = (closeFlyout: boolean): Element =>
-      listContents(t, {
-        isPage,
-        groups,
-        listed,
-        selectedKey,
-        now,
-        infoOf: (item, itemGroup) =>
-          this.rowInfo(state, itemGroup ?? findGroup(item), item, closedKeys.has(askKey(item))),
-        onPick: (key, cx) => {
-          if (this.state.pickQuestion(scopeKey, key, closeFlyout)) this.afterQuestionSwitch(key)
-
-          this.options.onFocusContainer?.()
-          cx.notify()
-        },
-      })
+    const questionPane = v_flex()
+      .id("attention-question")
+      .flex_1()
+      .min_w(0)
+      .h_full()
+      .min_h(0)
+      .child(bar)
+      .child(contentArea)
 
     if (isPair) {
       return wrap(
@@ -699,7 +744,7 @@ export class AttentionView {
               .flex_none()
               .border_r(1)
               .border_color(t.border)
-              .child(leftHead())
+              .child(listHeadBar(t, { sidebarHidden, inset }))
               .child(
                 v_flex()
                   .id("attention-list")
@@ -713,42 +758,11 @@ export class AttentionView {
                   .child(drawList(false)),
               ),
           )
-          .child(v_flex().id("attention-question").flex_1().min_w(0).h_full().min_h(0).child(head).child(contentArea)),
+          .child(questionPane),
       )
     }
 
-    const narrowBar = narrowQuestionBar(t, {
-      isPage,
-      from,
-      sidebarHidden,
-      inset,
-      index,
-      total: listed.length,
-      flyoutOpen: scope.flyoutOpen,
-      listWidth: LIST_W,
-      flyoutMaxH: Math.max(160, Math.min(480, this.viewHeight - BAR_HEIGHT - 16)),
-      listContent: () => drawList(true),
-      dismiss: dismissButton(t, shown, info, (item, cx) => this.resolveItem(item, null, "Dismissed", cx)),
-      windowButtons,
-      onBack: goBack,
-      onToggleFlyout: (cx) => {
-        this.state.toggleFlyout(scopeKey)
-        cx.notify()
-      },
-      onSetFlyout: (next, cx) => {
-        if (next || this.state.scopeOf(scopeKey).flyoutOpen) {
-          this.state.setFlyout(scopeKey, next)
-          cx.notify()
-        }
-      },
-      onStep: (delta, cx) => {
-        this.stepQuestion(scopeKey, delta, cx)
-      },
-    })
-
-    return wrap(
-      v_flex().id("attention-question").size_full().min_w(0).min_h(0).child(narrowBar).child(head).child(contentArea),
-    )
+    return wrap(questionPane.w_full())
   }
 
   private projectItems(
@@ -792,7 +806,6 @@ export class AttentionView {
       t,
       PAGE_SCOPE,
       true,
-      null,
       state,
       groups,
       listed,
@@ -810,6 +823,7 @@ export class AttentionView {
     group: ProjectGroup | undefined,
     now: number,
     visible: boolean,
+    panelKey: string,
   ): Element | null {
     if (!group) return null
 
@@ -817,14 +831,10 @@ export class AttentionView {
 
     if (data === null) return null
 
-    const scopeKey = `overview:${group.key}`
-
-    if (!checking()) takeOverviewAttention()
+    const scopeKey = `project:${group.key}`
 
     this.beside = this.conversationBeside(groups, state)
     const { listed, closedKeys } = this.projectItems(state, data, groups, group, visible)
-
-    this.state.sync(scopeKey, false, listed)
 
     if (listed.length === 0) return null
 
@@ -838,8 +848,9 @@ export class AttentionView {
           const key = askKey(item)
 
           return questionRow(t, item, this.rowInfo(state, group, item, closedKeys.has(key)), false, now, (cx) => {
-            this.state.enterQuestion(scopeKey, key)
-            this.afterQuestionSwitch(key)
+            this.state.pickQuestion(scopeKey, key, true)
+            this.afterQuestionSwitch(key, item)
+            showPanelAttention(key, panelKey)
             this.options.onFocusContainer?.()
             cx.notify()
           })
@@ -847,46 +858,24 @@ export class AttentionView {
       )
   }
 
-  renderOverviewView(
+  renderProjectView(
     t: Theme,
     state: VibestState,
     groups: readonly ProjectGroup[],
     group: ProjectGroup,
     now: number,
     visible: boolean,
-    ctx: OverviewRenderContext,
-  ): Element | null {
-    const scopeKey = `overview:${group.key}`
-
-    if (!checking() && takeOverviewAttention()) {
-      this.state.goBack(scopeKey)
-      this.stage.reset()
-
-      return null
-    }
-
-    if (!this.state.isInside(scopeKey)) return null
-
+    ctx: ProjectRenderContext,
+  ): Element {
     const data = hubData()
 
-    if (data === null) return null
+    if (data === null) return emptyState(t, "hub-quiet", "Loading…")
+
+    const scopeKey = `project:${group.key}`
 
     this.beside = this.conversationBeside(groups, state)
     const { listed, closedKeys } = this.projectItems(state, data, groups, group, visible)
 
-    return this.renderSharedView(
-      t,
-      scopeKey,
-      false,
-      "Overview",
-      state,
-      groups,
-      listed,
-      closedKeys,
-      now,
-      false,
-      null,
-      ctx,
-    )
+    return this.renderSharedView(t, scopeKey, false, state, groups, listed, closedKeys, now, false, null, ctx)
   }
 }
