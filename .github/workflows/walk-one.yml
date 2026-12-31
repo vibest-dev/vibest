@@ -1,0 +1,36 @@
+name: Walk one picture
+
+on:
+  push:
+    branches: ["walk/ios-your-devices"]
+    paths: [".github/workflows/walk-one.yml"]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  picture:
+    name: Signed out, dark · ses_d373a99bfffeE4Ln76xyK6OM3K
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Take the application of the run before
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 52907521910 -R vibest-dev/vibest -n simulator-app-macos-26 -D "$RUNNER_TEMP/app"
+          tar -xzf "$RUNNER_TEMP/app/Vibest.app.tar.gz" -C "$RUNNER_TEMP/app"
+      - name: Take the picture, with more time for the change to dark
+        run: |
+          sed -E -e '/^take /{/^take signed-out /!d;}' -e 's/^  sleep 4$/  sleep 25/' .github/walk/pictures.sh > "$RUNNER_TEMP/one.sh"
+          bash "$RUNNER_TEMP/one.sh" "$RUNNER_TEMP/app/Vibest.app" walk-out
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: picture
+          path: walk-out/
+          retention-days: 7
