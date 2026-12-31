@@ -372,7 +372,7 @@ root = Column([
       await untilGone((n) => n.key === "web-error-message", "error after a download", 1)
       await byKey("hub-page-marks-0-mark-1", 5)
 
-      return await shows(/Team plan/i, /did not open/i)
+      return await shows(/per person/i, /did not open/i)
     })
 
     await step("anchor setup", async () => {
