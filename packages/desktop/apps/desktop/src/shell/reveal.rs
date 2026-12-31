@@ -10,7 +10,6 @@ use vibest_client::store::STORE;
 use vibest_kernel::{App, Slot};
 use vibest_ui::parts::is_on_sidebar;
 use vibest_ui::split::Moved;
-use vibest_ui::still;
 use vibest_ui::style::PANE_GAP;
 
 const WAKE: WakeKey = WakeKey::new(0x7669_6265_7369_6465);
@@ -136,7 +135,6 @@ pub fn watch(app: &App, shell: El, top: f32, zoom: f32) -> El {
     let inside = move |event: PointerEvent| in_strip(event.window_x, event.window_y, top);
     shell
         .on_pointer_move_local(move |app: &mut App, event: PointerEvent, tx: &mut Tx| {
-            still::moved(app, tx);
             update_pointer(app, inside(event), event.pressing, tx);
         })
         .on_any_press(
