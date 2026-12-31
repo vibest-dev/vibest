@@ -5,6 +5,7 @@ import { CHAT_SINCE } from "@vibest/app-api/connection-problem"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { useConversation } from "@vibest/app-api/conversation"
 import { RETRY_MS } from "@vibest/app-api/live"
+import { waitingShown } from "@vibest/app-api/messages"
 import { cardOf, useDisconnected } from "@vibest/app-api/project-data"
 import { sessionKey } from "@vibest/app-api/queries"
 import { useMarkSeen } from "@vibest/app-api/seen"
@@ -12,7 +13,16 @@ import { sessionKey as sessionRefKey, shownStatus, statusLabel, type VibestSessi
 import { useNavigation } from "expo-router"
 import { useHeaderHeight, useIsFocused } from "expo-router/react-navigation"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { AccessibilityInfo, StyleSheet, useWindowDimensions, View } from "react-native"
+import {
+  AccessibilityInfo,
+  BackHandler,
+  Keyboard,
+  Platform,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native"
 import { KeyboardStickyView, useKeyboardState } from "react-native-keyboard-controller"
 import { useSharedValue } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
@@ -28,6 +38,7 @@ import { type KeptModel, rememberedModel, rememberModel } from "../chat/models.t
 import { Spinner } from "../chat/spinner.tsx"
 import { ToEnd } from "../chat/to-end.tsx"
 import { Unsupported } from "../chat/unsupported.tsx"
+import { popoverRoom } from "../chat/waiting.tsx"
 import { useComputers } from "../computers.ts"
 import { ICONS } from "../icon.tsx"
 import { HarnessIcon, harnessName, StatusDot, toneOf } from "../marks.tsx"
@@ -95,6 +106,8 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const underKeyboard = bottom - space.sm
   const keyboard = useKeyboardState(({ isVisible, height }) => (isVisible ? height - underKeyboard : 0))
   const [page, setPage] = useState<number>()
+  const [dockRoom, setDockRoom] = useState<number>()
+  const [pillY, setPillY] = useState(0)
   const { session } = agent
   const { sessionId, environmentId, directory } = session
   const connected = !useDisconnected(environmentId)
@@ -102,11 +115,13 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const dockHeight = useSharedValue(FIRST_HEIGHT)
   const [above, setAbove] = useState(false)
   const [about, setAbout] = useState(false)
+  const [waitingOpen, setWaitingOpen] = useState(false)
   const [shown, setShown] = useState<Shown | null>(null)
   const status = agent.status === "unknown" && session.state === "running" ? "working" : agent.status
   const appOpen = useAppOpen()
   const { hostName, wake } = useComputers()
-  const watched = useIsFocused() && appOpen
+  const focused = useIsFocused()
+  const watched = focused && appOpen
   const archived = session.state === "archived"
 
   const hasRemote = useLive(
@@ -158,9 +173,55 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
 
   const { say } = chat
   const asked = useAsked(conversation, chat.draft.text !== "")
+  const waiting = waitingShown(conversation.waiting)
+  const hasWaitingOthers = !asked.open && waiting.others.length > 0
+  const waitingPopoverOpen = waitingOpen && hasWaitingOthers && focused && !about
+  const waitingMaxHeight = popoverRoom({ page, top, keyboard, dock: dockRoom, pillY })
   const [leftAt, setLeftAt] = useState(newest)
 
+  if (waitingOpen && (!hasWaitingOthers || !focused || about)) setWaitingOpen(false)
+
   if (!above && leftAt !== newest) setLeftAt(newest)
+
+  const openAbout = useCallback(() => {
+    setWaitingOpen(false)
+    setAbout(true)
+  }, [])
+
+  const toggleWaiting = useCallback(() => {
+    const next = !waitingPopoverOpen
+
+    if (next) Keyboard.dismiss()
+    setWaitingOpen(next)
+  }, [waitingPopoverOpen])
+
+  useEffect(() => {
+    if (!waitingPopoverOpen) return
+
+    if (Platform.OS === "android") {
+      const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+        setWaitingOpen(false)
+
+        return true
+      })
+
+      return () => subscription.remove()
+    }
+
+    if (Platform.OS === "web") {
+      const onKey = (event: KeyboardEvent) => {
+        if (event.key !== "Escape") return
+        event.preventDefault()
+        setWaitingOpen(false)
+      }
+
+      window.addEventListener("keydown", onKey)
+
+      return () => window.removeEventListener("keydown", onKey)
+    }
+
+    return undefined
+  }, [waitingPopoverOpen])
 
   useMarkSeen(session, useAfter(SLIDES_IN) && watched)
 
@@ -176,9 +237,9 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   useEffect(() => {
     navigation.setOptions({
       headerTitle: () => <HeaderTitle agent={agent} />,
-      headerRight: () => <IconButton label="About this agent" name={ICONS.details} onPress={() => setAbout(true)} />,
+      headerRight: () => <IconButton label="About this agent" name={ICONS.details} onPress={openAbout} />,
     })
-  }, [agent, navigation])
+  }, [agent, navigation, openAbout])
 
   const place = useMemo(
     () => ({ environmentId, sessionId, directory, open, toggle, show: setShown, say: connected ? say : null }),
@@ -267,9 +328,15 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
         chat={chat}
         connected={connected}
         conversation={conversation}
-        onDetails={() => setAbout(true)}
+        onCloseWaiting={() => setWaitingOpen(false)}
+        onDetails={openAbout}
+        onPillY={setPillY}
         onSent={toEnd}
         onStop={stop}
+        onToggleWaiting={toggleWaiting}
+        waiting={waiting}
+        waitingMaxHeight={waitingMaxHeight}
+        waitingOpen={waitingPopoverOpen}
       >
         {asks}
       </Dock>
@@ -279,7 +346,9 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   return (
     <ChatPlaceProvider value={place}>
       <View
-        onLayout={({ nativeEvent }) => setPage(nativeEvent.layout.height)}
+        onLayout={({ nativeEvent }) => {
+          if (nativeEvent.layout.height > 0) setPage(nativeEvent.layout.height)
+        }}
         style={[styles.fill, { backgroundColor: IOS ? theme.bar : theme.background }]}
       >
         {body()}
@@ -290,12 +359,20 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
             { height: top + StyleSheet.hairlineWidth, backgroundColor: theme.bar, borderBottomColor: theme.separator },
           ]}
         />
+        {waitingPopoverOpen ? (
+          <Pressable
+            accessibilityLabel="Close waiting messages"
+            onPress={() => setWaitingOpen(false)}
+            style={StyleSheet.absoluteFill}
+            testID="waiting-backdrop"
+          />
+        ) : null}
         <KeyboardStickyView
           offset={{ closed: 0, opened: underKeyboard }}
           pointerEvents="box-none"
           style={styles.sticky}
         >
-          {above && !asked.open ? <ToEnd fresh={leftAt !== newest} onPress={toEnd} /> : null}
+          {above && !asked.open && !waitingPopoverOpen ? <ToEnd fresh={leftAt !== newest} onPress={toEnd} /> : null}
           {IOS ? (
             <View
               pointerEvents="none"
@@ -306,6 +383,8 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
             onLayout={({ nativeEvent }) => {
               list.current?.dockChanges()
               dockHeight.value = nativeEvent.layout.height
+
+              if (nativeEvent.layout.height > 0) setDockRoom(nativeEvent.layout.height)
             }}
             style={[
               styles.dock,

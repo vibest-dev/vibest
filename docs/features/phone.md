@@ -22,8 +22,8 @@ list, the open page, its place and words that were not sent stay.
 ## Agents, the first page
 
 It shows the agents of all its environments in this order: who needs the person, who works, what is finished and not
-opened yet, then earlier ones. An agent stands on one row with its last words, its project and its environment; its helpers
-are counted there and get a row of their own only while they need the person or hold words the person has not sent. Such
+opened yet, then earlier ones. An agent stands on one row with its last words, its project and its environment; the agents
+it started are counted there and get a row of their own only while they need the person or hold words the person has not sent. Such
 words stand in the row after _Draft:_, here and in the project, unless the agent needs the person. An open request
 without an agent stands under _Needs you_ too. A tap opens the conversation, which marks a finished agent as seen on
 every client. VoiceOver and TalkBack read a row out with its title, its state, its project and its last words.
@@ -49,7 +49,7 @@ conversation of the new agent opens.
 
 ## Projects, issues and automations
 
-A project that is in several environments is one row. Its page shows the agents, helpers under the agent that started them,
+A project that is in several environments is one row. Its page shows the agents, the ones an agent started under it,
 and the issues by state. An issue shows its agents and files; its state can be changed. An automation shows when it runs,
 what it did last and what it sends (saying "an archived agent" instead of a raw session ID when that agent is archived);
 it can be paused, resumed and run now while active or paused on a live target, or removed (after confirmation) once
@@ -73,7 +73,7 @@ Vibest 0.0.9 or newer on studio._ and has no field. The phone asks again when th
 The page of an agent is its conversation, in the same order and words as in the [desktop client](desktop.md). It opens at
 its end. Older parts come while one scrolls up. New text never moves what is being read: a button says that there is
 something new and leads down. Status and harness stand in the title, and the button beside it shows the folder, the
-branch, the task, who started the agent and its helpers.
+branch, the task, who started the agent and the agents it started.
 
 While a turn runs, consecutive steps of any kind fold from the first step on into one line (_1 step_, _6 steps_, or _6
 steps, 1 failed_) without a spinner; a tap opens the steps and stays open as more arrive. What the agent says between
@@ -87,7 +87,7 @@ question open: to the whole list, the text and the person's answers. The picture
 their line: as many as fit, and the number of the rest in the last place (_+12_), which opens the line. Once it is open,
 each picture stands under its step. A picture of the agent's folder that an answer names stands in the answer; one of
 the web is a link to it. A tap shows any of them large. A message from another agent carries its name and leads to it,
-and so does the line of a helper the agent started. Text shows while it is written
+and so does the line of an agent this one started. Text shows while it is written
 ([S97](sessions.md#s97-text-while-it-is-written)). Tables and code scroll sideways, a picture opens to be zoomed, any
 other file opens in the phone's own viewer. What a turn changed is a button: it leads to all changes of the agent's
 folder against the main branch, committed or not, one file under the other, each to be folded. The details of the agent
@@ -105,14 +105,17 @@ The field takes text, photos and files, and `/` lists the commands of the harnes
 and opens to be zoomed before it is sent, also in New agent. Text that was not sent is there again
 after the app was closed. One button sends, and stops the agent while the field is empty; what waited then comes back
 into the field. What the person wrote for an agent that works waits above the field, the last three messages: each can
-be taken back to change it, or sent now into the running turn. All others that wait are one line (_18 messages
-waiting_), which opens a list of five rows. One that could not be sent is in the field again. Below the text stand the
-model with its effort, which open a sheet to change them when another choice exists, and a ring that shows how full the
-context is once above 0 %, opening the sheet with the exact percentage and token counts.
+be taken back to change it, or sent now into the running turn. All others that wait are a pill in the row above them
+(_18 messages waiting_), which opens a floating list of at most five rows above the pill without moving the conversation
+or the field; Escape, Back or a tap elsewhere closes it. One that could not be sent is in the field again. Below the text
+stand the model with its effort, which open a sheet to change them when another choice exists, and a ring that shows how
+full the context is once above 0 %, opening the sheet with the exact percentage and token counts.
 
-While helpers of a main agent work or need somebody, or one of its to-dos is open, a line over the field says so: _3
-helpers · 2 working · 1 needs you_, and _Run the tests · 2 of 5_. It opens the details with both lists. A question of the
-agent itself takes its place.
+While agents started by a main agent work or need somebody, one of its to-dos is open, or messages from others wait, one
+row of pills stands over the field in that order: agents (_3 agents · 2 working · 1 needs you_), the to-do (_Run the tests
+· 2 of 5_, with a long name cut beside its position), and waiting messages (_18 messages waiting_). Agents and the to-do
+open the details with both lists; a question of the agent itself takes their place. When the row is wider than the
+screen it scrolls sideways without an indicator.
 
 The field stays above the keyboard. Everything has a label for VoiceOver and TalkBack, follows the text size of the phone
 and has a light and a dark look. The demo shows each of these states without an environment.
