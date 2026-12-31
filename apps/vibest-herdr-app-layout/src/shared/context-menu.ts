@@ -1,4 +1,5 @@
 import { confirmTitle, nameList } from "@vibest/state/confirm-text"
+import { type MachineLinkRow, upgradeSpace } from "@vibest/state/machine-links"
 import { isPinnedTab, PANEL_LABELS } from "@vibest/state/panel-tabs"
 import { agentTree, hasRepositories, type ProjectGroup } from "@vibest/state/project-groups"
 import { withProjectColor } from "@vibest/state/project-mark"
@@ -28,6 +29,7 @@ import {
   type ContextMenuAction,
   type ContextMenuItem,
   contextMenuHeight,
+  environmentContextItems,
   type FileToolbarContextInput,
   fileToolbarContextItems,
   type FileTreeContextInput,
@@ -57,6 +59,7 @@ import {
   openHandoff,
   requestNewAgent,
   requestNewTerminal,
+  showTabs,
   startProjectTask,
 } from "./session-ui.ts"
 import { DIALOG_WIDTH } from "./tokens.ts"
@@ -80,6 +83,23 @@ const openContextMenu = (items: readonly ContextMenuItem[], subject: string): vo
     at: "pointer",
     props: { items, subject },
   })
+}
+
+export const openEnvironmentMenu = (rows: readonly MachineLinkRow[]): boolean => {
+  const items = environmentContextItems(rows)
+
+  openContextMenu(items, "Environments")
+
+  return items.length > 0
+}
+
+const upgradeVibest = (argv: readonly string[]): void => {
+  showTabs()
+  const space = upgradeSpace(spaces())
+  const name = argv.join(" ")
+
+  if (space === null) run("space.new", { machine: "", tab: name, argv: [...argv] })
+  else run("tab.new", { space, name, argv: [...argv] })
 }
 
 const findSessionTerminal = (
@@ -210,6 +230,9 @@ export const executeContextAction = (action: ContextMenuAction): void => {
   switch (action.kind) {
     case "handoff-session":
       return openHandoff(action.session)
+
+    case "upgrade-vibest":
+      return upgradeVibest(action.argv)
 
     case "peek-session":
       clearPanelFocus()

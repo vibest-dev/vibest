@@ -225,7 +225,6 @@ const earlierCard = (
           oneLine(title).id(`${id}-title`).flex_initial().min_w(0).text_size(BODY).text_color(t.muted).tooltip(title),
         )
         .child(div().flex_1())
-        .child(readable("status", "Ended").flex_none().text_size(META).text_color(t.unknown))
         .child(
           div()
             .flex_none()

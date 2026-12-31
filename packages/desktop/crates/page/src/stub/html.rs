@@ -3,6 +3,9 @@
 
 use std::collections::HashMap;
 
+use rune::encode_png_rgba8;
+
+use super::parse::json_escape;
 use crate::address;
 
 #[derive(Clone, Debug)]
@@ -12,6 +15,7 @@ pub(super) struct FixtureElement {
     pub(super) nth: usize,
     pub(super) count: usize,
     pub(super) text: String,
+    pub(super) attrs: String,
     /// Page-space bounding rectangle `[x, y, width, height]`.
     pub(super) rect: [f32; 4],
 }
@@ -96,6 +100,7 @@ pub(super) fn elements_of(html: &str) -> Vec<FixtureElement> {
             out.push(FixtureElement {
                 path: format!("#{id}"),
                 text: inner_text_of(html, &lower, after_open, &tag),
+                attrs: raw_tag[name_len..].trim().to_owned(),
                 tag,
                 nth,
                 count: 0,
@@ -348,4 +353,28 @@ fn resolve_relative(entry: &str, raw: &str) -> Option<String> {
         }
     }
     (!parts.is_empty()).then(|| parts.join("/"))
+}
+
+/// What `page.js` says of a marked part's look, which the stand-in takes from its source.
+pub(super) fn snap_json(elem: &FixtureElement, viewport_width: f32) -> String {
+    let markup = json_escape(&format!("{}|{}|{}", elem.tag, elem.attrs, elem.text));
+    let style = json_escape(&elem.attrs);
+    let w = elem.rect[2].round() as i32;
+    let h = elem.rect[3].round() as i32;
+    let vw = viewport_width.round() as i32;
+    format!(r#"{{"markup":"{markup}","style":"{style}","size":[{w},{h}],"vw":{vw}}}"#)
+}
+
+pub(super) fn stand_in_png(viewport: [f32; 2]) -> Option<Vec<u8>> {
+    let w = (viewport[0].round() as u32).clamp(16, 1600);
+    let h = (viewport[1].round() as u32).clamp(16, 1600);
+    let pixels = vec![248u8; (w as usize) * (h as usize) * 4];
+    encode_png_rgba8(w, h, &pixels).ok()
+}
+
+pub(super) fn encloses_rect(outer: [f32; 4], inner: [f32; 4]) -> bool {
+    outer[0] <= inner[0] + 0.5
+        && outer[1] <= inner[1] + 0.5
+        && outer[0] + outer[2] >= inner[0] + inner[2] - 0.5
+        && outer[1] + outer[3] >= inner[1] + inner[3] - 0.5
 }

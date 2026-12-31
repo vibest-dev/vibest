@@ -401,7 +401,7 @@ pub fn step_mark(state: StepState, p: &Palette) -> El {
     let glyph = match state {
         StepState::Working => return icon_place(working_mark(p)),
         StepState::Done => &icons::CIRCLE_CHECK,
-        StepState::Failed => &icons::STATUS_CANCELED,
+        StepState::Failed => &icons::CIRCLE_X,
         StepState::NeedsYou => &icons::ATTENTION,
         StepState::Stopped => &icons::MINUS,
         StepState::Waiting | StepState::Away => &icons::STATUS_TODO,
@@ -619,8 +619,8 @@ fn status_look(status: IssueStatus, p: &Palette) -> (&'static Icon, Color) {
         IssueStatus::InProgress => (&icons::STATUS_IN_PROGRESS, p.issue_in_progress),
         IssueStatus::InReview => (&icons::STATUS_IN_REVIEW, p.issue_in_review),
         IssueStatus::Blocked => (&icons::STATUS_BLOCKED, p.issue_blocked),
-        IssueStatus::Done => (&icons::STATUS_DONE, p.issue_done),
-        IssueStatus::Canceled => (&icons::STATUS_CANCELED, p.issue_canceled),
+        IssueStatus::Done => (&icons::CIRCLE_CHECK, p.issue_done),
+        IssueStatus::Canceled => (&icons::CIRCLE_X, p.issue_canceled),
     }
 }
 

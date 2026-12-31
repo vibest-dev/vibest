@@ -14,6 +14,7 @@ use vibest_ui::comments::{self, ReviewStore};
 use vibest_ui::marks::{Mark, draw_into_viewport_png};
 
 use super::bar;
+use super::feedback;
 use super::marks::{self, BarePicture, PictureSnapshot, PictureState};
 use crate::preview::Target;
 
@@ -68,9 +69,13 @@ pub(crate) fn send_comments(app: &mut App, target: Target) {
         let store = &app[&STORE];
         comments::agent_name(store.sessions_for_session(&agent), store.watched(), &agent).0
     };
-    bar::note_sending(app, key.clone(), agent_name);
+    let has_page_comments = went.iter().any(|comment| comment.page().is_some());
+    let went_for_feedback = has_page_comments.then(|| went.clone());
+    if !has_page_comments {
+        bar::note_sending(app, key.clone(), agent_name.clone());
+    }
 
-    app[&STORE].send_comments_with_files(key, &agent, async move {
+    let build = async move {
         let mut settled: Vec<Option<SettledPage>> = Vec::with_capacity(went.len());
         for info in page_infos {
             match info {
@@ -126,7 +131,15 @@ pub(crate) fn send_comments(app: &mut App, target: Target) {
             .collect();
         let text = document_message(&file.path, &body, &entries);
         Ok((comments, Letter { text, files }))
-    });
+    };
+
+    if let Some(went_snapshot) = went_for_feedback {
+        if let Some(request_id) = app[&STORE].send_page_comments(key.clone(), &agent, build) {
+            feedback::begin_batch(app, target, key, request_id, agent_name, &went_snapshot);
+        }
+    } else {
+        app[&STORE].send_comments_with_files(key, &agent, build);
+    }
 }
 
 fn collect_pictures(
@@ -168,10 +181,7 @@ fn draw_bare_picture(bare: &BarePicture, number: usize) -> Arc<[u8]> {
         number,
         rect: bare.rect,
         shape: bare.shape.clone(),
-        name: String::new(),
-        text: String::new(),
-        is_open: false,
-        can_widen: false,
+        ..Mark::default()
     };
     match draw_into_viewport_png(&bare.bytes, worn.size, &mark, &worn.palette, worn.is_dark) {
         Ok(drawn) => Arc::from(drawn),
@@ -255,6 +265,7 @@ mod tests {
                     bytes: bare.clone(),
                     rect: [20.0, 20.0, 120.0, 32.0],
                     shape: MarkShape::Point,
+                    scroll: [0.0, 0.0],
                     worn: Some(worn.clone()),
                 })),
                 is_gone: false,
@@ -270,6 +281,7 @@ mod tests {
                     bytes: bare.clone(),
                     rect: [20.0, 20.0, 120.0, 32.0],
                     shape: MarkShape::Point,
+                    scroll: [0.0, 0.0],
                     worn: Some(worn),
                 })),
                 is_gone: false,

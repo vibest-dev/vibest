@@ -27,16 +27,17 @@ use super::{WEB, field, sending};
 use crate::PAGE;
 use crate::preview::Target;
 
-const ENV: &str = "00000000-0000-4000-8000-000000000001";
+pub(super) const ENV: &str = "00000000-0000-4000-8000-000000000001";
 const HELPER_A: &str = "ses_000000000015FixtureFixture";
-const HELPER_B: &str = "ses_000000000016FixtureFixture";
+pub(super) const HELPER_B: &str = "ses_000000000016FixtureFixture";
 const HTML: &str = "<!doctype html>\n<html><head><title>Pricing</title></head>\
 <body><p id=\"lead\" data-rect=\"20,20,200,80\">No card needed to start.</p></body></html>\n";
 
-fn focus_fixture() -> FakeVibestd {
+pub(super) fn focus_fixture() -> FakeVibestd {
     let raw = include_str!("../../../../../state/fixtures/focus.json");
     let fixture: Value = serde_json::from_str(raw).expect("parse focus fixture");
     let vibestd = FakeVibestd::from_state_fixture(&fixture);
+    vibestd.data().otherwise = Some(json!({ "_tag": "NoAnswer", "message": "" }));
     vibestd
         .data()
         .answers
@@ -80,7 +81,7 @@ fn tick(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     changed | crate::poll(app, now, tx)
 }
 
-async fn until(woken: &Notify, mut done: impl FnMut() -> bool) {
+pub(super) async fn until(woken: &Notify, mut done: impl FnMut() -> bool) {
     let wait = async {
         while !done() {
             woken.notified().await;
@@ -91,16 +92,20 @@ async fn until(woken: &Notify, mut done: impl FnMut() -> bool) {
         .expect("timed out waiting for condition");
 }
 
-async fn open_html_tab(vibestd: &FakeVibestd) -> (Runtime<App>, Arc<Notify>, PanelFile, Target) {
+pub(super) async fn open_html_tab(vibestd: &FakeVibestd) -> (Runtime<App>, Arc<Notify>, PanelFile, Target) {
     open_html_tab_with(vibestd, HTML).await
 }
 
-async fn open_html_tab_with(vibestd: &FakeVibestd, html: &str) -> (Runtime<App>, Arc<Notify>, PanelFile, Target) {
+pub(super) async fn open_html_tab_with(
+    vibestd: &FakeVibestd,
+    html: &str,
+) -> (Runtime<App>, Arc<Notify>, PanelFile, Target) {
     let woken = Arc::new(Notify::new());
     let wake = woken.clone();
     let waker: rune::Waker = Arc::new(move || wake.notify_one());
     let work = Work::new(Handle::current(), waker.clone());
     let (live_client, snapshots) = LiveClient::new(vibestd.client(), Duration::from_secs(3600), Arc::default());
+    let news = live_client.news();
     tokio::spawn(live_client.run());
     let files_settings = FileSettings::new(None, &work);
     let mut store = Store::new(
@@ -110,6 +115,7 @@ async fn open_html_tab_with(vibestd: &FakeVibestd, html: &str) -> (Runtime<App>,
         page_exec_with(html),
         work,
     );
+    store.follow_news(news);
     store.set_visible(true);
     until(&woken, || {
         if store.has_news() {
@@ -227,6 +233,7 @@ async fn switching_to_another_project_still_drains_pending_pictures_and_finishes
             mark_id,
             rect: [20.0, 20.0, 200.0, 80.0],
             shape: MarkShape::Point,
+            scroll: [0.0, 0.0],
         });
     }
 
@@ -296,6 +303,7 @@ async fn second_send_while_sending_waits_without_queueing_unsubmitted_words() {
             mark_id,
             rect: [20.0, 20.0, 200.0, 80.0],
             shape: MarkShape::Point,
+            scroll: [0.0, 0.0],
         });
     }
 

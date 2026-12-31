@@ -263,37 +263,53 @@ impl Worker {
         let resolve = |text: &str| links::resolve(text, self.folder.as_deref(), remote);
         let leads = |text: &str, target| match target {
             Target::Url => Event::Url(text.into()),
-            Target::File => Event::File(text.into()),
+            Target::File => Event::File(vec![text.into()]),
         };
         let mut link = None;
+        // Every way a path reads, for its own machine to say which one is there.
+        let mut readings: Vec<String> = Vec::new();
         let hit = self.vt.link_at(col, row, |text, at, scan| {
-            // Nobody here can tell whether a file is on another machine: what reads like a path is a link there.
-            if scan == LinkScan::Unresolved && !remote {
-                return None;
-            }
-            if let Some(range) = links::find(text, at) {
+            let path = links::find(text, at);
+            if let Some(range) = path.clone() {
                 let found = resolve(&text[range.clone()]);
-                let target = match scan {
-                    LinkScan::Plain => found,
-                    LinkScan::Joined => found.filter(|target| *target == Target::File),
-                    LinkScan::Unresolved => found.is_none().then_some(Target::File),
-                };
-                if let Some(target) = target {
+                if let Some(target) = found.filter(|target| scan == LinkScan::Plain || *target == Target::File) {
+                    if remote && target == Target::File {
+                        readings.push(text[range.clone()].to_owned());
+                    }
                     link = Some(leads(&text[range.clone()], target));
                     return Some(range);
                 }
             }
-            if scan != LinkScan::Plain {
+            if scan == LinkScan::Plain
+                && let Some(range) = links::word(text, at)
+                && let Some(address) = links::terminal_address(
+                    &text[range.clone()],
+                    &self.place.address,
+                    self.others.iter().map(String::as_str),
+                )
+            {
+                link = Some(Event::Terminal(address));
+                return Some(range);
+            }
+            // Nobody here can tell whether a file is on another machine: what reads like a path is a link there.
+            // A line that is a web or a terminal's address by itself stays that.
+            if !remote || matches!(link, Some(Event::Url(_) | Event::Terminal(_))) {
                 return None;
             }
-            let range = links::word(text, at)?;
-            let others = self.others.iter().map(String::as_str);
-            let address = links::terminal_address(&text[range.clone()], &self.place.address, others)?;
-            link = Some(Event::Terminal(address));
+            let range = path.filter(|range| resolve(&text[range.clone()]).is_none())?;
+            readings.push(text[range.clone()].to_owned());
+            link = Some(leads(&text[range.clone()], Target::File));
             Some(range)
         })?;
         // OSC 8 bypasses text detection. The URI is already the full destination.
-        let link = link.or_else(|| Some(leads(&hit.target, resolve(&hit.target)?)))?;
+        let mut link = link.or_else(|| Some(leads(&hit.target, resolve(&hit.target)?)))?;
+        if let Event::File(paths) = &mut link
+            && !readings.is_empty()
+        {
+            readings.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+            readings.dedup();
+            *paths = readings;
+        }
         Some((link, hit.spans))
     }
 

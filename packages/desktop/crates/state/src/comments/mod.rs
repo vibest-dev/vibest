@@ -2,7 +2,9 @@
 //! the files the person has seen. The desktop client alone has them.
 
 mod diff;
+mod feedback;
 mod page;
+mod parse_message;
 mod passage;
 #[cfg(test)]
 mod tests;
@@ -23,10 +25,12 @@ use crate::panel_tabs::{PanelFile, file_name};
 use crate::worktrees::holding;
 
 pub use self::diff::{CHANGED, Line, LineAnchor, Lines, Side, shown_lines, split_file_patches};
+pub use self::feedback::{TurnStage, TurnTracker};
 pub use self::page::{
     CHANGED_PART, FieldPlace, FieldSide, GONE_PART, PageAnchor, PageElement, PagePoint, PageRect, PageShape, cut_quote,
     distinct_file_names, kind_for_tag, line_of, short_name,
 };
+pub use self::parse_message::{ParsedPageComment, ParsedPageComments, parse_page_comments_message};
 pub use self::passage::{CHANGED_PASSAGE, Passage, short_quote};
 pub use self::text_lines::{TextLines, format_line_range};
 

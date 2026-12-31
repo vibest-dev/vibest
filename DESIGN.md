@@ -346,9 +346,11 @@ The one place for the look of Vibest. Every value stands once, above; those of t
 and a test compares them. The desktop client reads them, and the phone app those of its text; the Herdr layout, the web page
 and the rest of the phone app are to follow.
 
-- To change a value, change it above and run `pnpm --filter @vibest/ui design`. It writes the constants and the colours of the
-  desktop client (`tokens.rs`, `palette.rs`), Vibest's two theme files, for the client and for the Herdr layout, and the
-  text sizes of the phone app (`type-sizes.ts`). Never change those by hand: a test compares them.
+- To change a value, change it above (or in `packages/ui/icons/icons.yaml` for icons) and run
+  `pnpm --filter @vibest/ui design`. It writes the constants and colours of the desktop client (`tokens.rs`,
+  `palette.rs`), Vibest's two theme files for the client and the Herdr layout, the text sizes of the phone app
+  (`type-sizes.ts`), the website tokens, and the icon modules and `packages/ui/icons/LICENSES.md` for every app. Never
+  change those by hand: tests compare them.
 - The remark after a value says where it stands with [coss ui](https://coss.com/ui): `follows` has coss ui's value, `differs`
   has its own for the reason given, `ours` has no counterpart. The counterpart has the same name, or the one the remark names.
   Follow, unless there is a reason.
@@ -466,14 +468,37 @@ The steps of `spacing`, and nothing between them.
 - The button of the sidebar has `3` on both sides: to the last traffic light, and to what stands after it.
 - Words in one row stand on its middle; a fact in `xs` beside a title of `base_semibold` stands on the title's base line, for there
   the middle is seen to be another.
-- Icons are `icon`; `icon_sm` in a `button-xs` and beside `xs` text. They are of Hugeicons, stroke rounded, and their line is
-  1.4 at 16, which is 2.1 of 24 points.
-- An icon before words in a list, a letter or a chevron too, stands in the middle of a place as wide as `icon`, so the words of
-  all rows begin on one line. Where rows with a program's tile stand among them the place is as wide as that tile.
 - What stands under each other shares its left edge. On a page to read these are words, badge, button, card and the field of the
   chosen tab alike, as in coss ui. The ground of a row is around its words, `2` outside that edge. A thing that has a ground only
   under the pointer hangs out by its padding, so that its word or icon is on the edge.
 - A list beside its content has no line, its edge is dragged, and both begin at the same height.
+
+## Icons
+
+One icon belongs to one of three kinds, never mixed:
+
+- **Things** (agent, file, page, picture, pull request, issue, note, folder, computer, terminal): a mark on a coloured tile.
+- **Actions and places** (button, menu, sidebar entry, panel entry): a line icon of Hugeicons in one colour.
+- **States**: a colour with a word. The status sign at the start of an issue row says its progress and stays.
+
+No tile on a button, and no line icon on a coloured tile.
+
+- **Tiles.** One card everywhere: `18` in rows and running text, `14` beside `12` text, `36` in cards; the corner is 28% of
+  the side. A tile's colour names the kind, never a state; pull requests and GitHub issues keep GitHub's four and two colours.
+- **Marks.** Others' marks keep their shape. A mark that is a square itself (TypeScript, JavaScript, CSS) fills the tile;
+  others stand in its middle. Vibest's own marks are the Hugeicons pictures of the line icons, filled; a thing whose place
+  already has a line icon uses that same picture.
+- **Lines.** Line icons are `icon`; `icon_sm` in a `button-xs` and beside `xs` text. They are of Hugeicons, stroke rounded,
+  and their line is 1.4 at 16, which is 2.1 of 24 points. On the phone, buttons keep the system's symbols (SF Symbols on iOS,
+  Material Symbols on Android), mapped in the same index.
+- **Alignment.** An icon before words in a list, a letter or a chevron too, stands in the middle of a place as wide as `icon`,
+  so the words of all rows begin on one line. Where rows with a program's tile stand among them the place is as wide as that
+  tile.
+- **One index.** Every action icon and thing lives in `packages/ui/icons/icons.yaml`, with its picture in `lines/`, `marks/`
+  or `programs/`. Running `pnpm --filter @vibest/ui design` fetches any missing Hugeicons line icon at stroke 2.1 and writes
+  the modules for desktop, Herdr layout, phone, web, and `packages/ui/icons/LICENSES.md`.
+- **Choosing or adding one.** Look in `packages/ui/icons/icons.yaml` by meaning first. If none fits, add an entry naming a
+  Hugeicons picture and run `pnpm --filter @vibest/ui design`; draw nothing by hand.
 
 ## Behaviour
 

@@ -148,11 +148,11 @@ fn agent_card(store: &Store, cx: &Cx<App>, row_of: &AgentRow, group: &ProjectGro
     };
     let title = text(s.session.title.as_str()).font(TEXT_SM).color(title_tone);
     let mark = (status == AgentStatus::Working).then(|| working_mark(p));
-    let word = match status_label_of(status) {
-        None if !s.is_live() => "Ended",
-        word => word.unwrap_or("Idle"),
-    };
-    let word = (!s.away).then(|| text(word).font(TEXT_XS).color(tone(status, p)));
+    // A session whose program is closed says nothing: it is not over, the next message goes on with it.
+    let word = status_label_of(status).or_else(|| s.is_live().then_some("Idle"));
+    let word = word
+        .filter(|_| !s.away)
+        .map(|word| text(word).font(TEXT_XS).color(tone(status, p)));
     let pin = icon(&icons::PIN, SIZE_ICON_XS).color(p.muted_foreground);
     let since = relative_time(Some(s.active_at() as i64), now());
     let first = row()

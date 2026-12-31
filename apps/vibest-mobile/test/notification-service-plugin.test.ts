@@ -74,6 +74,7 @@ const { IOSConfig } = require("expo/config-plugins") as ConfigPluginsModule
 
 interface EntitlementsPlist {
   readonly "aps-environment"?: string
+  readonly "com.apple.developer.applesignin"?: readonly string[]
   readonly "keychain-access-groups"?: readonly string[]
 }
 
@@ -285,6 +286,7 @@ describe("notification service config plugin and native push key", () => {
 
     expect(first).toEqual({
       "aps-environment": "development",
+      "com.apple.developer.applesignin": ["Default"],
       "keychain-access-groups": [
         "$(AppIdentifierPrefix)dev.vibest.mobile",
         "$(AppIdentifierPrefix)dev.vibest.mobile.push",

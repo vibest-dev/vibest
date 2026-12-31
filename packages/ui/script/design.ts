@@ -1,5 +1,7 @@
 import { isMap, isNode, parseDocument, type YAMLMap } from "yaml"
 
+export { fetchMissingHugeicons, parseHugeiconModule, parseIcons, renderIcons } from "./icons.ts"
+
 export interface Token {
   readonly name: string
   readonly path: readonly string[]

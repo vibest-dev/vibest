@@ -10,10 +10,11 @@ mod tests;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use rune::{NativeView, Waker, encode_png_rgba8};
+use rune::{NativeView, Waker};
 
 use self::html::{
-    FixtureElement, elements_of, html_title_of, links_of, local_assets, test_fail, title_of, web_links_of,
+    FixtureElement, elements_of, encloses_rect, html_title_of, links_of, local_assets, snap_json, stand_in_png,
+    test_fail, title_of, web_links_of,
 };
 use self::parse::{
     json_escape, parse_find, parse_four_f32, parse_keep, parse_keep_drawn, parse_one_u64, parse_reveal, parse_str_arg,
@@ -117,6 +118,7 @@ impl State {
             nth: 0,
             count: 1,
             text: String::new(),
+            attrs: String::new(),
             rect: [0.0, 0.0, self.viewport[0], self.viewport[1]],
         }
     }
@@ -274,8 +276,9 @@ impl State {
         let path = json_escape(&elem.path);
         let tag = json_escape(&elem.tag);
         let text = json_escape(&elem.text);
+        let snap = snap_json(elem, self.viewport[0]);
         self.tell(Event::Said(format!(
-            r#"{{"t":"{kind}","number":{number},"about":{{"path":"{path}","tag":"{tag}","nth":{},"count":{},"text":"{text}"}},"rect":[{rx},{ry},{rw},{rh}],"place":{{"side":"{side}","dx":{dx},"dy":{dy}}},"canWiden":{can_widen},"canNarrow":{can_narrow},"view":[{vw},{vh}]}}"#,
+            r#"{{"t":"{kind}","number":{number},"about":{{"path":"{path}","tag":"{tag}","nth":{},"count":{},"text":"{text}"}},"rect":[{rx},{ry},{rw},{rh}],"place":{{"side":"{side}","dx":{dx},"dy":{dy}}},"canWiden":{can_widen},"canNarrow":{can_narrow},"view":[{vw},{vh}],"snap":{snap}}}"#,
             elem.nth, elem.count
         )));
     }
@@ -332,8 +335,9 @@ impl State {
         let path = json_escape(&elem.path);
         let tag = json_escape(&elem.tag);
         let text = json_escape(&elem.text);
+        let snap = snap_json(&elem, self.viewport[0]);
         self.tell(Event::Said(format!(
-            r#"{{"t":"kept","number":{number},"about":{{"path":"{path}","tag":"{tag}","nth":{},"count":{},"text":"{text}"}},"rect":[{rx},{ry},{rw},{rh}],"place":{{"side":"{side}","dx":{dx},"dy":{dy}}},"canWiden":false,"canNarrow":false,"shift":[{sx},{sy}],"view":[{vw},{vh}]}}"#,
+            r#"{{"t":"kept","number":{number},"about":{{"path":"{path}","tag":"{tag}","nth":{},"count":{},"text":"{text}"}},"rect":[{rx},{ry},{rw},{rh}],"place":{{"side":"{side}","dx":{dx},"dy":{dy}}},"canWiden":false,"canNarrow":false,"shift":[{sx},{sy}],"view":[{vw},{vh}],"snap":{snap}}}"#,
             elem.nth, elem.count
         )));
         self.emit_places();
@@ -352,11 +356,14 @@ impl State {
                 Some(elem) => {
                     let [x, y, w, h] = self.view_rect(elem.rect);
                     let can_widen = self.wider_of(&elem).is_some();
+                    let snap = snap_json(&elem, self.viewport[0]);
                     marks.push_str(&format!(
-                        r#"{{"number":{number},"rect":[{x},{y},{w},{h}],"canWiden":{can_widen}}}"#
+                        r#"{{"number":{number},"rect":[{x},{y},{w},{h}],"canWiden":{can_widen},"snap":{snap}}}"#
                     ));
                 }
-                None => marks.push_str(&format!(r#"{{"number":{number},"rect":null,"canWiden":false}}"#)),
+                None => marks.push_str(&format!(
+                    r#"{{"number":{number},"rect":null,"canWiden":false,"snap":null}}"#
+                )),
             }
         }
         self.tell(Event::Said(format!(
@@ -658,6 +665,22 @@ impl Page {
                 }
             }
             state.emit_places();
+        } else if let Some(selector) = parse_str_arg(trimmed, "vibest.peek(") {
+            match state.find_element(selector) {
+                Some(elem) => {
+                    let vr = state.view_rect(elem.rect);
+                    let vh = state.viewport[1];
+                    if vr[1] < 40.0 || vr[1] + vr[3] > vh - 80.0 {
+                        state.scroll[1] = (state.scroll[1] + vr[1] - ((vh - vr[3]) / 2.5).max(48.0)).max(0.0);
+                    }
+                    let [x, y, w, h] = state.view_rect(elem.rect);
+                    let [sx, sy] = state.scroll;
+                    let [x, y] = [x + sx, y + sy];
+                    state.tell(Event::Said(format!(r#"{{"t":"peek","rect":[{x},{y},{w},{h}]}}"#)));
+                    state.emit_places();
+                }
+                None => state.tell(Event::Said(r#"{"t":"peek","rect":null}"#.into())),
+            }
         } else if let Some([_, _, dx, dy]) = parse_four_f32(trimmed, "vibest.wheel(") {
             if state.hovered.is_some() {
                 state.emit_over(None);
@@ -770,18 +793,4 @@ impl State {
         self.pictures = 0;
         self.scroll = [0.0, 0.0];
     }
-}
-
-fn stand_in_png(viewport: [f32; 2]) -> Option<Vec<u8>> {
-    let w = (viewport[0].round() as u32).clamp(16, 1600);
-    let h = (viewport[1].round() as u32).clamp(16, 1600);
-    let pixels = vec![248u8; (w as usize) * (h as usize) * 4];
-    encode_png_rgba8(w, h, &pixels).ok()
-}
-
-fn encloses_rect(outer: [f32; 4], inner: [f32; 4]) -> bool {
-    outer[0] <= inner[0] + 0.5
-        && outer[1] <= inner[1] + 0.5
-        && outer[0] + outer[2] >= inner[0] + inner[2] - 0.5
-        && outer[1] + outer[3] >= inner[1] + inner[3] - 0.5
 }

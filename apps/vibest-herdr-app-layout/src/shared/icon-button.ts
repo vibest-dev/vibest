@@ -1,6 +1,7 @@
 import { type Context, type Element, svg } from "gpui-kit"
 
 import { button } from "./controls.ts"
+import type { ActionIcon } from "./icons.ts"
 import { pressedColor, type Theme } from "./theme-colors.ts"
 import { BUTTON_ICON_SM, BUTTON_ICON_XS, CARD_RADIUS, RADIUS } from "./tokens.ts"
 import { toolTile } from "./tool-tile.ts"
@@ -12,7 +13,7 @@ export const INLINE_ICON = 14
 export const BADGE_ICON = 12
 export const EMPTY_STATE_ICON = 20
 
-export const icon = (name: string): string => (name.endsWith(".svg") ? name : `mods/vibest-sidebar/${name}.svg`)
+export const icon = (name: ActionIcon): string => `mods/vibest-sidebar/${name}.svg`
 
 const HARNESS_TILE = 20
 
@@ -22,7 +23,7 @@ export const harnessRowIcon = (path: string, enabled: boolean): Element =>
 const makeIconButton = (
   t: Theme,
   id: string,
-  name: string,
+  name: ActionIcon,
   label: string,
   action: (cx: Context) => void,
   size: number,
@@ -51,7 +52,7 @@ const makeIconButton = (
 export const iconButton = (
   t: Theme,
   id: string,
-  name: string,
+  name: ActionIcon,
   label: string,
   action: (cx: Context) => void,
   { on = false }: { readonly on?: boolean } = {},
@@ -60,7 +61,7 @@ export const iconButton = (
 export const inlineIconButton = (
   t: Theme,
   id: string,
-  name: string,
+  name: ActionIcon,
   label: string,
   action: (cx: Context) => void,
   { on = false }: { readonly on?: boolean } = {},

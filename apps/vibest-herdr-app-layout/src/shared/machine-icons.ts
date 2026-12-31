@@ -2,13 +2,14 @@ import type { EnvironmentKind } from "@vibest/schema/environment"
 import type { MachineKinds } from "@vibest/state/watch-state"
 
 import { icon } from "./icon-button.ts"
+import type { ActionIcon } from "./icons.ts"
 import { viewState } from "./view-state.ts"
 
 const LOCAL = "local"
 
 export const machineKinds = (): MachineKinds => viewState.machineKinds.get()
 
-const ICONS: Readonly<Record<EnvironmentKind, string>> = {
+const ICONS: Readonly<Record<EnvironmentKind, ActionIcon>> = {
   server: "server",
   desktop: "monitor",
   linux: "machine-linux",

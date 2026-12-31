@@ -309,7 +309,7 @@ fn ended_fold(issue_id: &str, count: usize, is_open: bool, p: &Palette) -> El {
         .expanded(is_open)
         .focusable(true)
         .child(place(chevron(is_open, p)))
-        .child(text(format!("{count} ended")).font(TEXT_SM).color(p.muted_foreground))
+        .child(text(format!("Earlier {count}")).font(TEXT_SM).color(p.muted_foreground))
         .on_press(move |app: &mut App| {
             let ended = &mut app[&ISSUES].ended;
             if !ended.remove(&toggled) {

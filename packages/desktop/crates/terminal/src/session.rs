@@ -94,8 +94,9 @@ pub enum Event {
     Clipboard(String),
     /// The person followed a web address, or another one the system opens.
     Url(String),
-    /// The person followed a path or a `file:` address: the link as it is written, with its line.
-    File(String),
+    /// The person followed a path or a `file:` address: the link as it is written, with its line. A path on another
+    /// machine may read in more than one way over the lines around: the longest comes first, and there is always one.
+    File(Vec<String>),
     /// The person followed the address of another terminal.
     Terminal(String),
     Notice {

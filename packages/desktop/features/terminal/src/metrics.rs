@@ -7,7 +7,7 @@
 
 use rune::{Family, TextStyle};
 use rune_font::{Decoration, FontRef};
-use vibest_ui::look::MONO;
+use vibest_ui::look::{MONO, TERMINAL_BOLD};
 use vibest_ui::style::TEXT_SM_MONO;
 
 /// The font a terminal writes in.
@@ -29,7 +29,7 @@ impl Default for Font {
             family: Family::Named(MONO),
             size: TEXT_SM_MONO.size,
             weight: TEXT_SM_MONO.weight,
-            bold: 600.0,
+            bold: TERMINAL_BOLD.into(),
             ligatures: false,
             line_height: 1.0,
             cell_width: 1.0,

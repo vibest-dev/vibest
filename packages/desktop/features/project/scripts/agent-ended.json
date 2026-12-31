@@ -79,9 +79,12 @@
       "key": "agent-00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture"
     }
   ],
+  "frames": {
+    "1.4": ["any(.elements[]; .key == \"agents-earlier\")", "all(.elements[]; .text != \"Ended\")"]
+  },
   "expect": [
     "any(.elements[]; .key == \"agent-00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\")",
-    "any(.elements[]; .text == \"Ended\")",
+    "all(.elements[]; .text != \"Ended\")",
     "all(.elements[]; .text != \"Idle\")",
     "all(.elements[]; .key != \"tab-menu-stop\" and .key != \"tab-menu-copy-id\" and .key != \"tab-menu-handoff\")",
     "any(.elements[]; .key == \"tab-menu-archive\")"

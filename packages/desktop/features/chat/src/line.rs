@@ -14,6 +14,7 @@ use vibest_client::prose_files::scope_session;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::chat::Doing;
+use vibest_state::comments::parse_page_comments_message;
 use vibest_state::model::relative_time;
 use vibest_ui::apps::{harness_label, row_of, tile};
 use vibest_ui::changed::line_counts;
@@ -278,9 +279,12 @@ impl Drawing<'_> {
             .child(below)
     }
 
-    /// The person's message bubble: fenced code renders as a code or diff block and `> ` lines as a quote, using the
-    /// same parts as agent replies, while all other text stays verbatim.
+    /// The person's message bubble: live-page comments render as a clickable numbered list with a raw disclosure,
+    /// fenced code renders as a code or diff block and `> ` lines as a quote, and all other text stays verbatim.
     fn own_bubble(&self, key: &str, message: &str, opacity: f32) -> El {
+        if let Some(parsed) = parse_page_comments_message(message) {
+            return crate::page_comments::view(self, key, &parsed, message, opacity);
+        }
         let p = self.p;
         let max_w = self.width * OWN_WIDTH;
         let Some(segments) = own_blocks::parse(message) else {
