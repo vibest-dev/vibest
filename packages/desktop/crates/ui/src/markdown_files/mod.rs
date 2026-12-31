@@ -221,8 +221,8 @@ fn attach_inner(
     };
 
     let link_key = (scope.clone(), tag, heading_slugs.clone());
-    let (scope_menu, slugs_menu) = (scope.clone(), heading_slugs.clone());
-    drawn = still::watch(drawn, &scope)
+    let (scope_menu, slugs_menu, of) = (scope.clone(), heading_slugs.clone(), scope.clone());
+    drawn = still::watch(drawn, &of.clone(), move |_| of.clone())
         .on_link_key(link_key.clone())
         .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| {
             still::close(app);

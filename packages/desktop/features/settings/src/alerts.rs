@@ -38,7 +38,18 @@ pub fn page(app: &App, k: &Kit) -> Vec<Group> {
         ),
         Row::own("listen", "Listen", listen(k)),
     ];
-    vec![("Sounds", sounds)]
+    #[cfg(target_os = "macos")]
+    {
+        let menu_bar = vec![
+            switch(app, "Show in menu bar", |s| s.menu_bar, |s, on| s.menu_bar = on)
+                .about("Shows open questions and Claude's usage in the macOS menu bar."),
+        ];
+        vec![("Sounds", sounds), ("Menu bar", menu_bar)]
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        vec![("Sounds", sounds)]
+    }
 }
 
 /// Plays each of the two.

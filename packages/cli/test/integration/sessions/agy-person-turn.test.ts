@@ -3,7 +3,7 @@ import { idleSession, runInput, runWorking, test } from "@vibest/cli/fakes/sessi
 import { executionStateOf } from "@vibest/core/database/rows"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { AGY, PI } from "@vibest/core/fakes/harnesses"
-import { replyOf, until, untilVirtual } from "@vibest/core/fakes/observe"
+import { replyOf, until, untilVirtual, yieldToIo } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { Integration } from "@vibest/core/harness/integration"
 import { Session } from "@vibest/core/session"
@@ -331,7 +331,18 @@ describe.concurrent("agy person turn", () => {
     { screen: "● Running (sleep 120)" },
   )
 
-  const noFlagsYet = agy(FileSystem.makeNoop({ readFileString: () => Effect.succeed("") })).takesFirstMessage!
+  const noFlags = { reads: 0 }
+
+  const noFlagsYet = agy(
+    FileSystem.makeNoop({
+      readFileString: () =>
+        Effect.sync(() => {
+          noFlags.reads++
+
+          return ""
+        }),
+    }),
+  ).takesFirstMessage!
 
   const flagsReady = agy(
     FileSystem.makeNoop({
@@ -343,16 +354,20 @@ describe.concurrent("agy person turn", () => {
   test(
     "agy waits 45 s for its feature flags before typing the first message without them",
     Effect.gen(function* () {
+      noFlags.reads = 0
       const herdr = yield* FakeRuntime
       const sessions = yield* Session.Service
       const { sessionId: id } = yield* sessions.run(yield* runInput(yield* makeRepository, "agy"))
-      yield* until(herdr.callsTo("open"), (calls) => calls.length > 0)
+      yield* until(
+        Effect.sync(() => noFlags.reads),
+        (reads) => reads > 0,
+      )
+      yield* until(herdr.callsTo("process"), (calls) => calls.length > 0)
+      yield* yieldToIo
 
       const typed = Effect.map(herdr.callsTo("send"), (calls) =>
         calls.filter((call) => call.text?.includes("do it") === true),
       )
-
-      yield* TestClock.adjust("500 millis")
 
       for (let i = 0; i < 8; i++) yield* TestClock.adjust("5 seconds")
       assert.lengthOf(yield* typed, 0)
@@ -360,6 +375,7 @@ describe.concurrent("agy person turn", () => {
       yield* TestClock.adjust("6 seconds")
       yield* untilVirtual(typed, (calls) => calls.length > 0)
       assert.lengthOf(yield* typed, 1)
+      yield* untilVirtual(sessions.inMemory, (memory) => memory.locks === 0)
       yield* sessions.check(id)
     }),
     { harnesses: [{ ...AGY, takesFirstMessage: noFlagsYet }], screen: INPUT_BOX },

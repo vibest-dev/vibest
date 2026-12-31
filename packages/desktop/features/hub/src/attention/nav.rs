@@ -6,6 +6,7 @@ use vibest_client::store::{AskKey, STORE};
 use vibest_kernel::App;
 use vibest_state::attention_links::{AttentionLink, AttentionLinkKind, same_attention_link};
 use vibest_state::panel_tabs::PanelFile;
+use vibest_ui::still;
 
 use super::ATTENTION;
 use super::comments;
@@ -43,6 +44,7 @@ pub(crate) fn pick_question(app: &mut App, place: Place, ask: AskKey, close_flyo
         is_another
     };
     if is_another {
+        still::forget(app);
         let dropped = app[&ATTENTION].leave();
         clear_dropped_comments(app, dropped);
     }
@@ -66,6 +68,7 @@ pub(crate) fn go_back(app: &mut App, place: &Place) {
     app[&ATTENTION].said = None;
     app[&ATTENTION].hold_until = None;
     app[&ATTENTION].pending_reveal = None;
+    still::forget(app);
     let dropped = app[&ATTENTION].leave();
     clear_dropped_comments(app, dropped);
     sync_saved_question(app, &project);

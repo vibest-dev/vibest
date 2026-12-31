@@ -12,6 +12,7 @@ import { openOrphanAttention, resolveOpenAttention } from "../attention/sql.ts"
 import type { Bus } from "../bus.ts"
 import {
   BOT_RUNTIME,
+  goesOnAt,
   type InboxSql as InboxColumns,
   localSessionOf,
   type NewInboxRow,
@@ -327,6 +328,40 @@ export const typedByPerson = (sql: SqlClient.SqlClient) => sql`e.typed IS NOT NU
 
 export type Talk = { readonly startedAt: number; readonly endedAt: number | null }
 
+const limitGoesOnAt = (bus: Bus.Interface, sessionId: string, execution: number) =>
+  Effect.map(bus.storedOf(sessionId, [SessionEvent.ExecutionFailed], { last: 1 }), ([failed]) =>
+    failed !== undefined && failed.data.executionId === execution
+      ? goesOnAt(failed.data.failure.resetAt, failed.created)
+      : undefined,
+  )
+
+export const limitWait = (sql: SqlClient.SqlClient, bus: Bus.Interface, sessionId: string) =>
+  Effect.gen(function* () {
+    const [latest] = yield* sql<{
+      id: number
+      processId: number | null
+      currentProcess: number
+      outcome: string | null
+      failureKind: string | null
+    }>`SELECT e.id, e.process_id, p.id AS current_process, e.outcome, e.failure_kind
+      FROM execution e
+      JOIN session s ON s.id = e.session_id AND s.ended_at IS NULL
+      JOIN process p ON p.session_id = s.id AND p.id = s.process_id
+        AND p.placed_at IS NOT NULL AND p.ended_at IS NULL
+      WHERE e.session_id = ${sessionId}
+      ORDER BY e.id DESC LIMIT 1`
+
+    if (
+      latest === undefined ||
+      latest.processId !== latest.currentProcess ||
+      latest.outcome !== "failed" ||
+      latest.failureKind !== "limit"
+    )
+      return undefined
+
+    return yield* limitGoesOnAt(bus, sessionId, latest.id)
+  })
+
 export const lastTalk = (sql: SqlClient.SqlClient, sessionId: string, silentPrompts: ReadonlyArray<string>) =>
   sql<Talk>`SELECT e.allocated_at AS started_at, e.ended_at FROM execution e
     JOIN session s ON s.id = e.session_id AND s.parent_session_id IS NULL AND s.origin_environment_id IS NULL
@@ -567,7 +602,11 @@ export const settleExecution = (
   archiver?: Actor,
 ) =>
   Effect.gen(function* () {
-    const [ended] = yield* sql<{ outcome: ExecutionOutcome | null; taken: number }>`SELECT outcome,
+    const [ended] = yield* sql<{
+      outcome: ExecutionOutcome | null
+      failureKind: string | null
+      taken: number
+    }>`SELECT outcome, failure_kind,
         (started_at IS NOT NULL OR typed IS NOT NULL) AS taken
       FROM execution WHERE session_id = ${sessionId} AND id = ${execution}`
 
@@ -605,6 +644,14 @@ export const settleExecution = (
       "delivered",
       { execution },
     )
+
+    if (
+      ended.outcome === "failed" &&
+      ended.failureKind === "limit" &&
+      (yield* limitGoesOnAt(bus, sessionId, execution)) !== undefined
+    )
+      return
+
     const [row] = yield* sql<{ id: string; title: string }>`SELECT id, title FROM session WHERE id = ${sessionId}`
     const label = row === undefined ? sessionId : sessionLabel(row)
     const knows = sendingSession(archiver)

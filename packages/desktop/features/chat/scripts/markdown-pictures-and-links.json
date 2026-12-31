@@ -151,6 +151,8 @@
       "key": "src/retry.rs",
       "wait_s": 5
     },
+    { "t": 1.55, "type": "move", "key": "src/retry.rs", "wait_s": 5 },
+    { "t": 2.1, "type": "move", "x": 5, "y": 5 },
     {
       "t": 2.2,
       "type": "tap",
@@ -183,10 +185,11 @@
     "1.8": [
       "any(.elements[]; .key == \"chat-named-c41:5/0:table:docs/page.svg\" and .role == \"button\" and (.rect[2] - 120 | fabs) < 2 and (.rect[3] - 80 | fabs) < 2)",
       "any(.elements[]; (.text // \"\") | contains(\"Gone picture\"))",
-      "any(.elements[]; .role == \"link\" and .key == \"src/retry.rs\" and .help == \"src/retry.rs\")",
+      "any(.elements[]; .role == \"link\" and .key == \"src/retry.rs\")",
       "all(.elements[]; .role != \"link\" or .key != \"src/missing.rs\")",
       "any(.elements[]; (.text // \"\") | contains(\"![Page](docs/page.svg)\"))"
     ],
+    "2.05": ["any(.elements[]; .key == \"link-still-address\" and .text == \"src/retry.rs\")", ".tooltip == null"],
     "3.2": ["any(.elements[]; .key == \"file-image\")", "any(.elements[]; (.text // \"\") | contains(\"page.svg\"))"]
   },
   "expect": ["any(.elements[]; .key == \"file-code\")", "any(.elements[]; (.text // \"\") | contains(\"retry.rs\"))"]

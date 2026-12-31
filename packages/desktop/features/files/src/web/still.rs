@@ -16,13 +16,15 @@ use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
 use vibest_page::{Event, Mode, Page};
 use vibest_state::attention_links::{AttentionLink, AttentionLinkKind, attention_link};
+use vibest_state::library::file_size;
 use vibest_state::markdown_files::Scope;
 use vibest_state::panel_tabs::{FileMark, PanelFile, file_name};
-use vibest_ui::parts::status_icon;
+use vibest_ui::parts::{link_icon, status_icon};
 use vibest_ui::prose::markdown;
 use vibest_ui::still::{self, Shown};
 use vibest_ui::style::{
-    PANE_ROUNDED, RADIUS_MD, SPACING_1, SPACING_1_5, SPACING_2, SPACING_3, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    BORDER_LINE, PANE_ROUNDED, RADIUS_MD, SPACING_1, SPACING_1_5, SPACING_2, SPACING_3, TEXT_SM, TEXT_XS,
+    TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, tile};
@@ -32,6 +34,8 @@ use super::WEB;
 const WIDTH: f32 = 320.0;
 const AROUND: f32 = SPACING_1_5;
 const INSIDE: [f32; 2] = [WIDTH - 2.0 * AROUND, 196.0];
+/// What is shown, within its frame.
+const VIEW: [f32; 2] = [INSIDE[0] - 2.0 * BORDER_LINE, INSIDE[1] - 2.0 * BORDER_LINE];
 /// A page is laid out this wide and scaled down.
 const PAGE_WIDTH: f32 = 1280.0;
 const PAGE_PATIENCE: f64 = 10.0;
@@ -52,10 +56,12 @@ pub(crate) static STILLS: Slot<Stills> = Slot::new();
 pub(crate) struct Stills {
     /// Whose links these are.
     scope: Option<Scope>,
-    kept: HashMap<String, Kept>,
+    /// [`still::left`] when they were read.
+    left: u64,
+    pub(super) kept: HashMap<String, Kept>,
 }
 
-enum Kept {
+pub(super) enum Kept {
     Finding(Job<FoundFile>),
     Reading {
         job: Job<Content>,
@@ -85,13 +91,20 @@ enum Kept {
 struct Live {
     slot: NativeView,
     page: Page,
-    /// Of a file of the project.
-    files: Option<PageFiles>,
+    /// Of a file of the project, with the one it starts with.
+    files: Option<(PageFiles, String)>,
     is_there: bool,
     since: Option<f64>,
 }
 
 pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
+    let left = still::left(app);
+    if app[&STILLS].left != left {
+        app[&STILLS] = Stills {
+            left,
+            ..Stills::default()
+        };
+    }
     let Some(shown) = still::shown(app).cloned() else {
         return false;
     };
@@ -124,10 +137,12 @@ fn run(app: &App, on: Option<&str>, argv: &[&str], then: fn(&[u8]) -> Option<Kep
 fn start(app: &mut App, shown: &Shown) -> Option<Kept> {
     let link = attention_link(&shown.url)?;
     Some(match link.kind {
-        AttentionLinkKind::Web => web_page(app, &link.target).unwrap_or(Kept::Failed(NOT_OPENED)),
+        AttentionLinkKind::Web => new_page(app, &link.target, None).unwrap_or(Kept::Failed(NOT_OPENED)),
         AttentionLinkKind::Pull => {
             let number = link.number?.to_string();
-            let on = shown.scope.machine.panel_on().flatten();
+            let Some(on) = shown.scope.machine.panel_on() else {
+                return Some(Kept::Failed("This computer is not reachable."));
+            };
             let argv = ["sh", "-c", PULL, "pr", link.repository.as_deref()?, &number];
             run(app, on.as_deref(), &argv, pull)
         }
@@ -139,28 +154,25 @@ fn start(app: &mut App, shown: &Shown) -> Option<Kept> {
     })
 }
 
-fn web_page(app: &App, url: &str) -> Option<Kept> {
+/// A web address, or with `files` the file of the project that they start with.
+fn new_page(app: &App, target: &str, files: Option<PageFiles>) -> Option<Kept> {
     let slot = NativeView::new();
-    let page = Page::new_still(&slot, app[&WEB].waker.clone()?, Mode::Web)?;
-    page.open_url(url);
+    let mode = if files.is_some() { Mode::Local } else { Mode::Web };
+    let page = Page::new_still(&slot, app[&WEB].waker.clone()?, mode)?;
+    let files = match files {
+        Some(files) => {
+            page.open(target);
+            Some((files, target.to_owned()))
+        }
+        None => {
+            page.open_url(target);
+            None
+        }
+    };
     Some(Kept::Page(Box::new(Live {
         slot,
         page,
-        files: None,
-        is_there: false,
-        since: None,
-    })))
-}
-
-fn file_page(app: &App, file: &PanelFile) -> Option<Kept> {
-    let slot = NativeView::new();
-    let page = Page::new_still(&slot, app[&WEB].waker.clone()?, Mode::Local)?;
-    let files = PageFiles::new(&app[&STORE], file);
-    page.open(folder_of(file).1);
-    Some(Kept::Page(Box::new(Live {
-        slot,
-        page,
-        files: Some(files),
+        files,
         is_there: false,
         since: None,
     })))
@@ -187,10 +199,11 @@ fn step(app: &mut App, kept: &mut Kept, now: f64, tx: &mut Tx) -> bool {
 /// Whether there is something new to draw; None for a page that did not open.
 fn heard(live: &mut Live, now: f64, tx: &mut Tx) -> Option<bool> {
     let mut changed = false;
-    if let Some(files) = &mut live.files {
+    if let Some((files, entry)) = &mut live.files {
         for (id, path, read) in files.take() {
             let bytes = match &read {
                 ReadResult::Ready(bytes) => Some((path.as_str(), bytes.as_slice())),
+                _ if path == *entry => return None,
                 _ => None,
             };
             live.page.answer(id, bytes);
@@ -199,7 +212,7 @@ fn heard(live: &mut Live, now: f64, tx: &mut Tx) -> Option<bool> {
     for event in live.page.take_events() {
         match event {
             Event::Asked { id, path } => match &mut live.files {
-                Some(files) => files.read(id, path),
+                Some((files, _)) => files.read(id, path),
                 None => live.page.answer(id, None),
             },
             Event::Loaded => {
@@ -224,7 +237,10 @@ fn heard(live: &mut Live, now: f64, tx: &mut Tx) -> Option<bool> {
 
 fn found_file(app: &App, found: FoundFile) -> Kept {
     match found {
-        FoundFile::Ready(file, _) if is_html(&file.path) => file_page(app, &file).unwrap_or(Kept::Failed(NOT_OPENED)),
+        FoundFile::Ready(file, _) if is_html(&file.path) => {
+            let files = PageFiles::new(&app[&STORE], &file);
+            new_page(app, &folder_of(&file).1, Some(files)).unwrap_or(Kept::Failed(NOT_OPENED))
+        }
         FoundFile::Ready(file, mark) => {
             let named = match mark {
                 Some(FileMark::Lines(lines)) => Some(*lines.start()),
@@ -268,19 +284,11 @@ fn read(app: &App, file: &PanelFile, named: Option<usize>, content: Content) -> 
                 let (size, changed) = words.trim().split_once('\n')?;
                 Some(Kept::Facts(format!(
                     "{}, changed {changed}",
-                    size_words(size.trim().parse().ok()?)
+                    file_size(size.trim().parse().ok()?)
                 )))
             })
         }
         Content::Unread(_) => Kept::Failed(NOT_READ),
-    }
-}
-
-fn size_words(bytes: u64) -> String {
-    match bytes {
-        0..1_000 => format!("{bytes} B"),
-        1_000..1_000_000 => format!("{:.0} kB", bytes as f64 / 1e3),
-        _ => format!("{:.1} MB", bytes as f64 / 1e6),
     }
 }
 
@@ -328,32 +336,57 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .w(WIDTH)
         .padding(AROUND)
         .gap(AROUND)
-        .child(el().size(INSIDE[0], INSIDE[1]).clip_rounded(RADIUS_MD).child(inside))
+        // Only looked at: no press, selection or Tab reaches into it.
+        .child(
+            el().size(INSIDE[0], INSIDE[1])
+                .inert()
+                .child(
+                    el().absolute(BORDER_LINE, BORDER_LINE)
+                        .size(VIEW[0], VIEW[1])
+                        .clip_rounded(RADIUS_MD - BORDER_LINE)
+                        .child(inside),
+                )
+                // Over what is shown, so a white page has an edge on a white card.
+                .child(
+                    el().absolute(0.0, 0.0)
+                        .size(INSIDE[0], INSIDE[1])
+                        .radius(RADIUS_MD)
+                        .border(BORDER_LINE, p.border),
+                ),
+        )
         .child(
             row()
                 .px(SPACING_1)
                 .gap(SPACING_1)
                 .items_center()
-                .child(icon(kind_icon(link.kind), 14.0).color(p.muted_foreground))
+                .child(icon(link_icon(link.kind), 14.0).color(p.muted_foreground))
+                // Where the link goes, which its words may not say.
                 .child(
-                    text(link.name.clone())
+                    text(address(&shown.url, &link))
+                        .key("link-still-address")
                         .font(TEXT_XS_MEDIUM)
                         .color(p.foreground)
-                        .truncate(),
+                        .truncate_middle()
+                        .shrink(),
                 ),
         )
-        .on_hover_change(|app: &mut App, inside, tx| still::over(app, inside, tx));
+        .on_hover_change(|app: &mut App, inside, tx| still::over(app, inside, tx))
+        // A press on the still does nothing, to it or to what it covers.
+        .on_press(|_: &mut App| {});
     let card = popover::raised(&k, card, PANE_ROUNDED);
     over.push(card.anchored_rect(shown.rect, Side::Bottom, Align::Start, AROUND));
 }
 
-fn kind_icon(kind: AttentionLinkKind) -> &'static rune::Icon {
-    match kind {
-        AttentionLinkKind::Page | AttentionLinkKind::Web => &icons::GLOBE,
-        AttentionLinkKind::Picture => &icons::IMAGE,
-        AttentionLinkKind::Document => &icons::FILE_TEXT,
-        AttentionLinkKind::Pull => &icons::PULL_REQUEST,
-        AttentionLinkKind::Issue => &icons::CIRCLE_CHECK,
+/// Host and path of a web address, a file's path with its line, an issue by its name.
+fn address(url: &str, link: &AttentionLink) -> String {
+    match link.kind {
+        AttentionLinkKind::Web | AttentionLinkKind::Pull => {
+            let target = &link.target;
+            let bare = target.split_once("://").map_or(target.as_str(), |(_, rest)| rest);
+            bare.trim_end_matches('/').to_owned()
+        }
+        AttentionLinkKind::Issue => link.name.clone(),
+        AttentionLinkKind::Page | AttentionLinkKind::Picture | AttentionLinkKind::Document => url.to_owned(),
     }
 }
 
@@ -444,34 +477,23 @@ fn inside(app: &App, kept: Option<&Kept>, p: &Palette, k: &Kit) -> El {
             .child(lines(body, p))
             .child(lines(patch, p)),
         Some(Kept::Page(live)) => {
-            let zoom = INSIDE[0] / PAGE_WIDTH;
+            let zoom = VIEW[0] / PAGE_WIDTH;
             live.page.wear(k.dark, zoom);
-            el().size(INSIDE[0], INSIDE[1]).native_view_under(&live.slot)
+            // The page stays covered until it is there.
+            let cover = (!live.is_there).then(|| el().absolute(0.0, 0.0).size(VIEW[0], VIEW[1]).fill(p.background));
+            col()
+                .size(VIEW[0], VIEW[1])
+                .child(el().size(VIEW[0], VIEW[1]).native_view_under(&live.slot))
+                .children(cover)
         }
     }
 }
 
 fn issue(app: &App, scope: &Scope, link: &AttentionLink, p: &Palette) -> El {
-    let found = scope.vibest_project.as_ref().and_then(|(environment, project, _)| {
-        let snapshot = app[&STORE].snapshot();
-        let updates = snapshot
-            .state
-            .issues
-            .iter()
-            .filter(|update| {
-                update.environment_id == *environment && update.issue.project_id.as_str() == project.as_str()
-            })
-            .map(|update| &update.issue);
-        let listed = snapshot
-            .issues
-            .get(environment)
-            .and_then(|all| all.get(project))
-            .into_iter()
-            .flatten();
-        updates
-            .chain(listed)
-            .find(|issue| Some(issue.number.get()) == link.number)
-    });
+    let found = scope
+        .vibest_project
+        .as_ref()
+        .and_then(|(environment, project, _)| app[&STORE].linked_issue(environment, project, link));
     match found {
         Some(issue) => col()
             .w_full()

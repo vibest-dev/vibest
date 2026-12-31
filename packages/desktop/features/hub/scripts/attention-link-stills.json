@@ -273,7 +273,10 @@
     }
   ],
   "frames": {
-    "1.7": ["any(.elements[]; .key == \"link-still\")"],
+    "1.7": [
+      "any(.elements[]; .key == \"link-still\")",
+      "any(.elements[]; .key == \"link-still-address\" and .text == \"artifacts/plan.md\")"
+    ],
     "2.7": ["any(.elements[]; .key == \"link-still\")"],
     "3.7": ["any(.elements[]; .key == \"link-still\")"],
     "4.7": ["any(.elements[]; .key == \"link-still\")"],

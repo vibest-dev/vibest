@@ -449,10 +449,15 @@ const make = Effect.gen(function* () {
   const storedTypes = (definitions: ReadonlyArray<Definition>) =>
     definitions.map(({ type, durable }) => Event.versionedType(type, durable.version))
 
-  const storedOf = <D extends Definition>(aggregate: string, definitions: ReadonlyArray<D>) =>
+  const storedOf = <D extends Definition>(
+    aggregate: string,
+    definitions: ReadonlyArray<D>,
+    options?: { readonly last?: number },
+  ) =>
     sql<StoredRow>`SELECT id, aggregate_id, seq, created, type, data FROM event WHERE aggregate_id = ${aggregate}
-      AND ${sql.in("type", storedTypes(definitions))} ORDER BY seq`.pipe(
-      Effect.flatMap((rows) => Effect.forEach(rows, decodeRow)),
+      AND ${sql.in("type", storedTypes(definitions))}
+      ORDER BY seq ${options?.last === undefined ? sql`ASC` : sql`DESC LIMIT ${options.last}`}`.pipe(
+      Effect.flatMap((rows) => Effect.forEach(options?.last === undefined ? rows : rows.toReversed(), decodeRow)),
       Effect.map((events) =>
         events.filter((event): event is ReadEvent & Event.Payload<D> =>
           definitions.some((definition) => matches(definition, event)),

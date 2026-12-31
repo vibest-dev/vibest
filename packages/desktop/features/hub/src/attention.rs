@@ -16,6 +16,7 @@ use vibest_state::identity::ProjectKey;
 use vibest_state::model::{HERE, environment_place, is_disconnected};
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::pulls::PullRow;
+use vibest_ui::still;
 use vibest_ui::{messages, reading as scroll_memory};
 
 pub use self::nav::on_key;
@@ -627,8 +628,12 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         agent::follow_cards(app, tx);
         let mut page = std::mem::take(&mut app[&ATTENTION]);
         page.followed = Some(version);
+        let was = page.at.clone();
         let dropped = page.follow(&app[&STORE]);
         app[&ATTENTION] = page;
+        if was != app[&ATTENTION].at {
+            still::forget(app);
+        }
         clear_dropped_comments(app, dropped);
         if let Some(Place::Overview(project)) = app[&ATTENTION].at.clone() {
             sync_saved_question(app, &project);
