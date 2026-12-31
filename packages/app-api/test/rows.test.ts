@@ -1,12 +1,14 @@
 import { SessionActor } from "@vibest/schema/event"
+import { EventStream } from "@vibest/schema/event-stream"
 import { Transcript } from "@vibest/schema/transcript"
 import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
 
 import { DEMO, DEMO_MACHINE } from "../src/demo.ts"
-import { doingOf, duration, type Row, turnRows } from "../src/rows.ts"
+import { doingOf, duration, type Row, runningWork, turnRows } from "../src/rows.ts"
 import { tookOf } from "../src/step.ts"
 import { turnsOf } from "../src/turns.ts"
+import { written } from "../src/writing.ts"
 
 const tool = (id: string, kind: Transcript.ToolKind, title: string, state = "output-available"): Transcript.Part => {
   const part = {
@@ -41,6 +43,12 @@ const question = (id: string, answer: string, failed = false): Transcript.Part =
 }
 
 const text = (value: string): Transcript.Part => ({ type: "text", text: value })
+
+const thought = (ref: string): Transcript.Part => ({
+  type: "reasoning",
+  text: "",
+  providerMetadata: { vibest: { ref, size: 1 } },
+})
 
 const picture = (ref: string): Transcript.Part => Transcript.file(ref, { mediaType: "image/png", url: "", size: 9 })
 
@@ -120,27 +128,153 @@ describe("the lines of a turn", () => {
     })
   })
 
-  it("makes one line of steps that only look, and keeps a failed one for itself", () => {
-    const goesOn = turn([
+  it("makes one line of steps that only look in an opened finished turn, and keeps a failed one for itself", () => {
+    const over = turn(
+      [
+        tool("s1", "read", "a.rs"),
+        tool("s2", "search", "Pane"),
+        tool("s3", "read", "b.rs", "output-error"),
+        tool("s4", "read", "c.rs"),
+      ],
+      ended(20_000),
+    )
+
+    const rows = turnRows(over, new Set(["turn-1/worked"]))
+
+    expect(keys(rows)).toEqual(["m", "turn-1/worked", "s1/group", "s3", "s4", "a/4", "turn-1/end"])
+    expect(rows[2]!.line).toEqual({ type: "group", title: "Read 1 file, searched 1 time", looks: true })
+    expect(turnRows(over, new Set(["turn-1/worked", "s1/group"])).map(({ inside }) => inside)).toEqual([
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+    ])
+  })
+
+  it("folds consecutive steps of any kind from the first step on while a turn runs and names failures", () => {
+    const running = (parts: readonly Transcript.Part[]) =>
+      turnsOf(
+        [
+          message("m", "user", [text("Go")], { executionId: 1 }),
+          message("a", "assistant", [...parts], { executionId: 1 }),
+        ],
+        true,
+      )[0]!
+
+    const one = turnRows(running([tool("s1", "command", "git status", "input-available")]), NONE)
+
+    expect(keys(one)).toEqual(["m", "s1/group"])
+    expect(one[1]!.line).toEqual({ type: "group", title: "1 step", looks: false })
+
+    const mixed = running([
+      thought("r0"),
       tool("s1", "read", "a.rs"),
-      tool("s2", "search", "Pane", "input-available"),
-      tool("s3", "read", "b.rs", "output-error"),
-      tool("s4", "read", "c.rs"),
+      tool("s2", "search", "UIMessage"),
+      thought("r1"),
+      tool("s3", "command", "pnpm test", "output-error"),
+      tool("s4", "edit", "a.rs"),
+      tool("s5", "other", "Poll"),
+      tool("s6", "command", "git grep -n UIMessage", "input-available"),
     ])
 
-    const rows = turnRows(goesOn, NONE)
+    const folded = turnRows(mixed, NONE)
 
-    expect(keys(rows)).toEqual(["m", "s1/group", "s3", "s4", "a/4"])
-    expect(rows[1]!.line).toEqual({ type: "group", title: "Read 1 file, searched 1 time", running: true })
-    expect(turnRows(goesOn, new Set(["s1/group"])).map(({ inside }) => inside)).toEqual([
-      false,
-      false,
-      true,
-      true,
-      false,
-      false,
-      false,
+    expect(keys(folded)).toEqual(["m", "s1/group"])
+    expect(folded[1]!.line).toEqual({ type: "group", title: "6 steps, 1 failed", looks: false })
+
+    const opened = turnRows(mixed, new Set(["s1/group"]))
+
+    expect(keys(opened)).toEqual(["m", "s1/group", "s1", "s2", "s3", "s4", "s5", "s6"])
+    expect(opened.slice(2).every(({ inside }) => inside)).toBe(true)
+
+    const withMore = running([
+      thought("r0"),
+      tool("s1", "read", "a.rs"),
+      tool("s2", "search", "UIMessage"),
+      thought("r1"),
+      tool("s3", "command", "pnpm test", "output-error"),
+      tool("s4", "edit", "a.rs"),
+      tool("s5", "other", "Poll"),
+      tool("s6", "command", "git grep -n UIMessage"),
+      tool("s7", "command", "pnpm check", "input-available"),
     ])
+
+    const stillOpen = turnRows(withMore, new Set(["s1/group"]))
+
+    expect(keys(stillOpen)).toEqual(["m", "s1/group", "s1", "s2", "s3", "s4", "s5", "s6", "s7"])
+    expect(stillOpen[1]!.line).toEqual({ type: "group", title: "7 steps, 1 failed", looks: false })
+  })
+
+  it("keeps text, open questions, waiting plans, own commands, notices and pictures outside running groups", () => {
+    const openQuestion: Transcript.Part = Transcript.toolCall({
+      ref: "q1",
+      toolCallId: "q1",
+      toolName: "AskUserQuestion",
+      kind: "other",
+      title: "Question",
+      input: { questions: [{ question: "Where?", options: [{ label: "Here" }] }] },
+    })
+
+    const waitingPlan: Transcript.Part = Transcript.toolCall({
+      ref: "p1",
+      toolCallId: "p1",
+      toolName: "ExitPlanMode",
+      kind: "other",
+      title: "Plan",
+      input: null,
+    })
+
+    const [running] = turnsOf(
+      [
+        message("m", "user", [text("!ls"), tool("own1", "command", "ls")], { executionId: 1 }),
+        message(
+          "a",
+          "assistant",
+          [
+            tool("s1", "read", "shot.png"),
+            picture("img1"),
+            text("Between steps."),
+            openQuestion,
+            waitingPlan,
+            tool("s2", "edit", "a.rs"),
+            Transcript.notice("compacted", "The conversation was compacted"),
+          ],
+          { executionId: 1 },
+        ),
+      ],
+      true,
+    )
+
+    const rows = turnRows(running!, NONE)
+
+    expect(keys(rows)).toEqual(["m", "own1", "s1/group", "s1/group/pictures", "a/2", "q1", "p1", "s2/group", "a/6"])
+    expect(rows[1]!.inside).toBe(false)
+    expect(rows[5]!.inside).toBe(false)
+    expect(rows[6]!.inside).toBe(false)
+  })
+
+  it("hides reasoning rows while a turn runs and keeps Thought when an ended turn is opened", () => {
+    const [running] = turnsOf(
+      [
+        message("m", "user", [text("Go")], { executionId: 1 }),
+        message("a", "assistant", [thought("r0")], { executionId: 1 }),
+      ],
+      true,
+    )
+
+    expect(keys(turnRows(running!, NONE))).toEqual(["m"])
+    expect(runningWork(running!)).toEqual({ type: "thinking" })
+
+    const over = turn([thought("r0"), tool("s1", "read", "a.rs"), thought("r1")], ended(20_000))
+    const opened = turnRows(over, new Set(["turn-1/worked"]))
+
+    expect(keys(opened)).toEqual(["m", "turn-1/worked", "a/0", "s1", "a/2", "a/3", "turn-1/end"])
+    expect(opened[2]!.line).toMatchObject({ type: "item", item: { type: "thought" } })
   })
 
   it("says once that a turn was stopped, with no answer, and what came after it below", () => {
@@ -160,9 +294,34 @@ describe("the lines of a turn", () => {
       { type: "item", item: { type: "note" } },
     ])
     expect(stopped!.items[1]).toMatchObject({ type: "step", state: "stopped" })
-    expect(
-      stopped!.items.flatMap((item) => (item.type === "step" ? [tookOf({ ...item, startedAt: 0 }, 90_000)] : [])),
-    ).toEqual([null])
+    expect(stopped!.items.flatMap((item) => (item.type === "step" ? [tookOf({ ...item, startedAt: 0 })] : []))).toEqual(
+      [null],
+    )
+  })
+
+  it("keeps the running layout for a finished turn when keepRunning is set", () => {
+    const parts = [
+      tool("s1", "command", "pnpm test"),
+      tool("s2", "edit", "a.rs"),
+      text("Found it."),
+      tool("s3", "read", "b.rs"),
+      tool("s4", "command", "pnpm check"),
+    ]
+
+    const over = turn(
+      parts,
+      ended(20_000, { files: [{ path: "a.rs", added: 2, removed: 1 }], commands: { total: 2, failed: 0 } }),
+    )
+
+    const kept = turnRows(over, new Set(["s3/group"]), undefined, true)
+
+    expect(keys(kept)).toEqual(["m", "s1/group", "a/2", "s3/group", "s3", "s4", "a/5", "turn-1/end"])
+    expect(kept.at(-1)!.line).toMatchObject({ type: "ended", took: "20s", result: { files: 1 } })
+
+    const finished = turnRows(over, NONE)
+
+    expect(keys(finished)).toEqual(["m", "turn-1/worked", "a/5", "turn-1/end"])
+    expect(finished[1]!.line).toMatchObject({ type: "worked", went: "20s", steps: "4 steps" })
   })
 
   it("starts a part of its own with a message of the person in the middle of a turn", () => {
@@ -398,11 +557,74 @@ describe("what the agent does now", () => {
   it("works, asks here, or waits in its terminal once it is known that it asks nothing here", () => {
     const turns = turnsOf([message("m", "user", [text("Go")], { time: 9 })], true)
 
-    expect(doingOf("working", turns, undefined)).toEqual({ type: "works", since: 9 })
+    expect(doingOf("working", turns, undefined)).toEqual({ type: "works", since: 9, work: { type: "any" } })
     expect(doingOf("blocked", turns, undefined)).toBeNull()
     expect(doingOf("blocked", turns, [])).toEqual({ type: "terminal" })
     expect(doingOf("blocked", turns, ["asked"])).toEqual({ type: "asks" })
     expect(doingOf("idle", turns, [])).toBeNull()
+
+    const runningStepTurns = turnsOf(
+      [
+        message("m", "user", [text("Go")], { executionId: 1, time: 9 }),
+        message("a", "assistant", [tool("s1", "command", "git grep -n UIMessage\nmore", "input-available")], {
+          executionId: 1,
+          time: 10,
+        }),
+      ],
+      true,
+    )
+
+    expect(doingOf("working", runningStepTurns, undefined)).toEqual({
+      type: "works",
+      since: 9,
+      work: { type: "step", title: "git grep -n UIMessage" },
+    })
+
+    const decodeEvent = Schema.decodeUnknownSync(EventStream.Item)
+
+    const thinking = written(
+      [],
+      decodeEvent({
+        eventId: "evt_000000000002TestTestTestTe",
+        createdAt: 1,
+        environmentId: DEMO_MACHINE,
+        type: "session.reasoning.started",
+        data: { sessionId: DEMO.runner, ordinal: 0 },
+      }),
+    )
+
+    expect(doingOf("working", runningStepTurns, undefined, thinking)).toEqual({
+      type: "works",
+      since: 9,
+      work: { type: "thinking" },
+    })
+
+    const steered = turnsOf(
+      [
+        message("a", "user", [text("Write a long answer")], { executionId: 1, time: 0 }),
+        message("b", "assistant", [text("Sixty lines.")], { executionId: 1, time: 10 }),
+        message("c", "user", [text("Then change a file")], { executionId: 1, time: 58_000 }),
+        message("d", "assistant", [tool("s1", "edit", "notes.md", "input-available")], {
+          executionId: 1,
+          time: 58_010,
+        }),
+      ],
+      true,
+    )
+
+    expect(doingOf("working", steered, undefined)).toEqual({
+      type: "works",
+      since: 0,
+      work: { type: "step", title: "notes.md" },
+    })
+
+    const finishedOnly = [turn([], ended(20_000))]
+
+    expect(doingOf("working", finishedOnly, undefined)).toEqual({
+      type: "works",
+      since: null,
+      work: { type: "any" },
+    })
   })
 
   it("writes a duration in at most two units", () => {

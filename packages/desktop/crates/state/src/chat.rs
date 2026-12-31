@@ -49,11 +49,41 @@ impl Views {
     }
 }
 
+/// What the agent is at while a turn runs.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum Work {
+    /// Between steps or writing.
+    #[default]
+    Any,
+    /// Reasoning.
+    Thinking,
+    /// Running a step, by its trimmed first non-empty line.
+    Step(String),
+}
+
+impl Work {
+    /// A running step by its first non-empty trimmed line, or `Work::Any` when blank.
+    pub fn step(title: &str) -> Self {
+        match title.lines().map(str::trim).find(|line| !line.is_empty()) {
+            Some(line) => Self::Step(line.into()),
+            None => Self::Any,
+        }
+    }
+
+    /// The running step's title, if any.
+    pub fn step_title(&self) -> Option<&str> {
+        match self {
+            Self::Step(title) => Some(title.as_str()),
+            Self::Any | Self::Thinking => None,
+        }
+    }
+}
+
 /// What the line at the end of a conversation says of the agent.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Doing {
-    /// Since this time, when it is known.
-    Works { since: Option<i64> },
+    /// Since this time, when it is known, and what it is at.
+    Works { since: Option<i64>, at: Work },
     /// It asked something that can be answered here.
     Asks,
     /// It asked something that only its terminal shows.
@@ -61,11 +91,33 @@ pub enum Doing {
 }
 
 impl Doing {
-    /// `agent` is the name of its harness.
-    pub fn words(self, agent: &str, now: i64) -> String {
+    /// Replaces what the agent is at while it works.
+    pub fn with_work(self, at: Work) -> Self {
         match self {
-            Self::Works { since: Some(since) } => format!("Working · {}", duration(now - since)),
-            Self::Works { since: None } => "Working".into(),
+            Self::Works { since, .. } => Self::Works { since, at },
+            other => other,
+        }
+    }
+
+    /// `agent` is the name of its harness.
+    pub fn words(&self, agent: &str, now: i64) -> String {
+        match self {
+            Self::Works { since, at } => {
+                let verb = match at {
+                    Work::Thinking => "Thinking",
+                    Work::Any | Work::Step(_) => "Working",
+                };
+                let mut words = verb.to_owned();
+                if let Some(since) = since {
+                    words.push_str(" · ");
+                    words.push_str(&duration(now - since));
+                }
+                if let Some(title) = at.step_title() {
+                    words.push_str(" · ");
+                    words.push_str(title);
+                }
+                words
+            }
             Self::Asks => "Waits for your answer".into(),
             Self::WaitsInTerminal => format!("{agent} waits for you in its terminal"),
         }
@@ -191,7 +243,10 @@ impl Chat {
     /// What the agent does, for the line at the end. `asks` is what it asks; None as long as vibestd was not heard on it.
     pub fn doing(&self, status: AgentStatus, asks: Option<&[Ask]>) -> Option<Doing> {
         match (status, asks) {
-            (AgentStatus::Working, _) => Some(Doing::Works { since: self.began() }),
+            (AgentStatus::Working, _) => Some(Doing::Works {
+                since: self.began(),
+                at: Work::Any,
+            }),
             (AgentStatus::Blocked, Some([])) => Some(Doing::WaitsInTerminal),
             (AgentStatus::Blocked, Some(_)) => Some(Doing::Asks),
             _ => None,
