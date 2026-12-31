@@ -43,6 +43,7 @@ const pricingHtml = `<!doctype html>
     <p id="price">$24 per person, each month.</p>
   </section>
   <p><a id="about-link" href="/about">About Acme</a></p>
+  <p><a id="report-link" href="/report.zip">Download report</a></p>
 </body>
 </html>`
 
@@ -67,6 +68,46 @@ const aboutHtml = `<!doctype html>
 </body>
 </html>`
 
+const plain = (title: string, body: string) => `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>${title}</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; margin: 0; padding: 36px 40px; line-height: 1.5; }
+    h1 { font-size: 28px; margin: 0 0 24px; }
+    section { height: 1600px; }
+    button { font-size: 16px; }
+  </style>
+</head>
+<body>${body}</body>
+</html>`
+
+const guideHtml = plain(
+  "Guide",
+  `<section id="setup"><h1>Setup steps</h1></section><section id="usage"><h1>Usage notes</h1></section>`,
+)
+
+const appHtml = plain(
+  "Board",
+  `<main id="view"></main>
+<script>
+  const views = {
+    "/app": '<h1 id="board">Board columns</h1><p><button data-to="/app/list">Open list</button></p>',
+    "/app/list": '<h1 id="list">List rows</h1><p><button data-to="/app">Show board</button></p>',
+  }
+  const view = document.getElementById("view")
+  view.innerHTML = views[location.pathname]
+  view.addEventListener("click", (event) => {
+    const to = event.target.dataset.to
+    if (!to) return
+    history.pushState({}, "", to)
+    view.innerHTML = views[to]
+  })
+</script>`,
+)
+
 const httpServer = Bun.serve({
   hostname: "0.0.0.0",
   port: 0,
@@ -82,6 +123,16 @@ const httpServer = Bun.serve({
       return new Response(aboutHtml, { headers: { "Content-Type": "text/html; charset=utf-8" } })
     }
 
+    const html = pathname === "/guide" ? guideHtml : pathname.startsWith("/app") ? appHtml : undefined
+
+    if (html) return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } })
+
+    if (pathname === "/report.zip") {
+      return new Response("zip", {
+        headers: { "Content-Type": "application/zip", "Content-Disposition": "attachment; filename=report.zip" },
+      })
+    }
+
     if (pathname === "/hang") {
       return new Promise<Response>(() => {})
     }
@@ -94,6 +145,9 @@ const pricingUrl = `http://${ip}:${httpServer.port}/pricing`
 const aboutUrl = `http://${ip}:${httpServer.port}/about`
 const hangUrl = `http://${ip}:${httpServer.port}/hang`
 const httpsUrl = "https://example.com/"
+const setupUrl = `http://${ip}:${httpServer.port}/guide#setup`
+const usageUrl = `http://${ip}:${httpServer.port}/guide#usage`
+const appUrl = `http://${ip}:${httpServer.port}/app`
 
 const selfCheck = await fetch(pricingUrl)
 
@@ -149,7 +203,7 @@ await slot.vibest(shop, ["project", "add"])
 
 await fs.writeFile(
   path.join(slot.work, "urls.json"),
-  JSON.stringify({ ifaceName, ip, pricingUrl, aboutUrl, httpsUrl, hangUrl }, null, 2),
+  JSON.stringify({ ifaceName, ip, pricingUrl, aboutUrl, httpsUrl, hangUrl, setupUrl, usageUrl, appUrl }, null, 2),
 )
 
 await fs.writeFile(

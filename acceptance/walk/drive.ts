@@ -24,6 +24,9 @@ type WalkUrls = {
   aboutUrl: string
   httpsUrl: string
   hangUrl: string
+  setupUrl: string
+  usageUrl: string
+  appUrl: string
 }
 
 const run = async (argv: Array<string>, cwd = root) => {
@@ -248,7 +251,7 @@ const go = async (theme: string): Promise<number> => {
       `<a2ui>
 surface("main")
 root = Column([
-  Text("Review [Acme Pricing](${urls.pricingUrl}), [Example Domain](${urls.httpsUrl}), and [Unreachable Page](${urls.hangUrl}) before release."),
+  Text("Review [Acme Pricing](${urls.pricingUrl}), [Example Domain](${urls.httpsUrl}), and [Unreachable Page](${urls.hangUrl}) before release. Also [Setup guide](${urls.setupUrl}), [Usage guide](${urls.usageUrl}) and [Board](${urls.appUrl})."),
   Row([
     Button(Text("Approve"), "primary", action=Event("reply", userMessage="Approved.")),
     Button(Text("Hold"), action=Event("reply", userMessage="Hold."))
@@ -343,6 +346,94 @@ root = Column([
       return "mark 1 restored on walk back"
     })
 
+    const words = async () => (await readPage()).map(([, , w]) => w).join(" | ")
+
+    const clickWords = async (wanted: RegExp) => {
+      const ocr = await readPage()
+      const found = ocr.find(([, , w]) => wanted.test(w))
+
+      if (!found) throw new Error(`no ${wanted} in: ${JSON.stringify(ocr)}`)
+      await act("click", found[0], found[1])
+      await Bun.sleep(1200)
+    }
+
+    const shows = async (wanted: RegExp, not: RegExp) => {
+      await Bun.sleep(1500)
+      const joined = await words()
+
+      if (!wanted.test(joined) || not.test(joined)) throw new Error(`wanted ${wanted} without ${not}: ${joined}`)
+
+      return joined
+    }
+
+    await step("download link", async () => {
+      await clickWords(/Download report/i)
+      await Bun.sleep(12000)
+      await untilGone((n) => n.key === "web-error-message", "error after a download", 1)
+      await byKey("hub-page-marks-0-mark-1", 5)
+
+      return await shows(/Team plan/i, /did not open/i)
+    })
+
+    await step("anchor setup", async () => {
+      await press(await byKey("attention-thumb-3"))
+
+      return await shows(/Setup steps/i, /Usage notes/i)
+    })
+
+    await step("anchor usage", async () => {
+      await press(await byKey("attention-thumb-4"))
+
+      return await shows(/Usage notes/i, /Setup steps/i)
+    })
+
+    await step("anchor setup again", async () => {
+      await press(await byKey("attention-thumb-3"))
+
+      return await shows(/Setup steps/i, /Usage notes/i)
+    })
+
+    const boardMark = (n: Node) => Boolean(n.key?.startsWith("hub-page-marks-0-mark-"))
+
+    await step("route mark", async () => {
+      await press(await byKey("attention-thumb-5"))
+      await byKey("hub-page-comment-0", 25)
+      await shows(/Board columns/i, /List rows/i)
+      const target = (await readPage()).find(([, , w]) => /Board columns/i.test(w))!
+      await press(await byKey("hub-page-comment-0"))
+      await Bun.sleep(300)
+      await act("drag", target[0] - 90, target[1] - 16, target[0] + 110, target[1] + 16)
+      await find((n) => Boolean(n.key?.startsWith("hub-page-field-0-")), "comment field", 15)
+      await act("type", "Name the columns.")
+      await byKey("page-field-add", 15)
+      await act("key", KEY.enter)
+      await find(boardMark, "board mark", 15)
+      await press(await byKey("hub-page-bar-0-stop"))
+
+      return "comment kept on the board"
+    })
+
+    await step("route away", async () => {
+      await clickWords(/Open list/i)
+      await untilGone(boardMark, "board mark on the list route", 10)
+
+      return await shows(/List rows/i, /Board columns/i)
+    })
+
+    await step("route back", async () => {
+      await clickWords(/Show board/i)
+      await find(boardMark, "board mark back", 10)
+
+      return await shows(/Board columns/i, /List rows/i)
+    })
+
+    await step("route away again", async () => {
+      await clickWords(/Open list/i)
+      await untilGone(boardMark, "board mark on the list route", 10)
+
+      return await shows(/List rows/i, /Board columns/i)
+    })
+
     await step("https page", async () => {
       await press(await byKey("attention-thumb-1"))
       await byKey("hub-page-comment-0", 25)
@@ -403,6 +494,9 @@ root = Column([
 
       if (!received.includes("Clarify seats for teams."))
         throw new Error(`agent answer missing comment text: ${received}`)
+
+      if (!received.includes("Name the columns.") || !/app, box around #board\b/.test(received))
+        throw new Error(`agent answer lost the mark of the route left behind: ${received}`)
 
       if (received.includes(".png")) throw new Error(`agent answer must not include pictures: ${received}`)
 
