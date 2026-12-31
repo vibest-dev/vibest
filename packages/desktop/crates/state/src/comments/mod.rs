@@ -6,11 +6,11 @@ mod feedback;
 mod page;
 mod parse_message;
 mod passage;
+mod persist;
 #[cfg(test)]
 mod tests;
 mod text_lines;
 
-use std::collections::HashMap;
 use std::ops::{Range, RangeInclusive};
 
 use serde::{Deserialize, Serialize};
@@ -22,7 +22,7 @@ use crate::groups::{ProjectGroup, main_session};
 use crate::identity::RowId;
 use crate::model::Session;
 use crate::panel_data::artifact_rel_path;
-use crate::panel_tabs::{PanelFile, file_name};
+use crate::panel_tabs::{FileProject, PanelFile, file_name};
 use crate::worktrees::holding;
 
 pub use self::diff::{CHANGED, Line, LineAnchor, Lines, Side, shown_lines, split_file_patches};
@@ -267,7 +267,7 @@ impl Comment {
         }
     }
 
-    fn sort_key(&self) -> (&str, u8, usize) {
+    pub(super) fn sort_key(&self) -> (&str, u8, usize) {
         match &self.anchor {
             Anchor::Page(page) => (&page.file, 0, usize::try_from(self.id).unwrap_or(usize::MAX)),
             Anchor::Lines(line) => (&line.path, 1, line.lines.start.number),
@@ -307,6 +307,10 @@ pub struct Review {
     /// The session these comments belong to, used to clear unsent comments and pictures when it is archived.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<RowId>,
+    /// The project an Attention file belongs to, kept so reopening the page after a restart can still read sibling
+    /// files under `artifacts/` (such as `../style.css`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<FileProject>,
 }
 
 impl Review {
@@ -408,119 +412,6 @@ impl Review {
         if drop_writing {
             self.writing = None;
         }
-    }
-
-    /// A copy with all live-page comments left out so older clients can still read `state.json`.
-    pub fn without_page_comments(&self) -> Self {
-        let comments: Vec<Comment> = self
-            .comments
-            .iter()
-            .filter(|comment| comment.page().is_none())
-            .cloned()
-            .collect();
-        let writing = self
-            .writing
-            .as_ref()
-            .filter(|comment| comment.page().is_none())
-            .cloned();
-        let had_page = self.comments.len() != comments.len()
-            || self.writing.as_ref().is_some_and(|comment| comment.page().is_some());
-        let empty_non_page = comments.is_empty() && writing.is_none() && self.seen.is_empty();
-        let agent = if had_page && empty_non_page {
-            None
-        } else {
-            self.agent.clone()
-        };
-        let session = if comments.is_empty() && writing.is_none() {
-            None
-        } else {
-            self.session.clone()
-        };
-        Self {
-            comments,
-            writing,
-            seen: self.seen.clone(),
-            agent,
-            session,
-        }
-    }
-
-    /// A copy holding only unsent live-page comments (and any non-empty or edited live-page draft) for persistence
-    /// under `"pageReviews"` in `state.json`.
-    pub fn only_page_comments(&self) -> Self {
-        let comments: Vec<Comment> = self
-            .comments
-            .iter()
-            .filter(|comment| comment.page().is_some() && comment.is_unsent())
-            .cloned()
-            .collect();
-        let writing = self
-            .writing
-            .as_ref()
-            .filter(|comment| comment.page().is_some() && (comment.id != 0 || !comment.text.trim().is_empty()))
-            .cloned();
-        if comments.is_empty() && writing.is_none() {
-            return Self::default();
-        }
-        Self {
-            comments,
-            writing,
-            seen: vec![],
-            agent: self.agent.clone(),
-            session: self.session.clone(),
-        }
-    }
-
-    /// Merges restored live-page comments into an existing review, reassigning any comment ids that collided with
-    /// comments saved by an older client.
-    pub fn merge_page_review(&mut self, page_review: Self) {
-        let mut next_id = self.comments.iter().map(|comment| comment.id).max().unwrap_or(0) + 1;
-        let mut remapped = HashMap::new();
-        for mut comment in page_review.comments {
-            if comment.page().is_none() || !comment.is_unsent() {
-                continue;
-            }
-            if comment.id == 0 || self.comments.iter().any(|existing| existing.id == comment.id) {
-                let old_id = comment.id;
-                comment.id = next_id;
-                next_id += 1;
-                if old_id != 0 {
-                    remapped.insert(old_id, comment.id);
-                }
-            } else {
-                next_id = next_id.max(comment.id + 1);
-            }
-            self.comments.push(comment);
-        }
-        self.comments.sort_by(|a, b| a.sort_key().cmp(&b.sort_key()));
-        if let Some(mut writing) = page_review
-            .writing
-            .filter(|comment| comment.page().is_some() && (comment.id != 0 || !comment.text.trim().is_empty()))
-        {
-            if let Some(&new_id) = remapped.get(&writing.id) {
-                writing.id = new_id;
-            }
-            if self.writing.is_none() {
-                self.writing = Some(writing);
-            } else if writing.id == 0 && !writing.text.trim().is_empty() {
-                writing.id = next_id;
-                writing.text = writing.text.trim().into();
-                self.comments.push(writing);
-                self.comments.sort_by(|a, b| a.sort_key().cmp(&b.sort_key()));
-            }
-        }
-        if self.agent.is_none() {
-            self.agent = page_review.agent;
-        }
-        if self.session.is_none() {
-            self.session = page_review.session;
-        }
-    }
-
-    /// Filenames of saved mark pictures referenced by this review.
-    pub fn page_picture_files(&self) -> impl Iterator<Item = &str> {
-        self.all()
-            .filter_map(|comment| comment.page()?.picture.as_ref().map(|pic| pic.file.as_str()))
     }
 }
 

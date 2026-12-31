@@ -607,6 +607,7 @@ fn merge_page_review_reassigns_colliding_ids_including_active_editor() {
         seen: vec![],
         agent: Some(RowId::session("here", "ses_2")),
         session: Some(RowId::session("here", "ses_2")),
+        ..Review::default()
     };
 
     base.merge_page_review(pages);
@@ -618,4 +619,54 @@ fn merge_page_review_reassigns_colliding_ids_including_active_editor() {
     assert_eq!(base.writing.as_ref().map(|w| w.id), Some(p2_merged.id));
     assert_eq!(base.agent, Some(RowId::session("here", "ses_2")));
     assert_eq!(base.session, Some(RowId::session("here", "ses_2")));
+}
+
+#[test]
+fn only_attention_comments_keeps_all_anchors_project_and_strips_pictures() {
+    use crate::panel_tabs::FileProject;
+
+    let mut page = page_comment(1, PageElement::default(), "Keep page");
+    page.page_mut().unwrap().picture = Some(PagePicture {
+        file: "mark-1.png".into(),
+        rect: PageRect::from_array([0.0, 0.0, 100.0, 40.0]),
+        scroll: PagePoint::new(0.0, 0.0),
+        size: PagePoint::new(640.0, 480.0),
+        dark: false,
+    });
+    let mut line = Comment::on_text_lines("index.html".into(), 4..=4, PAGE).unwrap();
+    line.text = "Source note".into();
+    let project = FileProject {
+        directory: "/home/project".into(),
+        label: "cards".into(),
+    };
+
+    let mut review = Review {
+        agent: Some(RowId::session("here", "ses_1")),
+        session: Some(RowId::session("here", "ses_1")),
+        project: Some(project.clone()),
+        ..Review::default()
+    };
+    review.writing = Some(page);
+    review.keep_writing();
+    review.writing = Some(line);
+    review.keep_writing();
+    review.writing = Some(page_comment(2, PageElement::default(), "Still typing"));
+
+    let mut saved = review.only_attention_comments();
+    assert_eq!(saved.comments.len(), 2);
+    assert!(
+        saved
+            .comments
+            .iter()
+            .all(|c| c.page().is_none_or(|p| p.picture.is_none()))
+    );
+    assert_eq!(saved.writing.as_ref().map(|w| w.text.as_str()), Some("Still typing"));
+    assert_eq!(saved.agent, None);
+    assert_eq!(saved.session, None);
+    assert_eq!(saved.project, Some(project));
+
+    saved.keep_writing();
+    assert!(saved.writing.is_none());
+    assert_eq!(saved.comments.len(), 3);
+    assert!(saved.comments.iter().any(|c| c.text == "Still typing"));
 }

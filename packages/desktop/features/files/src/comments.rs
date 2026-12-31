@@ -239,6 +239,9 @@ pub(crate) fn on_selection(app: &mut App, target: Target, md_key: &str, change: 
         .flatten();
     app[&STORE].write_comment(&key, comment);
     app[&STORE].note_comment_session(&key, session);
+    if target == Target::Slot {
+        app[&STORE].note_comment_project(&key, file.project.clone());
+    }
     target.doc_mut(app).selection = Some(SavedSelection {
         key,
         copy_text: selected.copy_text,
@@ -274,6 +277,9 @@ fn write_on_lines(app: &mut App, target: Target, lines: RangeInclusive<usize>, t
         .flatten();
     app[&STORE].write_comment(&key, comment);
     app[&STORE].note_comment_session(&key, session);
+    if target == Target::Slot {
+        app[&STORE].note_comment_project(&key, file.project.clone());
+    }
     sync_target(app, target);
     tx.scroll_into_view(EDITOR);
     tx.focus_when_shown(WORDS, false);

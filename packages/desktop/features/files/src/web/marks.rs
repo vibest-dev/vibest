@@ -458,6 +458,9 @@ fn begin_mark(app: &mut App, id: Target, shape: PageShape, at: [f32; 2]) -> Opti
     feedback::finish_answered(app, &key);
     let mark_id = app[&STORE].next_mark_id();
     let session = (id != Target::Slot).then(|| id.agent(app).map(Session::key)).flatten();
+    let project = (id == Target::Slot)
+        .then(|| id.file(app).and_then(|file| file.project.clone()))
+        .flatten();
     let comment = Comment::on_page_shape(label, mark_id, shape, at);
     if id != Target::Slot {
         app[&WEB].marks.pictures.insert(
@@ -471,6 +474,7 @@ fn begin_mark(app: &mut App, id: Target, shape: PageShape, at: [f32; 2]) -> Opti
     app[&WEB].marks.hovered_badge.remove(&id);
     app[&STORE].write_comment(&key, comment);
     app[&STORE].note_comment_session(&key, session);
+    app[&STORE].note_comment_project(&key, project);
     reconcile(app, id);
     Some(mark_id)
 }

@@ -211,6 +211,7 @@ fn ordered_reviews<'a>(app: &'a App, ask: &AskKey) -> Vec<OrderedReview<'a>> {
             OpenedSource::File(PanelFile {
                 path: path.to_owned(),
                 on: on.map(str::to_owned),
+                project: review.project.clone(),
                 ..PanelFile::default()
             })
         };
@@ -347,10 +348,16 @@ fn file_answer_labels(app: &App, ask: &AskKey, entries: &[(&PanelFile, Option<&A
     let rels: Vec<Option<String>> = entries
         .iter()
         .map(|(file, link)| {
-            relative_in_roots(&file.path, &roots).map(str::to_owned).or_else(|| {
-                let clean = clean_link_target(&(*link)?.target);
-                (!clean.is_empty() && !clean.starts_with('/')).then_some(clean)
-            })
+            relative_in_roots(&file.path, &roots)
+                .or_else(|| {
+                    let dir = file.project.as_ref()?.directory.trim_end_matches('/');
+                    file.path.strip_prefix(dir)?.strip_prefix('/')
+                })
+                .map(str::to_owned)
+                .or_else(|| {
+                    let clean = clean_link_target(&(*link)?.target);
+                    (!clean.is_empty() && !clean.starts_with('/')).then_some(clean)
+                })
         })
         .collect();
 

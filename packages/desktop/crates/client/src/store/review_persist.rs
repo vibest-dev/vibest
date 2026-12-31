@@ -10,6 +10,7 @@ use vibest_api::types::AttentionInfoResolvedAt;
 use vibest_state::comments::{Comment, PagePicture, PagePoint, PageRect, Review};
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::environment_down;
+use vibest_state::panel_tabs::FileProject;
 use vibest_state::session_archive::is_archived;
 use vibest_state::watch::List;
 
@@ -28,11 +29,21 @@ impl Reviews {
         self.by_key.clear();
         self.picture_bytes.clear();
         self.restored_attention.clear();
-        if let Some(by_key) = saved::take::<BTreeMap<String, Review>>(saved, REVIEWS) {
+        if let Some(mut by_key) = saved::take::<BTreeMap<String, Review>>(saved, REVIEWS) {
+            by_key.retain(|key, _| !key.starts_with("att\0"));
             self.by_key = by_key;
         }
         if let Some(page_by_key) = saved::take::<BTreeMap<String, Review>>(saved, PAGE_REVIEWS) {
             for (key, review) in page_by_key {
+                if key.starts_with("att\0") {
+                    let mut att_review = review.only_attention_comments();
+                    att_review.keep_writing();
+                    if att_review.comments.is_empty() {
+                        continue;
+                    }
+                    self.by_key.insert(key, att_review);
+                    continue;
+                }
                 let page_review = review.only_page_comments();
                 if page_review.is_empty() {
                     continue;
@@ -67,6 +78,13 @@ impl Reviews {
         let mut non_page: BTreeMap<&String, Review> = BTreeMap::new();
         let mut page_only: BTreeMap<&String, Review> = BTreeMap::new();
         for (key, review) in &self.by_key {
+            if key.starts_with("att\0") {
+                let att = review.only_attention_comments();
+                if !att.is_empty() {
+                    page_only.insert(key, att);
+                }
+                continue;
+            }
             let kept = review.without_page_comments();
             if !kept.is_empty() {
                 non_page.insert(key, kept);
@@ -200,6 +218,18 @@ impl Store {
         }
     }
 
+    /// Records the owning project of an Attention file review so reopening the page from a comment after a restart
+    /// keeps its `artifacts/` root for sibling assets such as `../style.css`.
+    pub fn note_comment_project(&mut self, key: &str, project: Option<FileProject>) {
+        let Some(project) = project else { return };
+        if !key.starts_with("att\0") {
+            return;
+        }
+        if let Some(review) = self.reviews.by_key.get_mut(key) {
+            review.project = Some(project);
+        }
+    }
+
     /// Drops unsent comments (and their pictures) belonging to sessions that have been archived.
     pub(super) fn drop_archived_reviews(&mut self, removed_rows: &[RowId]) {
         let state = &self.snapshot.state;
@@ -302,12 +332,16 @@ impl Store {
         self.reviews.structure_turn += 1;
     }
 
-    /// Drops restored Attention comments whose question is no longer open once that environment's list has loaded.
+    /// Drops restored Attention comments whose question is no longer open once that computer has answered with its
+    /// list of questions (never on an offline or disconnected start).
     pub(super) fn drop_closed_restored_attention(&mut self) {
         if self.reviews.restored_attention.is_empty() {
             return;
         }
         let state = &self.snapshot.state;
+        if state.local_environment_id.is_none() {
+            return;
+        }
         let loaded = |env_id: &str, list: List| matches!(state.lists.get(&(env_id.to_owned(), list)), Some(Ok(())));
         let mut checked: Vec<AskKey> = vec![];
         let mut closed: Vec<AskKey> = vec![];
@@ -316,20 +350,22 @@ impl Store {
             if environment_down(state, env_id).is_some() || !loaded(env_id, List::Attention) {
                 continue;
             }
-            if !ask_id.starts_with("att_") && !loaded(env_id, List::Sessions) {
-                continue;
-            }
-            checked.push(ask.clone());
             let still_open = if ask_id.starts_with("att_") {
-                self.snapshot.attention.get(env_id).is_some_and(|list| {
-                    list.iter().any(|info| {
-                        info.attention_id.as_str() == ask_id.as_str()
-                            && matches!(info.resolved_at, AttentionInfoResolvedAt::Null)
-                    })
+                let Some(list) = self.snapshot.attention.get(env_id) else {
+                    continue;
+                };
+                list.iter().any(|info| {
+                    info.attention_id.as_str() == ask_id.as_str()
+                        && matches!(info.resolved_at, AttentionInfoResolvedAt::Null)
                 })
             } else {
-                state.sessions.iter().any(|session| session.is(env_id, ask_id))
+                if !loaded(env_id, List::Sessions) || !loaded(env_id, List::Statuses) || !loaded(env_id, List::Projects)
+                {
+                    continue;
+                }
+                self.waiting_agents.contains(&RowId::session(env_id, ask_id))
             };
+            checked.push(ask.clone());
             if !still_open {
                 closed.push(ask.clone());
             }

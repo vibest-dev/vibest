@@ -282,6 +282,7 @@ impl Store {
         self.reviews.by_key.retain(|_, review| {
             if review.comments.is_empty() && review.writing.is_none() && review.seen.is_empty() {
                 review.session = None;
+                review.project = None;
             }
             !review.is_empty()
         });
