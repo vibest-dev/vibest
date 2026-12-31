@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use vibest_ui::look::{MONO, SANS};
+use vibest_ui::look::{MONO, SANS, TERMINAL_BOLD};
 use vibest_ui::style::TEXT_SM_MONO;
 use vibest_ui::theme;
 
@@ -132,8 +132,7 @@ impl Default for Settings {
             terminal_font: MONO.into(),
             terminal_font_size: TEXT_SM_MONO.size.into(),
             terminal_font_weight: TEXT_SM_MONO.weight as u16,
-            // Lighter than usual on purpose: 700 is heavy to read, Chinese most of all.
-            terminal_font_weight_bold: 600,
+            terminal_font_weight_bold: TERMINAL_BOLD,
             terminal_ligatures: false,
             terminal_right_to_left: false,
             terminal_minimum_contrast: 1.,
