@@ -16,14 +16,12 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-  HarnessTile,
   Icon,
   Inline,
   ReplyBox,
   SectionLabel,
   Stack,
   Text,
-  ThingTile,
   Tile,
 } from "@vibest/ui"
 import type * as React from "react"
@@ -85,12 +83,7 @@ export function NotFound({
 export function MachineChip({ group, environmentId }: { group: ProjectGroup; environmentId: string }) {
   const label = group.members.find((m) => m.environmentId === environmentId)?.label ?? null
 
-  return label === null ? null : (
-    <Chip>
-      <ThingTile id="machine" size={14} />
-      {label}
-    </Chip>
-  )
+  return label === null ? null : <Chip>{label}</Chip>
 }
 
 export function AttentionCard({
@@ -192,11 +185,6 @@ function FocusTile({ item, group, issues }: { item: FocusItem; group: ProjectGro
   return (
     <Tile {...(link !== undefined && { render: link })}>
       <Inline gap="sm">
-        {item.kind === "issue" ? (
-          <ThingTile id="issue" size={18} />
-        ) : session === undefined ? null : (
-          <HarnessTile harness={session.harness} size={18} />
-        )}
         <Text>{item.title}</Text>
         {environmentId === undefined ? null : <MachineChip environmentId={environmentId} group={group} />}
       </Inline>

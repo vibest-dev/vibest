@@ -14,13 +14,6 @@ export const harnessNames: Readonly<Record<HarnessId, string>> = {
   opencode: THINGS.opencode.label,
 }
 
-const innerSvg = (svg: string): string => {
-  const openEnd = svg.indexOf(">")
-  const closeStart = svg.lastIndexOf("</svg>")
-
-  return openEnd >= 0 && closeStart > openEnd ? svg.slice(openEnd + 1, closeStart) : ""
-}
-
 export const ActionIconSvg = ({
   name,
   className = "icon",
@@ -31,7 +24,7 @@ export const ActionIconSvg = ({
   <svg
     aria-hidden="true"
     className={className}
-    dangerouslySetInnerHTML={{ __html: innerSvg(ACTION_ICONS[name]) }}
+    dangerouslySetInnerHTML={{ __html: ACTION_ICONS[name] }}
     fill="none"
     stroke="currentColor"
     strokeLinecap="round"

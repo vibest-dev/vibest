@@ -252,7 +252,7 @@ export function StaleBanner({ environmentId }: { environmentId?: string }) {
       />
     )
 
-  return <Callout icon={ICONS.asleep} text={old} title={down.why ?? `${down.name} is offline`} tone="idle" />
+  return <Callout icon={ICONS.moon} text={old} title={down.why ?? `${down.name} is offline`} tone="idle" />
 }
 
 export function Callout({

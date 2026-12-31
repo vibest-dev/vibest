@@ -24,13 +24,6 @@ const tileStyle = (size: TileSize, tile: string, ink: string): React.CSSProperti
   color: ink,
 })
 
-const innerSvg = (svg: string): string => {
-  const openEnd = svg.indexOf(">")
-  const closeStart = svg.lastIndexOf("</svg>")
-
-  return openEnd >= 0 && closeStart > openEnd ? svg.slice(openEnd + 1, closeStart) : ""
-}
-
 const scopeMasks = (svg: string, uid: string): string =>
   svg.includes("mark-") ? svg.replaceAll('id="mark-', `id="m${uid}-`).replaceAll("url(#mark-", `url(#m${uid}-`) : svg
 
@@ -45,7 +38,7 @@ const HARNESS_LOOKUP = new Map<string, ThingId>(
 
 export const harnessThingId = (harness: string): ThingId => HARNESS_LOOKUP.get(harness.toLowerCase()) ?? "agent"
 
-export interface IconProps extends Omit<React.ComponentProps<"svg">, "children" | "dangerouslySetInnerHTML"> {
+export interface IconProps extends Omit<React.ComponentProps<"svg">, "children" | "dangerouslySetInnerHTML" | "name"> {
   readonly name: ActionIcon
   readonly label?: string
 }
@@ -58,7 +51,7 @@ export function Icon({ name, label, className, ...props }: IconProps): React.Rea
       aria-hidden={named === undefined ? true : undefined}
       aria-label={label}
       className={className}
-      dangerouslySetInnerHTML={{ __html: innerSvg(ACTION_ICONS[name]) }}
+      dangerouslySetInnerHTML={{ __html: ACTION_ICONS[name] }}
       data-icon={name}
       data-slot="icon"
       fill="none"
@@ -71,6 +64,10 @@ export function Icon({ name, label, className, ...props }: IconProps): React.Rea
       {...props}
     />
   )
+}
+
+export function IconSlot({ children }: { readonly children: React.ReactNode }): React.ReactElement {
+  return <span className="flex size-4 shrink-0 items-center justify-center">{children}</span>
 }
 
 export function ThingTile({

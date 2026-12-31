@@ -182,8 +182,10 @@ actions:
     ios: desktopcomputer
     android: computer
   moon:
-    meaning: Dark theme
+    meaning: Dark theme or offline computer
     hugeicon: Moon02
+    ios: moon.zzz
+    android: bedtime
   overview:
     meaning: Project overview
     hugeicon: DashboardSquare01
@@ -206,7 +208,7 @@ actions:
     hugeicon: ours
     note: Hugeicons PanelRight with a filled strip
   pause:
-    meaning: Pause playback
+    meaning: Pause playback or an automation
     hugeicon: Pause
     ios: pause.fill
     android: pause
@@ -217,7 +219,7 @@ actions:
     meaning: Unpin a session or tab
     hugeicon: PinOff
   play:
-    meaning: Play or resume
+    meaning: Play, start, run, or current item
     hugeicon: Play
     ios: play.fill
     android: play_arrow

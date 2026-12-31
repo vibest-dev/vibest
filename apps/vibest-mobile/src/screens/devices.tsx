@@ -41,7 +41,7 @@ function Removed({ removal: { deviceName, from, missed } }: { removal: Removal }
   if (missed.length > 0)
     return (
       <Callout
-        icon={ICONS.asleep}
+        icon={ICONS.moon}
         text={`Remove it there, ${REMOVE_THERE}.${from.length === 0 ? "" : ` It was removed from ${formatNameList(from)}.`}`}
         title={`${formatNameList(missed)} did not answer, so ${deviceName} still has access there.`}
         tone="needs-you"

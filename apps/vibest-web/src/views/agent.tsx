@@ -33,6 +33,7 @@ import {
   Glyph,
   HarnessTile,
   Icon,
+  IconSlot,
   Inline,
   MarkdownView,
   Message,
@@ -120,7 +121,6 @@ export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
     <Stack gap="xs">
       <Inline gap="sm" justify="between" wrap>
         <Inline gap="sm">
-          <HarnessTile harness={s.session.harness} size={18} />
           <Text size="lg" truncate weight="semibold">
             {s.session.title}
           </Text>
@@ -376,7 +376,9 @@ function Launched({ launch, where, delegation }: { launch: Schema.Launch; where:
   return (
     <>
       <TaskPill>
-        <HarnessTile harness={child?.session.harness ?? ""} size={18} />
+        <IconSlot>
+          <HarnessTile harness={child?.session.harness ?? ""} size={18} />
+        </IconSlot>
         {title}
       </TaskPill>
       {child === undefined ? null : <Helper child={child} delegation={delegation} title={title} />}
@@ -436,7 +438,9 @@ function PartView({ part, role }: { part: Part; role: "user" | "assistant" }) {
     case "data-vibest-edit":
       return (
         <ChatLine data-kind="edit">
-          <FileTile path={part.data.path} size={14} />
+          <IconSlot>
+            <FileTile path={part.data.path} size={14} />
+          </IconSlot>
           <Text mono size="xs" truncate>
             {part.data.path}
           </Text>
@@ -464,7 +468,9 @@ function PartView({ part, role }: { part: Part; role: "user" | "assistant" }) {
     case "file":
       return (
         <ChatLine data-kind="file">
-          <FileTile path={part.filename ?? ""} size={14} />
+          <IconSlot>
+            <FileTile path={part.filename ?? ""} size={14} />
+          </IconSlot>
           <Text mono size="xs" truncate>
             {part.filename ?? part.mediaType}
           </Text>

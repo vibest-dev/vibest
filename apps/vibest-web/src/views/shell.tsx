@@ -8,6 +8,7 @@ import { STATUS_LABEL } from "@vibest/state/vibest-model"
 import {
   Glyph,
   Icon,
+  IconSlot,
   Inline,
   Logo,
   MainScroll,
@@ -60,7 +61,9 @@ function ProjectItem({ group, current }: { group: ProjectGroup; current: Current
         onClick={() => setOpenMobile(false)}
         render={<Link to="/p/$project" {...projectLink(member)} />}
       >
-        <ProjectTile mark={projectMark(group.name)} size={18} />
+        <IconSlot>
+          <ProjectTile mark={projectMark(group.name)} size={18} />
+        </IconSlot>
         <span>{fullName(group)}</span>
       </SidebarMenuButton>
       {elsewhere.length > 0 || STATUS_LABEL[status] !== null ? (

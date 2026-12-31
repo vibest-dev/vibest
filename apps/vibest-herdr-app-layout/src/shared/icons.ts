@@ -1,90 +1,87 @@
-export const ACTION_ICONS = [
-  "archive",
-  "arrow-down",
-  "arrow-up",
-  "attention",
-  "automation",
-  "check",
-  "chevron-down",
-  "chevron-left",
-  "chevron-right",
-  "chevron-up",
-  "circle-check",
-  "circle-x",
-  "ellipsis",
-  "external-link",
-  "eye",
-  "file",
-  "file-text",
-  "files",
-  "filter",
-  "folder",
-  "git-branch",
-  "git-compare",
-  "git-merge",
-  "globe",
-  "image",
-  "info",
-  "layers",
-  "lightbulb",
-  "link",
-  "lock",
-  "machine-cloud",
-  "machine-laptop",
-  "machine-linux",
-  "machine-mac-mini",
-  "machine-mac-studio",
-  "mark-arrow",
-  "mark-pen",
-  "mark-point",
-  "maximize",
-  "menu",
-  "message-square",
-  "minimize",
-  "minus",
-  "monitor",
-  "moon",
-  "overview",
-  "panel-left",
-  "panel-left-shown",
-  "panel-right",
-  "panel-right-shown",
-  "pause",
-  "pin",
-  "pin-off",
-  "play",
-  "plus",
-  "pull-request",
-  "pull-request-closed",
-  "pull-request-draft",
-  "refresh-cw",
-  "search",
-  "server",
-  "settings",
-  "split-down",
-  "split-right",
-  "square",
-  "square-pen",
-  "status-backlog",
-  "status-blocked",
-  "status-in-progress",
-  "status-in-review",
-  "status-todo",
-  "sun",
-  "terminal",
-  "trash",
-  "unfold",
-  "unzoom",
-  "view-board",
-  "view-list",
-  "warning",
-  "wrap-text",
-  "wrench",
-  "x",
-  "zoom",
-] as const
-
-export type ActionIcon = (typeof ACTION_ICONS)[number]
+export type ActionIcon =
+  | "archive"
+  | "arrow-down"
+  | "arrow-up"
+  | "attention"
+  | "automation"
+  | "check"
+  | "chevron-down"
+  | "chevron-left"
+  | "chevron-right"
+  | "chevron-up"
+  | "circle-check"
+  | "circle-x"
+  | "ellipsis"
+  | "external-link"
+  | "eye"
+  | "file"
+  | "file-text"
+  | "files"
+  | "filter"
+  | "folder"
+  | "git-branch"
+  | "git-compare"
+  | "git-merge"
+  | "globe"
+  | "image"
+  | "info"
+  | "layers"
+  | "lightbulb"
+  | "link"
+  | "lock"
+  | "machine-cloud"
+  | "machine-laptop"
+  | "machine-linux"
+  | "machine-mac-mini"
+  | "machine-mac-studio"
+  | "mark-arrow"
+  | "mark-pen"
+  | "mark-point"
+  | "maximize"
+  | "menu"
+  | "message-square"
+  | "minimize"
+  | "minus"
+  | "monitor"
+  | "moon"
+  | "overview"
+  | "panel-left"
+  | "panel-left-shown"
+  | "panel-right"
+  | "panel-right-shown"
+  | "pause"
+  | "pin"
+  | "pin-off"
+  | "play"
+  | "plus"
+  | "pull-request"
+  | "pull-request-closed"
+  | "pull-request-draft"
+  | "refresh-cw"
+  | "search"
+  | "server"
+  | "settings"
+  | "split-down"
+  | "split-right"
+  | "square"
+  | "square-pen"
+  | "status-backlog"
+  | "status-blocked"
+  | "status-in-progress"
+  | "status-in-review"
+  | "status-todo"
+  | "sun"
+  | "terminal"
+  | "trash"
+  | "unfold"
+  | "unzoom"
+  | "view-board"
+  | "view-list"
+  | "warning"
+  | "wrap-text"
+  | "wrench"
+  | "x"
+  | "zoom"
 
 export interface ThingTile {
   readonly label: string
@@ -93,8 +90,6 @@ export interface ThingTile {
   readonly ink: `#${string}`
   readonly full?: true
   readonly commands?: readonly string[]
-  readonly names?: readonly string[]
-  readonly extensions?: readonly string[]
 }
 
 export const THINGS = {
@@ -107,13 +102,7 @@ export const THINGS = {
   artifact: { label: "Artifact", mark: "marks/artifact.svg", tile: "#0d9488", ink: "#ffffff" },
   changes: { label: "Changes", mark: "marks/changes.svg", tile: "#16a34a", ink: "#ffffff" },
   page: { label: "Page", mark: "marks/page.svg", tile: "#0284c7", ink: "#ffffff" },
-  picture: {
-    label: "Picture",
-    mark: "marks/picture.svg",
-    tile: "#9333ea",
-    ink: "#ffffff",
-    extensions: ["png", "jpg", "jpeg", "gif", "webp", "svg"],
-  },
+  picture: { label: "Picture", mark: "marks/picture.svg", tile: "#9333ea", ink: "#ffffff" },
   folder: { label: "Folder", mark: "marks/folder.svg", tile: "#64748b", ink: "#ffffff" },
   file: { label: "File", mark: "marks/file.svg", tile: "#64748b", ink: "#ffffff" },
   machine: { label: "Computer", mark: "marks/machine.svg", tile: "#334155", ink: "#ffffff" },
@@ -188,75 +177,35 @@ export const THINGS = {
     ],
   },
   agent: { label: "Agent", mark: "marks/agent.svg", tile: "#64748b", ink: "#ffffff" },
-  markdown: {
-    label: "Markdown",
-    mark: "marks/markdown.svg",
-    tile: "#000000",
-    ink: "#ffffff",
-    extensions: ["md", "markdown", "mdx"],
-  },
-  html: { label: "HTML", mark: "marks/html.svg", tile: "#e34f26", ink: "#ffffff", extensions: ["html", "htm"] },
-  css: {
-    label: "CSS",
-    mark: "marks/css.svg",
-    tile: "#ffffff",
-    ink: "#663399",
-    full: true,
-    extensions: ["css", "scss", "sass", "less"],
-  },
-  typescript: {
-    label: "TypeScript",
-    mark: "programs/tsc.svg",
-    tile: "#ffffff",
-    ink: "#3178c6",
-    full: true,
-    extensions: ["ts", "tsx", "mts", "cts"],
-  },
-  javascript: {
-    label: "JavaScript",
-    mark: "marks/javascript.svg",
-    tile: "#000000",
-    ink: "#f7df1e",
-    full: true,
-    extensions: ["js", "jsx", "mjs", "cjs"],
-  },
-  json: {
-    label: "JSON",
-    mark: "marks/json.svg",
-    tile: "#000000",
-    ink: "#ffffff",
-    extensions: ["json", "jsonc", "json5"],
-  },
-  python: { label: "Python", mark: "programs/python.svg", tile: "#3776ab", ink: "#ffffff", extensions: ["py", "pyi"] },
-  rust: { label: "Rust", mark: "programs/cargo.svg", tile: "#000000", ink: "#ffffff", extensions: ["rs"] },
-  go: { label: "Go", mark: "programs/go.svg", tile: "#00add8", ink: "#ffffff", extensions: ["go"] },
-  swift: { label: "Swift", mark: "programs/swift.svg", tile: "#f05138", ink: "#ffffff", extensions: ["swift"] },
-  bash: {
-    label: "Shell script",
-    mark: "marks/bash.svg",
-    tile: "#293137",
-    ink: "#ffffff",
-    names: [".zshrc", ".zprofile", ".zshenv", ".bashrc", ".bash_profile", ".profile"],
-    extensions: ["sh", "zsh", "bash", "fish"],
-  },
-  docker: { label: "Docker", mark: "programs/docker.svg", tile: "#2496ed", ink: "#ffffff", names: ["dockerfile"] },
-  ruby: { label: "Ruby", mark: "programs/ruby.svg", tile: "#cc342d", ink: "#ffffff", extensions: ["rb"] },
-  zig: { label: "Zig", mark: "programs/zig.svg", tile: "#f7a41d", ink: "#ffffff", extensions: ["zig"] },
-  java: { label: "Java", mark: "programs/java.svg", tile: "#1c1d21", ink: "#ffffff", extensions: ["java"] },
-  kotlin: { label: "Kotlin", mark: "programs/kotlin.svg", tile: "#7f52ff", ink: "#ffffff", extensions: ["kt", "kts"] },
-  dart: { label: "Dart", mark: "programs/dart.svg", tile: "#0175c2", ink: "#ffffff", extensions: ["dart"] },
-  php: { label: "PHP", mark: "programs/php.svg", tile: "#777bb4", ink: "#ffffff", extensions: ["php"] },
-  lua: { label: "Lua", mark: "programs/lua.svg", tile: "#1c1d21", ink: "#ffffff", extensions: ["lua"] },
-  perl: { label: "Perl", mark: "programs/perl.svg", tile: "#0073a1", ink: "#ffffff", extensions: ["pl", "pm"] },
-  scala: { label: "Scala", mark: "programs/scala.svg", tile: "#dc322f", ink: "#ffffff", extensions: ["scala"] },
-  julia: { label: "Julia", mark: "programs/julia.svg", tile: "#9558b2", ink: "#ffffff", extensions: ["jl"] },
-  ocaml: { label: "OCaml", mark: "programs/ocaml.svg", tile: "#ec6813", ink: "#ffffff", extensions: ["ml", "mli"] },
-  elixir: { label: "Elixir", mark: "programs/iex.svg", tile: "#4b275f", ink: "#ffffff", extensions: ["ex", "exs"] },
-  erlang: { label: "Erlang", mark: "programs/erl.svg", tile: "#a90533", ink: "#ffffff", extensions: ["erl", "hrl"] },
-  haskell: { label: "Haskell", mark: "programs/ghci.svg", tile: "#5d4f85", ink: "#ffffff", extensions: ["hs"] },
-  r: { label: "R", mark: "programs/r.svg", tile: "#276dc3", ink: "#ffffff", extensions: ["r"] },
-  nix: { label: "Nix", mark: "programs/nix.svg", tile: "#5277c3", ink: "#ffffff", extensions: ["nix"] },
-  astro: { label: "Astro", mark: "programs/astro.svg", tile: "#bc52ee", ink: "#ffffff", extensions: ["astro"] },
+  markdown: { label: "Markdown", mark: "marks/markdown.svg", tile: "#000000", ink: "#ffffff" },
+  html: { label: "HTML", mark: "marks/html.svg", tile: "#e34f26", ink: "#ffffff" },
+  css: { label: "CSS", mark: "marks/css.svg", tile: "#ffffff", ink: "#663399", full: true },
+  typescript: { label: "TypeScript", mark: "programs/tsc.svg", tile: "#ffffff", ink: "#3178c6", full: true },
+  javascript: { label: "JavaScript", mark: "marks/javascript.svg", tile: "#000000", ink: "#f7df1e", full: true },
+  json: { label: "JSON", mark: "marks/json.svg", tile: "#000000", ink: "#ffffff" },
+  python: { label: "Python", mark: "programs/python.svg", tile: "#3776ab", ink: "#ffffff" },
+  rust: { label: "Rust", mark: "programs/cargo.svg", tile: "#000000", ink: "#ffffff" },
+  go: { label: "Go", mark: "programs/go.svg", tile: "#00add8", ink: "#ffffff" },
+  swift: { label: "Swift", mark: "programs/swift.svg", tile: "#f05138", ink: "#ffffff" },
+  bash: { label: "Shell script", mark: "marks/bash.svg", tile: "#293137", ink: "#ffffff" },
+  docker: { label: "Docker", mark: "programs/docker.svg", tile: "#2496ed", ink: "#ffffff" },
+  ruby: { label: "Ruby", mark: "programs/ruby.svg", tile: "#cc342d", ink: "#ffffff" },
+  zig: { label: "Zig", mark: "programs/zig.svg", tile: "#f7a41d", ink: "#ffffff" },
+  java: { label: "Java", mark: "programs/java.svg", tile: "#1c1d21", ink: "#ffffff" },
+  kotlin: { label: "Kotlin", mark: "programs/kotlin.svg", tile: "#7f52ff", ink: "#ffffff" },
+  dart: { label: "Dart", mark: "programs/dart.svg", tile: "#0175c2", ink: "#ffffff" },
+  php: { label: "PHP", mark: "programs/php.svg", tile: "#777bb4", ink: "#ffffff" },
+  lua: { label: "Lua", mark: "programs/lua.svg", tile: "#1c1d21", ink: "#ffffff" },
+  perl: { label: "Perl", mark: "programs/perl.svg", tile: "#0073a1", ink: "#ffffff" },
+  scala: { label: "Scala", mark: "programs/scala.svg", tile: "#dc322f", ink: "#ffffff" },
+  julia: { label: "Julia", mark: "programs/julia.svg", tile: "#9558b2", ink: "#ffffff" },
+  ocaml: { label: "OCaml", mark: "programs/ocaml.svg", tile: "#ec6813", ink: "#ffffff" },
+  elixir: { label: "Elixir", mark: "programs/iex.svg", tile: "#4b275f", ink: "#ffffff" },
+  erlang: { label: "Erlang", mark: "programs/erl.svg", tile: "#a90533", ink: "#ffffff" },
+  haskell: { label: "Haskell", mark: "programs/ghci.svg", tile: "#5d4f85", ink: "#ffffff" },
+  r: { label: "R", mark: "programs/r.svg", tile: "#276dc3", ink: "#ffffff" },
+  nix: { label: "Nix", mark: "programs/nix.svg", tile: "#5277c3", ink: "#ffffff" },
+  astro: { label: "Astro", mark: "programs/astro.svg", tile: "#bc52ee", ink: "#ffffff" },
   "pull-request-open": { label: "Pull request", mark: "marks/pull-request-open.svg", tile: "#1f883d", ink: "#ffffff" },
   "pull-request-draft": {
     label: "Draft pull request",

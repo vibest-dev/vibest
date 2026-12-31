@@ -124,7 +124,9 @@ export function TaskRow({
     className: "flex min-h-8 min-w-0 items-center gap-2 rounded-lg text-sm hover:text-foreground",
     children: (
       <>
-        <span className="shrink-0 text-info-foreground [&>svg]:size-4">{icon}</span>
+        <span className="flex size-4 shrink-0 items-center justify-center text-info-foreground [&>svg]:size-4">
+          {icon}
+        </span>
         <span className="min-w-0 truncate">{title}</span>
         <span className="shrink-0 text-muted-foreground text-xs">{chip}</span>
         <span className="ms-auto shrink-0 text-muted-foreground text-xs tabular-nums">{time}</span>

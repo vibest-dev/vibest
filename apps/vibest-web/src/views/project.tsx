@@ -17,7 +17,6 @@ import {
   Chip,
   Fold,
   Glyph,
-  HarnessTile,
   Icon,
   Inline,
   List,
@@ -115,7 +114,6 @@ export function AgentTile({
     <Tile>
       <Inline gap="sm" justify="between" wrap>
         <Inline gap="sm">
-          <HarnessTile harness={s.session.harness} size={18} />
           <Text render={agentLink(member, s.session.sessionId)} truncate weight="medium">
             {s.session.title}
           </Text>
@@ -153,12 +151,7 @@ export function AgentTile({
               from {card.startedBy}
             </Text>
           )}
-          {s.local ? null : (
-            <Chip>
-              <ThingTile id="machine" size={14} />
-              {member.label ?? s.session.environmentId}
-            </Chip>
-          )}
+          {s.local ? null : <Chip>{member.label ?? s.session.environmentId}</Chip>}
         </Inline>
       ) : null}
       {latest === null ? null : (

@@ -3,9 +3,7 @@ import type { VibestAutomation } from "@vibest/app-api/api"
 import { useAutomations, useDisconnected, useGroups, usePause } from "@vibest/app-api/project-data"
 import type { Automation } from "@vibest/schema/automation"
 import { nextRun } from "@vibest/state/automations"
-import type { ProjectGroup } from "@vibest/state/project-groups"
-import { projectMark } from "@vibest/state/project-mark"
-import { Button, Inline, Page, ProjectTile, Stack, Text, Tile } from "@vibest/ui"
+import { Button, Inline, Page, Stack, Text, Tile } from "@vibest/ui"
 
 import { EmptyState } from "./common.tsx"
 
@@ -26,7 +24,7 @@ const STATUS_TONE = { active: "info", paused: "warning", done: "muted" } as cons
 
 const runs = (count: number): string => (count === 1 ? "1 run" : `${count} runs`)
 
-function AutomationTile({ item, project, now }: { item: VibestAutomation; project: ProjectGroup | null; now: number }) {
+function AutomationTile({ item, project, now }: { item: VibestAutomation; project: string | null; now: number }) {
   const pause = usePause()
   const disconnected = useDisconnected(item.environmentId)
 
@@ -43,7 +41,6 @@ function AutomationTile({ item, project, now }: { item: VibestAutomation; projec
     <Tile>
       <Inline gap="sm" justify="between" wrap>
         <Inline gap="sm">
-          {project === null ? null : <ProjectTile mark={projectMark(project.name)} size={18} />}
           <Text
             render={
               <Link
@@ -60,7 +57,7 @@ function AutomationTile({ item, project, now }: { item: VibestAutomation; projec
           </Text>
           {project === null ? null : (
             <Text size="xs" tone="muted">
-              {project.label}
+              {project}
             </Text>
           )}
         </Inline>
@@ -98,10 +95,10 @@ export function AutomationView() {
   const groups = useGroups()
   const now = Date.now()
 
-  const projectOf = (item: VibestAutomation): ProjectGroup | null =>
+  const projectOf = (item: VibestAutomation): string | null =>
     groups.find((g) =>
       g.members.some((m) => m.environmentId === item.environmentId && m.project.project.projectId === item.projectId),
-    ) ?? null
+    )?.label ?? null
 
   if (loading) return null
 

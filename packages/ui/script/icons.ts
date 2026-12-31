@@ -284,6 +284,16 @@ const collapseSvg = (raw: string) =>
     .replace(/\s+\/>/g, "/>")
     .trim()
 
+const innerSvg = (raw: string): string => {
+  const compact = collapseSvg(raw)
+  const openEnd = compact.indexOf(">")
+  const closeStart = compact.lastIndexOf("</svg>")
+
+  if (openEnd < 0 || closeStart <= openEnd) throw new Error(`Invalid SVG: ${compact}`)
+
+  return compact.slice(openEnd + 1, closeStart)
+}
+
 const normalizeThingSvg = (raw: string) => {
   const compact = collapseSvg(raw)
 
@@ -475,10 +485,6 @@ const renderTsThings = (
 
     if (thing.commands.length > 0) props.push(`commands: ${JSON.stringify(thing.commands)}`)
 
-    if (thing.names.length > 0) props.push(`names: ${JSON.stringify(thing.names)}`)
-
-    if (thing.extensions.length > 0) props.push(`extensions: ${JSON.stringify(thing.extensions)}`)
-
     const svg = svgs?.get(thing.name)
 
     if (svg !== undefined) props.push(`svg: ${JSON.stringify(svg)}`)
@@ -512,8 +518,6 @@ const renderTsThings = (
   readonly ink: \`#\${string}\`
   readonly full?: true
   readonly commands?: readonly string[]
-  readonly names?: readonly string[]
-  readonly extensions?: readonly string[]
   ${svgField}
 }
 
@@ -669,9 +673,7 @@ export const renderIcons = (root: string) => {
     ]),
   )
 
-  const herdrHeader = `export const ACTION_ICONS = [${index.actions.map((action) => JSON.stringify(action.name)).join(", ")}] as const
-
-export type ActionIcon = (typeof ACTION_ICONS)[number]`
+  const herdrHeader = `export type ActionIcon = ${index.actions.map((action) => JSON.stringify(action.name)).join(" | ")}`
 
   const mobileActions = index.actions.flatMap((action) =>
     action.ios !== undefined && action.android !== undefined
@@ -695,7 +697,7 @@ export type ActionIcon = keyof typeof ACTION_ICONS`
     index.actions.map((action) => {
       const raw = fs.readFileSync(path.join(root, ICONS_DIR, "lines", `${action.name}.svg`), "utf8")
 
-      return [action.name, collapseSvg(raw)] as const
+      return [action.name, innerSvg(raw)] as const
     }),
   )
 

@@ -462,30 +462,32 @@ describe("Issue detail", () => {
     const answers = recorded()
     const review = issues[1]!
 
+    const urls = ["https://github.com/a/b/pull/1", "https://example.com/pr/1"]
+
     answers.set(`GET /api/issue/${review.issueId}`, {
-      issue: { ...review, artifacts: ["artifacts/web-ui.md", "https://example.com/pr/1"] },
+      issue: { ...review, artifacts: ["artifacts/web-ui.md", ...urls] },
       sessions: [],
     })
     answers.set(`PATCH /api/issue/${review.issueId}`, { ...review, status: "done" })
 
-    return { answers, review }
+    return { answers, review, urls }
   }
 
   it("opens from the Issues list and shows status, the agents on it and its artifacts", async () => {
-    const { answers } = withIssue()
+    const { answers, urls } = withIssue()
     const app = open(`/p/${PROJECT}/issues`, answers)
 
     await waitForConnection(app)
     app.push(connected(1))
     await userEvent.click(await screen.findByRole("link", { name: /Web UI spec/ }))
 
-    expect(await screen.findByRole("combobox", { name: "Status" })).toBeDefined()
-    expect(screen.getByRole("combobox", { name: "Status" }).textContent).toContain("In review")
+    expect((await screen.findByRole("combobox", { name: "Status" })).textContent).toContain("In review")
     expect(screen.getByText("Finisher")).toBeDefined()
     expect(screen.getByText("artifacts/web-ui.md")).toBeDefined()
-    expect(screen.getByRole("link", { name: "https://example.com/pr/1" }).getAttribute("href")).toBe(
-      "https://example.com/pr/1",
-    )
+    expect(urls.map((u) => screen.getByRole("link", { name: u }).getAttribute("href"))).toEqual(urls)
+    expect(
+      [...document.querySelectorAll("[data-slot=list-row] [data-thing]")].map((el) => el.getAttribute("data-thing")),
+    ).toEqual(["markdown", "pull-request-open", "page"])
   })
 
   it("changes the status", async () => {

@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useApp, useLive } from "@vibest/app-api/context"
 import { issueKey, issuesKey } from "@vibest/app-api/queries"
+import { githubPull } from "@vibest/state/github-pull"
+import { artifactRelPath, isHttpUrl } from "@vibest/state/panel-data"
 import { ISSUE_ORDER, issueLabel, type VibestIssueStatus } from "@vibest/state/project-focus"
 import {
-  FileTile,
   Inline,
   List,
   ListRow,
@@ -16,6 +17,8 @@ import {
   SelectValue,
   Stack,
   Text,
+  thingForFile,
+  type ThingId,
   ThingTile,
   toastManager,
 } from "@vibest/ui"
@@ -27,7 +30,17 @@ import { AgentTile, IssueIcon } from "./project.tsx"
 
 const STATUS_ITEMS = ISSUE_ORDER.map((value) => ({ value, label: issueLabel(value) }))
 
-const linkOf = (artifact: string) => (/^https?:\/\//.test(artifact) ? artifact : null)
+const linkOf = (artifact: string) => (isHttpUrl(artifact) ? artifact : null)
+
+const artifactThing = (artifact: string): ThingId => {
+  const rel = artifactRelPath(artifact)
+
+  if (rel !== null) return thingForFile(rel)
+
+  if (githubPull(artifact) !== null) return "pull-request-open"
+
+  return isHttpUrl(artifact) ? "page" : thingForFile(artifact)
+}
 
 export function IssueView({
   projectId,
@@ -154,7 +167,7 @@ export function IssueView({
                   key={artifact}
                   {...(href !== null && { render: <a href={href} rel="noreferrer" target="_blank" /> })}
                 >
-                  {href === null ? <FileTile path={artifact} size={18} /> : <ThingTile id="page" size={18} />}
+                  <ThingTile id={artifactThing(artifact)} size={18} />
                   <Text mono truncate>
                     {artifact}
                   </Text>
