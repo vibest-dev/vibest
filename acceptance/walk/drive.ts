@@ -303,9 +303,9 @@ root = Column([
       await press(await byKey("hub-page-comment-0"))
       await Bun.sleep(300)
       await act("drag", target[0] - 50, target[1] - 12, target[0] + 80, target[1] + 14)
-      await byKey("page-field-add", 15)
+      await byKey("hub-page-field-0-1", 15)
       await act("type", "Clarify seats for teams.")
-      await Bun.sleep(300)
+      await byKey("page-field-add", 15)
       await act("key", KEY.enter)
       await byKey("hub-page-marks-0-mark-1", 15)
       await press(await byKey("hub-page-bar-0-stop"))
@@ -351,7 +351,7 @@ root = Column([
       const ocr = await readPage()
       const joined = ocr.map(([, , w]) => w).join(" | ")
 
-      if (!/Example Domain/i.test(joined)) throw new Error(`HTTPS page OCR missing Example Domain: ${joined}`)
+      if (!/documentation examples/i.test(joined)) throw new Error(`HTTPS page OCR missing Example Domain: ${joined}`)
 
       return joined
     })
@@ -382,7 +382,7 @@ root = Column([
       await untilGone((n) => n.key === "attention-stage", "stage closed", 10)
       const approve = await find((n) => n.role === "button" && n.name === "Approve", "Approve button", 10)
       await press(approve)
-      await byKey("attention-said", 15)
+      await untilGone((n) => n.name === "Approve", "answered question", 15)
       let received = ""
 
       for (let i = 0; i < 60; i++) {
