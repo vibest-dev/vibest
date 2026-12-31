@@ -242,7 +242,7 @@ fn shared_view(app: &App, cx: &mut Cx<App>, place: Place, page_bar: Option<El>, 
             .child(list_contents(None));
         (Some(left), None, None, None)
     } else {
-        let fly = flyout.is_open().then(|| {
+        let fly = (flyout.is_open() && listed.len() > 1).then(|| {
             let fly_w = LIST_W.min((view_w - 2.0 * SPACING_2).max(160.0));
             let max_h = (view_h - SIZE_BAR - SPACING_1_5).max(120.0);
             let hover_place = place.clone();
@@ -376,7 +376,8 @@ fn shared_view(app: &App, cx: &mut Cx<App>, place: Place, page_bar: Option<El>, 
         .children(flyout_el)
         .children(closed_comments_pop);
 
-    if flyout.is_open() || comments_open {
+    let flyout_open = flyout.is_open() && listed.len() > 1;
+    if flyout_open || comments_open {
         let fly_rect = cx.window_layout("attention-flyout");
         let btn_rect = cx.window_layout("attention-list-toggle");
         let cmt_rect = cx.window_layout("attention-comments-list");
@@ -387,7 +388,7 @@ fn shared_view(app: &App, cx: &mut Cx<App>, place: Place, page_bar: Option<El>, 
                     at.window_x >= x && at.window_x <= x + w && at.window_y >= y && at.window_y <= y + h
                 })
             };
-            if flyout.is_open() && !inside(fly_rect) && !inside(btn_rect) {
+            if flyout_open && !inside(fly_rect) && !inside(btn_rect) {
                 super::close_flyout(app, &click_place);
             }
             if comments_open && !inside(cmt_rect) && !inside(cmt_btn) {

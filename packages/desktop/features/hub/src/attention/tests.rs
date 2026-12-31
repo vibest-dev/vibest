@@ -495,7 +495,8 @@ async fn real_presses_follow_escape_order_return_focus_to_link_and_open_caption_
             { "id": "label", "component": "Text", "text": "Send" }
         ] } });
     let vibestd = focus();
-    let (mut store, woken) = asking_with_form(&vibestd, &json!([ask(id, 10)]), form, Exec::played(&json!([]))).await;
+    let asks = json!([ask(id, 10), ask("att_000000000003FixtureFixture", 5)]);
+    let (mut store, woken) = asking_with_form(&vibestd, &asks, form, Exec::played(&json!([]))).await;
     store.open(Page::Project(project));
     store.show_tab(PanelTab::Overview);
     store.set_in_panel(true);

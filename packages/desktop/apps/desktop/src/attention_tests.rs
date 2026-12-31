@@ -344,3 +344,56 @@ fn overview_shows_waiting_count_when_attention_tab_overflows_and_menu_lists_coun
         Some("Overview")
     );
 }
+
+#[test]
+fn single_unasked_question_omits_switcher_keeps_bar_height_and_hides_fallback_asker() {
+    let unasked = |id: &str, summary: &str, at: i64| {
+        let mut row = attention_row(id, summary, false, at);
+        row["sessionId"] = Value::Null;
+        row
+    };
+    let overrides = json!({
+        "answers": {
+            format!("GET /api/session/status {LOCAL_ENV}"): {},
+            format!("GET /api/attention {LOCAL_ENV}"): {
+                "data": [
+                    unasked(ATT_TWO, "Restock mystery pack?", 20),
+                    unasked(ATT_THREE, "Check display window?", 10),
+                ],
+                "cursor": {},
+            }
+        }
+    });
+    let mut client = Client::open_with("../state/fixtures/focus.json", overrides);
+    client.click(&focus_session_row());
+    client.wait_until(|c| c.has_element(&format!("ask-{ATT_TWO}")));
+    client.click(&format!("ask-{ATT_TWO}"));
+    client.wait_until(|c| c.has_element("attention-list-toggle"));
+
+    let bar_h = client.element("attention-qbar").expect("attention-qbar").rect[3];
+    assert!(client.has_element("attention-prev") && client.has_element("attention-next"));
+    let bar_text = text_inside(&client, "attention-qbar");
+    assert!(!bar_text.iter().any(|t| t == "Attention"));
+    assert!(bar_text.iter().any(|t| t == "on this computer"));
+
+    client.click("attention-list-toggle");
+    client.wait_until(|c| c.has_element("attention-flyout"));
+    assert!(
+        !text_inside(&client, &format!("ask-{ATT_TWO}"))
+            .iter()
+            .any(|t| t == "Attention")
+    );
+    client.press(Key::Escape);
+    client.settle();
+
+    client.click("attention-dismiss");
+    client.wait_until(|c| c.has_element(&format!("question-body-{ATT_THREE}")));
+    assert!(!client.has_element("attention-list-toggle"));
+    assert!(!client.has_element("attention-prev"));
+    assert!(!client.has_element("attention-next"));
+    assert!(!client.has_element("attention-flyout"));
+    assert!(!client.has_text("1 of 1"));
+    let single_bar_h = client.element("attention-qbar").expect("attention-qbar").rect[3];
+    assert!((single_bar_h - bar_h).abs() < 0.1);
+    assert!(!text_inside(&client, "attention-qbar").iter().any(|t| t == "Attention"));
+}
