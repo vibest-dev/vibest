@@ -86,7 +86,7 @@ impl Store {
             put.map_err(|error| error.to_string())
         };
         let open = move |store: &mut Self, path: Result<String, String>| match path {
-            Ok(path) => store.open_found(None, None, path, true),
+            Ok(path) => store.open_found(None, None, vec![path], true),
             Err(why) => store.fail(problem, why),
         };
         self.after(path, open).detach();
@@ -104,13 +104,14 @@ impl Store {
     }
 
     /// Opens the file of a link in the Files page, at its lines. `folder` is the one the terminal is in, and `on` its
-    /// machine. What the page cannot show opens in its own program.
-    pub fn open_link(&self, on: Option<String>, folder: Option<String>, link: String) {
-        self.open_found(on, folder, link, false);
+    /// machine. What the page cannot show opens in its own program. Of several `links`, the ways one path may read, the
+    /// first that is there opens; a message names the first.
+    pub fn open_link(&self, on: Option<String>, folder: Option<String>, links: Vec<String>) {
+        self.open_found(on, folder, links, false);
     }
 
-    fn open_found(&self, on: Option<String>, folder: Option<String>, link: String, is_attachment: bool) {
-        let candidates = meanings(&link);
+    fn open_found(&self, on: Option<String>, folder: Option<String>, links: Vec<String>, is_attachment: bool) {
+        let candidates: Vec<_> = links.iter().flat_map(|link| meanings(link)).collect();
         let command = {
             let paths = candidates.iter().map(|meaning| meaning.path.as_str());
             let argv: Vec<&str> = ["sh", "-c", FIND, "files"].into_iter().chain(paths).collect();
@@ -121,7 +122,7 @@ impl Store {
             Ok(output) => store.finish_open_link(
                 output,
                 on,
-                &link,
+                links.first().map_or("", String::as_str),
                 |idx| candidates.get(idx).and_then(|meaning| meaning.lines.clone()),
                 |_| None,
                 None,

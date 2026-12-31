@@ -36,6 +36,8 @@ pub const SANS: &str = "Geist";
 pub const MONO: &str = "JetBrains Mono";
 /// Also in the app, for whoever chooses it.
 pub const GEIST_MONO: &str = "Geist Mono";
+/// The weight of bold text in a terminal, lighter than usual on purpose: heavy letters are hard to read, Chinese most of all.
+pub const TERMINAL_BOLD: u16 = 500;
 
 /// The person's font for code and terminals, then the app's own, which shows where theirs is not installed.
 pub fn or_mono(family: &str) -> String {

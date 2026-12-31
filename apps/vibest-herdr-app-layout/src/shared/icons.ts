@@ -70,7 +70,6 @@ export const ACTION_ICONS = [
   "terminal",
   "unfold",
   "unzoom",
-  "upgrade",
   "view-board",
   "view-list",
   "warning",

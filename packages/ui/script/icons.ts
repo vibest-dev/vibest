@@ -48,7 +48,7 @@ const STROKE_WIDTH = "2.1"
 const HUGEICONS_CDN = (version: string, name: string) =>
   `https://cdn.jsdelivr.net/npm/@hugeicons/core-free-icons@${version}/dist/esm/${name}Icon.js`
 
-const RESERVED_HUGEICON_SOURCES = new Set(["ours", "lucide"])
+const RESERVED_HUGEICON_SOURCES = new Set(["ours"])
 const RESERVED_MARK_SOURCES = new Set(["ours", "brand", "lucide", "simple-icons", "octicons"])
 
 const IDENTIFIER_KEY = /^[A-Za-z_$][A-Za-z0-9_$]*$/
@@ -680,10 +680,6 @@ const renderLicenses = (root: string, index: IconIndex): string => {
     )
     .join(", ")
 
-  const lucideActions = index.actions
-    .flatMap((action) => (action.hugeicon === "lucide" ? [`\`${action.name}\``] : []))
-    .join(", ")
-
   const ownActions = index.actions
     .flatMap((action) => (action.hugeicon === "ours" ? [`\`${action.name}\``] : []))
     .join(", ")
@@ -731,8 +727,6 @@ Each on a square of 24 with a line of ${STROKE_WIDTH}, which is 1.4 at 16.
 - Hugeicons (https://hugeicons.com), stroke rounded, from \`@hugeicons/core-free-icons\` ${index.hugeicons}, MIT. Changed: the line is ${STROKE_WIDTH} where it was 1.5. Full notice: [LICENSE-Hugeicons.txt](LICENSE-Hugeicons.txt). Each file and its name there:
 
   ${hugeiconActions}.
-
-- Lucide (https://lucide.dev), ISC, with MIT-licensed Feather-derived icons. Changed: the line is ${STROKE_WIDTH}. Full notice: [LICENSE-Lucide.txt](LICENSE-Lucide.txt): ${lucideActions}.
 
 - Drawn for Vibest in its manner, for what it has not: ${ownActions}.
 

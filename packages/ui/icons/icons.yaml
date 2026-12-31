@@ -286,9 +286,6 @@ actions:
   unzoom:
     meaning: Exit zoom
     hugeicon: ArrowShrink02
-  upgrade:
-    meaning: Upgrade Vibest on a computer
-    hugeicon: lucide
   view-board:
     meaning: Board view
     hugeicon: Kanban

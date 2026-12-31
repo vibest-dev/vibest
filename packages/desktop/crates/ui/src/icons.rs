@@ -85,7 +85,6 @@ icons! {
     TERMINAL "terminal"
     UNFOLD "unfold"
     UNZOOM "unzoom"
-    UPGRADE "upgrade"
     VIEW_BOARD "view-board"
     VIEW_LIST "view-list"
     WARNING "warning"

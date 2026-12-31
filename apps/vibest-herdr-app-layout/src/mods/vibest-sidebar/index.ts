@@ -110,7 +110,7 @@ export default class Sidebar extends View {
     const frame = this.projects.sync()
     const spaceList = this.spaces.render()
 
-    const reveal = listReveal(frame.rows, frame.linkRows.length, spaceList.activeAt)
+    const reveal = listReveal(frame.rows, spaceList.activeAt)
 
     this.revealedKey = revealed(this.scroll, this.revealedKey, reveal)
 
@@ -127,7 +127,7 @@ export default class Sidebar extends View {
 
     return new SidebarView(theme).render(
       hubRows,
-      projectsView.list(frame.rows, frame.linkRows, frame.note, frame.connected, frame.noteLeadsToPage),
+      projectsView.list(frame.rows, frame.connected),
       spaceList,
       this.scroll,
       (height, cx) => this.resized(height, reveal, cx),

@@ -22,7 +22,7 @@ const read = (file: string) => fs.readFileSync(path.join(ROOT, file), "utf8")
 const KEBAB = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const HEX6 = /^#[\da-f]{6}$/
 
-const RESERVED_ACTION_SOURCES = new Set(["ours", "lucide"])
+const RESERVED_ACTION_SOURCES = new Set(["ours"])
 const RESERVED_THING_SOURCES = new Set(["ours", "brand", "lucide", "simple-icons", "octicons"])
 
 const KNOWN_LUCIDE_FILES = [

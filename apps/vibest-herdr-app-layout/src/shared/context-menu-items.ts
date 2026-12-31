@@ -1,3 +1,4 @@
+import type { MachineLinkRow } from "@vibest/state/machine-links"
 import type { PanelFile } from "@vibest/state/panel-file"
 import type { PanelTab } from "@vibest/state/panel-tabs"
 import type { ProjectGroup } from "@vibest/state/project-groups"
@@ -32,6 +33,7 @@ export type ContextMenuAction =
   | { readonly kind: "pin-terminal"; readonly terminal: string; readonly pinned: boolean }
   | { readonly kind: "start-terminal"; readonly projectKey: string; readonly place: StartPlace }
   | { readonly kind: "copy-text"; readonly text: string }
+  | { readonly kind: "upgrade-vibest"; readonly argv: readonly string[] }
   | { readonly kind: "open-finder"; readonly path: string; readonly reveal?: boolean }
   | { readonly kind: "open-file"; readonly file: PanelFile }
   | { readonly kind: "show-panel-changes"; readonly target?: ChangesTarget }
@@ -98,6 +100,22 @@ const joinGroups = (groups: readonly (readonly ContextMenuItem[])[]): ContextMen
 
   return out
 }
+
+export const environmentContextItems = (rows: readonly MachineLinkRow[]): ContextMenuItem[] =>
+  rows.flatMap(({ environmentId, name, login, upgrade }): ContextMenuItem[] => {
+    if (login !== null) {
+      const action = { kind: "copy-text", text: login } as const
+
+      return [{ kind: "action", id: `login-${environmentId}`, label: `Copy login for ${name}`, action }]
+    }
+
+    if (upgrade === null) return []
+
+    const action = { kind: "upgrade-vibest", argv: upgrade.argv } as const
+    const label = `Upgrade vibest on ${upgrade.target}`
+
+    return [{ kind: "action", id: `upgrade-${environmentId}`, label, action }]
+  })
 
 const isSelectableItem = (item: ContextMenuItem): boolean =>
   item.kind === "submenu" || (item.kind === "action" && !item.disabled)

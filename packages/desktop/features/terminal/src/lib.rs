@@ -245,7 +245,7 @@ pub struct Terminals {
 /// What a terminal leaves to the part around it.
 enum Wish {
     /// A file, as the text of the terminal names it.
-    File(String),
+    File(Vec<String>),
     /// The terminal with this address.
     Terminal(String),
     /// From now on the program gets the right clicks, or does not.
@@ -677,7 +677,7 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
                 // Rune says no to an address the system has no app for.
                 tx.open_url(&url).ok();
             }
-            Event::File(link) => app[&TERMINALS].wishes.push((id, Wish::File(link))),
+            Event::File(links) => app[&TERMINALS].wishes.push((id, Wish::File(links))),
             Event::Notice { title, body } => {
                 messages::failed(app, title, body, tx);
                 redraw = true;

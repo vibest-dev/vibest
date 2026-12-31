@@ -217,3 +217,36 @@ fn a_quiet_window_asks_for_no_wake_and_no_redraw() {
     assert!(!client.animating(), "quiet window must not animate");
     assert_eq!(client.next_wake(), None);
 }
+
+#[test]
+fn a_machine_that_begins_to_connect_moves_no_project() {
+    let sidebar = |status: &str| {
+        let devbox = "00000000-0000-4000-8000-000000000003";
+        let listed = json!({
+            "data": [{
+                "name": "devbox", "environmentId": devbox, "status": status,
+                "target": { "type": "ssh", "destination": "devbox" },
+            }],
+            "cursor": {},
+            "environmentId": LOCAL_ENV,
+            "guests": [],
+        });
+        let client = Client::open_with(
+            "../state/fixtures/machines.json",
+            json!({ "answers": { "GET /api/environment": listed } }),
+        );
+        let rect = |key: &str| client.element(key).map(|element| element.rect);
+        let first = rect("project-github.com/acme/vibest").expect("the first project");
+        let settings = rect("settings").expect("the settings button");
+        (first, settings, rect("connection"))
+    };
+    let (before, settings, line) = sidebar("unreachable");
+    assert_eq!(line, None);
+
+    let (after, stays, line) = sidebar("connecting");
+    assert_eq!(after, before);
+    assert_eq!(stays, settings);
+    let line = line.expect("the line beside Settings");
+    assert!(line[0] >= settings[0] + settings[2]);
+    assert!(line[1] >= settings[1] && line[1] + line[3] <= settings[1] + settings[3]);
+}
