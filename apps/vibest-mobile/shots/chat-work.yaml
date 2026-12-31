@@ -23,11 +23,11 @@ appId: dev.vibest.mobile
     end: 50%,42%
     duration: 1000
 - scrollUntilVisible:
-    element: "Read 1 file, searched 1 time"
+    element: "2 steps"
     direction: UP
     visibilityPercentage: 50
     timeout: 60000
-- tapOn: "Read 1 file, searched 1 time"
+- tapOn: "2 steps"
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: chat-group
