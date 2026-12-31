@@ -38,7 +38,7 @@ export const makeMailbox = () => {
   const inbox = new Map<string, string[]>()
   const rings: string[] = []
   const tokens: (string | null)[] = []
-  const state = { down: false }
+  const state = { down: false, lettersDown: false }
 
   const signOut = (id: string) => {
     inbox.delete(id)
@@ -104,6 +104,8 @@ export const makeMailbox = () => {
 
     if (method === "DELETE") return signOut(id)
 
+    if (state.lettersDown) throw new TypeError("offline")
+
     if (!phones.has(id)) return answer(404)
 
     inbox.set(id, [...(inbox.get(id) ?? []), sent.sealed ?? ""])
@@ -119,6 +121,7 @@ export const makeMailbox = () => {
     rings.length = 0
     tokens.length = 0
     state.down = false
+    state.lettersDown = false
   }
 
   return { phones, inbox, rings, tokens, state, fetch, reset }

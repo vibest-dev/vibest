@@ -1,6 +1,8 @@
+import { useRouter } from "expo-router"
 import type { ReactNode } from "react"
 
-import { Button, Screen } from "../ui.tsx"
+import { DEVICES } from "../routes.ts"
+import { Button, Screen, Section } from "../ui.tsx"
 import { ComputersToCome, PairingCard, ServiceProblem, StepCard } from "./cards.tsx"
 import { useYourDevices } from "./context.tsx"
 import type { TrustedPeer } from "./protocol.ts"
@@ -27,6 +29,7 @@ export const hasBrought = ({ trusted }: DevicesSnapshot): boolean =>
   Object.values(trusted).some(({ computers }) => Object.keys(computers).length > 0)
 
 export function BringOver({ head, onScan }: { head: ReactNode; onScan: () => void }) {
+  const router = useRouter()
   const { snapshot, store } = useYourDevices()
   const { asking, pairings, trusted } = snapshot
   const pairing = pairings.find(({ stage }) => stage === "confirm") ?? pairings[0]
@@ -36,7 +39,7 @@ export function BringOver({ head, onScan }: { head: ReactNode; onScan: () => voi
     <Screen reading>
       {head}
       <ServiceProblem onRetry={() => void store.sync()} text="You can still connect by scanning a code." />
-      {pairing === undefined ? null : <PairingCard besideAnotherWay pairing={pairing} />}
+      {pairing === undefined ? null : <PairingCard pairing={pairing} />}
       {pairing === undefined && peers.length > 0 && (isWaitingForComputers(snapshot) || !isMissingSome(peers)) ? (
         <StepCard title="Your computers are on their way" waiting="Waiting for your other device…" />
       ) : null}
@@ -51,9 +54,14 @@ export function BringOver({ head, onScan }: { head: ReactNode; onScan: () => voi
         />
       ) : null}
       <ComputersToCome />
-      <Button kind="secondary" onPress={onScan} testID="scan-instead">
-        Scan a code instead
-      </Button>
+      <Section bare>
+        <Button kind="secondary" onPress={onScan} testID="scan-instead">
+          Scan a code instead
+        </Button>
+        <Button kind="plain" onPress={() => router.push(DEVICES)} testID="to-your-devices">
+          Your devices
+        </Button>
+      </Section>
     </Screen>
   )
 }

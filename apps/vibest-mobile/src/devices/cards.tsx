@@ -40,13 +40,7 @@ export function StepCard({
   )
 }
 
-export function PairingCard({
-  pairing: { pairId, role, stage, code, peerName },
-  besideAnotherWay = false,
-}: {
-  pairing: ActivePairing
-  besideAnotherWay?: boolean
-}) {
+export function PairingCard({ pairing: { pairId, role, stage, code, peerName } }: { pairing: ActivePairing }) {
   const { snapshot, store } = useYourDevices()
   const gives = useComputers().list.length > 0
   const { busy } = snapshot
@@ -60,11 +54,9 @@ export function PairingCard({
         title={isAsked && gives ? wish : `Open Vibest on your ${isAsked || gives ? "other device" : "iPhone"}`}
         waiting="Waiting for your other device…"
       >
-        {besideAnotherWay ? null : (
-          <Button disabled={busy} kind="plain" onPress={() => store.reject(pairId)} testID="reject-device">
-            {isAsked ? "Don't allow" : "Cancel"}
-          </Button>
-        )}
+        <Button disabled={busy} kind="plain" onPress={() => store.reject(pairId)} testID="reject-device">
+          {isAsked && gives ? "Don't allow" : "Cancel"}
+        </Button>
       </StepCard>
     )
 
@@ -73,7 +65,7 @@ export function PairingCard({
       text={
         gives
           ? `Check that ${peer} shows the same number. It then gets your computers, and those you add later.`
-          : undefined
+          : `Computers you add here later go to ${peer} too.`
       }
       title={gives ? wish : `Does ${peer} show the same number?`}
     >
