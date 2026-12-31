@@ -356,7 +356,7 @@ fn the_line_of_work_says_how_long_and_where_to_answer() {
     );
     let running = Doing::Works {
         since: Some(1_799_999_986_000),
-        at: Work::Step("git grep -n UIMessage\nsecond line".into()),
+        at: Work::step("git grep -n UIMessage\nsecond line"),
     };
     assert_eq!(
         running.words("Claude", 1_800_000_000_000),
@@ -364,13 +364,13 @@ fn the_line_of_work_says_how_long_and_where_to_answer() {
     );
     let unnamed = Doing::Works {
         since: Some(1_799_999_986_000),
-        at: Work::Step("   ".into()),
+        at: Work::step("   "),
     };
     assert_eq!(unnamed.words("Claude", 1_800_000_000_000), "Working · 14s");
     assert_eq!(
         Doing::Works {
             since: None,
-            at: Work::Step("ls".into()),
+            at: Work::step("ls"),
         }
         .words("Claude", 1_800_000_000_000),
         "Working · ls"

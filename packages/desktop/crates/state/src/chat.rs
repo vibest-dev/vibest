@@ -57,8 +57,26 @@ pub enum Work {
     Any,
     /// Reasoning.
     Thinking,
-    /// Running a step, by its title.
+    /// Running a step, by its trimmed first non-empty line.
     Step(String),
+}
+
+impl Work {
+    /// A running step by its first non-empty trimmed line, or `Work::Any` when blank.
+    pub fn step(title: &str) -> Self {
+        match title.lines().map(str::trim).find(|line| !line.is_empty()) {
+            Some(line) => Self::Step(line.into()),
+            None => Self::Any,
+        }
+    }
+
+    /// The running step's title, if any.
+    pub fn step_title(&self) -> Option<&str> {
+        match self {
+            Self::Step(title) => Some(title.as_str()),
+            Self::Any | Self::Thinking => None,
+        }
+    }
 }
 
 /// What the line at the end of a conversation says of the agent.
@@ -89,16 +107,12 @@ impl Doing {
                     Work::Thinking => "Thinking",
                     Work::Any | Work::Step(_) => "Working",
                 };
-                let title = match at {
-                    Work::Step(title) => first_line(title),
-                    Work::Any | Work::Thinking => None,
-                };
                 let mut words = verb.to_owned();
                 if let Some(since) = since {
                     words.push_str(" · ");
                     words.push_str(&duration(now - since));
                 }
-                if let Some(title) = title {
+                if let Some(title) = at.step_title() {
                     words.push_str(" · ");
                     words.push_str(title);
                 }
@@ -108,10 +122,6 @@ impl Doing {
             Self::WaitsInTerminal => format!("{agent} waits for you in its terminal"),
         }
     }
-}
-
-fn first_line(words: &str) -> Option<&str> {
-    words.lines().map(str::trim).find(|line| !line.is_empty())
 }
 
 /// "12s", "4m 12s", "1h 3m".

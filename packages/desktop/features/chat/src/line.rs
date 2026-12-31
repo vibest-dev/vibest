@@ -13,7 +13,7 @@ use vibest_client::live::now;
 use vibest_client::prose_files::scope_session;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
-use vibest_state::chat::{Doing, Work};
+use vibest_state::chat::Doing;
 use vibest_state::model::relative_time;
 use vibest_ui::apps::{harness_label, row_of, tile};
 use vibest_ui::changed::line_counts;
@@ -69,8 +69,6 @@ pub struct Drawing<'a> {
 pub struct Strip<'a> {
     pub key: &'a str,
     pub glyph: &'static Icon,
-    /// What it tells still goes on.
-    pub is_running: bool,
     pub name: String,
     pub words: El,
     /// What came of it, at the right end.
@@ -184,7 +182,6 @@ impl Drawing<'_> {
         self.strip(Strip {
             key,
             glyph: &icons::LIGHTBULB,
-            is_running: false,
             name: "Thought".into(),
             words: text("Thought").font(TEXT_SM).color(self.p.muted_foreground),
             end: None,
@@ -197,7 +194,6 @@ impl Drawing<'_> {
         self.strip(Strip {
             key,
             glyph,
-            is_running: false,
             name: title.into(),
             words: text(title).font(TEXT_SM).color(self.p.muted_foreground).truncate(),
             end: None,
@@ -207,10 +203,7 @@ impl Drawing<'_> {
 
     fn strip(&self, strip: Strip) -> El {
         let p = self.p;
-        let glyph = match strip.is_running && !self.page.is_cut_off {
-            true => working_mark(p),
-            false => icon(strip.glyph, SIZE_ICON).color(p.muted_foreground),
-        };
+        let glyph = icon(strip.glyph, SIZE_ICON).color(p.muted_foreground);
         let line = row()
             .key(head_key(strip.key))
             .label(strip.name)
@@ -376,7 +369,6 @@ impl Drawing<'_> {
         let strip = Strip {
             key,
             glyph: &icons::LAYERS,
-            is_running: false,
             words: text(title.as_str())
                 .font(TEXT_SM)
                 .color(self.p.muted_foreground)
@@ -536,12 +528,8 @@ impl Drawing<'_> {
             .is_some_and(|draft| !draft.is_empty());
         match does {
             Doing::Works { at, .. } => {
-                let step = match at {
-                    Work::Step(title) => title.lines().map(str::trim).find(|line| !line.is_empty()),
-                    Work::Any | Work::Thinking => None,
-                };
                 let label = text(words).font(TEXT_SM).color(p.muted_foreground).truncate();
-                let label = match step {
+                let label = match at.step_title() {
                     Some(title) => label.help_when_truncated(title),
                     None => label,
                 };

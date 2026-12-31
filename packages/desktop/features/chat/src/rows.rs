@@ -14,6 +14,8 @@ use crate::turns::{File, Item, Outcome, Sender, Step, StepState, Turn, TurnResul
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_running;
 
 /// The key of the line that says what the agent does now.
 pub const NOW: &str = "now";
@@ -77,7 +79,18 @@ pub fn writes_epoch(was: &[Row], key: &str, next: &str) -> u64 {
 
 /// The lines of a turn. One that is over shows its answer, and what came before in one line; `open` says which folded
 /// lines the person opened.
-pub fn turn_rows(turn: &Turn, session_id: Option<&str>, open: impl Fn(&str) -> bool) -> Vec<Row> {
+#[cfg(test)]
+fn turn_rows(turn: &Turn, session_id: Option<&str>, open: impl Fn(&str) -> bool) -> Vec<Row> {
+    turn_rows_with(turn, session_id, open, |_, _| {})
+}
+
+/// Like `turn_rows`, also reporting `(step_id, group_key)` for each step folded into a group.
+pub fn turn_rows_with(
+    turn: &Turn,
+    session_id: Option<&str>,
+    open: impl Fn(&str) -> bool,
+    mut on_group: impl FnMut(&str, &str),
+) -> Vec<Row> {
     let row = |key: String, line: Line| Row {
         key,
         is_inside: false,
@@ -163,15 +176,20 @@ pub fn turn_rows(turn: &Turn, session_id: Option<&str>, open: impl Fn(&str) -> b
             }
         }
         let grouped = if is_running {
-            running_group(&items[at..])
+            step_run(&items[at..], 1, |item| running_step(item).is_some())
         } else {
-            looks(&items[at..])
+            step_run(&items[at..], 2, |item| look(item).is_some())
         };
         let together = &items[at..at + grouped.max(1)];
         at += together.len();
         let mut is_shown = true;
         if grouped > 0 {
             let key = group_key(&together[0]);
+            for item in together {
+                if matches!(item, Item::Step(_)) {
+                    on_group(item.id(), &key);
+                }
+            }
             is_shown = open(&key);
             let title = if is_running {
                 steps_title(together)
@@ -329,10 +347,7 @@ pub fn running_work(turn: &Turn) -> Work {
         .filter_map(running_step)
         .find(|step| step.state == StepState::Running)
     {
-        return match step.title.lines().map(str::trim).find(|line| !line.is_empty()) {
-            Some(title) => Work::Step(title.into()),
-            None => Work::Any,
-        };
+        return Work::step(&step.title);
     }
     let last = turn
         .items
@@ -345,35 +360,14 @@ pub fn running_work(turn: &Turn) -> Work {
     }
 }
 
-/// The key of the folded group that holds this step, if any.
-pub fn group_of(turns: &[Turn], step_id: &str) -> Option<String> {
-    for turn in turns {
-        let items = &turn.items;
-        let is_running = turn.ended_at.is_none();
-        let mut at = 0;
-        while at < items.len() {
-            if is_running && matches!(items[at], Item::Reasoning { .. }) {
-                at += 1;
-                continue;
-            }
-            let grouped = if is_running {
-                running_group(&items[at..])
-            } else {
-                looks(&items[at..])
-            };
-            let together = &items[at..at + grouped.max(1)];
-            at += together.len();
-            if grouped > 0 && together.iter().any(|item| item.id() == step_id) {
-                return Some(group_key(&together[0]));
-            }
-        }
-    }
-    None
-}
-
 /// The key of the group that begins with this item.
 fn group_key(first: &Item) -> String {
-    format!("{}/group", first.id())
+    group_key_of(first.id())
+}
+
+/// The key of the group that begins with the step of this id.
+pub(crate) fn group_key_of(first_id: &str) -> String {
+    format!("{first_id}/group")
 }
 
 /// Whether this step is an open question or a plan that waits for the person.
@@ -395,18 +389,18 @@ fn running_step(item: &Item) -> Option<&Step> {
     }
 }
 
-/// How many items from the first one on fold into one line while a turn runs: one or more steps, and any reasoning
-/// between them. 0 when the first item is not such a step.
-fn running_group(items: &[Item]) -> usize {
-    let mut end = 0;
+/// How many items from the first one on make a group: at least `min` matching steps, and any reasoning between them.
+/// 0 for none.
+fn step_run(items: &[Item], min: usize, matches: impl Fn(&Item) -> bool) -> usize {
+    let (mut count, mut end) = (0, 0);
     for (at, item) in items.iter().enumerate() {
         match item {
-            item if running_step(item).is_some() => end = at + 1,
+            item if matches(item) => (count, end) = (count + 1, at + 1),
             Item::Reasoning { .. } if at > 0 => {}
             _ => break,
         }
     }
-    end
+    if count >= min { end } else { 0 }
 }
 
 /// "1 step", "6 steps", "6 steps, 1 failed".
@@ -429,19 +423,6 @@ fn look(item: &Item) -> Option<&Step> {
         Item::Step(step) if step.looks() && matches!(step.state, StepState::Done | StepState::Running) => Some(step),
         _ => None,
     }
-}
-
-/// How many items from the first one on make a group: two or more looks, and the reasoning between them. 0 for none.
-fn looks(items: &[Item]) -> usize {
-    let (mut looks, mut end) = (0, 0);
-    for (at, item) in items.iter().enumerate() {
-        match item {
-            item if look(item).is_some() => (looks, end) = (looks + 1, at + 1),
-            Item::Reasoning { .. } if at > 0 => {}
-            _ => break,
-        }
-    }
-    if looks > 1 { end } else { 0 }
 }
 
 /// "Read 4 files, searched 2 times, opened 1 page".
