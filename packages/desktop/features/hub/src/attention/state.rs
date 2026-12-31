@@ -29,7 +29,7 @@ use vibest_client::store::{StandaloneNavigated, StandaloneTarget};
 pub(crate) const REST: f64 = 0.15;
 pub(crate) const GRACE: f64 = 0.30;
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum Place {
     Page,
     Project(ProjectKey),

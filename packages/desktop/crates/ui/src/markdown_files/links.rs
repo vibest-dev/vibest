@@ -278,7 +278,7 @@ pub(super) fn attach_links(
                 continue;
             }
             let fstate = file_states.get(&link.url).copied().unwrap_or(LinkFileState::Unknown);
-            if let Some(decision) = decide_link(&link.url, &sessions, fstate, &lookup, &to_image) {
+            if let Some(decision) = decide_link(&link.url, &sessions, fstate, lookup, to_image) {
                 if decision.is_gone {
                     gone.insert(link.url.clone());
                 }

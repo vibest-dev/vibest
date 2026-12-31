@@ -175,7 +175,7 @@ fn tile_precedence_covers_agents_issues_github_favicons_and_files() {
     ];
     for &(url, state, expected) in cases {
         let got =
-            links::decide_link(url, &sessions, state, &lookup, |_| Some(decoded.clone())).map(|d| d.tile.kind_id());
+            links::decide_link(url, &sessions, state, lookup, |_| Some(decoded.clone())).map(|d| d.tile.kind_id());
         assert_eq!(got, expected, "url={url}");
     }
 }
