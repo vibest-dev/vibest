@@ -51,9 +51,12 @@
       "words": ["gh", "repos/acme/vibest/pulls/31"],
       "stdout": "diff --git a/app/cart.go b/app/cart.go\n--- a/app/cart.go\n+++ b/app/cart.go\n@@ -1 +1 @@\n-var total = sum(items)\n+var total = sum(items) - sum(discounts)\n"
     },
-    { "words": ["worktree", "list"], "stdout": "worktree /work\nHEAD 2222222\nbranch refs/heads/fix/cart\n" },
-    { "words": ["exists", "/work/app/cart.go"], "stdout": "1\n0\n" },
-    { "words": ["exists", "/work/app/cart_test.go"], "stdout": "1\n" },
+    {
+      "words": ["worktree", "list"],
+      "stdout": "worktree /Users/me/code/vibest\nHEAD 2222222\nbranch refs/heads/fix/cart\n"
+    },
+    { "words": ["exists", "/Users/me/code/vibest/app/cart.go"], "stdout": "1\n0\n" },
+    { "words": ["exists", "/Users/me/code/vibest/app/cart_test.go"], "stdout": "1\n" },
     {
       "words": ["favicon", "https://linear.app"],
       "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\"><rect width=\"16\" height=\"16\" fill=\"#000\"/><circle cx=\"8\" cy=\"8\" r=\"4\" fill=\"#fff\"/></svg>"

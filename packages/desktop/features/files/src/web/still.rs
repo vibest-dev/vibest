@@ -409,22 +409,42 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         _ => (inside(app, kept, p, &k), shared_foot_mark(), address(&shown.url, &link)),
     };
     let is_page = matches!(kept, Some(Kept::Page(_)));
-    let ground = is_page.then(|| {
-        el().absolute(0.0, 0.0)
-            .size(INSIDE[0], INSIDE[1])
+    let is_gone = matches!(kept, Some(Kept::Failed(why)) if *why == GONE);
+    let frame = if is_gone {
+        el().w(INSIDE[0])
+            .inert()
             .radius(RADIUS_MD)
-            .fill(p.background)
-    });
-    let content = match is_page {
-        true => el()
-            .absolute(PAGE_INSET, PAGE_INSET)
-            .size(PAGE_VIEW[0], PAGE_VIEW[1])
-            .child(inside),
-        false => el()
-            .absolute(BORDER_LINE, BORDER_LINE)
-            .size(VIEW[0], VIEW[1])
-            .clip_rounded(RADIUS_MD - BORDER_LINE)
-            .child(inside),
+            .border(BORDER_LINE, p.border)
+            .child(inside)
+    } else {
+        let ground = is_page.then(|| {
+            el().absolute(0.0, 0.0)
+                .size(INSIDE[0], INSIDE[1])
+                .radius(RADIUS_MD)
+                .fill(p.background)
+        });
+        let content = match is_page {
+            true => el()
+                .absolute(PAGE_INSET, PAGE_INSET)
+                .size(PAGE_VIEW[0], PAGE_VIEW[1])
+                .child(inside),
+            false => el()
+                .absolute(BORDER_LINE, BORDER_LINE)
+                .size(VIEW[0], VIEW[1])
+                .clip_rounded(RADIUS_MD - BORDER_LINE)
+                .child(inside),
+        };
+        el().size(INSIDE[0], INSIDE[1])
+            .inert()
+            .children(ground)
+            .child(content)
+            // Over what is shown, so a white page has an edge on a white card.
+            .child(
+                el().absolute(0.0, 0.0)
+                    .size(INSIDE[0], INSIDE[1])
+                    .radius(RADIUS_MD)
+                    .border(BORDER_LINE, p.border),
+            )
     };
     let card = col()
         .key("link-still")
@@ -432,19 +452,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .padding(AROUND)
         .gap(AROUND)
         // Only looked at: no press, selection or Tab reaches into it.
-        .child(
-            el().size(INSIDE[0], INSIDE[1])
-                .inert()
-                .children(ground)
-                .child(content)
-                // Over what is shown, so a white page has an edge on a white card.
-                .child(
-                    el().absolute(0.0, 0.0)
-                        .size(INSIDE[0], INSIDE[1])
-                        .radius(RADIUS_MD)
-                        .border(BORDER_LINE, p.border),
-                ),
-        )
+        .child(frame)
         .child(
             row()
                 .px(SPACING_1)
@@ -484,7 +492,7 @@ fn address(url: &str, link: &AttentionLink) -> String {
 }
 
 fn said(words: &str, p: &Palette) -> El {
-    col().w_full().h_full().padding(SPACING_3).child(
+    col().w_full().padding(SPACING_3).child(
         text(words.to_owned())
             .font(TEXT_SM)
             .color(p.muted_foreground)
