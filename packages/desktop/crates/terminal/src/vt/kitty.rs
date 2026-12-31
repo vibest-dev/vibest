@@ -220,6 +220,10 @@ fn kitty_virtual_placement_geometry(
     })
 }
 
+pub fn is_kitty_placeholder_diacritic(c: char) -> bool {
+    kitty_placeholder_diacritic_index(u32::from(c)).is_some()
+}
+
 pub(super) fn kitty_placeholder_diacritic_index(codepoint: u32) -> Option<u32> {
     let map = KITTY_PLACEHOLDER_DIACRITICS.get_or_init(|| {
         // Reuse Ghostty's vendored table so this decodes the same placeholder

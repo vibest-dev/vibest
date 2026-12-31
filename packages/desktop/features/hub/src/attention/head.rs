@@ -29,26 +29,16 @@ use super::list::{RowInfo, row_info};
 use super::state::{Flyout, OpenTarget, OpenThing, Place, ReturnLink, context_of, resolve_issue_ref, waiting_key};
 use super::{ATTENTION, TITLE, agent, sending};
 
-pub(super) fn list_head(store: &Store, page_bar: Option<El>, p: &Palette) -> El {
+pub(super) fn list_head(store: &Store, bar: El, p: &Palette) -> El {
     let title = text(TITLE).font(TEXT_BASE_SEMIBOLD).color(p.foreground).truncate();
-    match page_bar {
-        Some(bar) => {
-            let bar = if store.sidebar_open() { bar.pl(SPACING_4) } else { bar };
-            bar.child(title)
-        }
-        None => row()
-            .w_full()
-            .h(SIZE_BAR)
-            .pl(SPACING_4)
-            .pr(SPACING_2)
-            .center_y()
-            .child(title),
-    }
+    let bar = if store.sidebar_open() { bar.pl(SPACING_4) } else { bar };
+    bar.child(title)
 }
 
 pub(super) fn question_title(title: &str, p: &Palette) -> El {
     selectable(
         text(title)
+            .key("attention-title")
             .font(TEXT_BASE_SEMIBOLD)
             .color(p.foreground)
             .wrap_anywhere()
@@ -72,7 +62,6 @@ pub(super) fn top_bar(
     p: &Palette,
 ) -> El {
     let store = &app[&STORE];
-    let is_page = *place == Place::Page;
     let info = row_info(app, waiting);
 
     let left = match open {
@@ -133,6 +122,7 @@ pub(super) fn top_bar(
             .child(
                 text(list_label)
                     .font(TEXT_XS_MEDIUM)
+                    .font_features([(*b"tnum", 1)])
                     .color(if is_open { p.foreground } else { p.muted_foreground })
                     .group_color(p.foreground),
             )
@@ -190,7 +180,7 @@ pub(super) fn top_bar(
         }
         None => {
             let bar = row().w_full().h(SIZE_BAR).pl(lead).pr(SPACING_2).center_y();
-            if is_page && is_pair { bar.window_drag() } else { bar }
+            if is_pair { bar.window_drag() } else { bar }
         }
     };
     bar.key("attention-qbar")

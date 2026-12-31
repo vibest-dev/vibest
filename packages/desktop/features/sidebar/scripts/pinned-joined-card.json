@@ -1,5 +1,6 @@
 {
   "fixture": "../state/fixtures/focus.json",
+  "splits": "terminal",
   "events": [
     {
       "t": 0.1,

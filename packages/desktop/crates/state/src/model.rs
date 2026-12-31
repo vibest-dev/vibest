@@ -359,11 +359,23 @@ pub fn hidden_terminal_note(state: &Watched, session: &SessionInfo) -> Option<St
     environment_down(state, environment_id).or_else(|| {
         let mut environments = state.environments.iter();
         let environment = environments.find(|e| e.environment_id.as_str() == environment_id)?;
-        let mut shown = environment.here.as_ref()?.iter();
-        shown
-            .find(|item| item.runtime == terminal.runtime.as_str())?
+        let item = environment
+            .here
+            .as_ref()?
+            .iter()
+            .find(|item| item.runtime == terminal.runtime.as_str())?;
+        let is_hc_connecting = terminal.runtime.as_str() == "hc" && !item.visible;
+        let note = item
             .note
-            .clone()
+            .as_deref()
+            .filter(|note| !(is_hc_connecting && note.ends_with(": connecting")));
+        match note {
+            Some(note) => Some(note.to_owned()),
+            None if is_hc_connecting && terminal.environment_id.is_some() => {
+                Some(format!("Connecting to {}…", environment.name.as_str()))
+            }
+            None => None,
+        }
     })
 }
 
@@ -484,7 +496,7 @@ pub fn elapsed_since(at_ms: i64, now_ms: i64) -> Elapsed {
     let elapsed = now_ms.saturating_sub(at_ms).max(0);
     let (unit, bucket): (i64, fn(i64) -> Elapsed) = match elapsed {
         ..MINUTE_MS => {
-            crate::clock::note_change(at_ms.checked_add(MINUTE_MS));
+            crate::clock::note_change_minute(at_ms.checked_add(MINUTE_MS));
             return Elapsed::Now;
         }
         MINUTE_MS..HOUR_MS => (MINUTE_MS, Elapsed::Minutes),
@@ -492,7 +504,8 @@ pub fn elapsed_since(at_ms: i64, now_ms: i64) -> Elapsed {
         _ => (DAY_MS, Elapsed::Days),
     };
     let count = elapsed / unit;
-    crate::clock::note_change((count + 1).checked_mul(unit).and_then(|step| at_ms.checked_add(step)));
+    let next = (count + 1).checked_mul(unit).and_then(|step| at_ms.checked_add(step));
+    crate::clock::note_change_minute(next);
     bucket(count)
 }
 
@@ -558,11 +571,40 @@ mod tests {
             assert_eq!(relative_time(Some(0), expected_next - 1), expected_text);
             assert_ne!(relative_time(Some(0), expected_next), expected_text);
         }
-        // Clock skew where `at` is ahead of `now` still waits until `at + 1m`.
         let (words, next) = crate::clock::measure(90_000, || relative_time(Some(100_000), 90_000));
-        assert_eq!((words.as_str(), next), ("now", Some(100_000 + MINUTE_MS)));
-        assert_eq!(relative_time(Some(100_000), 100_000 + MINUTE_MS - 1), "now");
-        assert_eq!(relative_time(Some(100_000), 100_000 + MINUTE_MS), "1m");
+        assert_eq!((words.as_str(), next), ("now", Some(3 * MINUTE_MS)));
+        assert_eq!(relative_time(Some(100_000), 3 * MINUTE_MS), "1m");
+    }
+
+    #[test]
+    fn minute_ages_share_one_wake_and_hour_ages_stay_within_one_minute() {
+        let now_min = 60 * MINUTE_MS;
+        for i in 0_i64..98 {
+            let at = now_min - (i * 36_000 + i * 613 + 7);
+            let (words, next) = crate::clock::measure(now_min, || relative_time(Some(at), now_min));
+            assert_eq!(next, Some(now_min + MINUTE_MS), "minute row {i}");
+            assert_ne!(relative_time(Some(at), now_min + MINUTE_MS), words);
+        }
+
+        for at in [1, 17 * MINUTE_MS + 23_456, 59 * MINUTE_MS + 59_999] {
+            let now = at + HOUR_MS + 10_000;
+            let exact = at + 2 * HOUR_MS;
+            let (words, next) = crate::clock::measure(now, || relative_time(Some(at), now));
+            assert_eq!(words, "1h");
+            let next = next.unwrap();
+            assert!(next >= exact && next - exact < MINUTE_MS, "at={at} next={next}");
+            assert_eq!(next % MINUTE_MS, 0);
+            assert_eq!(relative_time(Some(at), next), "2h");
+        }
+
+        for at in [0, 1, 15_000, 30_000, 59_999, MINUTE_MS] {
+            let (words, next) = crate::clock::measure(at, || relative_time(Some(at), at));
+            assert_eq!(words, "now");
+            let next = next.unwrap();
+            assert!(next > at && next - at <= 2 * MINUTE_MS, "at={at} next={next}");
+            assert_eq!(next % MINUTE_MS, 0);
+            assert_eq!(relative_time(Some(at), next), "1m");
+        }
     }
 
     #[test]
@@ -599,5 +641,103 @@ mod tests {
         .unwrap();
         state.environments.push(remote);
         assert_eq!(machine_kind(&state, REMOTE), EnvironmentInfoKind::Cloud);
+    }
+
+    #[test]
+    fn hidden_terminal_note_says_connecting_until_hc_has_a_note() {
+        const LOCAL: &str = "00000000-0000-4000-8000-000000000001";
+        const REMOTE: &str = "00000000-0000-4000-8000-000000000002";
+        let env_with = |status: &str, here: serde_json::Value| -> EnvironmentInfo {
+            let mut value = serde_json::json!({
+                "environmentId": REMOTE,
+                "name": "mac-mini",
+                "status": status,
+                "target": { "type": "ssh", "destination": "mac-mini" },
+            });
+            if !here.is_null() {
+                value["here"] = here;
+            }
+            serde_json::from_value(value).unwrap()
+        };
+        let session_with = |runtime: &str, terminal_env: Option<&str>| -> SessionInfo {
+            let mut terminal = serde_json::json!({ "runtime": runtime, "target": { "address": "t4" } });
+            if let Some(id) = terminal_env {
+                terminal["environmentId"] = id.into();
+            }
+            serde_json::from_value(serde_json::json!({
+                "sessionId": "ses_000000000004FixtureFixture",
+                "environmentId": REMOTE,
+                "projectId": "prj_000000000002FixtureFixture",
+                "parentSessionId": null,
+                "title": "Plan the release",
+                "agent": "coordinator",
+                "harness": "pi",
+                "provider": null,
+                "model": null,
+                "runtime": runtime,
+                "directory": "/work",
+                "terminal": terminal,
+                "to": [],
+                "task": null,
+                "execution": null,
+                "state": "running",
+                "createdAt": 1,
+                "activeAt": 1,
+            }))
+            .unwrap()
+        };
+        let mut state = crate::watch::empty_state("");
+        state.local_environment_id = Some(LOCAL.into());
+        let remote_hc = session_with("hc", Some(REMOTE));
+
+        for here in [
+            serde_json::json!([{ "runtime": "hc", "visible": false }]),
+            serde_json::json!([{
+                "runtime": "hc",
+                "visible": false,
+                "as": "mac-mini",
+                "note": "hc here reaches mac-mini as mac-mini: connecting"
+            }]),
+        ] {
+            state.environments = vec![env_with("connected", here)];
+            assert_eq!(
+                hidden_terminal_note(&state, &remote_hc).as_deref(),
+                Some("Connecting to mac-mini…")
+            );
+        }
+
+        for here in [
+            serde_json::Value::Null,
+            serde_json::json!([]),
+            serde_json::json!([{ "runtime": "herdr", "visible": false }]),
+            serde_json::json!([{ "runtime": "hc", "visible": true, "as": "mini-hc" }]),
+        ] {
+            state.environments = vec![env_with("connected", here)];
+            assert_eq!(hidden_terminal_note(&state, &remote_hc), None);
+        }
+
+        for reason in [
+            "mac-mini is not a machine of this herdr-core",
+            "hc here reaches mac-mini as mac-mini: connecting (ssh handshake failed)",
+        ] {
+            state.environments = vec![env_with(
+                "connected",
+                serde_json::json!([{ "runtime": "hc", "visible": false, "note": reason }]),
+            )];
+            assert_eq!(hidden_terminal_note(&state, &remote_hc).as_deref(), Some(reason));
+        }
+
+        state.environments = vec![env_with(
+            "connected",
+            serde_json::json!([{ "runtime": "hc", "visible": false }]),
+        )];
+        assert_eq!(hidden_terminal_note(&state, &session_with("herdr", Some(REMOTE))), None);
+        assert_eq!(hidden_terminal_note(&state, &session_with("hc", None)), None);
+
+        state.environments = vec![env_with("unreachable", serde_json::Value::Null)];
+        assert_eq!(
+            hidden_terminal_note(&state, &remote_hc).as_deref(),
+            Some("mac-mini cannot be reached")
+        );
     }
 }

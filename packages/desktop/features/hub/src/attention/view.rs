@@ -146,7 +146,7 @@ fn shared_view(app: &App, cx: &mut Cx<App>, place: Place, page_bar: Option<El>, 
     };
 
     let Some(waiting) = shown else {
-        let head = is_page.then(|| list_head(store, page_bar, &p));
+        let head = page_bar.map(|bar| list_head(store, bar, &p));
         let empty_el = if is_page {
             empty(app, &List::Attention, ("Nothing needs you right now.", ""), &p)
         } else {
@@ -176,6 +176,18 @@ fn shared_view(app: &App, cx: &mut Cx<App>, place: Place, page_bar: Option<El>, 
 
     let list_contents = |flyout_max_h: Option<f32>| {
         let close_flyout = flyout_max_h.is_some();
+        let make_row = |each: &Waiting<'_, '_>| {
+            let key = waiting_key(each);
+            let active = key == selected_key;
+            let target_place = place.clone();
+            question_row(
+                app,
+                each,
+                active,
+                move |app: &mut App| super::pick_question(app, target_place.clone(), key.clone(), close_flyout),
+                k,
+            )
+        };
         let body = if is_page {
             let sections = ask_sections(&listed);
             let groups = sections.iter().map(|section| {
@@ -184,35 +196,15 @@ fn shared_view(app: &App, cx: &mut Cx<App>, place: Place, page_bar: Option<El>, 
                         .font(TEXT_XS_MEDIUM)
                         .color(p.muted_foreground),
                 );
-                let rows = section.asks.iter().map(|each| {
-                    let key = waiting_key(each);
-                    let active = key == selected_key;
-                    let target_place = place.clone();
-                    question_row(
-                        app,
-                        each,
-                        active,
-                        move |app: &mut App| super::pick_question(app, target_place.clone(), key.clone(), close_flyout),
-                        k,
-                    )
-                });
-                col().w_full().gap(SPACING_0_5).child(heading).children(rows)
+                col()
+                    .w_full()
+                    .gap(SPACING_0_5)
+                    .child(heading)
+                    .children(section.asks.iter().copied().map(&make_row))
             });
             col().w_full().gap(SPACING_3).children(groups)
         } else {
-            let rows = listed.iter().map(|each| {
-                let key = waiting_key(each);
-                let active = key == selected_key;
-                let target_place = place.clone();
-                question_row(
-                    app,
-                    each,
-                    active,
-                    move |app: &mut App| super::pick_question(app, target_place.clone(), key.clone(), close_flyout),
-                    k,
-                )
-            });
-            col().w_full().gap(SPACING_0_5).children(rows)
+            col().w_full().gap(SPACING_0_5).children(listed.iter().map(&make_row))
         };
         let scroll = match flyout_max_h {
             Some(max_h) => col()
@@ -238,14 +230,14 @@ fn shared_view(app: &App, cx: &mut Cx<App>, place: Place, page_bar: Option<El>, 
     };
 
     let (left_pane, bar_page_bar, flyout_el, narrow_unread) = if is_pair {
-        let head = list_head(store, page_bar, &p);
+        let head = page_bar.map(|bar| list_head(store, bar, &p));
         let left = col()
             .key("attention-sidebar-list")
             .w(LIST_W)
             .h_full()
             .min_h(0.0)
             .border_sides([0.0, BORDER_LINE, 0.0, 0.0], p.border)
-            .child(head)
+            .children(head)
             .children(unread_els.into_iter().map(|line| line.px(SPACING_3)))
             .child(list_contents(None));
         (Some(left), None, None, None)

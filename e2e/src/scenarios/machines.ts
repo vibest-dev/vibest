@@ -453,7 +453,11 @@ const checks: ReadonlyArray<Check> = [
         ) as EnvironmentLoad
 
         expect(plausible(loaded), `M10 mb load: ${JSON.stringify(loaded)}`)
-        const remote = s.bDb<{ id: string; n: number }>("SELECT id, (SELECT count(*) FROM remote) AS n FROM remote")
+
+        const remote = s.bDb<{ id: string; n: number }>(
+          "SELECT environment_id AS id, (SELECT count(*) FROM environment WHERE calls_me IS NOT NULL) AS n FROM environment WHERE calls_me IS NOT NULL",
+        )
+
         expect(remote?.n === 1 && remote.id === a.id, `B's remote rows: ${JSON.stringify(remote)}`)
         const again = await s.onA(["environment", "add", "mb-again", "b-host"])
         expect(again.code !== 0 && again.stderr.includes("already added as mb"), `second add: ${again.stderr}`)
