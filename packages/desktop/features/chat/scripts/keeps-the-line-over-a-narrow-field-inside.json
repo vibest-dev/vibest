@@ -3,11 +3,18 @@
   "scene": "chat-progress",
   "events": [],
   "expect": [
-    "(first(.elements[] | select(.key == \"frame-126\")) | .rect) as $frame | [.elements[] | select(.rect[1] >= $frame[1] and .rect[1] + .rect[3] <= $frame[1] + $frame[3])] | length > 3 and all(.[]; .rect[0] >= $frame[0] and .rect[0] + .rect[2] <= $frame[0] + $frame[2])",
-    "(first(.elements[] | select(.key == \"frame-210\")) | .rect) as $frame | [.elements[] | select(.rect[1] >= $frame[1] and .rect[1] + .rect[3] <= $frame[1] + $frame[3])] | length > 3 and all(.[]; .rect[0] >= $frame[0] and .rect[0] + .rect[2] <= $frame[0] + $frame[2])",
-    "any(.elements[]; .text == \"2 of 3\")",
-    "any(.elements[]; .text == \"· 2 of 3\")",
-    "[.elements[] | select(.text == \"Cover a wait of zero\") | .rect[2]] | length == 1 and .[0] > 60",
-    "(first(.elements[] | select(.key == \"chat-helpers-session:00000000-0000-4000-8000-000000000001:126\")) | .rect[2]) > 22 and (first(.elements[] | select(.key == \"chat-helpers-session:00000000-0000-4000-8000-000000000001:210\")) | .rect[2]) > 22 and (first(.elements[] | select(.key == \"chat-helpers-session:00000000-0000-4000-8000-000000000001:210\")) | .rect[2]) < 60"
+    "[760, 640, 420, 260, 183] as $widths | . as $doc | all($widths[]; . as $w | (first($doc.elements[] | select(.key == \"frame-\\($w)\")) | .rect) as $f | [\"helpers\", \"todo\", \"others\"] | map(. as $p | first($doc.elements[] | select(.key == \"chat-\\($p)-session:00000000-0000-4000-8000-000000000001:\\($w)\")) | .rect) as [$a, $t, $m] | $a[0] < $t[0] and $t[0] < $m[0] and $a[1] == $t[1] and $t[1] == $m[1] and $a[3] == 32 and $t[3] == 32 and $m[3] == 32 and $a[0] >= $f[0] and $m[0] + $m[2] <= $f[0] + $f[2] + 0.5)",
+    "any(.elements[]; (.path | contains(\"chat-helpers-session:00000000-0000-4000-8000-000000000001:760/\")) and .text == \"3 agents · 2 working · 1 needs you\")",
+    "any(.elements[]; (.path | contains(\"chat-helpers-session:00000000-0000-4000-8000-000000000001:640/\")) and .text == \"3 agents · 2 working · 1 needs you\")",
+    "(first(.elements[] | select(.key == \"chat-todo-session:00000000-0000-4000-8000-000000000001:640\")) | .rect[2]) < (first(.elements[] | select(.key == \"chat-todo-session:00000000-0000-4000-8000-000000000001:760\")) | .rect[2])",
+    "any(.elements[]; (.path | contains(\"chat-helpers-session:00000000-0000-4000-8000-000000000001:420/\")) and .text == \"3\")",
+    "any(.elements[]; (.path | contains(\"chat-todo-session:00000000-0000-4000-8000-000000000001:420/\")) and .text == \"2 of 3\")",
+    "any(.elements[]; (.path | contains(\"chat-others-session:00000000-0000-4000-8000-000000000001:420/\")) and .text == \"18 messages waiting\")",
+    "any(.elements[]; (.path | contains(\"chat-helpers-session:00000000-0000-4000-8000-000000000001:260/\")) and .text == \"3\")",
+    "any(.elements[]; (.path | contains(\"chat-todo-session:00000000-0000-4000-8000-000000000001:260/\")) and .text == \"2 of 3\")",
+    "any(.elements[]; (.path | contains(\"chat-others-session:00000000-0000-4000-8000-000000000001:260/\")) and .text == \"18\")",
+    "any(.elements[]; (.path | contains(\"chat-helpers-session:00000000-0000-4000-8000-000000000001:183/\")) and .text == \"3\")",
+    "any(.elements[]; (.path | contains(\"chat-todo-session:00000000-0000-4000-8000-000000000001:183/\")) and .text == \"2 of 3\")",
+    "any(.elements[]; (.path | contains(\"chat-others-session:00000000-0000-4000-8000-000000000001:183/\")) and .text == \"18\")"
   ]
 }

@@ -25,7 +25,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::{icons, lines};
 
 use crate::conversation::list_key;
-use crate::{attach, commands, model, request, waiting};
+use crate::{attach, commands, model, progress, request, waiting};
 
 pub const MAX_ROWS: usize = 12;
 /// The lines of the field on the start page, which is about a task.
@@ -418,9 +418,9 @@ pub fn task(app: &App, cx: &mut Cx<App>, pane: &Field) -> El {
     field(app, cx, pane, true, f32::INFINITY, &k, &k.ext::<Palette>())
 }
 
-/// What the agent asks, the messages that wait and the field to write in, as wide as the conversation and at most this
-/// `high`.
-pub fn dock(app: &App, cx: &mut Cx<App>, row_id: &RowId, high: f32) -> El {
+/// What the agent asks, the pills and messages that wait, and the field to write in, as wide as the conversation and at
+/// most this `high`.
+pub fn dock(app: &App, cx: &mut Cx<App>, row_id: &RowId, width: f32, high: f32) -> El {
     let pane = &Field::Message { row: row_id.clone() };
     let k = cx.kit();
     let p = k.ext::<Palette>();
@@ -435,17 +435,27 @@ pub fn dock(app: &App, cx: &mut Cx<App>, row_id: &RowId, high: f32) -> El {
     };
     let files = cx.layout_size(&name("files", pane)).map_or(0.0, |size| size[1]);
     let words = (high / 2.0 - buttons - files).max(1.0);
+    let chat = app[&STORE].chat(row_id);
+    let (own, others) = chat.map_or_else(|| (Vec::new(), Vec::new()), |chat| waiting::split(&chat.waiting));
+    let own_waiting = waiting::own_rows(
+        row_id,
+        &own,
+        |id| chat.is_some_and(|chat| chat.is_delivered(id)),
+        &k,
+        &p,
+    );
     col()
         .w_full()
         .shrink()
         .min_h(0.0)
         .gap(INLINE_GAP)
         .children(request::card(app, cx, pane, None))
-        .children(waiting::view(app, row_id, &k, &p))
+        .children(progress::view(app, row_id, others.len(), width, &k))
+        .children(own_waiting)
         .child(
             col()
                 .w_full()
-                .gap(INLINE_GAP_TIGHT)
+                .gap(INLINE_GAP)
                 .child(field(app, cx, pane, is_stacked, words, &k, &p))
                 .child(model::context(app, row_id, &k, &p)),
         )
@@ -516,15 +526,17 @@ fn field(app: &App, cx: &Cx<App>, pane: &Field, is_stacked: bool, highest: f32, 
             if commands::hear(app, &hears, event, tx) {
                 return true;
             }
-            let store = &app[&STORE];
             match event.key {
                 // The card over the field gives the keyboard back with Escape.
-                Key::Tab if hears.row().is_some_and(|row| store.asked(row).is_some()) => {
+                Key::Tab if hears.row().is_some_and(|row| app[&STORE].asked(row).is_some()) => {
                     tx.focus(request::entry(app, &hears), true);
                     true
                 }
                 Key::Escape => {
-                    if let Some(row) = hears.row().filter(|row| store.is_busy(row)) {
+                    if hears.row().is_some_and(|row| waiting::close(app, row)) {
+                        return true;
+                    }
+                    if let Some(row) = hears.row().filter(|row| app[&STORE].is_busy(row)) {
                         app[&STORE].stop_turn(row);
                         return true;
                     }
