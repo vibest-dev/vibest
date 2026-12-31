@@ -93,13 +93,13 @@
   },
   "frames": {
     "1.1": [
-      "any(.elements[]; .key == \"panel\" and (.rect[2] - 380 | fabs) < 1)",
+      "any(.elements[]; .key == \"panel-bar\" and (.rect[2] - 380 | fabs) < 1)",
       "any(.elements[]; .key == \"tab-agents\" and .itemSelected and .opacity == 1)",
       "any(.elements[]; .key == \"tab-issues\" and .opacity == 1)",
       "first(.elements[] | select(.key == \"tab-agents\") | .rect) as $tab | any(.elements[]; .key == \"tab-agents-close\" and .opacity == 1 and .rect == [$tab[0] + $tab[2] - 24, $tab[1] + 4, 20, 20])"
     ],
     "2.5": [
-      "any(.elements[]; .key == \"panel\" and (.rect[2] - 380 | fabs) < 1)",
+      "any(.elements[]; .key == \"panel-bar\" and (.rect[2] - 380 | fabs) < 1)",
       "any(.elements[]; .key == \"tab-issues\" and .itemSelected and .opacity == 1)",
       "any(.elements[]; .key == \"tab-agents\" and .opacity == 1)"
     ],

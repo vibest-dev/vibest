@@ -182,16 +182,12 @@
       {
         "from": 7.1,
         "to": 7.9,
-        "note": "1440 wide, open another file in Files (split, preview tab reused): everything stays",
+        "note": "1440 wide, open another file in Files (split, preview tab reused): tab-agents, tab-issues, tab-prs and tab-files omitted because shorter notes.txt fits with one hidden tab instead of two and scrolls the strip right",
         "keys": [
           "terminal-panel-h/cards-0",
           "panel-header-h/cards-0",
           "panel-bar",
           "tab-overview",
-          "tab-agents",
-          "tab-issues",
-          "tab-prs",
-          "tab-files",
           "panel-add-button",
           "panel-full",
           "files-toolbar",

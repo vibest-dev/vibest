@@ -91,6 +91,7 @@ impl Tab {
         let ground = over(if self.is_on { p.selected } else { p.accent }, p.background);
         let close = self.close.map(|button| {
             row()
+                .key("tab-close")
                 .size(CLOSES, TAB_HEIGHT)
                 .center()
                 .radius(TAB_ROUNDED)
