@@ -460,11 +460,12 @@ fn matching_question_link(links: &[AttentionLink], roots: &[String], file: &Pane
         .cloned()
 }
 
-fn matching_question_web_link(links: &[AttentionLink], url: &str) -> Option<AttentionLink> {
+pub(super) fn matching_question_web_link(links: &[AttentionLink], url: &str) -> Option<AttentionLink> {
     let target = canonical_web_url(url);
-    links
-        .iter()
-        .find(|link| link.kind == AttentionLinkKind::Web && canonical_web_url(&link.target) == target)
+    let web = || links.iter().filter(|link| link.kind == AttentionLinkKind::Web);
+    web()
+        .find(|link| link.target == url)
+        .or_else(|| web().find(|link| canonical_web_url(&link.target) == target))
         .cloned()
 }
 
@@ -520,13 +521,14 @@ pub(crate) fn sync_viewers(app: &mut App) -> bool {
         }) => {
             let mut matched_link = super::comments::record_navigated_web_page(app, &nav_ask, &nav_url);
             let active_place = app[&ATTENTION].active_place(&app[&STORE]);
-            if matched_link.is_none()
-                && let Some(place) = active_place.as_ref()
+            if let Some(place) = active_place.as_ref()
                 && let (_, Some(waiting)) = app[&ATTENTION].listed(place, &app[&STORE])
                 && waiting_key(&waiting) == nav_ask
             {
                 let links = super::links::in_place_links(app, &waiting);
-                if let Some(found) = matching_question_web_link(&links, &nav_url) {
+                if let Some(found) = matching_question_web_link(&links, &nav_url)
+                    && (matched_link.is_none() || found.target == nav_url)
+                {
                     super::comments::record_opened_web_page(app, &nav_ask, &nav_url, &found);
                     matched_link = Some(found);
                 }
