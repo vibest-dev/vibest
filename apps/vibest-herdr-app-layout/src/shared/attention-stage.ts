@@ -31,6 +31,7 @@ import { readable, button } from "./controls.ts"
 import { DocViewer } from "./doc-viewer.ts"
 import { GitHub, GitHubNotice, type GitHubPlace, type PullNow } from "./github.ts"
 import { BADGE_ICON, CHROME_ICON, icon, INLINE_ICON, inlineIconButton } from "./icon-button.ts"
+import type { ActionIcon } from "./icons.ts"
 import { copyPreview, previewCachePath } from "./image-preview.ts"
 import { issueSections, issueStatusIcon } from "./issue-body.ts"
 import type { LookupEntry } from "./keyed-lookup.ts"
@@ -63,7 +64,7 @@ const openLocalFile = async (filePath: string): Promise<void> => {
   )
 }
 
-export const linkIconName = (kind: AttentionLinkKind): string => {
+export const linkIconName = (kind: AttentionLinkKind): ActionIcon => {
   switch (kind) {
     case "page":
     case "web":

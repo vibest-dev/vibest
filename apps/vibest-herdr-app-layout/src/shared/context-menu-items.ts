@@ -5,6 +5,7 @@ import { type Hex, PROJECT_COLORS, projectMark } from "@vibest/state/project-mar
 import type { EnvironmentPlace, SessionRef } from "@vibest/state/vibest-model"
 
 import type { ChangesTarget } from "./changes-target.ts"
+import type { ActionIcon } from "./icons.ts"
 import type { StartPlace } from "./session-ui.ts"
 import { MENU_PAD, MENU_ROW_H } from "./tokens.ts"
 
@@ -57,7 +58,7 @@ export interface ContextMenuActionItem {
   readonly kind: "action"
   readonly id: string
   readonly label: string
-  readonly icon?: string
+  readonly icon?: ActionIcon
   readonly dot?: Hex
   readonly checked?: boolean
   readonly shortcut?: string
@@ -69,7 +70,7 @@ export interface ContextMenuSubmenuItem {
   readonly kind: "submenu"
   readonly id: string
   readonly label: string
-  readonly icon?: string
+  readonly icon?: ActionIcon
   readonly dot?: Hex
   readonly items: readonly ContextMenuItem[]
 }

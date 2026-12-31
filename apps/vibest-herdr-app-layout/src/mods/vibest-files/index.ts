@@ -29,6 +29,7 @@ import { fileGlyph } from "../../shared/file-badge.ts"
 import { isMarkdown } from "../../shared/file-editor.ts"
 import { searchContents } from "../../shared/git-search.ts"
 import { CHROME_ICON, icon, iconButton, INLINE_ICON, inlineIconButton } from "../../shared/icon-button.ts"
+import type { ActionIcon } from "../../shared/icons.ts"
 import { PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
@@ -74,8 +75,14 @@ const dirOf = (relPath: string): string => {
 const markColor = (t: Theme, mark: string): Color =>
   mark === "A" ? t.done : mark === "D" || mark === "U" ? destructiveColor(t) : t.muted
 
-const tool = (t: Theme, id: string, name: string, label: string, click: (cx: Context) => void, on = false): Element =>
-  iconButton(t, id, name, label, click, { on }).tooltip(label)
+const tool = (
+  t: Theme,
+  id: string,
+  name: ActionIcon,
+  label: string,
+  click: (cx: Context) => void,
+  on = false,
+): Element => iconButton(t, id, name, label, click, { on }).tooltip(label)
 
 export default class Files extends View {
   folder: Folder

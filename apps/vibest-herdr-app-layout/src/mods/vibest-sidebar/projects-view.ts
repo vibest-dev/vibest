@@ -22,6 +22,7 @@ import { button, readableLine, oneLine } from "../../shared/controls.ts"
 import { harnessTitle, harnessVisual } from "../../shared/harness-visual.ts"
 import type { HubPage } from "../../shared/hub-data.ts"
 import { CHROME_ICON, icon, iconButton, INLINE_ICON, inlineIconButton } from "../../shared/icon-button.ts"
+import type { ActionIcon } from "../../shared/icons.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { SIDEBAR_TILE } from "../../shared/mark-tile.ts"
 import type { ProjectTiles } from "../../shared/project-tile.ts"
@@ -255,7 +256,7 @@ export class ProjectsView {
   starts(g: ProjectGroup): Element {
     const t = this.t
 
-    const item = (id: string, name: string, glyph: string, word: string, onClick: (cx: Context) => void): Element =>
+    const item = (id: string, name: string, glyph: ActionIcon, word: string, onClick: (cx: Context) => void): Element =>
       actionPill(
         t,
         id,
@@ -582,7 +583,7 @@ export class ProjectsView {
           inlineIconButton(
             t,
             `machine-upgrade-${row.environmentId}`,
-            "mods/vibest-sidebar/upgrade.svg",
+            "upgrade",
             controlName("Upgrade vibest on", row.upgrade!.target),
             () => this.ui.upgrade(row.upgrade!.argv),
           ).tooltip(`Upgrade vibest on ${row.upgrade!.target}`),

@@ -138,13 +138,11 @@ describe("mod folders", () => {
 
   it("has a bundled Hugeicons SVG and license for every short icon name used in the layout", () => {
     const desktopIcons = Object.keys(
-      import.meta.glob(
-        [
-          "../../packages/desktop/crates/ui/assets/icons/*.svg",
-          "../../packages/desktop/crates/ui/assets/icons/LICENSE-Hugeicons.txt",
-        ],
-        { query: "?raw", import: "default", eager: true },
-      ),
+      import.meta.glob(["../../packages/ui/icons/lines/*.svg", "../../packages/ui/icons/LICENSE-Hugeicons.txt"], {
+        query: "?raw",
+        import: "default",
+        eager: true,
+      }),
     )
 
     expect(desktopIcons.some((file) => file.endsWith("/LICENSE-Hugeicons.txt"))).toBe(true)

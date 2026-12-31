@@ -84,6 +84,8 @@ export * from "./vibest/text.tsx"
 
 export * from "./vibest/theme-toggle.tsx"
 
+export * from "./icons.ts"
+
 export { cn } from "./lib/utils.ts"
 
 export { useMediaQuery } from "./hooks/use-media-query.ts"

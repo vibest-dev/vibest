@@ -1,0 +1,716 @@
+hugeicons: 4.5.2
+
+actions:
+  archive:
+    meaning: Archive a session or item
+    hugeicon: Archive
+    ios: archivebox
+    android: archive
+  arrow-down:
+    meaning: Scroll down to the newest message
+    hugeicon: ArrowDown02
+    ios: arrow.down
+    android: arrow_downward
+  arrow-up:
+    meaning: Send a message
+    hugeicon: ArrowUp02
+    ios: arrow.up
+    android: arrow_upward
+  attention:
+    meaning: Attention notifications and questions
+    hugeicon: Notification02
+    ios: bell
+    android: notifications
+  automation:
+    meaning: Scheduled and event automations
+    hugeicon: Bot
+    ios: gearshape.2
+    android: smart_toy
+  check:
+    meaning: Selected option or completed check
+    hugeicon: Tick02
+    ios: checkmark
+    android: check
+  chevron-down:
+    meaning: Expand or open a dropdown
+    hugeicon: ArrowDown01
+    ios: chevron.down
+    android: keyboard_arrow_down
+  chevron-left:
+    meaning: Go back
+    hugeicon: ArrowLeft01
+  chevron-right:
+    meaning: Disclosure chevron or open item
+    hugeicon: ArrowRight01
+    ios: chevron.right
+    android: chevron_right
+  chevron-up:
+    meaning: Collapse or expand upward
+    hugeicon: ArrowUp01
+  circle-check:
+    meaning: Issues, done, or marked seen
+    hugeicon: CheckmarkCircle02
+    ios: checkmark.circle
+    android: check_circle
+  circle-x:
+    meaning: Canceled, failed, or remove
+    hugeicon: CancelCircle
+    ios: xmark.circle
+    android: cancel
+  ellipsis:
+    meaning: More actions
+    hugeicon: MoreHorizontal
+  external-link:
+    meaning: Open link outside the app
+    hugeicon: LinkSquare02
+    ios: arrow.up.right
+    android: open_in_new
+  eye:
+    meaning: Preview or show hidden items
+    hugeicon: View
+  file:
+    meaning: Plain file
+    hugeicon: FileEmpty02
+  file-text:
+    meaning: Notes or text document
+    hugeicon: File02
+    ios: doc.text
+    android: description
+  files:
+    meaning: Library or copy
+    hugeicon: Files01
+    ios: doc.on.doc
+    android: content_copy
+  filter:
+    meaning: Filter a list
+    hugeicon: ListFilter
+  folder:
+    meaning: Folder or project
+    hugeicon: Folder01
+    ios: folder
+    android: folder
+  git-branch:
+    meaning: Git branch or worktree
+    hugeicon: GitBranch
+    ios: arrow.triangle.branch
+    android: account_tree
+  git-compare:
+    meaning: Git changes and diffs
+    hugeicon: GitCompare
+  git-merge:
+    meaning: Merged pull request
+    hugeicon: GitMerge
+  globe:
+    meaning: Web page or address
+    hugeicon: Globe02
+    ios: globe
+    android: language
+  image:
+    meaning: Image or screenshot
+    hugeicon: Image02
+    ios: photo
+    android: image
+  info:
+    meaning: Information or details
+    hugeicon: InformationCircle
+    ios: info.circle
+    android: info
+  layers:
+    meaning: Agents list
+    hugeicon: Layers01
+    ios: square.stack.3d.up
+    android: layers
+  lightbulb:
+    meaning: Agent reasoning or thought
+    hugeicon: Lightbulb
+    ios: lightbulb
+    android: lightbulb
+  link:
+    meaning: Linked item or address
+    hugeicon: Link02
+  lock:
+    meaning: Locked or protected
+    hugeicon: SquareLock02
+  machine-cloud:
+    meaning: Cloud computer
+    hugeicon: Cloud
+    ios: cloud
+    android: cloud
+  machine-laptop:
+    meaning: Laptop computer
+    hugeicon: Laptop
+    ios: laptopcomputer
+    android: laptop_mac
+  machine-linux:
+    meaning: Linux computer
+    hugeicon: ours
+  machine-mac-mini:
+    meaning: Mac mini
+    hugeicon: ours
+  machine-mac-studio:
+    meaning: Mac Studio
+    hugeicon: ours
+  mark-arrow:
+    meaning: Draw an arrow annotation
+    hugeicon: ours
+  mark-pen:
+    meaning: Draw a freehand annotation
+    hugeicon: ours
+  mark-point:
+    meaning: Select an element or area to annotate
+    hugeicon: ours
+  maximize:
+    meaning: Maximize pane or view
+    hugeicon: Expand
+  menu:
+    meaning: Configuration or menu
+    hugeicon: Menu01
+  message-square:
+    meaning: Conversation or comment
+    hugeicon: Chat
+    ios: bubble.left.and.bubble.right
+    android: forum
+  minimize:
+    meaning: Restore pane or view size
+    hugeicon: Collapse
+  minus:
+    meaning: Decrease or stopped step
+    hugeicon: MinusSign
+  monitor:
+    meaning: Desktop computer
+    hugeicon: Computer
+    ios: desktopcomputer
+    android: computer
+  overview:
+    meaning: Project overview
+    hugeicon: DashboardSquare01
+  panel-left:
+    meaning: Show sidebar
+    hugeicon: PanelLeft
+    ios: sidebar.left
+    android: left_panel_open
+  panel-left-shown:
+    meaning: Hide sidebar
+    hugeicon: ours
+    ios: sidebar.left
+    android: left_panel_close
+  panel-right:
+    meaning: Show right panel
+    hugeicon: PanelRight
+  panel-right-shown:
+    meaning: Hide right panel
+    hugeicon: ours
+  pin:
+    meaning: Pin a session or tab
+    hugeicon: Pin
+  pin-off:
+    meaning: Unpin a session or tab
+    hugeicon: PinOff
+  plus:
+    meaning: Create or add
+    hugeicon: Add01
+    ios: plus
+    android: add
+  pull-request:
+    meaning: Open pull request
+    hugeicon: GitPullRequest
+  pull-request-closed:
+    meaning: Closed pull request
+    hugeicon: GitPullRequestClosed
+  pull-request-draft:
+    meaning: Draft pull request
+    hugeicon: GitPullRequestDraft
+  refresh-cw:
+    meaning: Refresh or retry
+    hugeicon: RefreshCw
+    ios: arrow.clockwise
+    android: refresh
+  search:
+    meaning: Search
+    hugeicon: Search01
+    ios: magnifyingglass
+    android: search
+  server:
+    meaning: Remote server
+    hugeicon: ServerStack01
+    ios: server.rack
+    android: dns
+  settings:
+    meaning: Settings
+    hugeicon: Settings01
+    ios: gearshape
+    android: settings
+  split-down:
+    meaning: Split pane vertically
+    hugeicon: RowsTwo
+  split-right:
+    meaning: Split pane horizontally
+    hugeicon: ColumnsTwo
+  square:
+    meaning: Stop a running agent
+    hugeicon: Stop
+    ios: stop.fill
+    android: stop
+  square-pen:
+    meaning: Edit or rename
+    hugeicon: PencilEdit02
+    ios: pencil
+    android: edit
+  status-backlog:
+    meaning: Issue status backlog
+    hugeicon: CircleDashed
+  status-blocked:
+    meaning: Issue status blocked
+    hugeicon: AlertCircle
+  status-in-progress:
+    meaning: Issue status in progress
+    hugeicon: Loading03
+  status-in-review:
+    meaning: Issue status in review
+    hugeicon: CircleDot
+  status-todo:
+    meaning: Issue status to do
+    hugeicon: Circle
+    ios: circle
+    android: radio_button_unchecked
+  terminal:
+    meaning: Terminal or command
+    hugeicon: ComputerTerminal01
+    ios: terminal
+    android: terminal
+  unfold:
+    meaning: Expand diff lines or open selector
+    hugeicon: UnfoldMore
+    ios: chevron.up.chevron.down
+    android: arrow_drop_down
+  unzoom:
+    meaning: Exit zoom
+    hugeicon: ArrowShrink02
+  upgrade:
+    meaning: Upgrade Vibest on a computer
+    hugeicon: lucide
+  view-board:
+    meaning: Board view
+    hugeicon: Kanban
+  view-list:
+    meaning: List view
+    hugeicon: LeftToRightListBullet
+  warning:
+    meaning: Warning or error alert
+    hugeicon: Alert02
+    ios: exclamationmark.triangle
+    android: error
+  wrap-text:
+    meaning: Wrap long lines
+    hugeicon: ours
+  wrench:
+    meaning: Tool call
+    hugeicon: Wrench01
+    ios: wrench.and.screwdriver
+    android: build
+  x:
+    meaning: Close or dismiss
+    hugeicon: Cancel01
+    ios: xmark
+    android: close
+  zoom:
+    meaning: Zoom pane
+    hugeicon: ArrowExpand01
+
+things:
+  vibest:
+    label: Vibest
+    mark: ours
+    tile: "#000000"
+    ink: "#ffffff"
+    full: true
+  issue:
+    label: Issue
+    mark: CheckmarkCircle02
+    tile: "#2563eb"
+    ink: "#ffffff"
+  attention:
+    label: Attention
+    mark: Notification02
+    tile: "#ea580c"
+    ink: "#ffffff"
+  automation:
+    label: Automation
+    mark: Bot
+    tile: "#4f46e5"
+    ink: "#ffffff"
+  notes:
+    label: Notes
+    mark: File02
+    tile: "#b7791f"
+    ink: "#ffffff"
+  memory:
+    label: Memory
+    mark: Bookmark02
+    tile: "#db2777"
+    ink: "#ffffff"
+  artifact:
+    label: Artifact
+    mark: GeometricShapes01
+    tile: "#0d9488"
+    ink: "#ffffff"
+  changes:
+    label: Changes
+    mark: GitCompare
+    tile: "#16a34a"
+    ink: "#ffffff"
+  page:
+    label: Page
+    mark: Browser
+    tile: "#0284c7"
+    ink: "#ffffff"
+  picture:
+    label: Picture
+    mark: Image02
+    tile: "#9333ea"
+    ink: "#ffffff"
+    extensions: [png, jpg, jpeg, gif, webp, svg]
+  folder:
+    label: Folder
+    mark: Folder01
+    tile: "#64748b"
+    ink: "#ffffff"
+  file:
+    label: File
+    mark: FileEmpty02
+    tile: "#64748b"
+    ink: "#ffffff"
+  machine:
+    label: Computer
+    mark: Computer
+    tile: "#334155"
+    ink: "#ffffff"
+  chat:
+    label: Session
+    mark: Chat
+    tile: "#0f766e"
+    ink: "#ffffff"
+  terminal:
+    label: Terminal
+    mark: ComputerTerminal01
+    tile: "#1f1f1f"
+    ink: "#ffffff"
+  claude:
+    label: Claude Code
+    mark: brand
+    harness: true
+    commands: [claude-code, claude-code/cli.js]
+    tile: "#d97757"
+    ink: "#ffffff"
+  codex:
+    label: Codex
+    mark: brand
+    harness: true
+    tile: "#000000"
+    ink: "#ffffff"
+  grok:
+    label: Grok Build
+    mark: brand
+    harness: true
+    commands: [grok-build]
+    tile: "#000000"
+    ink: "#ffffff"
+  pi:
+    label: Pi
+    mark: brand
+    harness: true
+    commands: [pi-coding-agent/dist/cli.js]
+    tile: "#000000"
+    ink: "#ffffff"
+  opencode:
+    label: OpenCode
+    mark: brand
+    harness: true
+    tile: "#000000"
+    ink: "#ffffff"
+  antigravity:
+    label: Antigravity
+    mark: brand
+    harness: true
+    commands: [agy]
+    tile: "#3186ff"
+    ink: "#ffffff"
+  gemini:
+    label: Gemini CLI
+    mark: brand
+    harness: true
+    tile: "#4893fc"
+    ink: "#ffffff"
+  amp:
+    label: Amp
+    mark: brand
+    harness: true
+    tile: "#f34e3f"
+    ink: "#ffffff"
+  goose:
+    label: Goose
+    mark: brand
+    harness: true
+    tile: "#000000"
+    ink: "#ffffff"
+  kimi:
+    label: Kimi
+    mark: brand
+    harness: true
+    commands: [kimi-code, kimicodecli]
+    tile: "#1783ff"
+    ink: "#ffffff"
+  copilot:
+    label: Copilot
+    mark: brand
+    harness: true
+    commands: [github-copilot]
+    tile: "#000000"
+    ink: "#ffffff"
+  cursor:
+    label: Cursor
+    mark: brand
+    harness: true
+    commands: [agent, cursor-agent]
+    tile: "#000000"
+    ink: "#ffffff"
+  kiro:
+    label: Kiro
+    mark: brand
+    harness: true
+    commands: [kiro-cli]
+    tile: "#9046ff"
+    ink: "#ffffff"
+  qoder:
+    label: Qoder
+    mark: brand
+    harness: true
+    commands: [qodercli]
+    tile: "#000000"
+    ink: "#ffffff"
+  crush:
+    label: Crush
+    mark: brand
+    harness: true
+    tile: "#ff388b"
+    ink: "#ffffff"
+  shell:
+    label: Shell
+    mark: lucide
+    harness: true
+    commands: [zsh, bash, fish, sh, dash, nu, pwsh, powershell, cmd, elvish, xonsh, tcsh, csh, ksh, ion]
+    tile: "#1f1f1f"
+    ink: "#4ade80"
+  agent:
+    label: Agent
+    mark: lucide
+    tile: "#64748b"
+    ink: "#ffffff"
+  markdown:
+    label: Markdown
+    mark: simple-icons
+    tile: "#000000"
+    ink: "#ffffff"
+    extensions: [md, markdown, mdx]
+  html:
+    label: HTML
+    mark: simple-icons
+    tile: "#e34f26"
+    ink: "#ffffff"
+    extensions: [html, htm]
+  css:
+    label: CSS
+    mark: simple-icons
+    tile: "#ffffff"
+    ink: "#663399"
+    full: true
+    extensions: [css, scss, sass, less]
+  typescript:
+    label: TypeScript
+    mark: program:tsc
+    tile: "#ffffff"
+    ink: "#3178c6"
+    full: true
+    extensions: [ts, tsx, mts, cts]
+  javascript:
+    label: JavaScript
+    mark: simple-icons
+    tile: "#000000"
+    ink: "#f7df1e"
+    full: true
+    extensions: [js, jsx, mjs, cjs]
+  json:
+    label: JSON
+    mark: simple-icons
+    tile: "#000000"
+    ink: "#ffffff"
+    extensions: [json, jsonc, json5]
+  python:
+    label: Python
+    mark: program:python
+    tile: "#3776ab"
+    ink: "#ffffff"
+    extensions: [py, pyi]
+  rust:
+    label: Rust
+    mark: program:cargo
+    tile: "#000000"
+    ink: "#ffffff"
+    extensions: [rs]
+  go:
+    label: Go
+    mark: program:go
+    tile: "#00add8"
+    ink: "#ffffff"
+    extensions: [go]
+  swift:
+    label: Swift
+    mark: program:swift
+    tile: "#f05138"
+    ink: "#ffffff"
+    extensions: [swift]
+  bash:
+    label: Shell script
+    mark: simple-icons
+    tile: "#293137"
+    ink: "#ffffff"
+    names: [.zshrc, .zprofile, .zshenv, .bashrc, .bash_profile, .profile]
+    extensions: [sh, zsh, bash, fish]
+  docker:
+    label: Docker
+    mark: program:docker
+    tile: "#2496ed"
+    ink: "#ffffff"
+    names: [dockerfile]
+  ruby:
+    label: Ruby
+    mark: program:ruby
+    tile: "#cc342d"
+    ink: "#ffffff"
+    extensions: [rb]
+  zig:
+    label: Zig
+    mark: program:zig
+    tile: "#f7a41d"
+    ink: "#ffffff"
+    extensions: [zig]
+  java:
+    label: Java
+    mark: program:java
+    tile: "#1c1d21"
+    ink: "#ffffff"
+    extensions: [java]
+  kotlin:
+    label: Kotlin
+    mark: program:kotlin
+    tile: "#7f52ff"
+    ink: "#ffffff"
+    extensions: [kt, kts]
+  dart:
+    label: Dart
+    mark: program:dart
+    tile: "#0175c2"
+    ink: "#ffffff"
+    extensions: [dart]
+  php:
+    label: PHP
+    mark: program:php
+    tile: "#777bb4"
+    ink: "#ffffff"
+    extensions: [php]
+  lua:
+    label: Lua
+    mark: program:lua
+    tile: "#1c1d21"
+    ink: "#ffffff"
+    extensions: [lua]
+  perl:
+    label: Perl
+    mark: program:perl
+    tile: "#0073a1"
+    ink: "#ffffff"
+    extensions: [pl, pm]
+  scala:
+    label: Scala
+    mark: program:scala
+    tile: "#dc322f"
+    ink: "#ffffff"
+    extensions: [scala]
+  julia:
+    label: Julia
+    mark: program:julia
+    tile: "#9558b2"
+    ink: "#ffffff"
+    extensions: [jl]
+  ocaml:
+    label: OCaml
+    mark: program:ocaml
+    tile: "#ec6813"
+    ink: "#ffffff"
+    extensions: [ml, mli]
+  elixir:
+    label: Elixir
+    mark: program:iex
+    tile: "#4b275f"
+    ink: "#ffffff"
+    extensions: [ex, exs]
+  erlang:
+    label: Erlang
+    mark: program:erl
+    tile: "#a90533"
+    ink: "#ffffff"
+    extensions: [erl, hrl]
+  haskell:
+    label: Haskell
+    mark: program:ghci
+    tile: "#5d4f85"
+    ink: "#ffffff"
+    extensions: [hs]
+  r:
+    label: R
+    mark: program:r
+    tile: "#276dc3"
+    ink: "#ffffff"
+    extensions: [r]
+  nix:
+    label: Nix
+    mark: program:nix
+    tile: "#5277c3"
+    ink: "#ffffff"
+    extensions: [nix]
+  astro:
+    label: Astro
+    mark: program:astro
+    tile: "#bc52ee"
+    ink: "#ffffff"
+    extensions: [astro]
+  pull-request-open:
+    label: Pull request
+    mark: octicons
+    tile: "#1f883d"
+    ink: "#ffffff"
+  pull-request-draft:
+    label: Draft pull request
+    mark: octicons
+    tile: "#59636e"
+    ink: "#ffffff"
+  pull-request-merged:
+    label: Merged pull request
+    mark: octicons
+    tile: "#8250df"
+    ink: "#ffffff"
+  pull-request-closed:
+    label: Closed pull request
+    mark: octicons
+    tile: "#cf222e"
+    ink: "#ffffff"
+  github-issue-open:
+    label: GitHub issue
+    mark: octicons
+    tile: "#1f883d"
+    ink: "#ffffff"
+  github-issue-closed:
+    label: Closed GitHub issue
+    mark: octicons
+    tile: "#8250df"
+    ink: "#ffffff"

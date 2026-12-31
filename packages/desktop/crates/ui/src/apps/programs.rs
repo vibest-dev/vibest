@@ -10,29 +10,10 @@ macro_rules! glyph {
     ($file:literal) => {
         Icon::svg(
             concat!("programs/", $file),
-            include_str!(concat!("../../assets/apps/programs/", $file, ".svg")),
+            include_str!(concat!("../../../../../ui/icons/programs/", $file, ".svg")),
         )
     };
 }
-
-/// The commands of the shell's row.
-pub(super) const SHELLS: &[&str] = &[
-    "zsh",
-    "bash",
-    "fish",
-    "sh",
-    "dash",
-    "nu",
-    "pwsh",
-    "powershell",
-    "cmd",
-    "elvish",
-    "xonsh",
-    "tcsh",
-    "csh",
-    "ksh",
-    "ion",
-];
 
 /// Programs that run another one: a tool's own script, or a command given to them.
 const INTERPRETERS: &[&str] = &[
@@ -176,7 +157,7 @@ fn script(word: &str) -> Option<&'static Row> {
     };
     find(stem)
         .filter(|row| !has(INTERPRETERS, row.id))
-        .or_else(|| ROWS.iter().find(ends))
+        .or_else(|| ROWS.iter().copied().find(ends))
 }
 
 /// What a terminal runs, by the command line of its foreground process.
@@ -185,7 +166,7 @@ pub fn program(argv: &[String]) -> &'static Row {
         return row_of("shell");
     };
     let command = name_of(command);
-    if has(SHELLS, command) {
+    if has(crate::things::SHELL.commands, command) {
         // herdr-app starts a command in the person's shell: `zsh -lic '"$@"; exec "$0" -li' zsh <command>`, in fish
         // `command $argv[2..]; exec $argv[1] -li`.
         return match args {

@@ -35,6 +35,7 @@ pub mod stories;
 pub mod style;
 pub mod tab_row;
 pub mod theme;
+pub mod things;
 pub mod tile;
 mod tokens;
 pub mod tree;

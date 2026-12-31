@@ -18,6 +18,7 @@ import { button } from "./controls.ts"
 import { fileGlyph } from "./file-badge.ts"
 import { harnessVisual } from "./harness-visual.ts"
 import { CHROME_ICON, icon, INLINE_ICON } from "./icon-button.ts"
+import type { ActionIcon } from "./icons.ts"
 import { PULL_ICONS } from "./panel-icons.ts"
 import { peekSession } from "./session-ui.ts"
 import { BODY, BODY_LINE, BODY_LINE_PX, META } from "./text-size.ts"
@@ -28,8 +29,18 @@ import { toolTile } from "./tool-tile.ts"
 const LEAD_TILE = 18
 const AGE_MIN = 32
 
+const ISSUE_STATUS_ICONS: Readonly<Record<VibestIssueStatus, ActionIcon>> = {
+  backlog: "status-backlog",
+  todo: "status-todo",
+  in_progress: "status-in-progress",
+  in_review: "status-in-review",
+  blocked: "status-blocked",
+  done: "circle-check",
+  canceled: "circle-x",
+}
+
 export const issueStatusIcon = (t: Theme, status: VibestIssueStatus, size = CHROME_ICON): Element =>
-  svg(icon(`status-${status}`))
+  svg(icon(ISSUE_STATUS_ICONS[status]))
     .size(size)
     .flex_none()
     .text_color(t[issueTone(status)] ?? t.muted)

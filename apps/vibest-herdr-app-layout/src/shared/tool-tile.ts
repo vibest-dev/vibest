@@ -1,31 +1,12 @@
 import { h_flex } from "gpui-base"
 import { type Color, div, type Element, image, svg } from "gpui-kit"
 
+import { THINGS, type ThingTile } from "./icons.ts"
+
 const RADIUS_RATIO = 0.28
 const GLYPH_RATIO = 0.6
 
-const FILLS = new Map<string, Color>([
-  ["claude", "#d97757"],
-  ["codex", "#000000"],
-  ["grok", "#000000"],
-  ["pi", "#000000"],
-  ["opencode", "#000000"],
-  ["antigravity", "#3186ff"],
-  ["gemini", "#4893fc"],
-  ["amp", "#f34e3f"],
-  ["goose", "#000000"],
-  ["kimi", "#1783ff"],
-  ["copilot", "#000000"],
-  ["cursor", "#000000"],
-  ["kiro", "#9046ff"],
-  ["qoder", "#000000"],
-  ["crush", "#ff388b"],
-  ["shell", "#1f1f1f"],
-])
-
-const GLYPHS = new Map<string, Color>([["shell", "#4ade80"]])
-
-const AGENT = "#64748b"
+const THING_TILES = new Map<string, ThingTile>(Object.entries(THINGS))
 
 const toolName = (path: string): string => path.slice(path.lastIndexOf("/") + 1).replace(/\.svg$/, "")
 
@@ -63,13 +44,13 @@ export const toolTile = (path: string, size: number): Element => {
 
   if (!path.endsWith(".svg")) return tile(size, "#ffffff", image(path).size(glyph))
 
-  const name = toolName(path)
+  const thing = THING_TILES.get(toolName(path))
 
   return tile(
     size,
-    FILLS.get(name) ?? AGENT,
+    thing?.tile ?? THINGS.agent.tile,
     svg(path)
       .size(glyph)
-      .text_color(GLYPHS.get(name) ?? "#ffffff"),
+      .text_color(thing?.ink ?? THINGS.agent.ink),
   )
 }

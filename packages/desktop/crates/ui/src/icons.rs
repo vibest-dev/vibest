@@ -1,10 +1,15 @@
-//! The icons of the interface, one for each file in assets/icons. They take the colour they are drawn in.
+//! Generated from packages/ui/icons/icons.yaml; `pnpm --filter @vibest/ui design` writes it again.
+//!
+//! Action and navigation line icons. They take the colour they are drawn in.
 
 use rune::Icon;
 
 macro_rules! icons {
     ($($name:ident $file:literal)+) => {
-        $(pub static $name: Icon = Icon::svg($file, include_str!(concat!("../assets/icons/", $file, ".svg")));)+
+        $(pub static $name: Icon = Icon::svg(
+            $file,
+            include_str!(concat!("../../../../ui/icons/lines/", $file, ".svg")),
+        );)+
     };
 }
 
@@ -24,8 +29,8 @@ icons! {
     ELLIPSIS "ellipsis"
     EXTERNAL_LINK "external-link"
     EYE "eye"
-    FILE_TEXT "file-text"
     FILE "file"
+    FILE_TEXT "file-text"
     FILES "files"
     FILTER "filter"
     FOLDER "folder"
@@ -54,34 +59,33 @@ icons! {
     MINUS "minus"
     MONITOR "monitor"
     OVERVIEW "overview"
-    PANEL_LEFT_SHOWN "panel-left-shown"
     PANEL_LEFT "panel-left"
-    PANEL_RIGHT_SHOWN "panel-right-shown"
+    PANEL_LEFT_SHOWN "panel-left-shown"
     PANEL_RIGHT "panel-right"
-    PIN_OFF "pin-off"
+    PANEL_RIGHT_SHOWN "panel-right-shown"
     PIN "pin"
+    PIN_OFF "pin-off"
     PLUS "plus"
+    PULL_REQUEST "pull-request"
     PULL_REQUEST_CLOSED "pull-request-closed"
     PULL_REQUEST_DRAFT "pull-request-draft"
-    PULL_REQUEST "pull-request"
     REFRESH_CW "refresh-cw"
     SEARCH "search"
     SERVER "server"
     SETTINGS "settings"
     SPLIT_DOWN "split-down"
     SPLIT_RIGHT "split-right"
-    SQUARE_PEN "square-pen"
     SQUARE "square"
+    SQUARE_PEN "square-pen"
     STATUS_BACKLOG "status-backlog"
     STATUS_BLOCKED "status-blocked"
-    STATUS_CANCELED "status-canceled"
-    STATUS_DONE "status-done"
-    STATUS_IN_PROGRESS "status-in_progress"
-    STATUS_IN_REVIEW "status-in_review"
+    STATUS_IN_PROGRESS "status-in-progress"
+    STATUS_IN_REVIEW "status-in-review"
     STATUS_TODO "status-todo"
     TERMINAL "terminal"
     UNFOLD "unfold"
     UNZOOM "unzoom"
+    UPGRADE "upgrade"
     VIEW_BOARD "view-board"
     VIEW_LIST "view-list"
     WARNING "warning"

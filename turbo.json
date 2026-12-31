@@ -59,16 +59,12 @@
     },
     "vibest-herdr-app-layout#build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/desktop/crates/ui/assets/icons/**"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/ui/icons/**"],
       "outputs": ["dist/**"]
     },
     "vibest-herdr-app-layout#test": {
       "dependsOn": ["^typecheck"],
-      "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/DESIGN.md",
-        "$TURBO_ROOT$/packages/desktop/crates/ui/assets/icons/**"
-      ],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/DESIGN.md", "$TURBO_ROOT$/packages/ui/icons/**"],
       "outputs": []
     },
     "dev": {
@@ -117,11 +113,14 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/DESIGN.md",
-        "$TURBO_ROOT$/apps/vibest-mobile/src/type-sizes.ts",
-        "$TURBO_ROOT$/apps/website/src/tokens.css",
-        "$TURBO_ROOT$/apps/vibest-herdr-app-layout/src/themes/*.json",
-        "$TURBO_ROOT$/packages/desktop/crates/ui/src/{look,palette,theme,tokens}.rs",
-        "$TURBO_ROOT$/packages/desktop/crates/ui/assets/themes/*.json"
+        "$TURBO_ROOT$/apps/*/src/**",
+        "$TURBO_ROOT$/apps/vibest-mobile/app/**",
+        "$TURBO_ROOT$/packages/*/src/**/*.{ts,tsx,js,jsx}",
+        "$TURBO_ROOT$/packages/desktop/apps/*/src/**",
+        "$TURBO_ROOT$/packages/desktop/crates/*/src/**",
+        "$TURBO_ROOT$/packages/desktop/features/*/src/**",
+        "$TURBO_ROOT$/packages/desktop/crates/ui/assets/themes/*.json",
+        "!$TURBO_ROOT$/**/{dist,node_modules,.turbo}/**"
       ],
       "outputs": []
     },

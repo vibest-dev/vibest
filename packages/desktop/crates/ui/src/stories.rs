@@ -423,7 +423,10 @@ fn app_icons(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
         group(
             "Harnesses",
             &k,
-            ROWS.iter().map(|app| apps::tile(app, 32.0, None, &k)).collect(),
+            ROWS.iter()
+                .copied()
+                .map(|app| apps::tile(app, 32.0, None, &k))
+                .collect(),
         ),
         group("Programs", &k, vec![col().gap(INLINE_GAP).children(programs)]),
         group(
