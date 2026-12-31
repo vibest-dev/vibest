@@ -232,7 +232,14 @@
     {
       "t": 0.8,
       "type": "tap",
-      "key": "chat-r1/group"
+      "key": "chat-r1/group",
+      "wait_s": 5
+    },
+    {
+      "t": 1.2,
+      "type": "wait",
+      "key": "chat-picture-c41:5/#0",
+      "wait_s": 5
     }
   ],
   "expect": [
