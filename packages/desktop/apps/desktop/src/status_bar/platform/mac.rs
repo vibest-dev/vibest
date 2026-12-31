@@ -108,7 +108,7 @@ impl MacStatusBar {
             DesktopPointerKind::Up(_) => {
                 in_tray_down.store(false, Ordering::Release);
             }
-            DesktopPointerKind::Move => {}
+            _ => {}
         })
         .ok();
     }
