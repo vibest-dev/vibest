@@ -6,6 +6,7 @@ use vibest_state::automations::{ResolvedSession, active_automation_count, automa
 use vibest_state::identity::RowId;
 use vibest_state::issues::PastSession;
 use vibest_state::model::{is_disconnected, millis};
+use vibest_state::watch::List;
 
 use super::Store;
 
@@ -89,7 +90,8 @@ impl Store {
             return false;
         }
         let state = &self.snapshot.state;
-        if is_disconnected(state, environment_id) {
+        let loaded = |list| matches!(state.lists.get(&(environment_id.to_string(), list)), Some(Ok(())));
+        if is_disconnected(state, environment_id) || !loaded(List::Sessions) || !loaded(List::Earlier) {
             return false;
         }
         let key = RowId::session(environment_id, session_id);
