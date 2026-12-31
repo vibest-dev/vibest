@@ -1,5 +1,6 @@
 {
   "fixture": "../state/fixtures/machines.json",
+  "splits": "panel",
   "programs": [
     {
       "words": [

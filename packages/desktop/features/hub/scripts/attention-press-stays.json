@@ -1,0 +1,318 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/session/status 00000000-0000-4000-8000-000000000001": {},
+    "GET /api/project/current": {
+      "directory": "/home/project",
+      "preferences": "/home/project/preferences.md",
+      "notes": "/home/project/notes.md",
+      "memory": "/home/project/memory",
+      "artifacts": "/home/project/artifacts"
+    },
+    "GET /api/attention 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "attentionId": "att_000000000003FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": "iss_000000000004FixtureFixture",
+          "summary": "Add Apple Pay to checkout?",
+          "ui": {
+            "type": "a2ui",
+            "source": ""
+          },
+          "createdAt": 1799999990000,
+          "updatedAt": 1799999990000,
+          "resolvedAt": null
+        },
+        {
+          "attentionId": "att_000000000002FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": null,
+          "summary": "Keep mobile sign-in for 30 days?",
+          "ui": null,
+          "createdAt": 1799999985000,
+          "updatedAt": 1799999985000,
+          "resolvedAt": null
+        },
+        {
+          "attentionId": "att_000000000004FixtureFixture",
+          "projectId": "prj_00000000000bFixtureFixture",
+          "sessionId": "ses_000000000015FixtureFixture",
+          "issueId": null,
+          "summary": "Keep shuffled deck between rounds?",
+          "ui": null,
+          "createdAt": 1799999980000,
+          "updatedAt": 1799999980000,
+          "resolvedAt": null
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/attention/att_000000000003FixtureFixture/ui": {
+      "type": "a2ui",
+      "messages": [
+        {
+          "version": "v1.0",
+          "createSurface": {
+            "surfaceId": "main",
+            "dataModel": {
+              "note": ""
+            },
+            "components": [
+              {
+                "id": "root",
+                "component": "Column",
+                "children": ["text", "note", "row"]
+              },
+              {
+                "id": "text",
+                "component": "Text",
+                "text": "Review [the rollout plan](artifacts/plan.md) and [the checkout screen](artifacts/checkout.svg) before we turn it on."
+              },
+              {
+                "id": "note",
+                "component": "TextField",
+                "label": "Reply",
+                "value": {
+                  "@path": "/note"
+                },
+                "placeholder": "Any adjustment"
+              },
+              {
+                "id": "row",
+                "component": "Row",
+                "children": ["build", "skip"]
+              },
+              {
+                "id": "build-label",
+                "component": "Text",
+                "text": "Build it"
+              },
+              {
+                "id": "build",
+                "component": "Button",
+                "child": "build-label",
+                "variant": "primary",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Build Apple Pay."
+                  }
+                }
+              },
+              {
+                "id": "skip-label",
+                "component": "Text",
+                "text": "Not now"
+              },
+              {
+                "id": "skip",
+                "component": "Button",
+                "child": "skip-label",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Not now."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "programs": [
+    {
+      "words": ["markdown-link", "/home/project/artifacts/plan.md"],
+      "stdout": "1\u0000text\u0000/home/project/artifacts/plan.md"
+    },
+    {
+      "words": ["markdown-link", "/home/project/artifacts/checkout.svg"],
+      "stdout": "1\u0000file\u0000/home/project/artifacts/checkout.svg"
+    },
+    {
+      "words": ["markdown-image", "/home/project/artifacts/checkout.svg"],
+      "stdout": "/home/project/artifacts/checkout.svg\u0000<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 200\" width=\"320\" height=\"200\"><rect width=\"320\" height=\"200\" rx=\"12\" fill=\"#f4f4f5\"/></svg>"
+    },
+    {
+      "words": ["files", "/home/project/artifacts/plan.md"],
+      "stdout": "# Payments rollout plan\n\nApple Pay uses the existing Stripe merchant account.\n"
+    },
+    {
+      "words": ["files", "/home/project/artifacts/checkout.svg"],
+      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 200\" width=\"320\" height=\"200\"><rect width=\"320\" height=\"200\" rx=\"12\" fill=\"#f4f4f5\"/></svg>"
+    }
+  ],
+  "events": [
+    {
+      "t": 0.05,
+      "type": "resize",
+      "dw": -160,
+      "dh": 0,
+      "dur": 0.05
+    },
+    {
+      "t": 0.25,
+      "type": "tap",
+      "key": "attention",
+      "wait_s": 2
+    },
+    {
+      "t": 1.0,
+      "type": "tap",
+      "key": "artifacts/plan.md",
+      "wait_s": 2
+    },
+    {
+      "t": 1.8,
+      "type": "tap",
+      "key": "attention-card-handle",
+      "wait_s": 2
+    },
+    {
+      "t": 2.5,
+      "type": "tap",
+      "key": "attention-card-handle",
+      "wait_s": 2
+    },
+    {
+      "t": 3.2,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 3.8,
+      "type": "tap",
+      "key": "attention-next",
+      "wait_s": 2
+    },
+    {
+      "t": 4.5,
+      "type": "resize",
+      "dw": 400,
+      "dh": 0,
+      "dur": 0.05
+    },
+    {
+      "t": 4.8,
+      "type": "tap",
+      "key": "ask-att_000000000003FixtureFixture",
+      "wait_s": 2
+    },
+    {
+      "t": 5.5,
+      "type": "tap",
+      "key": "artifacts/plan.md",
+      "wait_s": 2
+    },
+    {
+      "t": 6.3,
+      "type": "tap",
+      "key": "attention-card-handle",
+      "wait_s": 2
+    },
+    {
+      "t": 7.0,
+      "type": "tap",
+      "key": "attention-card-handle",
+      "wait_s": 2
+    },
+    {
+      "t": 7.7,
+      "type": "key",
+      "name": "Escape"
+    },
+    {
+      "t": 8.3,
+      "type": "tap",
+      "key": "ask-att_000000000002FixtureFixture",
+      "wait_s": 2
+    }
+  ],
+  "stay": {
+    "keys": [
+      "attention",
+      "automation",
+      "project-h/cards",
+      "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture",
+      "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture",
+      "project-h/focus",
+      "project-h/quiet",
+      "project-h/idle",
+      "settings"
+    ],
+    "pairs": [
+      {
+        "from": 0.8,
+        "to": 1.6,
+        "keys": ["attention-list-toggle", "attention-head", "attention-title"]
+      },
+      {
+        "from": 1.6,
+        "to": 2.3,
+        "keys": ["attention-list-toggle", "attention-head", "attention-title"]
+      },
+      {
+        "from": 2.3,
+        "to": 3.0,
+        "keys": ["attention-list-toggle", "attention-head", "attention-title"]
+      },
+      {
+        "from": 3.6,
+        "to": 4.3,
+        "keys": ["attention-list-toggle", "attention-head", "attention-title"]
+      },
+      {
+        "from": 5.3,
+        "to": 6.1,
+        "keys": [
+          "attention-list",
+          "ask-att_000000000003FixtureFixture",
+          "ask-att_000000000002FixtureFixture",
+          "attention-head",
+          "attention-title"
+        ]
+      },
+      {
+        "from": 6.1,
+        "to": 6.8,
+        "keys": [
+          "attention-list",
+          "ask-att_000000000003FixtureFixture",
+          "ask-att_000000000002FixtureFixture",
+          "attention-head",
+          "attention-title"
+        ]
+      },
+      {
+        "from": 6.8,
+        "to": 7.5,
+        "keys": [
+          "attention-list",
+          "ask-att_000000000003FixtureFixture",
+          "ask-att_000000000002FixtureFixture",
+          "attention-head",
+          "attention-title"
+        ]
+      },
+      {
+        "from": 8.1,
+        "to": 8.8,
+        "keys": [
+          "attention-list",
+          "ask-att_000000000003FixtureFixture",
+          "ask-att_000000000002FixtureFixture",
+          "attention-head",
+          "attention-title"
+        ]
+      }
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .key == \"ask-att_000000000002FixtureFixture\" and .itemSelected)",
+    "any(.elements[]; .key == \"attention-title\" and .text == \"Keep mobile sign-in for 30 days?\")"
+  ]
+}

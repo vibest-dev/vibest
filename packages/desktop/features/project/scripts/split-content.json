@@ -1,5 +1,6 @@
 {
   "fixture": "../state/fixtures/focus.json",
+  "splits": "panel",
   "events": [
     { "t": 0.1, "type": "secondary-click", "key": "tab-agents" },
     { "t": 0.6, "type": "tap", "key": "panel-split-right" },

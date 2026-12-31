@@ -1,5 +1,6 @@
 {
   "fixture": "crates/state/fixtures/split.json",
+  "splits": "terminal",
   "settings": {
     "paneFade": 0.4
   },

@@ -130,6 +130,7 @@ pub(super) fn narrow_qbar(
         .child(
             text(list_label)
                 .font(TEXT_XS_MEDIUM)
+                .font_features([(*b"tnum", 1)])
                 .color(if is_open { p.foreground } else { p.muted_foreground })
                 .group_color(p.foreground),
         )
@@ -205,6 +206,7 @@ pub(super) fn question_head(
 
     let title_el = selectable(
         text(info.title())
+            .key("attention-title")
             .font(TEXT_BASE_SEMIBOLD)
             .color(p.foreground)
             .wrap_anywhere()
