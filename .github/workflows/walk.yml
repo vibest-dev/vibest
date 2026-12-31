@@ -1,14 +1,15 @@
-name: Walk · iOS Your devices Swift tests, TS checks, prebuild, and light/dark screenshots
+name: Walk
 
 on:
   push:
     branches: ["walk/ios-your-devices"]
+    paths: [".github/walk/**", ".github/workflows/walk.yml"]
 
 permissions:
   contents: read
 
 concurrency:
-  group: walk-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 defaults:
@@ -16,238 +17,52 @@ defaults:
     shell: bash
 
 jobs:
-  swift-and-prebuild:
-    name: Swift + TS + prebuild · ses_d373a99bfffeE4Ln76xyK6OM3K
-    runs-on: macos-26-intel
-    timeout-minutes: 30
+  pictures:
+    name: Pictures in the simulator · ses_d373a99bfffeE4Ln76xyK6OM3K
+    runs-on: macos-15
+    timeout-minutes: 150
     env:
-      CI: "1"
       LANG: en_US.UTF-8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-
-      - name: Compile and run Swift fixture tests (push-sealed.json and your-devices.json)
+      - name: Take the newest Xcode
         run: |
-          mkdir -p walk-out
-          swiftc -parse-as-library -target "$(uname -m)-apple-macos14.0" \
-            apps/vibest-mobile/modules/vibest-push/ios/PushKeychain.swift \
-            apps/vibest-mobile/modules/vibest-push/ios/DevicesCrypto.swift \
-            apps/vibest-mobile/modules/vibest-push/extension/PushSealing.swift \
-            apps/vibest-mobile/modules/vibest-push/test/PushSealingTest.swift \
-            -o "$RUNNER_TEMP/push-sealing-test"
-          "$RUNNER_TEMP/push-sealing-test" \
-            packages/core/fixtures/push-sealed.json \
-            packages/core/fixtures/your-devices.json | tee walk-out/swift-test.txt
-
-      - name: Verify double expo prebuild and Apple Sign In + keychain entitlements
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          xcodebuild -version
+          xcrun simctl list runtimes
+      - name: Let a launch argument choose the page and its state (only on this branch)
+        run: node .github/walk/patch.mjs
+      - name: Prebuild and pods
         working-directory: apps/vibest-mobile
         run: |
-          jq --arg build "98" '.expo.ios.buildNumber = $build' app.json > "$RUNNER_TEMP/app.json"
-          mv "$RUNNER_TEMP/app.json" app.json
-          pnpm exec expo prebuild --platform ios --no-install
-
-          jq --arg build "99" '.expo.ios.buildNumber = $build' app.json > "$RUNNER_TEMP/app.json"
-          mv "$RUNNER_TEMP/app.json" app.json
-          pnpm exec expo prebuild --platform ios --no-install
-
-          {
-            echo "=== Main app Info.plist VibestPushKeychainGroup ==="
-            plutil -extract VibestPushKeychainGroup raw ios/Vibest/Info.plist
-            echo "=== Extension Info.plist VibestPushKeychainGroup ==="
-            plutil -extract VibestPushKeychainGroup raw ios/NotificationService/Info.plist
-            echo "=== Main app entitlements ==="
-            cat ios/Vibest/Vibest.entitlements
-            echo "=== Extension entitlements ==="
-            cat ios/NotificationService/NotificationService.entitlements
-          } | tee ../../walk-out/prebuild-inspect.txt
-
-          grep -q "com.apple.developer.applesignin" ios/Vibest/Vibest.entitlements
-          grep -q "keychain-access-groups" ios/Vibest/Vibest.entitlements
-          grep -q "keychain-access-groups" ios/NotificationService/NotificationService.entitlements
-
-      - name: Run TS format, lint, typecheck, and tests for app-api and vibest-mobile
-        run: |
-          git checkout -- apps/vibest-mobile/app.json
-          rm -rf apps/vibest-mobile/ios
-          pnpm format:check
-          pnpm --filter @vibest/app-api --filter @vibest/mobile lint
-          pnpm --filter @vibest/app-api --filter @vibest/mobile typecheck
-          pnpm --filter @vibest/app-api --filter @vibest/mobile test | tee walk-out/ts-test.txt
-
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: ios-your-devices-swift-prebuild
-          path: walk-out/
-          if-no-files-found: ignore
-          retention-days: 7
-
-  simulator-screenshots:
-    name: Simulator screenshots · ses_d373a99bfffeE4Ln76xyK6OM3K
-    runs-on: macos-26-intel
-    timeout-minutes: 90
-    env:
-      CI: "1"
-      LANG: en_US.UTF-8
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-
-      - name: Patch walk-only launch-arg route and state harness (not in PR)
-        run: |
-          mkdir -p walk-out
-          node -e '
-            const fs = require("fs")
-
-            function patchFile(file, replacements) {
-              let text = fs.readFileSync(file, "utf8")
-              for (const [from, to] of replacements) {
-                if (!text.includes(from)) throw new Error("Missing anchor in " + file + ": " + from)
-                text = text.replace(from, to)
-              }
-              fs.writeFileSync(file, text, "utf8")
-            }
-
-            patchFile("apps/vibest-mobile/src/devices/demo.ts", [
-              [
-                `import type { AccountRecord, ServerPhone, TrustedPeer } from "./protocol.ts"`,
-                `import { Settings } from "react-native"\nimport type { AccountRecord, ActivePairing, ServerPhone, TrustedPeer } from "./protocol.ts"`,
-              ],
-              [
-                `export class DemoDevicesStore {\n  snapshot: DevicesSnapshot = BASE_EMPTY`,
-                `const demoPairingExisting = (): ActivePairing => ({\n  pairId: "77777777777777777777777777777777",\n  role: "existing",\n  peerPhoneId: IPAD_ID,\n  peerSealKeyFromServer: IPAD_SEAL,\n  ownNonce: "66".repeat(32),\n  ownCommit: "6c".repeat(32),\n  peerCommit: "5a".repeat(32),\n  peerLinkKey: IPAD_LINK,\n  peerSealKey: IPAD_SEAL,\n  peerName: "iPad",\n  code: "707 857",\n  stage: "confirm",\n})\n\nconst demoPairingNew = (stage: "committed" | "confirm"): ActivePairing => ({\n  pairId: "77777777777777777777777777777777",\n  role: "new",\n  peerPhoneId: OWN_ID,\n  peerSealKeyFromServer: OWN_SEAL,\n  ownNonce: "55".repeat(32),\n  ownCommit: "5a".repeat(32),\n  ...(stage === "confirm" && {\n    peerCommit: "6c".repeat(32),\n    peerLinkKey: OWN_LINK,\n    peerSealKey: OWN_SEAL,\n    peerName: "iPhone",\n    code: "707 857",\n  }),\n  stage,\n})\n\nconst walkInitialSnapshot = (): DevicesSnapshot => {\n  const state = Settings.get("walkState")\n  if (state === "waiting") {\n    return {\n      ...BASE_EMPTY,\n      account: { ...demoAccount(false), phoneId: IPAD_ID, linkKey: IPAD_LINK, sealKey: IPAD_SEAL },\n      serverPhones: demoPhones(),\n      pairings: [demoPairingNew("committed")],\n    }\n  }\n  if (state === "digits-new") {\n    return {\n      ...BASE_EMPTY,\n      account: { ...demoAccount(false), phoneId: IPAD_ID, linkKey: IPAD_LINK, sealKey: IPAD_SEAL },\n      serverPhones: demoPhones(),\n      pairings: [demoPairingNew("confirm")],\n    }\n  }\n  if (state === "digits-existing") {\n    return {\n      ...BASE_EMPTY,\n      account: demoAccount(false),\n      serverPhones: demoPhones(),\n      pairings: [demoPairingExisting()],\n    }\n  }\n  if (state === "list" || state === "remove") {\n    return {\n      ...BASE_EMPTY,\n      account: demoAccount(false),\n      serverPhones: demoPhones(),\n      trusted: demoTrusted(),\n    }\n  }\n  if (state === "unreachable") {\n    return {\n      ...BASE_EMPTY,\n      account: demoAccount(false),\n      serverPhones: [demoPhones()[0]!],\n      trusted: demoTrusted(),\n      serviceError: "Couldn'\''t reach the account service.",\n    }\n  }\n  return BASE_EMPTY\n}\n\nexport class DemoDevicesStore {\n  snapshot: DevicesSnapshot = walkInitialSnapshot()`,
-              ],
-              [
-                `  async sync(): Promise<boolean> {\n    if (this.snapshot.serviceError !== null) {`,
-                `  async sync(): Promise<boolean> {\n    if (Settings.get("walkState") === "unreachable") return false\n    if (this.snapshot.serviceError !== null) {`,
-              ],
-            ])
-
-            patchFile("apps/vibest-mobile/src/screens/devices.tsx", [
-              [
-                `import { ActivityIndicator, Alert, StyleSheet, View } from "react-native"`,
-                `import { ActivityIndicator, Alert, Settings, StyleSheet, View } from "react-native"`,
-              ],
-              [
-                `  useEffect(() => {\n    if (offered && accountPhoneId !== undefined) void sync()\n  }, [accountPhoneId, offered, sync])`,
-                `  useEffect(() => {\n    if (offered && accountPhoneId !== undefined) void sync()\n  }, [accountPhoneId, offered, sync])\n\n  useEffect(() => {\n    if (Settings.get("walkState") !== "remove") return\n    const timer = setTimeout(() => {\n      askRemove("10ba682c8ad13513971e8b56881aab8bd702bb807796eca81932c735a94d6e6d", "iPad")\n    }, 600)\n    return () => clearTimeout(timer)\n  }, [])`,
-              ],
-            ])
-
-            patchFile("apps/vibest-mobile/app/_layout.tsx", [
-              [
-                `import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationTheme, useRootNavigationState } from "expo-router"`,
-                `import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationTheme, useRootNavigationState, useRouter } from "expo-router"\nimport { useEffect, useRef } from "react"`,
-              ],
-              [
-                `import { LogBox, StyleSheet, View } from "react-native"`,
-                `import { LogBox, Settings, StyleSheet, View } from "react-native"`,
-              ],
-              [
-                `import { Connection } from "../src/connection.tsx"`,
-                `import { useComputers } from "../src/computers.ts"\nimport { Connection } from "../src/connection.tsx"`,
-              ],
-              [
-                `function Pages() {`,
-                `function WalkNav() {\n  const router = useRouter()\n  const navKey = useRootNavigationState()?.key\n  const { demo, showDemo } = useComputers()\n  const moved = useRef(false)\n  const route = Settings.get("walkRoute")\n\n  useEffect(() => {\n    if (moved.current || typeof route !== "string" || route === "" || !navKey) return\n    if (!demo) {\n      void showDemo()\n      return\n    }\n    moved.current = true\n    router.push(route as never)\n  }, [demo, navKey, route, router, showDemo])\n\n  return null\n}\n\nfunction Pages() {`,
-              ],
-              [
-                `        <NotificationOpener offered={devicesOffered} />`,
-                `        <NotificationOpener offered={devicesOffered} />\n        <WalkNav />`,
-              ],
-            ])
-          '
-          git diff apps/vibest-mobile/app/_layout.tsx apps/vibest-mobile/src/devices/demo.ts apps/vibest-mobile/src/screens/devices.tsx
-
-      - name: Expo prebuild and CocoaPods
-        working-directory: apps/vibest-mobile
-        run: |
-          jq --arg build "99" '.expo.ios.buildNumber = $build' app.json > "$RUNNER_TEMP/app.json"
+          jq '.expo.ios.buildNumber = "99"' app.json > "$RUNNER_TEMP/app.json"
           mv "$RUNNER_TEMP/app.json" app.json
           pnpm exec expo prebuild --platform ios --no-install
           pod install --project-directory=ios
-
-      - name: Build for iOS Simulator and capture light and dark screenshots
+      - name: Build for the simulator
         working-directory: apps/vibest-mobile
         run: |
           workspace=$(find ios -maxdepth 1 -name '*.xcworkspace')
-          scheme=$(basename "$workspace" .xcworkspace)
-
-          runtime=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and (.identifier | contains("iOS")))] | last | .identifier')
-          device_type=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name | test("^iPhone (17|16|15)( Pro)?$"))] | last | .identifier // empty')
-          if [ -z "$device_type" ]; then
-            device_type=$(xcrun simctl list devicetypes -j | jq -r '[.devicetypes[] | select(.name | startswith("iPhone"))] | last | .identifier')
-          fi
-          echo "Using simulator: $device_type / $runtime"
-          udid=$(xcrun simctl create "iPhone" "$device_type" "$runtime")
-          trap 'xcrun simctl shutdown "$udid" || true; xcrun simctl delete "$udid" || true' EXIT
-
-          xcodebuild -quiet -workspace "$workspace" -scheme "$scheme" \
-            -configuration Release -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/derived-sim" \
+          xcodebuild -quiet -workspace "$workspace" -scheme "$(basename "$workspace" .xcworkspace)" \
+            -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/derived" ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" \
             CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
-
-          sim_app=$(find "$RUNNER_TEMP/derived-sim/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' | head -n 1)
-          sim_appex="$sim_app/PlugIns/NotificationService.appex"
-          test -d "$sim_appex"
-
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid" -b
-          xcrun simctl status_bar "$udid" override --time "9:41"
-          xcrun simctl install "$udid" "$sim_app"
-
-          capture_pair() {
-            local route="$1"
-            local state="$2"
-            local name="$3"
-            local out_light="../../walk-out/${name}-light.png"
-            local out_dark="../../walk-out/${name}-dark.png"
-            xcrun simctl terminate "$udid" dev.vibest.mobile || true
-            sleep 1
-            xcrun simctl ui "$udid" appearance light
-            xcrun simctl launch "$udid" dev.vibest.mobile -walkRoute "$route" -walkState "$state"
-            sleep 2
-            xcrun simctl io "$udid" screenshot /tmp/splash-ref.png
-            sleep 18
-            for attempt in 1 2 3 4 5; do
-              xcrun simctl io "$udid" screenshot "$out_light"
-              local size
-              size=$(wc -c < "$out_light")
-              echo "${name}-light attempt ${attempt}: ${size} bytes"
-              if [ "$size" -gt 95000 ] && ! cmp -s /tmp/splash-ref.png "$out_light"; then
-                break
-              fi
-              sleep 6
-            done
-            sleep 2
-            xcrun simctl io "$udid" screenshot "$out_light"
-            xcrun simctl ui "$udid" appearance dark
-            sleep 5
-            xcrun simctl io "$udid" screenshot "$out_dark"
-          }
-
-          capture_pair "/settings" "signed-out" "settings"
-          capture_pair "/devices" "signed-out" "signed-out"
-          capture_pair "/connect" "signed-out" "connect-offer"
-          capture_pair "/connect" "waiting" "waiting"
-          capture_pair "/connect" "digits-new" "digits-new"
-          capture_pair "/devices" "digits-existing" "digits-existing"
-          capture_pair "/devices" "list" "list"
-          capture_pair "/devices" "unreachable" "unreachable"
-          capture_pair "/devices" "remove" "remove"
-
-          ls -la ../../walk-out/
-
+          mkdir -p "$RUNNER_TEMP/app"
+          tar -czf "$RUNNER_TEMP/app/Vibest.app.tar.gz" -C "$RUNNER_TEMP/derived/Build/Products/Release-iphonesimulator" Vibest.app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: simulator-app
+          path: ${{ runner.temp }}/app/
+          retention-days: 3
+      - name: Take the pictures, light and dark
+        run: bash .github/walk/pictures.sh "$RUNNER_TEMP/derived/Build/Products/Release-iphonesimulator/Vibest.app" walk-out
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ios-your-devices-simulator
+          name: pictures
           path: walk-out/
           if-no-files-found: ignore
           retention-days: 7

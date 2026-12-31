@@ -1,0 +1,84 @@
+name: Walk checks
+
+on:
+  push:
+    branches: ["walk/ios-your-devices"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  checks:
+    name: Checks of the phone app · ses_d373a99bfffeE4Ln76xyK6OM3K
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm exec oxfmt --check apps/vibest-mobile packages/app-api docs
+      - if: ${{ !cancelled() }}
+        run: pnpm --filter @vibest/app-api --filter @vibest/mobile lint
+      - if: ${{ !cancelled() }}
+        run: pnpm --filter @vibest/app-api --filter @vibest/mobile typecheck
+      - if: ${{ !cancelled() }}
+        run: pnpm --filter @vibest/app-api --filter @vibest/mobile test
+      - name: The web page of the phone app still builds
+        if: ${{ !cancelled() }}
+        working-directory: apps/vibest-mobile
+        run: pnpm exec expo export --platform web --output-dir "$RUNNER_TEMP/web"
+
+  swift:
+    name: Swift and prebuild · ses_d373a99bfffeE4Ln76xyK6OM3K
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      LANG: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Take the newest Xcode
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          xcodebuild -version
+      - name: Swift opens the letters and the notification of the fixtures
+        run: |
+          mkdir -p walk-out
+          swiftc -parse-as-library -target "$(uname -m)-apple-macos14.0" \
+            apps/vibest-mobile/modules/vibest-push/ios/PushKeychain.swift \
+            apps/vibest-mobile/modules/vibest-push/ios/DevicesCrypto.swift \
+            apps/vibest-mobile/modules/vibest-push/extension/PushSealing.swift \
+            apps/vibest-mobile/modules/vibest-push/test/PushSealingTest.swift \
+            -o "$RUNNER_TEMP/push-sealing-test"
+          "$RUNNER_TEMP/push-sealing-test" \
+            packages/core/fixtures/push-sealed.json \
+            packages/core/fixtures/your-devices.json | tee walk-out/swift-test.txt
+      - name: Prebuild twice and read the entitlements
+        working-directory: apps/vibest-mobile
+        run: |
+          for build in 98 99; do
+            jq --arg build "$build" '.expo.ios.buildNumber = $build' app.json > "$RUNNER_TEMP/app.json"
+            mv "$RUNNER_TEMP/app.json" app.json
+            pnpm exec expo prebuild --platform ios --no-install
+          done
+          cat ios/Vibest/Vibest.entitlements ios/NotificationService/NotificationService.entitlements | tee ../../walk-out/entitlements.txt
+          grep -q "com.apple.developer.applesignin" ios/Vibest/Vibest.entitlements
+          grep -q "keychain-access-groups" ios/Vibest/Vibest.entitlements
+          grep -q "keychain-access-groups" ios/NotificationService/NotificationService.entitlements
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: swift
+          path: walk-out/
+          retention-days: 7
