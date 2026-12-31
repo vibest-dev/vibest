@@ -1,7 +1,7 @@
 //! The messages that the agent has not taken yet, the next one on top. The person's last three stay as rows over the
 //! field, to take back or send at once; older ones and those of others open as a floating list from the pill above them.
 
-use rune::text::{RichLayoutOptions, measure, measure_with};
+use rune::text::{RichLayoutOptions, measure_with};
 use rune::{Cx, El, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{Kit, KitCx as _, Placement, Popover};
 use vibest_api::types::{SessionInboxItem, SessionInboxItemDelivery};
@@ -11,8 +11,8 @@ use vibest_state::attention::one_line;
 use vibest_state::identity::{Field, RowId};
 use vibest_ui::parts::pill;
 use vibest_ui::style::{
-    BORDER_LINE, BUTTON_SM_PADDING, BUTTON_SM_TYPOGRAPHY, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT,
-    MENU_POPUP_ROUNDED, SPACING_1, SPACING_2, SPACING_3, TEXT_SM, TEXT_XS,
+    INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, MENU_POPUP_ROUNDED, SPACING_1, SPACING_2, SPACING_3, TEXT_SM,
+    TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 
@@ -24,8 +24,6 @@ use crate::turns::Sender;
 
 /// With less room than this for the words of a message, what can be done with it goes below them.
 const WORDS_MIN: f32 = 96.0;
-/// The most of a row that is for whose message it is.
-const FROM_MAX: f32 = 0.4;
 /// So many of the person's own have a row over the field, the last ones. The rest is with those of others.
 const OWN: usize = 3;
 /// So many of those of others are in sight where they are open.
@@ -157,34 +155,14 @@ fn list_height(cx: &Cx<App>, scope: &str, others: &[&SessionInboxItem], width: f
     (measured.ceil() + gaps + pad).min(cap)
 }
 
-fn action_width(message: &SessionInboxItem) -> f32 {
-    if message.failed.is_some() || message.id < 0 || message.delivery != SessionInboxItemDelivery::Queue {
-        return 0.0;
-    }
-    measure("Send now", &[], BUTTON_SM_TYPOGRAPHY, None).0 + 2.0 * (BUTTON_SM_PADDING + BORDER_LINE) + INLINE_GAP
-}
-
 /// Height of one waiting row drawn at `inner` width before layout has measured it.
 fn row_height(message: &SessionInboxItem, inner: f32) -> f32 {
     let wrap = RichLayoutOptions::new().wrap_anywhere();
     let line = match Sender::from(&message.sender) {
         Sender::Person => LIST_ROW_HEIGHT,
-        Sender::Session { title, .. } | Sender::System(title) => {
-            let from_w = measure(&title, &[], TEXT_SM, None).0.min(inner * FROM_MAX);
-            let act_w = action_width(message);
-            let fits_beside = act_w == 0.0 || inner >= from_w + INLINE_GAP + WORDS_MIN + act_w;
-            let words_w = if fits_beside {
-                (inner - from_w - INLINE_GAP - act_w).max(1.0)
-            } else {
-                (inner - from_w - INLINE_GAP).max(1.0)
-            };
-            let words_h = measure_with(&summary(message), &[], TEXT_SM, Some(words_w), wrap).1;
-            let main = (words_h + 2.0 * SPACING_1).max(LIST_ROW_HEIGHT);
-            if fits_beside {
-                main
-            } else {
-                main + INLINE_GAP + LIST_ROW_HEIGHT
-            }
+        Sender::Session { .. } | Sender::System(_) => {
+            let words_h = measure_with(&summary(message), &[], TEXT_SM, Some(inner), wrap).1;
+            LIST_ROW_HEIGHT + words_h + SPACING_1
         }
     };
     let why = message.failed.as_ref().map_or(0.0, |why| {
@@ -312,25 +290,31 @@ fn message(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit
         Sender::Person => {
             let words = words.truncate().grow(1.0).flex_basis(WORDS_MIN).min_w(0.0);
             side_by_side([words].into_iter().chain(own(pane, message, is_delivered, k, p)))
+                .w_full()
+                .min_h(LIST_ROW_HEIGHT)
+                .gap(INLINE_GAP)
         }
         Sender::Session { title, .. } | Sender::System(title) => {
-            let from = single_line(&title).font(TEXT_SM).color(p.foreground).py(SPACING_1);
-            let words = words
-                .wrap_anywhere()
-                .py(SPACING_1)
+            let from = single_line(&title)
+                .font(TEXT_SM)
+                .color(p.foreground)
                 .grow(1.0)
                 .shrink()
-                .flex_basis(WORDS_MIN)
                 .min_w(0.0);
-            row()
-                .flex_wrap()
-                .items_start()
-                .child(from.max_w_frac(FROM_MAX))
-                .child(words)
-                .children(other(pane, message, is_delivered, k))
+            let head = row()
+                .w_full()
+                .min_h(LIST_ROW_HEIGHT)
+                .center_y()
+                .gap(INLINE_GAP)
+                .child(from)
+                .children(other(pane, message, is_delivered, k));
+            col()
+                .w_full()
+                .pb(SPACING_1)
+                .child(head)
+                .child(words.wrap_anywhere().w_full())
         }
     };
-    let line = line.w_full().min_h(LIST_ROW_HEIGHT).gap(INLINE_GAP);
     let why = message.failed.as_ref().map(|why| {
         let why = text(format!("Not delivered: {why}"))
             .font(TEXT_XS)
@@ -457,8 +441,7 @@ mod tests {
     #[test]
     fn wrapped_rows_are_measured_at_the_lists_inner_width() {
         const GEIST: &[u8] = include_bytes!("../../../apps/desktop/assets/fonts/Geist-Regular.ttf");
-        const GEIST_MEDIUM: &[u8] = include_bytes!("../../../apps/desktop/assets/fonts/Geist-Medium.ttf");
-        let _fonts = rune::text::with_fonts(&[GEIST, GEIST_MEDIUM], (vibest_ui::look::SANS, vibest_ui::look::MONO));
+        let _fonts = rune::text::with_fonts(&[GEIST], (vibest_ui::look::SANS, vibest_ui::look::MONO));
         let item = |id: i64, sender, words: &str| -> SessionInboxItem {
             let value = json!({ "id": id, "type": "user", "payload": { "text": words, "files": [] },
                 "delivery": "queue", "sender": sender, "time": { "created": 1 } });
@@ -502,17 +485,13 @@ mod tests {
             ),
         ];
         let heights: Vec<f32> = rows.iter().map(|each| row_height(each, inner)).collect();
-        for height in &heights[..4] {
-            assert!(*height > LIST_ROW_HEIGHT);
-            assert!(((height - 2.0 * SPACING_1) % TEXT_SM.line_height).abs() < 0.01);
+        let one_line = LIST_ROW_HEIGHT + TEXT_SM.line_height + SPACING_1;
+        for height in &heights {
+            assert!(((height - LIST_ROW_HEIGHT - SPACING_1) % TEXT_SM.line_height).abs() < 0.01);
         }
+        assert!(heights[0] > one_line);
         assert!(heights[0] > heights[1]);
-        assert_eq!(heights[4], LIST_ROW_HEIGHT);
-        assert!(row_height(&rows[4], 160.0) > LIST_ROW_HEIGHT);
-
-        let borderline = "Finished checking all five pressings in the main bin A.";
-        let with_button = item(26, from("Peer"), borderline);
-        let without_button = item(-1, from("Peer"), borderline);
-        assert!(row_height(&with_button, inner) > row_height(&without_button, inner));
+        assert_eq!(heights[4], one_line);
+        assert!(row_height(&rows[4], 160.0) > one_line);
     }
 }
