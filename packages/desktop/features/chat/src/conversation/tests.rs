@@ -4,6 +4,10 @@ use vibest_state::chat::Which;
 use super::*;
 use crate::turns::File;
 
+fn keys(page: &Page) -> Vec<&str> {
+    page.rows.iter().map(|row| row.key.as_str()).collect()
+}
+
 #[test]
 fn a_line_that_was_being_written_stays_the_same_when_the_conversation_has_it() {
     let take = |chat: &mut Chat, parts: Value| {
@@ -25,7 +29,6 @@ fn a_line_that_was_being_written_stays_the_same_when_the_conversation_has_it() {
         })
     };
     let (mut chat, mut page) = (Chat::default(), Page::default());
-    let keys = |page: &Page| page.rows.iter().map(|row| row.key.clone()).collect::<Vec<_>>();
     take(&mut chat, json!([{ "type": "text", "text": "I look." }]));
     page.lay(&chat, &live("The")[..1], works(), None);
     assert_eq!(keys(&page), ["a/0", NOW], "thinking has no line of its own");
@@ -179,7 +182,6 @@ fn a_line_being_written_with_a_leading_empty_line_stays_once_and_keeps_its_key()
         })
     };
     let (mut chat, mut page) = (Chat::default(), Page::default());
-    let keys = |page: &Page| page.rows.iter().map(|row| row.key.as_str()).collect::<Vec<_>>();
     take(&mut chat, json!([{ "type": "text", "text": "I look." }]));
     page.lay(&chat, &writing, works(), None);
     assert_eq!(keys(&page), ["a/0", "live-2", NOW]);
@@ -245,7 +247,6 @@ fn ending_a_running_turn_while_scrolled_up_keeps_folded_folded_and_opened_open()
         let page = json!({ "data": messages, "cursor": { "previous": null, "next": null } });
         chat.take(&Which::Newest, serde_json::from_value(page).unwrap());
     };
-    let keys = |page: &Page| page.rows.iter().map(|row| row.key.as_str()).collect::<Vec<_>>();
     let works = Some(Doing::Works {
         since: Some(1_000),
         at: Work::Any,
@@ -262,10 +263,7 @@ fn ending_a_running_turn_while_scrolled_up_keeps_folded_folded_and_opened_open()
     load(&mut chat, vec![user.clone(), running_msg.clone()]);
     folded_page.lay(&chat, &[], works.clone(), None);
     assert_eq!(keys(&folded_page), ["u1", "s1/group", NOW]);
-    assert_eq!(
-        folded_page.running_groups.get("s4").map(String::as_str),
-        Some("s1/group")
-    );
+    assert_eq!(folded_page.running_groups["s4"], "s1/group");
 
     load(&mut chat, vec![user.clone(), done_msg.clone(), idle.clone()]);
     folded_page.lay(&chat, &[], None, None);

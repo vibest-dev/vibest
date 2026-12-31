@@ -437,13 +437,8 @@ pub fn open_all(app: &mut App, pane: &RowId, key: &str, groups: &[String], tx: &
 pub fn show_step(app: &mut App, pane: &RowId, step: &str, folded: Option<&str>, tx: &mut Tx) {
     let page = page_of(app, pane);
     let group = page.running_groups.get(step).cloned();
-    page.open.extend(
-        [step]
-            .into_iter()
-            .chain(folded)
-            .chain(group.as_deref())
-            .map(String::from),
-    );
+    page.open
+        .extend([step].into_iter().chain(folded).map(String::from).chain(group));
     page.laid = None;
     follow(app, pane);
     tx.release_stick_bottom(list_key(pane));
