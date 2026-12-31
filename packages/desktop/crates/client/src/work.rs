@@ -43,7 +43,7 @@ impl Work {
         let _enter = self.runtime.enter();
         let deadline = tokio::time::Instant::now() + delay;
         let sleep = tokio::time::sleep_until(deadline);
-        self.start(async move { sleep.await })
+        self.start(sleep)
     }
 
     /// Starts work that yields items over time and wakes the window on each one. Dropped, it stops.
