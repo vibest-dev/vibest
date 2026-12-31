@@ -13,7 +13,7 @@ use vibest_client::live::now;
 use vibest_client::prose_files::scope_session;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
-use vibest_state::chat::Doing;
+use vibest_state::chat::{Doing, Work};
 use vibest_state::model::relative_time;
 use vibest_ui::apps::{harness_label, row_of, tile};
 use vibest_ui::changed::line_counts;
@@ -83,15 +83,17 @@ impl Drawing<'_> {
         self.page.open.contains(key)
     }
 
-    /// A line of the page; whether it is the last one of an agent that works.
-    pub fn line(&self, line: &Row, is_last: bool) -> El {
+    /// A line of the page.
+    pub fn line(&self, line: &Row) -> El {
         let (p, key) = (self.p, line.key.as_str());
         let drawn = match &line.line {
-            Line::Item(item) => self.item(key, item, is_last),
+            Line::Item(item) => self.item(key, item),
             Line::Writes(text, epoch) => self.words(key, key, text, Some(*epoch)),
-            Line::Thinks => self.thought(key, is_last),
-            Line::Group { title, is_running } => self.fold(key, &icons::SEARCH, title, *is_running),
-            Line::Worked(title) => self.fold(key, &icons::LAYERS, title, false),
+            Line::Group { title, is_looks } => {
+                let glyph = if *is_looks { &icons::SEARCH } else { &icons::LAYERS };
+                self.fold(key, glyph, title)
+            }
+            Line::Worked(title) => self.fold(key, &icons::LAYERS, title),
             Line::Pictures { fold, groups, files } => self.small_pictures(fold, groups, files),
             Line::Failed(id, why) => {
                 let recovery = self.app[&STORE].session_at(self.pane).and_then(|session| {
@@ -113,7 +115,7 @@ impl Drawing<'_> {
                     .child(readable(failed.child(why).children(recovery)))
             }
             Line::Ended { took, result, answer } => self.ended(key, took.as_deref(), result, answer.as_ref()),
-            Line::Now(now) => self.now(*now),
+            Line::Now(now) => self.now(now),
         };
         match line.is_inside {
             true => col().w_full().pl(INSIDE).child(drawn),
@@ -121,7 +123,7 @@ impl Drawing<'_> {
         }
     }
 
-    fn item(&self, key: &str, item: &Item, is_last: bool) -> El {
+    fn item(&self, key: &str, item: &Item) -> El {
         let p = self.p;
         match item {
             Item::Message(message) => match &message.from {
@@ -134,7 +136,7 @@ impl Drawing<'_> {
                 Sender::System(name) => self.system_message(key, message, name),
             },
             Item::Text { id, text } => self.words(key, id, text, None).hover_group_shared(self.over(id)),
-            Item::Reasoning { .. } => self.thought(key, is_last),
+            Item::Reasoning { .. } => self.thought(key),
             Item::Files { files, .. } => {
                 let page = col().w_full().px(CONTROL_INSET_X).py(INLINE_GAP);
                 page.children(self.files(files))
@@ -177,26 +179,25 @@ impl Drawing<'_> {
         format!("chat-over-{}-{answer}", self.pane)
     }
 
-    /// That the agent thought, or still does.
-    fn thought(&self, key: &str, is_running: bool) -> El {
-        let words = if is_running { "Thinking…" } else { "Thought" };
+    /// That the agent thought, in an opened turn that is over.
+    fn thought(&self, key: &str) -> El {
         self.strip(Strip {
             key,
             glyph: &icons::LIGHTBULB,
-            is_running,
-            name: words.into(),
-            words: text(words).font(TEXT_SM).color(self.p.muted_foreground),
+            is_running: false,
+            name: "Thought".into(),
+            words: text("Thought").font(TEXT_SM).color(self.p.muted_foreground),
             end: None,
             opens: false,
         })
     }
 
     /// The line that others fold into.
-    fn fold(&self, key: &str, glyph: &'static Icon, title: &str, is_running: bool) -> El {
+    fn fold(&self, key: &str, glyph: &'static Icon, title: &str) -> El {
         self.strip(Strip {
             key,
             glyph,
-            is_running,
+            is_running: false,
             name: title.into(),
             words: text(title).font(TEXT_SM).color(self.p.muted_foreground).truncate(),
             end: None,
@@ -523,34 +524,53 @@ impl Drawing<'_> {
 
     /// What the agent does now. Where only its terminal can answer, a button leads there; while a draft replaces the
     /// field's Stop button with Send, Stop stays here.
-    fn now(&self, does: Doing) -> El {
+    fn now(&self, does: &Doing) -> El {
         let p = self.p;
         let session = self.app[&STORE].session_at(self.pane);
         let agent = session.map_or("", |session| session.session.harness.as_str());
         let words = does.words(harness_label(agent), now());
-        let (mark, tone) = match does {
-            Doing::Works { .. } => (working_mark(p), p.muted_foreground),
-            Doing::Asks | Doing::WaitsInTerminal => (icon(&icons::LOCK, SIZE_ICON).color(p.warning), p.blocked),
-        };
         let pane = Field::Message { row: self.pane.clone() };
         let has_draft = self.app[&DRAFTS]
             .by_pane
             .get(&pane)
             .is_some_and(|draft| !draft.is_empty());
-        let action = match does {
-            Doing::Works { .. } if has_draft => Some(stop(self.pane, self.k)),
-            Doing::WaitsInTerminal => Some(to_terminal(self.pane, self.k)),
-            _ => None,
-        };
-        let words = text(words).font(TEXT_SM).color(tone).wrap().shrink().min_w(0.0);
-        let says = row().gap(INLINE_GAP).center_y();
-        let says = says.child(row().w(SIZE_ICON).center().child(mark)).child(words);
-        side_by_side([says].into_iter().chain(action))
-            .key(format!("chat-now-{}", self.pane))
-            .w_full()
-            .min_h(LIST_ROW_HEIGHT)
-            .px(CONTROL_INSET_X)
-            .gap(INLINE_GAP)
+        match does {
+            Doing::Works { at, .. } => {
+                let step = match at {
+                    Work::Step(title) => title.lines().map(str::trim).find(|line| !line.is_empty()),
+                    Work::Any | Work::Thinking => None,
+                };
+                let label = text(words).font(TEXT_SM).color(p.muted_foreground).truncate();
+                let label = match step {
+                    Some(title) => label.help_when_truncated(title),
+                    None => label,
+                };
+                let action = has_draft.then(|| stop(self.pane, self.k));
+                row()
+                    .key(format!("chat-now-{}", self.pane))
+                    .w_full()
+                    .min_h(LIST_ROW_HEIGHT)
+                    .px(CONTROL_INSET_X)
+                    .gap(INLINE_GAP)
+                    .center_y()
+                    .child(row().w(SIZE_ICON).center().child(working_mark(p)))
+                    .child(label.shrink().min_w(0.0))
+                    .children(action)
+            }
+            Doing::Asks | Doing::WaitsInTerminal => {
+                let mark = icon(&icons::LOCK, SIZE_ICON).color(p.warning);
+                let action = matches!(does, Doing::WaitsInTerminal).then(|| to_terminal(self.pane, self.k));
+                let words = text(words).font(TEXT_SM).color(p.blocked).wrap().shrink().min_w(0.0);
+                let says = row().gap(INLINE_GAP).center_y();
+                let says = says.child(row().w(SIZE_ICON).center().child(mark)).child(words);
+                side_by_side([says].into_iter().chain(action))
+                    .key(format!("chat-now-{}", self.pane))
+                    .w_full()
+                    .min_h(LIST_ROW_HEIGHT)
+                    .px(CONTROL_INSET_X)
+                    .gap(INLINE_GAP)
+            }
+        }
     }
 }
 

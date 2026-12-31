@@ -16,7 +16,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .text == \"Thought\")",
+    "all(.elements[]; .text != \"Thought\")",
     "all(.elements[]; .text != \"Thinking…\")",
     "all(.elements[]; (.text // \"\") | contains(\"may be in seconds\") | not)",
     "any(.elements[]; (.text // \"\") | startswith(\"The wait is in seconds, so the\"))"

@@ -119,7 +119,15 @@ fn the_example_has_a_turn_that_is_over_and_one_that_goes_on() {
         ]
     );
     assert_eq!(over.result.failed, 1);
-    assert_eq!(keys(&turn_rows(on, None, |_| false)), ["message-8", "toolu_03"]);
+    let running = turn_rows(on, None, |_| false);
+    assert_eq!(keys(&running), ["message-8", "toolu_03/group"]);
+    assert_eq!(
+        running[1].line,
+        Line::Group {
+            title: "1 step".into(),
+            is_looks: false,
+        }
+    );
     let Item::Message(Message { from, text, .. }) = &on.items[0] else {
         panic!("{:?}", on.items[0])
     };
@@ -138,33 +146,44 @@ fn a_message_on_its_way_does_not_fold_the_turn_that_goes_on_above_it() {
         let turns = of(messages, true);
         turns.iter().flat_map(|turn| turn_rows(turn, None, |_| false)).collect()
     };
-    assert_eq!(keys(&shown(&[works.clone(), sent.clone()])), ["s1", "sent:1"]);
+    let running = shown(&[works.clone(), sent.clone()]);
+    assert_eq!(keys(&running), ["s1/group", "sent:1"]);
+    assert_eq!(
+        running[0].line,
+        Line::Group {
+            title: "1 step".into(),
+            is_looks: false,
+        }
+    );
     let over = shown(&[works, end(20_000, "interrupted"), sent]);
     assert_eq!(keys(&over), ["turn-1/worked", "sent:1"]);
     assert_eq!(over[0].line, Line::Worked("Stopped after 20s · 1 step".into()));
 }
 
 #[test]
-fn steps_that_only_look_are_one_line_and_a_failed_one_is_not_among_them() {
+fn steps_that_only_look_are_one_line_in_an_opened_ended_turn_and_a_failed_one_is_not_among_them() {
     let done = "output-available";
     let parts = [
         tool("s1", "read", "a.rs", done),
-        tool("s2", "search", "Pane", "input-available"),
+        tool("s2", "search", "Pane", done),
         tool("s3", "read", "b.rs", "output-error"),
         tool("s4", "read", "c.rs", done),
         tool("s5", "edit", "c.rs", done),
     ];
-    let turn = turn(&parts, None);
-    let rows = turn_rows(&turn, None, |_| false);
-    assert_eq!(keys(&rows), ["m", "s1/group", "s3", "s4", "s5", "a/5"]);
+    let turn = turn(&parts, Some(20_000));
+    let rows = turn_rows(&turn, None, |key| key == "turn-1/worked");
+    assert_eq!(
+        keys(&rows),
+        ["m", "turn-1/worked", "s1/group", "s3", "s4", "s5", "a/5", "turn-1/end"]
+    );
     let group = Line::Group {
         title: "Read 1 file, searched 1 time".into(),
-        is_running: true,
+        is_looks: true,
     };
-    assert_eq!(rows[1].line, group);
-    let rows = turn_rows(&turn, None, |key| key == "s1/group");
-    assert_eq!(keys(&rows)[1..4], ["s1/group", "s1", "s2"]);
-    assert!(rows[3].is_inside && !rows[4].is_inside);
+    assert_eq!(rows[2].line, group);
+    let rows = turn_rows(&turn, None, |key| key == "turn-1/worked" || key == "s1/group");
+    assert_eq!(keys(&rows)[2..5], ["s1/group", "s1", "s2"]);
+    assert!(rows[4].is_inside && !rows[5].is_inside);
 }
 
 #[test]
@@ -545,7 +564,7 @@ fn a_message_alone_has_no_end_and_a_turn_vibest_does_not_know_goes_on_while_the_
     assert_eq!(keys(&turn_rows(&read(&messages[..1])[0], None, |_| false)), ["a"]);
     let rows = |works| turn_rows(&of(&messages, works)[0], None, |_| false);
     assert_eq!(keys(&rows(false)), ["a", "a/worked"]);
-    assert_eq!(keys(&rows(true)), ["a", "s"]);
+    assert_eq!(keys(&rows(true)), ["a", "s/group"]);
 }
 
 #[test]
@@ -598,4 +617,245 @@ fn writes_epoch_stays_fixed_on_append_and_bumps_on_rewrite() {
     assert_eq!(writes_epoch(std::slice::from_ref(&row), "live-1", "Hello world"), first);
     let rewritten = writes_epoch(std::slice::from_ref(&row), "live-1", "Different");
     assert_ne!(rewritten, first);
+}
+
+fn thought(id: &str) -> Value {
+    json!({ "type": "reasoning", "text": "", "providerMetadata": { "vibest": { "ref": id, "size": 1 } } })
+}
+
+fn running_turn(parts: &[Value]) -> Turn {
+    let metadata = json!({ "harness": "claude", "time": 0, "executionId": 1 });
+    let messages = [
+        json!({ "id": "m", "role": "user", "metadata": metadata, "parts": [{ "type": "text", "text": "Go" }] }),
+        json!({ "id": "a", "role": "assistant", "metadata": metadata, "parts": parts }),
+    ];
+    read(&messages).remove(0)
+}
+
+#[test]
+fn running_steps_fold_from_the_first_step_and_name_failures() {
+    let done = "output-available";
+    let one = running_turn(&[tool("s1", "command", "git status", "input-available")]);
+    let rows = turn_rows(&one, None, |_| false);
+    assert_eq!(keys(&rows), ["m", "s1/group"]);
+    assert_eq!(
+        rows[1].line,
+        Line::Group {
+            title: "1 step".into(),
+            is_looks: false,
+        }
+    );
+
+    let six = running_turn(&[
+        thought("r0"),
+        tool("s1", "read", "a.rs", done),
+        tool("s2", "search", "UIMessage", done),
+        thought("r1"),
+        tool("s3", "command", "pnpm test", "output-error"),
+        tool("s4", "edit", "a.rs", done),
+        tool("s5", "other", "Poll", done),
+        tool("s6", "command", "git grep -n UIMessage", "input-available"),
+    ]);
+    let rows = turn_rows(&six, None, |_| false);
+    assert_eq!(keys(&rows), ["m", "s1/group"]);
+    assert_eq!(
+        rows[1].line,
+        Line::Group {
+            title: "6 steps, 1 failed".into(),
+            is_looks: false,
+        }
+    );
+    assert_eq!(group_of(&[six], "s4").as_deref(), Some("s1/group"));
+}
+
+#[test]
+fn an_opened_running_group_stays_open_as_more_steps_arrive() {
+    let done = "output-available";
+    let two = running_turn(&[
+        tool("s1", "read", "a.rs", done),
+        thought("r1"),
+        tool("s2", "edit", "a.rs", done),
+    ]);
+    let opened = turn_rows(&two, None, |key| key == "s1/group");
+    assert_eq!(keys(&opened), ["m", "s1/group", "s1", "s2"]);
+    assert!(opened[2].is_inside && opened[3].is_inside);
+
+    let three = running_turn(&[
+        tool("s1", "read", "a.rs", done),
+        thought("r1"),
+        tool("s2", "edit", "a.rs", done),
+        tool("s3", "command", "pnpm test", "input-available"),
+    ]);
+    let still_open = turn_rows(&three, None, |key| key == "s1/group");
+    assert_eq!(keys(&still_open), ["m", "s1/group", "s1", "s2", "s3"]);
+    assert_eq!(
+        still_open[1].line,
+        Line::Group {
+            title: "3 steps".into(),
+            is_looks: false,
+        }
+    );
+    assert!(still_open[4].is_inside);
+}
+
+#[test]
+fn agent_words_stay_between_folded_running_groups_until_the_turn_ends() {
+    let done = "output-available";
+    let parts = [
+        tool("s1", "read", "a.rs", done),
+        tool("s2", "command", "pnpm test", done),
+        json!({ "type": "text", "text": "Found it." }),
+        tool("s3", "edit", "a.rs", done),
+        tool("s4", "command", "pnpm test", "input-available"),
+    ];
+    let running = running_turn(&parts);
+    let rows = turn_rows(&running, None, |_| false);
+    assert_eq!(keys(&rows), ["m", "s1/group", "a/2", "s3/group"]);
+    assert_eq!(
+        rows[1].line,
+        Line::Group {
+            title: "2 steps".into(),
+            is_looks: false,
+        }
+    );
+    assert_eq!(
+        rows[3].line,
+        Line::Group {
+            title: "2 steps".into(),
+            is_looks: false,
+        }
+    );
+
+    let ended = turn(&parts, Some(20_000));
+    let rows = turn_rows(&ended, None, |_| false);
+    assert_eq!(keys(&rows), ["m", "turn-1/worked", "a/5", "turn-1/end"]);
+    assert_eq!(rows[1].line, Line::Worked("20s · 4 steps".into()));
+}
+
+#[test]
+fn open_questions_waiting_plans_own_commands_notices_and_pictures_stay_outside_running_groups() {
+    let done = "output-available";
+    let mut question = tool("q1", "other", "AskUserQuestion", "input-available");
+    question["toolName"] = json!("AskUserQuestion");
+    question["input"] = json!({ "questions": [{ "question": "Where?", "options": [{ "label": "Here" }] }] });
+    let mut plan = tool("p1", "other", "ExitPlanMode", "input-available");
+    plan["toolName"] = json!("ExitPlanMode");
+    let picture = json!({
+        "type": "file",
+        "mediaType": "image/png",
+        "filename": "shot.png",
+        "url": "",
+        "providerMetadata": { "vibest": { "ref": "img1", "size": 1 } }
+    });
+    let notice = json!({
+        "type": "data-vibest-notice",
+        "data": { "kind": "compacted", "text": "The conversation was compacted" }
+    });
+    let metadata = json!({ "harness": "claude", "time": 0, "executionId": 1 });
+    let messages = [
+        json!({
+            "id": "m",
+            "role": "user",
+            "metadata": metadata,
+            "parts": [{ "type": "text", "text": "!ls" }, tool("own1", "command", "ls", done)]
+        }),
+        json!({
+            "id": "a",
+            "role": "assistant",
+            "metadata": metadata,
+            "parts": [
+                tool("s1", "read", "shot.png", done),
+                picture,
+                question,
+                plan,
+                tool("s2", "edit", "a.rs", done),
+                notice,
+            ]
+        }),
+    ];
+    let turn = read(&messages).remove(0);
+    let rows = turn_rows(&turn, None, |_| false);
+    assert_eq!(
+        keys(&rows),
+        [
+            "m",
+            "own1",
+            "s1/group",
+            "s1/group/pictures",
+            "q1",
+            "p1",
+            "s2/group",
+            "a/5"
+        ]
+    );
+    assert!(!rows[1].is_inside && !rows[4].is_inside && !rows[5].is_inside);
+
+    // Once answered or approved, questions and plans fold with surrounding steps.
+    let mut answered = tool("q1", "other", "AskUserQuestion", done);
+    answered["toolName"] = json!("AskUserQuestion");
+    answered["input"] = json!({ "questions": [{ "question": "Where?", "options": [{ "label": "Here" }] }] });
+    answered["output"] = json!({ "questions": [], "answers": { "Where?": "Here" } });
+    let mut approved = tool("p1", "other", "ExitPlanMode", done);
+    approved["toolName"] = json!("ExitPlanMode");
+    let settled = running_turn(&[tool("s1", "read", "a.rs", done), answered, approved]);
+    let rows = turn_rows(&settled, None, |_| false);
+    assert_eq!(keys(&rows), ["m", "s1/group"]);
+    assert_eq!(
+        rows[1].line,
+        Line::Group {
+            title: "3 steps".into(),
+            is_looks: false,
+        }
+    );
+}
+
+#[test]
+fn reasoning_has_no_row_while_a_turn_runs_and_shows_when_an_ended_turn_is_opened() {
+    let done = "output-available";
+    let only_thinking = running_turn(&[thought("r0")]);
+    assert_eq!(keys(&turn_rows(&only_thinking, None, |_| false)), ["m"]);
+    assert_eq!(running_work(&only_thinking), Work::Thinking);
+
+    let after_step = running_turn(&[tool("s1", "read", "a.rs", done), thought("r1")]);
+    assert_eq!(keys(&turn_rows(&after_step, None, |_| false)), ["m", "s1/group"]);
+    assert_eq!(
+        keys(&turn_rows(&after_step, None, |key| key == "s1/group")),
+        ["m", "s1/group", "s1"]
+    );
+    assert_eq!(running_work(&after_step), Work::Thinking);
+
+    let ended = turn(
+        &[thought("r0"), tool("s1", "read", "a.rs", done), thought("r1")],
+        Some(20_000),
+    );
+    let opened = turn_rows(&ended, None, |key| key == "turn-1/worked");
+    assert_eq!(
+        keys(&opened),
+        ["m", "turn-1/worked", "a/0", "s1", "a/2", "a/3", "turn-1/end"]
+    );
+    assert!(matches!(opened[2].line, Line::Item(Item::Reasoning { .. })));
+    assert!(matches!(opened[4].line, Line::Item(Item::Reasoning { .. })));
+    assert_eq!(running_work(&ended), Work::Any);
+}
+
+#[test]
+fn running_work_reports_the_active_step_title_thinking_or_plain_work() {
+    let done = "output-available";
+    let step = running_turn(&[
+        tool("s1", "read", "a.rs", done),
+        tool("s2", "command", "git grep -n UIMessage\nmore", "input-available"),
+    ]);
+    assert_eq!(running_work(&step), Work::Step("git grep -n UIMessage".into()));
+
+    let unnamed = running_turn(&[tool("s1", "other", "  ", "input-available")]);
+    assert_eq!(running_work(&unnamed), Work::Any);
+
+    let after_text = running_turn(&[thought("r0"), json!({ "type": "text", "text": "Checking now." })]);
+    assert_eq!(running_work(&after_text), Work::Any);
+
+    let mut open_q = tool("q1", "other", "AskUserQuestion", "input-available");
+    open_q["toolName"] = json!("AskUserQuestion");
+    open_q["input"] = json!({ "questions": [{ "question": "Where?", "options": [{ "label": "Here" }] }] });
+    let waiting = running_turn(&[open_q]);
+    assert_eq!(running_work(&waiting), Work::Any);
 }

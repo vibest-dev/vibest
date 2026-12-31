@@ -16,7 +16,7 @@ use rune_kit::{Button, ButtonSkin, ButtonVariant, ControlSize, IconButton, IconB
 use vibest_api::types::SessionMessagePart;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Slot};
-use vibest_state::chat::{Chat, Doing};
+use vibest_state::chat::{Chat, Doing, Work};
 use vibest_state::live::Writing;
 use vibest_state::model::{HERE, environment_place};
 use vibest_ui::apps::{row_of, tile};
@@ -33,7 +33,7 @@ use vibest_ui::{clock, icons, messages};
 use crate::file::shown_in;
 use crate::line::{Drawing, to_terminal};
 use crate::progress::{self, Todo};
-use crate::rows::{Line, NOW, Row, turn_rows, worked_key, writes_epoch};
+use crate::rows::{Line, NOW, Row, group_of, running_work, turn_rows, worked_key, writes_epoch};
 use crate::step::Shown;
 use crate::turns::{Item, Sender, turns};
 use crate::{field, request};
@@ -95,6 +95,8 @@ pub struct Page {
     kept: HashMap<String, String>,
     /// The turn that goes on.
     running: Option<String>,
+    /// What the agent is at in the running turn, from the conversation.
+    work: Work,
     /// The to-do the agent is at, as long as one is open.
     pub todo: Option<Todo>,
     is_near_top: bool,
@@ -238,11 +240,13 @@ impl Page {
             is_new = rows != self.rows || todo != self.todo;
             (self.laid, self.told, self.rows) = (laid, rows.len(), rows);
         }
-        let mut now = written_rows(live, &self.rows, &was);
+        let live: Vec<&Writing> = live.into_iter().collect();
+        let mut now = written_rows(&live, &self.rows, &was);
+        let work = live_work(&live, &self.rows, &self.work);
         now.extend(doing.map(|doing| Row {
             key: NOW.into(),
             is_inside: false,
-            line: Line::Now(doing),
+            line: Line::Now(doing.with_work(work)),
         }));
         let has_same_keys = now.iter().map(|row| &row.key).eq(was.iter().map(|row| &row.key));
         if is_new || !has_same_keys {
@@ -267,18 +271,11 @@ impl Page {
         self.opened.take_if(|_| is_there)
     }
 
-    /// Whether the agent works and nothing of its turn came after this line: what it thinks there goes on. What was
-    /// just sent to it is not of its turn yet.
-    fn is_last(&self, at: usize) -> bool {
-        let mut after = self.rows.iter().skip(at + 1).map(|row| &row.line);
-        let next = after.find(|line| !matches!(line, Line::Item(Item::Message(sent)) if sent.is_on_its_way));
-        matches!(next, Some(Line::Now(Doing::Works { .. })))
-    }
-
     /// The lines of what the conversation has. `was` are those of what the agent was writing until now.
     fn told_rows(&mut self, chat: &Chat, works: bool, was: &[Row], session_id: Option<&str>) -> Vec<Row> {
         let turns = turns(&chat.messages, works);
         let running = turns.iter().rev().find(|turn| turn.ended_at.is_none());
+        self.work = running.map_or(Work::Any, running_work);
         let running = running.map(|turn| turn.id.clone());
         // A turn that ends while the person reads further up does not fold under their eyes.
         if let Some(ended) = self.running.take_if(|turn| Some(&*turn) != running.as_ref())
@@ -315,7 +312,6 @@ impl Page {
         for was in was {
             let became = new.iter().position(|row| match (&was.line, &row.line) {
                 (Line::Writes(words, _), Line::Item(Item::Text { text, .. })) => text.starts_with(words.trim()),
-                (Line::Thinks, Line::Item(Item::Reasoning { .. })) => true,
                 _ => false,
             });
             if let Some(at) = became {
@@ -399,22 +395,33 @@ impl Page {
     }
 }
 
-/// The lines of what the agent is writing. What the conversation has already is not said twice.
-fn written_rows<'a>(live: impl IntoIterator<Item = &'a Writing>, rows: &[Row], was: &[Row]) -> Vec<Row> {
-    let lines = live.into_iter().filter_map(|writing| {
+/// The lines of what the agent is writing. What the conversation has already is not said twice, and reasoning has no
+/// line of its own while a turn runs.
+fn written_rows(live: &[&Writing], rows: &[Row], was: &[Row]) -> Vec<Row> {
+    let lines = live.iter().filter_map(|writing| {
+        if writing.is_thought || writing.text.trim().is_empty() {
+            return None;
+        }
         let key = format!("live-{}", writing.id);
-        let line = match writing.is_thought {
-            true => Line::Thinks,
-            false => Line::Writes(writing.text.clone(), writes_epoch(was, &key, &writing.text)),
-        };
-        let is_empty = !writing.is_thought && writing.text.trim().is_empty();
-        (!is_empty && !rows.iter().any(|row| row.key == key)).then_some(Row {
+        (!rows.iter().any(|row| row.key == key)).then(|| Row {
+            line: Line::Writes(writing.text.clone(), writes_epoch(was, &key, &writing.text)),
             key,
             is_inside: false,
-            line,
         })
     });
     lines.collect()
+}
+
+/// What the agent is at now: an unrecorded live stream takes precedence over what the conversation last had.
+fn live_work(live: &[&Writing], rows: &[Row], told: &Work) -> Work {
+    let Some(last) = live.last() else {
+        return told.clone();
+    };
+    let key = format!("live-{}", last.id);
+    if rows.iter().any(|row| row.key == key) {
+        return told.clone();
+    }
+    if last.is_thought { Work::Thinking } else { Work::Any }
 }
 
 /// Opens or folds a line, whose head stays where it is.
@@ -435,8 +442,18 @@ pub fn open_all(app: &mut App, pane: &RowId, key: &str, groups: &[String], tx: &
 
 /// Shows a step, opened, also out of the line it is `folded` into. The page stays there while the agent goes on.
 pub fn show_step(app: &mut App, pane: &RowId, step: &str, folded: Option<&str>, tx: &mut Tx) {
+    let group = app[&STORE].chat(pane).and_then(|chat| {
+        let works = app[&STORE].doing(pane).is_some() || app[&STORE].is_cut_off(pane);
+        group_of(&turns(&chat.messages, works), step)
+    });
     let page = page_of(app, pane);
-    page.open.extend([step].into_iter().chain(folded).map(String::from));
+    page.open.extend(
+        [step]
+            .into_iter()
+            .chain(folded)
+            .chain(group.as_deref())
+            .map(String::from),
+    );
     page.laid = None;
     follow(app, pane);
     tx.release_stick_bottom(list_key(pane));
@@ -552,7 +569,7 @@ fn lines(pane: &RowId, page: &Page, column: f32, height: f32, k: &std::rc::Rc<Ki
                         .hold_landing_width()
                         .fold_glide(Spring::new(SLOW, 0.0))
                         .fold_feather(FEATHER)
-                        .child(drawing.line(line, page.is_last(at)).w(column + 2.0 * CONTROL_INSET_X))
+                        .child(drawing.line(line).w(column + 2.0 * CONTROL_INSET_X))
                 })
             },
         )
@@ -663,7 +680,7 @@ mod tests {
     use vibest_state::chat::Which;
 
     use super::*;
-    use crate::turns::{File, Message};
+    use crate::turns::File;
 
     #[test]
     fn a_line_that_was_being_written_stays_the_same_when_the_conversation_has_it() {
@@ -679,18 +696,36 @@ mod tests {
             text: text.into(),
         };
         let live = |words| [writing(1, true, "Hm"), writing(2, false, words)];
-        let works = Some(Doing::Works { since: None });
+        let works = || {
+            Some(Doing::Works {
+                since: None,
+                at: Work::Any,
+            })
+        };
         let (mut chat, mut page) = (Chat::default(), Page::default());
         let keys = |page: &Page| page.rows.iter().map(|row| row.key.clone()).collect::<Vec<_>>();
         take(&mut chat, json!([{ "type": "text", "text": "I look." }]));
-        page.lay(&chat, &live("The")[..1], works, None);
-        assert!(page.is_last(1), "it thinks");
-        page.lay(&chat, &live("The"), works, None);
-        assert!(!page.is_last(1), "it thought, as it writes now");
-        assert_eq!(keys(&page), ["a/0", "live-1", "live-2", NOW]);
+        page.lay(&chat, &live("The")[..1], works(), None);
+        assert_eq!(keys(&page), ["a/0", NOW], "thinking has no line of its own");
+        assert_eq!(
+            page.rows.last().map(|row| &row.line),
+            Some(&Line::Now(Doing::Works {
+                since: None,
+                at: Work::Thinking,
+            }))
+        );
+        page.lay(&chat, &live("The"), works(), None);
+        assert_eq!(keys(&page), ["a/0", "live-2", NOW]);
+        assert_eq!(
+            page.rows.last().map(|row| &row.line),
+            Some(&Line::Now(Doing::Works {
+                since: None,
+                at: Work::Any,
+            }))
+        );
         let version = page.version;
-        assert!(page.lay(&chat, &live("The wait"), works, None));
-        assert!(!page.lay(&chat, &live("The wait"), works, None));
+        assert!(page.lay(&chat, &live("The wait"), works(), None));
+        assert!(!page.lay(&chat, &live("The wait"), works(), None));
         assert_eq!(page.version, version, "the list has the same lines");
 
         let thought =
@@ -702,35 +737,44 @@ mod tests {
         ];
         take(&mut chat, json!(said));
         for live in [&live("The wait")[..], &[]] {
-            page.lay(&chat, live, works, None);
-            assert_eq!(keys(&page), ["a/0", "live-1", "live-2", NOW]);
+            page.lay(&chat, live, works(), None);
+            assert_eq!(keys(&page), ["a/0", "live-2", NOW]);
         }
-        assert!(matches!(&page.rows[2].line, Line::Item(Item::Text { text, .. }) if text.ends_with("seconds.")));
-        page.lay(&chat, &[writing(3, false, "Next")], works, None);
-        assert_eq!(keys(&page), ["a/0", "live-1", "live-2", "live-3", NOW]);
+        assert!(matches!(&page.rows[1].line, Line::Item(Item::Text { text, .. }) if text.ends_with("seconds.")));
+        page.lay(&chat, &[writing(3, false, "Next")], works(), None);
+        assert_eq!(keys(&page), ["a/0", "live-2", "live-3", NOW]);
     }
 
     #[test]
-    fn a_thought_goes_on_above_what_was_just_sent() {
-        let sent = Item::Message(Message {
-            id: "sent:1".into(),
-            from: Sender::Person,
-            text: "And?".into(),
-            files: vec![],
-            sent_at: None,
-            is_on_its_way: true,
+    fn a_thought_at_the_end_shows_in_the_foot_line_above_a_message_on_its_way() {
+        let thought =
+            json!({ "type": "reasoning", "text": "", "providerMetadata": { "vibest": { "ref": "r", "size": 2 } } });
+        let page_json = json!({
+            "data": [
+                { "id": "sent:1", "role": "user", "metadata": { "harness": "", "time": 9 }, "parts": [{ "type": "text", "text": "And?" }] },
+                { "id": "a", "role": "assistant", "metadata": { "harness": "claude", "time": 5, "executionId": 1 }, "parts": [thought] }
+            ],
+            "cursor": { "previous": null, "next": null }
         });
-        let now = Line::Now(Doing::Works { since: None });
-        let rows = [Line::Thinks, Line::Item(sent), now].map(|line| Row {
-            key: String::new(),
-            is_inside: false,
-            line,
+        let mut chat = Chat::default();
+        chat.take(&Which::Newest, serde_json::from_value(page_json).unwrap());
+        let mut page = Page::default();
+        let works = Some(Doing::Works {
+            since: Some(5),
+            at: Work::Any,
         });
-        let page = Page {
-            rows: rows.into(),
-            ..Page::default()
-        };
-        assert!(page.is_last(0), "it thinks");
+        page.lay(&chat, &[], works, None);
+        assert_eq!(
+            page.rows.iter().map(|row| row.key.as_str()).collect::<Vec<_>>(),
+            ["sent:1", NOW]
+        );
+        assert_eq!(
+            page.rows.last().map(|row| &row.line),
+            Some(&Line::Now(Doing::Works {
+                since: Some(5),
+                at: Work::Thinking,
+            }))
+        );
     }
 
     fn file(at: usize) -> File {

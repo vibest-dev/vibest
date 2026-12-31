@@ -340,6 +340,41 @@ fn the_line_of_work_says_how_long_and_where_to_answer() {
     let works = words(&chat, AgentStatus::Working, None);
     assert_eq!(works.as_deref(), Some("Working · 1m 12s"));
     assert_eq!(duration(3_780_000), "1h 3m");
+
+    let thinking = Doing::Works {
+        since: Some(1_799_999_991_000),
+        at: Work::Thinking,
+    };
+    assert_eq!(thinking.words("Claude", 1_800_000_000_000), "Thinking · 9s");
+    assert_eq!(
+        Doing::Works {
+            since: None,
+            at: Work::Thinking,
+        }
+        .words("Claude", 1_800_000_000_000),
+        "Thinking"
+    );
+    let running = Doing::Works {
+        since: Some(1_799_999_986_000),
+        at: Work::Step("git grep -n UIMessage\nsecond line".into()),
+    };
+    assert_eq!(
+        running.words("Claude", 1_800_000_000_000),
+        "Working · 14s · git grep -n UIMessage"
+    );
+    let unnamed = Doing::Works {
+        since: Some(1_799_999_986_000),
+        at: Work::Step("   ".into()),
+    };
+    assert_eq!(unnamed.words("Claude", 1_800_000_000_000), "Working · 14s");
+    assert_eq!(
+        Doing::Works {
+            since: None,
+            at: Work::Step("ls".into()),
+        }
+        .words("Claude", 1_800_000_000_000),
+        "Working · ls"
+    );
 }
 
 #[test]
