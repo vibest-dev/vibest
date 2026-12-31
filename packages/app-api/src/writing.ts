@@ -74,10 +74,11 @@ export const writingRows = (writing: Writing, said: readonly Row[]): readonly Ro
   const last = said.findLast(({ key }) => key.startsWith(WRITING))
   const first = last === undefined ? 0 : Number(last.key.slice(WRITING.length)) + 1
 
-  return writing.map(({ type, text }, n) => {
-    const id = `${WRITING}${first + n}`
-    const item = type === "text" ? { type, id, text } : { type, id }
+  return writing
+    .filter(({ type, text }) => type === "text" && text.trim() !== "")
+    .map(({ text }, n) => {
+      const id = `${WRITING}${first + n}`
 
-    return { key: id, inside: false, line: { type: "item", item, latest: n === writing.length - 1 } }
-  })
+      return { key: id, inside: false, line: { type: "item", item: { type: "text", id, text } } }
+    })
 }

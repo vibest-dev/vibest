@@ -73,8 +73,12 @@ describe("the text while it is written", () => {
     expect(notRecorded(writing, [{ ...answer("The page asks why"), role: "user" }])).toEqual(writing)
   })
 
-  it("never takes the place of a text that was written before it", () => {
-    const [first] = writingRows(hear([], "session.text.delta", { delta: "One" }), [])
+  it("never takes the place of a text that was written before it and skips reasoning rows", () => {
+    const thought = hear([], "session.reasoning.started")
+
+    expect(writingRows(thought, [])).toEqual([])
+
+    const [first] = writingRows(hear(thought, "session.text.delta", { ordinal: 1, delta: "One" }), [])
     const [second] = writingRows(hear([], "session.text.delta", { delta: "Two" }), [first!])
 
     expect([first?.key, second?.key]).toEqual(["writing/0", "writing/1"])

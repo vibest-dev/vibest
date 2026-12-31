@@ -1,15 +1,21 @@
 import type { AgentStatus } from "@vibest/schema/session"
 
 import { type Attached, isPicture, type Item, looks, type Step, type Turn, type TurnResult } from "./turns.ts"
+import type { Writing } from "./writing.ts"
+
+export type Work =
+  | { readonly type: "any" }
+  | { readonly type: "thinking" }
+  | { readonly type: "step"; readonly title: string }
 
 export type Doing =
-  | { readonly type: "works"; readonly since: number | null }
+  | { readonly type: "works"; readonly since: number | null; readonly work: Work }
   | { readonly type: "asks" }
   | { readonly type: "terminal" }
 
 export type Line =
-  | { readonly type: "item"; readonly item: Item; readonly latest: boolean }
-  | { readonly type: "group"; readonly title: string; readonly running: boolean }
+  | { readonly type: "item"; readonly item: Item }
+  | { readonly type: "group"; readonly title: string; readonly looks: boolean }
   | {
       readonly type: "worked"
       readonly went: string | null
@@ -25,7 +31,7 @@ export type Line =
       readonly answer: string | null
     }
   | { readonly type: "publish" }
-  | { readonly type: "now"; readonly since: number | null }
+  | { readonly type: "now"; readonly since: number | null; readonly work: Work }
 
 export interface Row {
   readonly key: string
@@ -47,6 +53,52 @@ export const duration = (milliseconds: number): string => {
 export const count = (many: number, one: string, more = `${one}s`): string => `${many} ${many === 1 ? one : more}`
 
 export const workedKey = (turn: Turn): string => `${turn.id}/worked`
+
+const waits = ({ state, content }: Step): boolean =>
+  state === "running" && (content?.type === "answers" || content?.type === "plan")
+
+const runningStep = (item: Item | undefined): item is Step => item?.type === "step" && !item.own && !waits(item)
+
+const runningGroupEnd = (items: readonly Item[], from: number) => {
+  let end = from
+
+  for (let at = from; at < items.length; at += 1) {
+    if (runningStep(items[at])) end = at + 1
+    else if (at === from || items[at]?.type !== "thought") break
+  }
+
+  return end
+}
+
+const stepsTitle = (items: readonly Item[]) => {
+  const steps = items.filter(runningStep)
+  const failed = steps.filter(({ state }) => state === "failed").length
+  const words = count(steps.length, "step")
+
+  return failed === 0 ? words : `${words}, ${failed} failed`
+}
+
+const firstLine = (words: string): string =>
+  words
+    .split("\n")
+    .map((line) => line.trim())
+    .find((line) => line !== "") ?? ""
+
+export const runningWork = (turn: Turn): Work => {
+  if (turn.endedAt !== null) return { type: "any" }
+
+  const step = turn.items.findLast((item): item is Step => runningStep(item) && item.state === "running")
+
+  if (step !== undefined) {
+    const title = firstLine(step.title)
+
+    return title === "" ? { type: "any" } : { type: "step", title }
+  }
+
+  const last = turn.items.findLast((item) => !(item.type === "message" && !item.taken))
+
+  return last?.type === "thought" ? { type: "thinking" } : { type: "any" }
+}
 
 const lookedWell = (item: Item | undefined): item is Step =>
   looks(item) && (item.state === "done" || item.state === "running")
@@ -187,6 +239,11 @@ export const turnRows = (turn: Turn, open: ReadonlySet<string>, sessionId?: stri
   for (let at = 0; at < items.length;) {
     const item = items[at]!
 
+    if (!over && item.type === "thought") {
+      at += 1
+      continue
+    }
+
     if (at === firstFolded)
       rows.push({
         key: worked,
@@ -207,20 +264,20 @@ export const turnRows = (turn: Turn, open: ReadonlySet<string>, sessionId?: stri
       continue
     }
 
-    const end = groupEnd(items, at)
+    const end = over ? groupEnd(items, at) : runningGroupEnd(items, at)
     const together = items.slice(at, Math.max(end, at + 1))
     const group = groupKey(item)
 
     if (end > at) {
-      const looked = together.filter(lookedWell)
+      const title = over ? groupTitle(together.filter(lookedWell)) : stepsTitle(together)
 
       rows.push({
         key: group,
         inside: false,
         line: {
           type: "group",
-          title: groupTitle(looked),
-          running: looked.some(({ state }) => state === "running"),
+          title,
+          looks: over,
         },
       })
 
@@ -229,11 +286,13 @@ export const turnRows = (turn: Turn, open: ReadonlySet<string>, sessionId?: stri
 
     if (end === at || open.has(group))
       rows.push(
-        ...together.map((each) => ({
-          key: each.id,
-          inside: end > at,
-          line: { type: "item" as const, item: each, latest: !over && each === items.at(-1) },
-        })),
+        ...together
+          .filter((each) => over || each.type !== "thought")
+          .map((each) => ({
+            key: each.id,
+            inside: end > at,
+            line: { type: "item" as const, item: each },
+          })),
       )
 
     at += together.length
@@ -258,12 +317,27 @@ export const turnRows = (turn: Turn, open: ReadonlySet<string>, sessionId?: stri
   return [...rows, ...notes]
 }
 
+const workOf = (turns: readonly Turn[], writing: Writing): Work => {
+  const active = writing.findLast(({ way }) => way === "goes on")
+
+  if (active !== undefined) return active.type === "thought" ? { type: "thinking" } : { type: "any" }
+
+  const running = turns.findLast(({ endedAt }) => endedAt === null)
+
+  return running === undefined ? { type: "any" } : runningWork(running)
+}
+
 export const doingOf = (
   status: AgentStatus,
   turns: readonly Turn[],
   asks: readonly unknown[] | undefined,
+  writing: Writing = [],
 ): Doing | null => {
-  if (status === "working") return { type: "works", since: turns.at(-1)?.startedAt ?? null }
+  if (status === "working") {
+    const running = turns.findLast(({ endedAt }) => endedAt === null)
+
+    return { type: "works", since: (running ?? turns.at(-1))?.startedAt ?? null, work: workOf(turns, writing) }
+  }
 
   if (status !== "blocked" || asks === undefined) return null
 

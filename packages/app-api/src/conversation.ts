@@ -68,8 +68,13 @@ export const useConversation = (
     if (above && went !== "") setOpen(new Set([...open, ...went.split("\n")]))
   }
 
-  const doing = doingOf(status, turns, asking.asks)
-  const since = doing?.type === "works" ? doing.since : undefined
+  const unrecorded = useMemo(
+    () => (transcript === null ? [] : notRecorded(writing, transcript.messages)),
+    [transcript, writing],
+  )
+
+  const doing = doingOf(status, turns, asking.asks, unrecorded)
+  const working = doing?.type === "works" ? doing : null
 
   const said = useMemo(() => {
     before.current = kept(before.current, written.current, [
@@ -81,14 +86,17 @@ export const useConversation = (
   }, [open, session.sessionId, transcript, turns])
 
   const writes = useMemo(() => {
-    written.current = transcript === null ? [] : writingRows(notRecorded(writing, transcript.messages), said)
+    written.current = transcript === null ? [] : writingRows(unrecorded, said)
 
     return written.current
-  }, [said, transcript, writing])
+  }, [said, transcript, unrecorded])
 
   const now = useMemo(
-    (): readonly Row[] => (since === undefined ? [] : [{ key: "now", inside: false, line: { type: "now", since } }]),
-    [since],
+    (): readonly Row[] =>
+      working === null
+        ? []
+        : [{ key: "now", inside: false, line: { type: "now", since: working.since, work: working.work } }],
+    [working],
   )
 
   const waiting = transcript === null ? [] : waitingOf(transcript)
