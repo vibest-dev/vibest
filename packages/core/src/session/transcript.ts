@@ -32,6 +32,7 @@ export interface Interface {
   readonly list: (sessionId: string, query: ListQuery) => Effect.Effect<T.MessagePage, InvalidCursor>
   readonly get: (sessionId: string, messageId: string, part?: string) => Effect.Effect<T.Message, T.MessageNotFound>
   readonly lacks: (sessionId: string, delivered: ReadonlyArray<number>) => Effect.Effect<ReadonlyArray<number>>
+  readonly userMessageCount: (sessionId: string) => Effect.Effect<number | undefined>
   readonly watch: (sessionId: Session.Id) => Stream.Stream<Changed>
 }
 
@@ -122,6 +123,14 @@ const refOf = (part: T.Part) => {
 
 const turnsOf = (messages: ReadonlyArray<T.Message>) =>
   messages.flatMap(({ metadata }) => (metadata.executionId === undefined ? [] : [metadata.executionId]))
+
+const isUnreadable = (message: T.Read) =>
+  message.parts.some(
+    (part) =>
+      part.type === "data-vibest-notice" &&
+      part.data.kind === "unsupported" &&
+      part.data.text.includes("Vibest cannot read"),
+  )
 
 const summarized = (message: T.Message): T.Message => ({ ...message, parts: message.parts.map(T.summary) })
 
@@ -485,6 +494,24 @@ export const layer = Layer.effect(
         )
 
         return delivered.filter((id) => !known.has(id))
+      }),
+      userMessageCount: Effect.fn("Transcript.userMessageCount")(function* (sessionId) {
+        const { reader, file } = yield* source(sessionId)
+
+        if (reader === undefined || file === undefined) return undefined
+        let stretch = yield* reader.open(file.path, file.key)
+
+        while (stretch.from > 0) {
+          const next = yield* stretch.earlier(0)
+
+          if (next.from >= stretch.from) return undefined
+          stretch = next
+        }
+
+        if (stretch.messages.some(isUnreadable)) return undefined
+        const count = stretch.messages.filter(({ role }) => role === "user").length
+
+        return count === 0 ? undefined : count
       }),
       watch: (sessionId) =>
         Stream.unwrap(

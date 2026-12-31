@@ -11,6 +11,7 @@ import { CodeMode } from "../codemode.ts"
 import { archived } from "../database/rows.ts"
 import { Session } from "../session.ts"
 import { SessionStore } from "../session/store.ts"
+import { Transcript } from "../session/transcript.ts"
 import { ToolOutput } from "../tool-output.ts"
 import { AutomationCode } from "./code.ts"
 import { AutomationEventStream } from "./event.ts"
@@ -64,6 +65,7 @@ export const make = Effect.gen(function* () {
   const toolOutput = yield* ToolOutput.Service
   const sessions = yield* Session.Service
   const sessionStore = yield* SessionStore.Service
+  const transcript = yield* Transcript.Service
   const agents = yield* Agents.Service
   const runLocks = yield* KeyedMutex.make<Automation.ID>()
   const notifyPaused = notice.paused
@@ -214,6 +216,10 @@ export const make = Effect.gen(function* () {
       return undefined
 
     if (yield* store.isPreviousRunRetained(info.projectId, previousId, previousMessageId)) return undefined
+    const userMessages = yield* transcript.userMessageCount(previousId)
+    const ownMessages = yield* store.ownRunMessageCount(info.projectId, previousId, previousMessageId)
+
+    if (userMessages === undefined || userMessages > ownMessages) return undefined
 
     const outcome = yield* sessions
       .archive(previousId, { actor: { type: "vibest" }, idleSinceAt: previous.lastActiveAt })
@@ -617,6 +623,7 @@ export const node = LayerNode.make({
     ToolOutput.node,
     Session.node,
     SessionStore.node,
+    Transcript.node,
     Agents.node,
   ],
 })

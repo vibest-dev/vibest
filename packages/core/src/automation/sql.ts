@@ -158,6 +158,20 @@ export interface ListFilter {
   readonly page?: PageRequest | undefined
 }
 
+const ownRunMessage = (sql: SqlClient.SqlClient, projectId: string, requestId: string) => {
+  const planSuffix = `:${requestId}`
+
+  return sql`(
+    (m.run_project_id IS ${projectId} AND m.request_id IS ${requestId})
+    OR (
+      m.request_id IS NOT NULL
+      AND substr(m.request_id, 1, 5) = 'plan:'
+      AND length(m.request_id) > ${5 + planSuffix.length}
+      AND substr(m.request_id, -${planSuffix.length}) = ${planSuffix}
+    )
+  )`
+}
+
 export const automationSql = (sql: SqlClient.SqlClient) => ({
   get: (id: string) =>
     sql<AutomationRow>`SELECT *, (SELECT value FROM kv WHERE key='environment_id') AS environment_id FROM automation WHERE id = ${id}`.pipe(
@@ -276,10 +290,14 @@ export const automationSql = (sql: SqlClient.SqlClient) => ({
       WHERE run_project_id = ${projectId} AND request_id = ${requestId}
       LIMIT 1`.pipe(Effect.map((rows) => (rows[0] === undefined ? undefined : SessionId.make(rows[0].sessionId)))),
 
-  isPreviousRunRetained: (projectId: string, sessionId: string, requestId: string) => {
-    const planSuffix = `:${requestId}`
+  ownRunMessageCount: (projectId: string, sessionId: string, requestId: string) =>
+    sql<{ count: number }>`SELECT count(*) AS count FROM inbox m
+      WHERE m.recipient_session_id = ${sessionId} AND ${ownRunMessage(sql, projectId, requestId)}`.pipe(
+      Effect.map((rows) => rows[0]?.count ?? 0),
+    ),
 
-    return sql<{ found: number }>`SELECT 1 AS found FROM session s
+  isPreviousRunRetained: (projectId: string, sessionId: string, requestId: string) =>
+    sql<{ found: number }>`SELECT 1 AS found FROM session s
       WHERE s.id = ${sessionId} AND s.ended_at IS NULL AND (
         EXISTS (SELECT 1 FROM execution e WHERE e.session_id = s.id AND e.owner = 1)
         OR EXISTS (SELECT 1 FROM inbox m WHERE m.recipient_session_id = s.id AND m.status IN ('pending', 'delivering'))
@@ -293,14 +311,7 @@ export const automationSql = (sql: SqlClient.SqlClient) => ({
         OR EXISTS (SELECT 1 FROM workflow_step w WHERE w.session_id = s.id AND w.status = 'running')
         OR EXISTS (
           SELECT 1 FROM inbox m
-          WHERE m.recipient_session_id = s.id
-            AND NOT (m.run_project_id IS ${projectId} AND m.request_id IS ${requestId})
-            AND NOT (
-              m.request_id IS NOT NULL
-              AND substr(m.request_id, 1, 5) = 'plan:'
-              AND length(m.request_id) > ${5 + planSuffix.length}
-              AND substr(m.request_id, -${planSuffix.length}) = ${planSuffix}
-            )
+          WHERE m.recipient_session_id = s.id AND NOT ${ownRunMessage(sql, projectId, requestId)}
         )
         OR EXISTS (
           SELECT 1 FROM execution e
@@ -317,6 +328,5 @@ export const automationSql = (sql: SqlClient.SqlClient) => ({
           )
         )
       )
-      LIMIT 1`.pipe(Effect.map((rows) => rows.length > 0))
-  },
+      LIMIT 1`.pipe(Effect.map((rows) => rows.length > 0)),
 })

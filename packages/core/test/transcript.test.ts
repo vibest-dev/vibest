@@ -71,7 +71,14 @@ const decode = (lines: ReadonlyArray<T.Line>): ReadonlyArray<T.Read> =>
               metadata: { harness: "fake" },
               parts: [T.file(line.ref, { mediaType: "image/png", url: line.text.slice(8), size: 2 })],
             }
-          : { id: line.ref, role: "user", metadata: { harness: "fake" }, parts: [{ type: "text", text: line.text }] },
+          : line.text.startsWith("bad ")
+            ? {
+                id: line.ref,
+                role: "assistant",
+                metadata: { harness: "fake" },
+                parts: [T.notice("unsupported", "a fake transcript line Vibest cannot read")],
+              }
+            : { id: line.ref, role: "user", metadata: { harness: "fake" }, parts: [{ type: "text", text: line.text }] },
   )
 
 const linesFrom = (text: string, key: string, from: number) => {
@@ -261,6 +268,32 @@ describe("Transcript", () => {
       assert.deepStrictEqual(unsupported.data[0]!.parts, [
         T.notice("unsupported", "Vibest cannot read other transcripts yet"),
       ])
+    }).pipe(Effect.provide(transcript)),
+  )
+
+  it.effect("counts user messages across the full conversation and returns undefined when it cannot be read", () =>
+    Effect.gen(function* () {
+      const { userMessageCount } = yield* Transcript.Service
+      state.conversation = "c1"
+      state.harness = "fake"
+
+      files.set(FILE, "one\nthink why\nedit /work/src/a.ts\n")
+      assert.strictEqual(yield* userMessageCount(S), 1)
+
+      files.set(FILE, "one\nthink why\ntwo\n")
+      assert.strictEqual(yield* userMessageCount(S), 2)
+
+      files.set(FILE, "one\nbad line\n")
+      assert.isUndefined(yield* userMessageCount(S))
+
+      files.set(FILE, "think only\n")
+      assert.isUndefined(yield* userMessageCount(S))
+
+      files.clear()
+      assert.isUndefined(yield* userMessageCount(S))
+
+      state.harness = "other"
+      assert.isUndefined(yield* userMessageCount(S))
     }).pipe(Effect.provide(transcript)),
   )
 

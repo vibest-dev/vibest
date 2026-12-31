@@ -16,6 +16,7 @@ import { ProjectStore } from "@vibest/core/project/store"
 import { Secret } from "@vibest/core/secret/secret"
 import { Session as CoreSession } from "@vibest/core/session"
 import { Reconcile } from "@vibest/core/session/reconcile"
+import { Transcript } from "@vibest/core/session/transcript"
 import { Git } from "@vibest/core/worktree/git"
 import type { CodeMode as CodeModeSchema } from "@vibest/schema/codemode"
 import type { Actor } from "@vibest/schema/event"
@@ -188,6 +189,7 @@ export const makeHarness = (options: HarnessOptions = {}) => {
         Git.node.replace(FakeGit.layers.pipe(Layer.provide(bunServices))),
         CodeMode.node.replace(Layer.succeed(CodeMode.Service, fakeCodeMode)),
         CoreSession.node.replace(Layer.succeed(CoreSession.Service, fakeSession)),
+        Transcript.node.replace(Layer.mock(Transcript.Service, { userMessageCount: () => Effect.succeed(1) })),
         Reconcile.node.replace(
           Layer.succeed(Reconcile.Service, {
             check: () => Effect.void,

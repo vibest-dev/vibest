@@ -40,10 +40,12 @@ describe("archiving the previous session of a new automation run (SQL retention 
       const { sql, inbox, project, automations } = yield* finishedRun
 
       assert.strictEqual(yield* automations.previousRunSession(project, RUN), PREV)
+      assert.strictEqual(yield* automations.ownRunMessageCount(project, PREV, RUN), 1)
       assert.isFalse(yield* automations.isPreviousRunRetained(project, PREV, RUN))
 
       yield* inbox.sendOnce(PREV, "Nobody is here to answer", { type: "vibest" }, `plan:1:${RUN}`)
       yield* sql`UPDATE inbox SET status = 'delivered', recipient_execution_id = 1 WHERE recipient_session_id = ${PREV} AND request_id = ${`plan:1:${RUN}`}`
+      assert.strictEqual(yield* automations.ownRunMessageCount(project, PREV, RUN), 2)
       assert.isFalse(yield* automations.isPreviousRunRetained(project, PREV, RUN))
 
       yield* sql`UPDATE execution SET typed = 'system prompt\n\nround 1' WHERE session_id = ${PREV} AND id = 1`
