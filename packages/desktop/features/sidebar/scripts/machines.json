@@ -37,8 +37,13 @@
   },
   "events": [],
   "expect": [
-    "any(.elements[]; .key == \"machine-00000000-0000-4000-8000-000000000003\" and .help == \"devbox · Needs a login: vibest environment login devbox\")",
-    "any(.elements[]; .text == \"Log in\")",
-    "any(.elements[]; .key == \"copy-00000000-0000-4000-8000-000000000003\")"
-  ]
+    "any(.elements[]; .key == \"connection\" and .label == \"devbox needs a login\")",
+    "all(.elements[]; .key != \"machine-00000000-0000-4000-8000-000000000003\")"
+  ],
+  "frames": {
+    "1.0": [
+      "any(.elements[]; .key == \"connection\" and .label == \"devbox needs a login\")",
+      "all(.elements[]; .key != \"machine-00000000-0000-4000-8000-000000000003\")"
+    ]
+  }
 }

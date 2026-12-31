@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { environmentOf } from "../fakes/vibest-mock.ts"
-import { machineLinkRows, upgradeSpace } from "../src/machine-links.ts"
+import { connectionLine, machineLinkRows, upgradeSpace } from "../src/machine-links.ts"
 
 describe("machineLinkRows", () => {
   it("shows no row for a connected or an offline environment", () => {
@@ -76,5 +76,22 @@ describe("machineLinkRows", () => {
     const rows = machineLinkRows([environmentOf("a", "box", "connecting"), environmentOf("b", "box", "connecting")])
 
     expect(rows.map((row) => row.environmentId)).toEqual(["a", "b"])
+  })
+})
+
+describe("connectionLine", () => {
+  const said = (...statuses: readonly [string, Parameters<typeof environmentOf>[2]][]) => {
+    const line = connectionLine(statuses.map(([name, status]) => environmentOf(`id-${name}`, name, status)))
+
+    return line && `${line.before}${line.name}${line.after}`
+  }
+
+  it("says what needs the person before what is connecting, in one line", () => {
+    expect(said(["M1", "connected"], ["box", "unreachable"])).toBeNull()
+    expect(said(["M1", "connecting"])).toBe("Connecting to M1…")
+    expect(said(["M1", "connecting"], ["box", "connecting"])).toBe("Connecting to 2 environments…")
+    expect(said(["box", "connecting"], ["M1", "needs_login"])).toBe("M1 needs a login")
+    expect(said(["M1", "needs_upgrade"])).toBe("M1 runs another version")
+    expect(said(["M1", "needs_upgrade"], ["box", "needs_login"])).toBe("2 environments need you")
   })
 })

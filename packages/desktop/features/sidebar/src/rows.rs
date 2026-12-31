@@ -11,7 +11,6 @@ use vibest_client::store::sidebar::{Row, Section, item_key, project_key};
 use vibest_client::store::{Page, STORE, Store};
 use vibest_kernel::App;
 use vibest_state::identity::{ProjectKey, RowId};
-use vibest_state::machine_links::MachineLinkRow;
 use vibest_state::model::{environment_place, loudest};
 use vibest_state::splits::Item;
 use vibest_ui::parts::{
@@ -21,7 +20,7 @@ use vibest_ui::split::{Moved, mark, movable};
 use vibest_ui::style::{
     BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, OPACITY_TINT_LIGHT, RADIUS_LG, RADIUS_MD, SIDEBAR_MENU_BUTTON_PADDING,
     SIDEBAR_MENU_SUB_BUTTON_HEIGHT as SUB_ROW, SIDEBAR_MENU_SUB_BUTTON_PADDING, SIZE_ICON_SM, SIZE_TILE_SM,
-    SPACING_1_5, SPACING_4, TEXT_SM, TEXT_XS,
+    SPACING_0_5, SPACING_1_5, SPACING_4, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, hover, icons};
@@ -39,7 +38,6 @@ pub(super) enum Line {
     Pane(RowId),
     /// A row of the folded project whose card is open that stands beside rows of other projects.
     Beside(RowId),
-    Machine(MachineLinkRow),
     Unread(usize, String),
 }
 
@@ -51,20 +49,12 @@ impl Line {
             Self::Member(item, _) => item_key(item),
             Self::Preview(item) => format!("preview-{}", item_key(item)),
             Self::Pane(row) | Self::Beside(row) => format!("preview-pane-{row}"),
-            Self::Machine(link) => format!("machine-{}", link.environment_id),
             Self::Unread(i, _) => format!("notice-{i}"),
         }
     }
 }
 
-pub fn projects(
-    app: &App,
-    sections: Vec<Section>,
-    links: Vec<MachineLinkRow>,
-    unread: Vec<String>,
-    window: (f32, f32),
-    k: &Rc<Kit>,
-) -> El {
+pub fn projects(app: &App, sections: Vec<Section>, unread: Vec<String>, window: (f32, f32), k: &Rc<Kit>) -> El {
     let store = &app[&STORE];
     let active = store.sidebar_item();
     let mut lines = vec![];
@@ -89,7 +79,6 @@ pub fn projects(
                 .map(|(i, item)| Line::Member(item, i + 1 == count)),
         );
     }
-    lines.extend(links.into_iter().map(Line::Machine));
     lines.extend(unread.into_iter().enumerate().map(|(i, line)| Line::Unread(i, line)));
     list("project-rows", lines, Some(window), k).on_fully_visible_rows(|app: &mut App, seen| {
         app[&SIDEBAR].seen = seen;
@@ -164,17 +153,20 @@ fn list(id: &str, lines: Vec<Line>, window: Option<(f32, f32)>, k: &Rc<Kit>) -> 
         .whole_rows()
 }
 
+/// Which list a machine could not say, and why.
+fn unread_row(line: String, k: &Kit) -> El {
+    text(line)
+        .font(TEXT_SM)
+        .color(k.ext::<Palette>().muted_foreground)
+        .wrap()
+        .px(SIDEBAR_MENU_BUTTON_PADDING)
+        .py(SPACING_0_5)
+}
+
 fn draw(app: &App, line: &Line, k: &Kit) -> Option<El> {
     let p = k.ext::<Palette>();
     let (content, grouped, first, last) = match line {
-        Line::Machine(link) => {
-            return Some(
-                col()
-                    .pb(ROW_GAP)
-                    .child(super::machines::machine_row(app, link.clone(), k)),
-            );
-        }
-        Line::Unread(_, line) => return Some(super::machines::unread_row(line.clone(), k)),
+        Line::Unread(_, line) => return Some(unread_row(line.clone(), k)),
         Line::Row(Row::Project(project, item)) => {
             (header(app, project, Some(item), &[], false, k)?, false, true, false)
         }
