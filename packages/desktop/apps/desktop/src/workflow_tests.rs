@@ -4,6 +4,8 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use rune::Key;
 use serde_json::{Value, json};
+use vibest_client::store::STORE;
+use vibest_state::watch::List;
 
 use crate::testing::Client;
 
@@ -671,4 +673,17 @@ fn colleague_waiting_message_offers_send_now_and_steers_on_press() {
         [Some(json!({ "delivery": "steer" }))]
     );
     assert!(client.has_focus(&field_key));
+}
+
+#[test]
+fn sidebar_hides_automation_count_when_only_target_archived_automations_remain() {
+    let mut client = Client::open_script("features/hub/scripts/automation-finished-and-archived.json");
+    client.wait_until(|c| {
+        let lists = &c.state[&STORE].snapshot().state.lists;
+        [List::Sessions, List::Earlier, List::Automations]
+            .into_iter()
+            .all(|list| matches!(lists.get(&(LOCAL_ENV.into(), list)), Some(Ok(()))))
+    });
+    assert!(client.has_element("automation"));
+    assert!(!client.has_element("automation-count"));
 }

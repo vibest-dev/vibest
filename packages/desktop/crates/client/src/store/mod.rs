@@ -51,6 +51,7 @@ use vibest_api::Client;
 use vibest_api::types::AgentPageDataItem;
 use vibest_kernel::Slot;
 use vibest_state::agents::{Doing, Statuses};
+use vibest_state::automations::active_automation_count;
 use vibest_state::chat::Views;
 use vibest_state::comments::TurnTracker;
 use vibest_state::composer::Letter;
@@ -541,13 +542,14 @@ impl Store {
             .retain(|key| asks.iter().any(|a| ask_key(a.ask.environment_id, a.ask.info) == *key));
         self.prune_seen();
         self.follow_waiting();
-        self.automations = self
-            .snapshot
-            .automations
-            .values()
-            .flatten()
-            .filter(|a| serde_json::to_value(a.status).is_ok_and(|s| s == "active"))
-            .count();
+        self.automations = active_automation_count(
+            self.snapshot
+                .automations
+                .iter()
+                .flat_map(|(env, list)| list.iter().map(move |info| (env.as_str(), info))),
+            &self.snapshot.state,
+            crate::live::now(),
+        );
         let mut numbers = std::mem::take(&mut self.numbers);
         numbers.retain(|pane| self.has_place(pane));
         let live = self.live_sessions(&mut numbers);
