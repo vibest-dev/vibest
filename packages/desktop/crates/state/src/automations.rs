@@ -119,7 +119,7 @@ fn time_left(at: i64, now: i64) -> String {
         _ => (HOUR_MS, 24, 'd', 'h'),
     };
     let units = remaining / unit;
-    crate::clock::note_change_step(now.checked_add(remaining % unit + 1), unit);
+    crate::clock::note_change_minute(now.checked_add(remaining % unit + 1));
     [
         (units / major_per_unit, major_suffix),
         (units % major_per_unit, minor_suffix),
@@ -674,18 +674,18 @@ mod tests {
     }
 
     #[test]
-    fn next_run_coalesces_countdowns_and_keeps_exact_due_times() {
-        use super::{DAY_MS, HOUR_MS, MINUTE_MS, next_run};
+    fn next_run_coalesces_to_full_minutes_and_keeps_exact_due_times() {
+        use super::{HOUR_MS, MINUTE_MS, next_run};
 
-        let due_at = 25 * HOUR_MS + 23_456;
+        let due_at = 25 * HOUR_MS + 35 * MINUTE_MS + 23_456;
         let mut item = automation(json!({ "type": "user" }), None);
         item.next_due_at = Some(serde_json::from_value(json!(due_at)).unwrap());
 
         for &(now, expected_next) in &[
-            (0, HOUR_MS),
-            (HOUR_MS, 2 * HOUR_MS),
-            (2 * HOUR_MS, 2 * HOUR_MS + MINUTE_MS),
-            (due_at - 90_000, 25 * HOUR_MS),
+            (0, 36 * MINUTE_MS),
+            (36 * MINUTE_MS, HOUR_MS + 36 * MINUTE_MS),
+            (HOUR_MS + 36 * MINUTE_MS, HOUR_MS + 37 * MINUTE_MS),
+            (due_at - 90_000, 25 * HOUR_MS + 35 * MINUTE_MS),
             (due_at - 30_000, due_at),
         ] {
             let (words, next) = crate::clock::measure(now, || next_run(&item, now));
@@ -701,11 +701,6 @@ mod tests {
             assert_eq!(
                 crate::clock::measure(10 * MINUTE_MS, || next_run(&item, 10 * MINUTE_MS)).1,
                 Some(11 * MINUTE_MS)
-            );
-            item.next_due_at = Some(serde_json::from_value(json!(10 * HOUR_MS + DAY_MS + offset * 30)).unwrap());
-            assert_eq!(
-                crate::clock::measure(10 * HOUR_MS, || next_run(&item, 10 * HOUR_MS)).1,
-                Some(11 * HOUR_MS)
             );
         }
     }
