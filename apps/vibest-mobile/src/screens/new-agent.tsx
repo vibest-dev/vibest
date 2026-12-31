@@ -379,11 +379,7 @@ export function NewAgentScreen({ given, issue }: { given: Place | null; issue?: 
                 <ListRow
                   checked={each === place}
                   key={`${where}:${project.project.projectId}`}
-                  leading={
-                    <View style={styles.markSlot}>
-                      <ProjectMark name={each.group.label} size={TILE_SM} />
-                    </View>
-                  }
+                  leading={<ProjectMark name={each.group.label} />}
                   onPress={() => {
                     tap()
                     setPicked(placeOf(each))
@@ -459,7 +455,6 @@ const styles = StyleSheet.create({
   bleed: { marginHorizontal: -space.lg, flexGrow: 0 },
   chips: { gap: space.sm, paddingHorizontal: space.lg },
   program: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: space.sm },
-  markSlot: { width: 36, alignItems: "center", justifyContent: "center" },
   projectSlot: { width: 20, alignItems: "center", justifyContent: "center" },
   programSlot: { width: 16, alignItems: "center", justifyContent: "center" },
   files: { paddingHorizontal: space.lg, paddingVertical: space.sm },
