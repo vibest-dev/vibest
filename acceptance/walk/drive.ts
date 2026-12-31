@@ -113,14 +113,15 @@ const stopProcess = async (proc: Bun.Subprocess | undefined) => {
   }
 }
 
-const go = async (): Promise<number> => {
+const go = async (theme: "light" | "dark"): Promise<number> => {
   let bad = 0
-  const dir = path.join(out, "light")
+  const dir = path.join(out, theme)
   await fs.mkdir(dir, { recursive: true })
   await fs.rm(sock, { force: true })
+  await fs.rm(path.dirname(work), { recursive: true, force: true })
 
   const log = (...words: ReadonlyArray<string>) => {
-    console.log("light", ...words)
+    console.log(theme, ...words)
 
     return fs.appendFile(path.join(dir, "log.txt"), `${words.join(" ")}\n`)
   }
@@ -336,7 +337,7 @@ const go = async (): Promise<number> => {
         "-i",
         "bash",
         "-c",
-        `. ${work}/env.sh; cd ${work}; exec ${root}/packages/desktop/target/debug/vibest-desktop --inspect-socket ${sock} --size 1440x900 --theme light`,
+        `. ${work}/env.sh; cd ${work}; exec ${root}/packages/desktop/target/debug/vibest-desktop --inspect-socket ${sock} --size 1440x900 --theme ${theme}`,
       ],
       {
         stdout: Bun.file(path.join(dir, "client.log")),
@@ -550,7 +551,7 @@ const go = async (): Promise<number> => {
 }
 
 const main = async () => {
-  const failures = await go()
+  const failures = (await go("light")) + (await go("dark"))
   process.exit(failures === 0 ? 0 : 1)
 }
 
