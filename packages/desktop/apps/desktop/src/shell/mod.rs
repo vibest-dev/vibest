@@ -496,6 +496,7 @@ mod tests {
                 store: app.version(&STORE),
                 files: None,
                 badge: 0,
+                screen_locked: false,
             },
         );
         (app, rt, snapshots_tx)
