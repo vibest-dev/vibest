@@ -101,13 +101,12 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const navigation = useNavigation()
   const insets = useSafeAreaInsets()
   const headerHeight = useHeaderHeight()
-  const windowHeight = useWindowDimensions().height
   const top = IOS ? headerHeight : 0
   const bottom = Math.max(insets.bottom, BOTTOM_GAP)
   const underKeyboard = bottom - space.sm
   const keyboard = useKeyboardState(({ isVisible, height }) => (isVisible ? height - underKeyboard : 0))
   const [page, setPage] = useState<number>()
-  const [dockRoom, setDockRoom] = useState(FIRST_HEIGHT)
+  const [dockRoom, setDockRoom] = useState<number>()
   const [pillY, setPillY] = useState(0)
   const { session } = agent
   const { sessionId, environmentId, directory } = session
@@ -177,7 +176,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const waiting = waitingShown(conversation.waiting)
   const hasWaitingOthers = !asked.open && waiting.others.length > 0
   const waitingPopoverOpen = waitingOpen && hasWaitingOthers && focused && !about
-  const waitingMaxHeight = popoverRoom({ page: page ?? windowHeight, top, keyboard, dock: dockRoom, pillY })
+  const waitingMaxHeight = popoverRoom({ page, top, keyboard, dock: dockRoom, pillY })
   const [leftAt, setLeftAt] = useState(newest)
 
   if (waitingOpen && (!hasWaitingOthers || !focused || about)) setWaitingOpen(false)
@@ -190,12 +189,11 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   }, [])
 
   const toggleWaiting = useCallback(() => {
-    setWaitingOpen((current) => {
-      if (!current) Keyboard.dismiss()
+    const next = !waitingPopoverOpen
 
-      return !current
-    })
-  }, [])
+    if (next) Keyboard.dismiss()
+    setWaitingOpen(next)
+  }, [waitingPopoverOpen])
 
   useEffect(() => {
     if (!waitingPopoverOpen) return
@@ -348,7 +346,9 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   return (
     <ChatPlaceProvider value={place}>
       <View
-        onLayout={({ nativeEvent }) => setPage(nativeEvent.layout.height)}
+        onLayout={({ nativeEvent }) => {
+          if (nativeEvent.layout.height > 0) setPage(nativeEvent.layout.height)
+        }}
         style={[styles.fill, { backgroundColor: IOS ? theme.bar : theme.background }]}
       >
         {body()}
@@ -383,7 +383,8 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
             onLayout={({ nativeEvent }) => {
               list.current?.dockChanges()
               dockHeight.value = nativeEvent.layout.height
-              setDockRoom(nativeEvent.layout.height)
+
+              if (nativeEvent.layout.height > 0) setDockRoom(nativeEvent.layout.height)
             }}
             style={[
               styles.dock,

@@ -79,7 +79,7 @@ export function Dock({
   connected: boolean
   waiting: { readonly mine: readonly WaitingItem[]; readonly others: readonly WaitingItem[] }
   waitingOpen: boolean
-  waitingMaxHeight: number
+  waitingMaxHeight: number | undefined
   onPillY: (y: number) => void
   onToggleWaiting: () => void
   onCloseWaiting: () => void

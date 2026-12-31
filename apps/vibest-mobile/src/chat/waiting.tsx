@@ -25,12 +25,14 @@ export function popoverRoom({
   dock,
   pillY,
 }: {
-  readonly page: number
+  readonly page: number | undefined
   readonly top: number
   readonly keyboard: number
-  readonly dock: number
+  readonly dock: number | undefined
   readonly pillY: number
-}): number {
+}): number | undefined {
+  if (page === undefined || page <= 0 || dock === undefined || dock <= 0) return undefined
+
   return Math.max(0, page - top - keyboard - dock + pillY - space.sm)
 }
 
@@ -131,18 +133,18 @@ export function WaitingPopover({
   messages,
   maxHeight,
   ...actions
-}: WaitingActions & { messages: readonly WaitingItem[]; maxHeight: number }) {
+}: WaitingActions & { messages: readonly WaitingItem[]; maxHeight: number | undefined }) {
   const theme = useTheme()
   const { fontScale } = useWindowDimensions()
   const [heights, setHeights] = useState<Readonly<Record<number, number>>>({})
 
-  if (messages.length === 0 || maxHeight <= 0) return null
+  if (messages.length === 0 || (maxHeight !== undefined && maxHeight <= 0)) return null
 
   const first = messages.slice(0, IN_SIGHT)
   const measured = first.map((each) => heights[each.id])
   const allMeasured = measured.every((each): each is number => each !== undefined)
   const wanted = allMeasured ? Math.ceil(measured.reduce((sum, each) => sum + each, 0)) : FIVE_ROWS * fontScale
-  const tallest = Math.min(maxHeight, wanted)
+  const tallest = maxHeight === undefined ? wanted : Math.min(maxHeight, wanted)
 
   const recordHeight = (id: number, rowHeight: number) => {
     setHeights((current) => (current[id] === rowHeight ? current : { ...current, [id]: rowHeight }))
@@ -153,8 +155,8 @@ export function WaitingPopover({
       accessibilityLabel="Waiting messages"
       style={[
         styles.popover,
+        maxHeight === undefined ? null : { maxHeight },
         {
-          maxHeight,
           backgroundColor: theme.raised,
           borderColor: theme.separator,
         },

@@ -1,14 +1,17 @@
-import { screen, waitFor } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { Api } from "@vibest/app-api/api"
 import { DEMO, DEMO_MACHINE } from "@vibest/app-api/demo"
+import type { Waiting as WaitingItem } from "@vibest/app-api/messages"
 import { Environment } from "@vibest/schema/environment"
 import type { InboxItem } from "@vibest/schema/inbox-item"
 import { Session } from "@vibest/schema/session"
 import { Keyboard } from "react-native"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
+import { WaitingPopover } from "../src/chat/waiting.tsx"
 import { AgentScreen } from "../src/screens/agent.tsx"
+import { ThemeProvider } from "../src/theme.ts"
 import { button, closeMounted, open } from "./harness.tsx"
 
 const showAgent = (sessionId: string, own?: Partial<Api>) => {
@@ -51,9 +54,9 @@ describe("the row of pills over the chat field", () => {
 
     showAgent(DEMO.release, {
       inbox: async () => [
-        ownWait(1, "Then tag the release."),
-        otherWait(2, "Reviewer", "The release notes are ready."),
-        otherWait(3, "Live state", "The tests pass on both."),
+        ownWait(10, "Then tag the release."),
+        otherWait(11, "Reviewer", "The release notes are ready."),
+        otherWait(12, "Live state", "The tests pass on both."),
       ],
     })
 
@@ -94,7 +97,7 @@ describe("the row of pills over the chat field", () => {
 
   it("closes the floating list when About opens and does not reopen when messages return", async () => {
     const user = userEvent.setup()
-    let items: InboxItem.Info[] = [otherWait(2, "Reviewer", "The release notes are ready.")]
+    let items: InboxItem.Info[] = [otherWait(11, "Reviewer", "The release notes are ready.")]
 
     const app = showAgent(DEMO.release, { inbox: async () => items })
 
@@ -113,9 +116,54 @@ describe("the row of pills over the chat field", () => {
     app.push(DEMO_MACHINE, { type: "session.message.updated", data: { sessionId: DEMO.release } })
     await waitFor(() => expect(screen.queryByTestId("waiting-popover")).toBeNull(), { timeout: 10_000 })
 
-    items = [otherWait(3, "Live state", "A new report arrived.")]
+    items = [otherWait(12, "Live state", "A new report arrived.")]
     app.push(DEMO_MACHINE, { type: "session.message.updated", data: { sessionId: DEMO.release } })
     await screen.findByRole("button", { name: "1 message waiting" }, { timeout: 10_000 })
+    expect(screen.queryByTestId("waiting-popover")).toBeNull()
+  })
+
+  it("shows the waiting list before heights are measured and hides it when measured room is zero", () => {
+    const message: WaitingItem = {
+      id: 11,
+      delivery: "queue",
+      sender: {
+        type: "session",
+        environmentId: Environment.Id.make(DEMO_MACHINE),
+        sessionId: Session.Id.make(DEMO.runner),
+        agent: "reviewer",
+        title: "Reviewer",
+      },
+      text: "The release notes are ready.",
+      files: [],
+    }
+
+    const { rerender } = render(
+      <ThemeProvider>
+        <WaitingPopover
+          disabled={false}
+          maxHeight={undefined}
+          messages={[message]}
+          onEdit={() => undefined}
+          onNow={() => undefined}
+        />
+      </ThemeProvider>,
+    )
+
+    expect(screen.getByTestId("waiting-popover")).toBeTruthy()
+    expect(screen.getByText("The release notes are ready.")).toBeTruthy()
+
+    rerender(
+      <ThemeProvider>
+        <WaitingPopover
+          disabled={false}
+          maxHeight={0}
+          messages={[message]}
+          onEdit={() => undefined}
+          onNow={() => undefined}
+        />
+      </ThemeProvider>,
+    )
+
     expect(screen.queryByTestId("waiting-popover")).toBeNull()
   })
 

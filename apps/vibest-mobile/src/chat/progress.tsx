@@ -107,7 +107,7 @@ export function fitPills(has: PillPresence, m: PillMeasure): PillFit {
     return { agentsShort: false, todoBare: true, messagesShort: false, tight: false }
 
   if (has.agents && aShort + tBare + mFull <= budget + 0.5)
-    return { agentsShort: true, todoBare: true, messagesShort: false, tight: false }
+    return { agentsShort: true, todoBare: has.todo, messagesShort: false, tight: false }
 
   const allShortMeasured =
     (!has.agents || m.agentsShort !== undefined) &&
