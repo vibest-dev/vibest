@@ -312,6 +312,25 @@ root = Column([
       return "gone"
     })
 
+    for (const [name, key, wanted] of [
+      ["pointer rests on a page still", urls.pricingUrl, /Team plan/i],
+      ["pointer rests on a document still", "plan.md", /rollout plan/i],
+    ] as const) {
+      await step(name, async () => {
+        await rests(key, wanted, 4000)
+        const inside = (await lines(frame)).find(([, , w]) => wanted.test(w))
+
+        if (!inside) throw new Error("no words in the still")
+        await act("move", inside[0], inside[1])
+        await Bun.sleep(1500)
+        const said = await screen()
+
+        if (!wanted.test(said)) throw new Error("the still went while the pointer was on it: " + said)
+
+        return said
+      })
+    }
+
     await step("press in a still does nothing", async () => {
       await rests(urls.pricingUrl, /Team plan/i, 4000)
       const inside = (await lines(frame)).find(([, , w]) => /About Acme/i.test(w))
