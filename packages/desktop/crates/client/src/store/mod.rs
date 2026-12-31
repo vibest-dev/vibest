@@ -47,7 +47,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::{broadcast, mpsc, watch};
 use vibest_api::Client;
-use vibest_api::types::{AgentPageDataItem, HarnessModel};
+use vibest_api::types::AgentPageDataItem;
 use vibest_kernel::Slot;
 use vibest_state::agents::{Doing, Statuses};
 use vibest_state::chat::Views;
@@ -251,7 +251,7 @@ pub struct Store {
     /// The conversations that were shown, the last one at the end.
     chats: Vec<(RowId, chat::Reading)>,
     /// The models that the harness of a conversation or of a start page has.
-    models: HashMap<chat_controls::ModelsOf, Vec<HarnessModel>>,
+    models: HashMap<chat_controls::ModelsOf, chat_controls::Models>,
     /// The messages that came back and are not in their fields yet, each with its pane.
     returned: Vec<(Field, Letter)>,
     /// What the agents ask, by the key of a pane.

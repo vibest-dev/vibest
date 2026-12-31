@@ -33,6 +33,8 @@ pub enum News {
     Commands(RowId),
     /// All of this machine: it connected, and what happened before is not known.
     Connected(String),
+    /// A harness on this machine changed, such as its listed models or default.
+    HarnessUpdated(String),
     /// What can change the workflow runs a session started: an agent it started changed, or a message for it came.
     Runs {
         environment_id: String,
@@ -64,6 +66,7 @@ pub fn news_of(event: &Event) -> Option<News> {
     let pane = |session_id: &str| RowId::session(environment_of(event), session_id);
     let (news, session_id): (fn(RowId) -> News, &str) = match event {
         Event::ServerConnected(e) => return Some(News::Connected(e.environment_id.to_string())),
+        Event::HarnessUpdated(e) => return Some(News::HarnessUpdated(e.environment_id.to_string())),
         Event::PermissionAsked(e) => {
             let ask = Ask::Permission(e.data.permission.clone());
             return Some(News::Asked(pane(&e.data.session_id), ask));

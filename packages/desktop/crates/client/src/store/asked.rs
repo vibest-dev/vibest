@@ -170,6 +170,9 @@ impl Store {
                             store.reload_models(Some(&on));
                             store.reconcile_page_turns(Some(&on));
                         }),
+                        Ok(News::HarnessUpdated(on)) => Box::new(move |store| {
+                            store.reload_models(Some(&on));
+                        }),
                         Ok(_) => continue,
                         Err(RecvError::Lagged(_)) => Box::new(|store| {
                             store.ask_again(|_| true);
