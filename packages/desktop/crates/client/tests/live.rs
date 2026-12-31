@@ -634,7 +634,7 @@ fn mini_hc_sessions() -> (Value, Value) {
     )
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn reads_sessions_again_when_hc_turns_visible_by_event_or_by_read() {
     let (unreachable, reachable) = mini_hc_sessions();
     let sessions_key = format!("GET /api/session {MINI}");
@@ -650,15 +650,24 @@ async fn reads_sessions_again_when_hc_turns_visible_by_event_or_by_read() {
     assert!(remote_place(&initial).is_err());
     assert_eq!(mini_session_reads(&vibestd), 1);
 
-    vibestd
-        .data()
-        .answers
-        .insert(sessions_key.clone(), page(&json!([reachable.clone()])));
     vibestd.say(&[event(
         "environment.updated",
         LOCAL,
         json!({ "environment": visible_env }),
     )]);
+    until(&mut snapshots, |s| {
+        environment_place(&s.state, MINI).machine.as_deref() == Some("mac-mini")
+    })
+    .await;
+    assert_eq!(mini_session_reads(&vibestd), 1);
+
+    vibestd
+        .data()
+        .answers
+        .insert(sessions_key.clone(), page(&json!([reachable.clone()])));
+    tokio::time::sleep(Duration::from_millis(900)).await;
+    assert_eq!(mini_session_reads(&vibestd), 1);
+
     let after_event = until(&mut snapshots, |s| remote_place(s).as_deref() == Ok("mac-mini/t4")).await;
     assert_eq!(remote_place(&after_event).as_deref(), Ok("mac-mini/t4"));
     assert_eq!(mini_session_reads(&vibestd), 2);
@@ -668,7 +677,7 @@ async fn reads_sessions_again_when_hc_turns_visible_by_event_or_by_read() {
         LOCAL,
         json!({ "environment": visible_env }),
     )]);
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    tokio::time::sleep(Duration::from_secs(5)).await;
     assert_eq!(mini_session_reads(&vibestd), 2);
 
     let vibestd = FakeVibestd::from_state_fixture(&fixture("attention"));
