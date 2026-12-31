@@ -1,17 +1,18 @@
-//! Rune view for the menu bar panel, shared by the live macOS overlay and desktop stories.
+//! Rune view and keyboard handling for the menu bar panel, shared by the macOS overlay and stories.
 
-use rune::{Cursor, El, Tx, col, el, row, spacer, text};
+use rune::{Cursor, El, Key, KeyEvent, Mods, Tx, col, el, row, spacer, text};
 use rune_kit::Kit;
-use vibest_state::menu_bar::{ClaudeUsage, MenuBarPanel, RowTarget, WaitingRow};
-use vibest_ui::parts::ringed;
+use vibest_state::menu_bar::{ClaudeUsage, MenuBarPanel, RowTarget, WaitingRow, step_selection};
+use vibest_ui::parts::list_row;
 use vibest_ui::style::{
-    BORDER_LINE, PANE_ROUNDED, RADIUS_MD, RADIUS_XS, SPACING_0_5, SPACING_1, SPACING_1_5, SPACING_2, TEXT_SM, TEXT_XS,
-    TEXT_XS_MEDIUM, shadow_float,
+    BORDER_LINE, LIST_ROW_TWO_LINES, PANE_ROUNDED, RADIUS_XS, SPACING_0_5, SPACING_1, SPACING_1_5, SPACING_2, TEXT_SM,
+    TEXT_XS, TEXT_XS_MEDIUM, shadow_float,
 };
 #[cfg(target_os = "macos")]
 use vibest_ui::style::{SPACING_4, SPACING_6};
 use vibest_ui::theme::Palette;
 
+pub const PANEL_KEY: &str = "menu-bar-panel";
 pub const PANEL_WIDTH: f32 = 310.0;
 #[cfg(target_os = "macos")]
 pub const SHADOW_TOP: f32 = SPACING_1;
@@ -23,6 +24,42 @@ pub const SHADOW_BOTTOM: f32 = SPACING_6;
 pub const PANEL_SURFACE_WIDTH: f32 = PANEL_WIDTH + 2.0 * SHADOW_X;
 
 const BAR_HEIGHT: f32 = 4.0;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KeyOutcome {
+    Ignored,
+    Moved,
+    Dismiss,
+    Activate(RowTarget),
+}
+
+pub fn handle_key(panel: &MenuBarPanel, selected: &mut Option<usize>, event: &KeyEvent) -> KeyOutcome {
+    if event.mods != Mods::default() {
+        return KeyOutcome::Ignored;
+    }
+    match event.key {
+        Key::Escape => {
+            *selected = None;
+            KeyOutcome::Dismiss
+        }
+        Key::Down => {
+            *selected = step_selection(*selected, 1, panel.action_count());
+            KeyOutcome::Moved
+        }
+        Key::Up => {
+            *selected = step_selection(*selected, -1, panel.action_count());
+            KeyOutcome::Moved
+        }
+        Key::Enter => {
+            let index = (*selected).or_else(|| (panel.action_count() > 0).then_some(0));
+            match index.and_then(|i| panel.row_target(i)) {
+                Some(target) => KeyOutcome::Activate(target),
+                None => KeyOutcome::Ignored,
+            }
+        }
+        _ => KeyOutcome::Ignored,
+    }
+}
 
 pub fn card<S: 'static>(
     panel: &MenuBarPanel,
@@ -70,7 +107,7 @@ pub fn card<S: 'static>(
     let foot = panel.usage.as_ref().map(|usage| usage_foot(usage, &p));
 
     let inner = col()
-        .key("menu-bar-panel")
+        .key(PANEL_KEY)
         .w(PANEL_WIDTH)
         .px(SPACING_1)
         .py(SPACING_2)
@@ -115,35 +152,32 @@ fn question_row<S: 'static>(
     let key = item.key.clone();
     let sub = format!("{}, {}", item.project, item.age);
     let label = format!("{}, {sub}", item.summary);
-    let base = ringed(
-        col()
-            .key(format!("menu-bar-row-{index}"))
-            .role("button")
-            .label(label)
-            .w_full()
-            .px(SPACING_2)
-            .py(SPACING_1_5)
-            .gap(SPACING_0_5)
-            .radius(RADIUS_MD)
-            .cursor(Cursor::Pointer)
-            .focusable(true)
-            .focus_selected(is_selected)
-            .a11y_selected(is_selected)
-            .child(
-                text(&item.summary)
-                    .font(TEXT_SM)
-                    .color(p.foreground)
-                    .truncate()
-                    .w_full(),
-            )
-            .child(text(sub).font(TEXT_XS).color(p.muted_foreground).truncate().w_full())
-            .on_press(move |state: &mut S, tx: &mut Tx| on_activate(state, RowTarget::Ask(key.clone()), tx)),
-        p,
-    );
-    match is_selected {
-        true => base.fill(p.selected),
-        false => base.hover_fill(p.accent),
-    }
+    list_row(is_selected, p)
+        .h(LIST_ROW_TWO_LINES)
+        .py(SPACING_1_5)
+        .key(format!("menu-bar-row-{index}"))
+        .role("button")
+        .label(label)
+        .cursor(Cursor::Pointer)
+        .focusable(true)
+        .focus_selected(is_selected)
+        .a11y_selected(is_selected)
+        .child(
+            col()
+                .grow(1.0)
+                .shrink()
+                .min_w(0.0)
+                .gap(SPACING_0_5)
+                .child(
+                    text(&item.summary)
+                        .font(TEXT_SM)
+                        .color(p.foreground)
+                        .truncate()
+                        .w_full(),
+                )
+                .child(text(sub).font(TEXT_XS).color(p.muted_foreground).truncate().w_full()),
+        )
+        .on_press(move |state: &mut S, tx: &mut Tx| on_activate(state, RowTarget::Ask(key.clone()), tx))
 }
 
 fn show_all_row<S: 'static>(
@@ -154,27 +188,24 @@ fn show_all_row<S: 'static>(
 ) -> El {
     let label = format!("Show all {total}");
     let ink = if is_selected { p.foreground } else { p.muted_foreground };
-    let base = ringed(
-        row()
-            .key("menu-bar-show-all")
-            .role("button")
-            .label(&label)
-            .w_full()
-            .px(SPACING_2)
-            .py(SPACING_1_5)
-            .radius(RADIUS_MD)
-            .cursor(Cursor::Pointer)
-            .focusable(true)
-            .focus_selected(is_selected)
-            .a11y_selected(is_selected)
-            .child(text(label).font(TEXT_SM).color(ink).truncate().w_full())
-            .on_press(move |state: &mut S, tx: &mut Tx| on_activate(state, RowTarget::ShowAll, tx)),
-        p,
-    );
-    match is_selected {
-        true => base.fill(p.selected),
-        false => base.hover_fill(p.accent),
-    }
+    list_row(is_selected, p)
+        .key("menu-bar-show-all")
+        .role("button")
+        .label(&label)
+        .cursor(Cursor::Pointer)
+        .focusable(true)
+        .focus_selected(is_selected)
+        .a11y_selected(is_selected)
+        .child(
+            text(label)
+                .font(TEXT_SM)
+                .color(ink)
+                .truncate()
+                .grow(1.0)
+                .shrink()
+                .min_w(0.0),
+        )
+        .on_press(move |state: &mut S, tx: &mut Tx| on_activate(state, RowTarget::ShowAll, tx))
 }
 
 fn usage_foot(usage: &ClaudeUsage, p: &Palette) -> El {

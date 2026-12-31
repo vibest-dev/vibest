@@ -9,7 +9,6 @@ use std::sync::Arc;
 use rune::{El, Icon, ScrollSpec, col, row, text};
 use rune_kit::{AnsiLog, AnsiLogView, Kit};
 use vibest_api::types::{SessionMessagePart as Part, SessionStepKind as Kind};
-use vibest_client::live::now;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::chat::duration;
@@ -131,7 +130,6 @@ impl Drawing<'_> {
         let strip = Strip {
             key,
             glyph: words.glyph,
-            is_running: step.state == StepState::Running,
             name: [words.verb, words.object].join(" ").trim().into(),
             // In the narrowest pane the time leaves less than the verb and the gaps take.
             words: row()
@@ -163,12 +161,7 @@ impl Drawing<'_> {
             .into_iter()
             .chain(line_counts(step.lines.0, step.lines.1, p))
             .collect();
-        let ended_at = match step.state {
-            StepState::Running => (!self.page.is_cut_off).then(now),
-            _ => step.ended_at,
-        };
-        let took = step.started_at.zip(ended_at).map(|(from, to)| to - from);
-        let took = took.filter(|took| *took >= WORTH_SAYING).map(|took| {
+        let took = step_took(step).map(|took| {
             let dot = if came.is_empty() { "" } else { "· " };
             say(format!("{dot}{}", duration(took)), p.muted_foreground)
         });
@@ -255,6 +248,17 @@ impl Drawing<'_> {
         };
         col().w_full().px(CONTROL_INSET_X).py(INLINE_GAP_TIGHT).child(card)
     }
+}
+
+/// How long a finished step took, once it is worth saying.
+fn step_took(step: &Step) -> Option<i64> {
+    if step.state == StepState::Running {
+        return None;
+    }
+    step.started_at
+        .zip(step.ended_at)
+        .map(|(from, to)| to - from)
+        .filter(|took| *took >= WORTH_SAYING)
 }
 
 /// What stands under a question: the answer, or its choices, and that there is no answer once none can come.
@@ -347,5 +351,29 @@ mod tests {
             below(&asked(Some(&["In the cart", "Or nowhere"])), false),
             "In the cart, Or nowhere"
         );
+    }
+
+    #[test]
+    fn a_step_shows_its_time_only_when_it_is_over() {
+        let step = |state, started_at, ended_at| Step {
+            id: "s1".into(),
+            part: "s1".into(),
+            state,
+            kind: Kind::Command,
+            is_own: false,
+            title: "pnpm test".into(),
+            started_at,
+            ended_at,
+            exit_code: None,
+            lines: (0, 0),
+            files: vec![],
+            agent: None,
+            card: None,
+        };
+        assert_eq!(step_took(&step(StepState::Running, Some(0), None)), None);
+        assert_eq!(step_took(&step(StepState::Running, Some(0), Some(5_000))), None);
+        assert_eq!(step_took(&step(StepState::Done, Some(0), Some(500))), None);
+        assert_eq!(step_took(&step(StepState::Done, Some(0), Some(5_000))), Some(5_000));
+        assert_eq!(step_took(&step(StepState::Failed, Some(0), Some(3_000))), Some(3_000));
     }
 }

@@ -1,4 +1,4 @@
-import { count, type Line, type Row } from "@vibest/app-api/rows"
+import { count, duration, type Line, type Row } from "@vibest/app-api/rows"
 import type { Item, TurnResult } from "@vibest/app-api/turns"
 import { useRouter } from "expo-router"
 import { memo } from "react"
@@ -6,26 +6,24 @@ import { Pressable, StyleSheet, View } from "react-native"
 
 import { Icon, ICONS } from "../icon.tsx"
 import { StatusDot } from "../marks.tsx"
+import { useNow } from "../now.ts"
 import { IOS } from "../platform.ts"
 import { changesHref } from "../routes.ts"
 import { READABLE_WIDTH, space, useTheme } from "../theme.ts"
 import { Button, tap, Txt } from "../ui.tsx"
 import { useChatPlace } from "./context.ts"
 import { CopyButton } from "./copy.tsx"
-import { Elapsed } from "./elapsed.tsx"
+import { SECOND } from "./elapsed.tsx"
 import { FilesRow } from "./files.tsx"
 import { Markdown } from "./markdown.tsx"
 import { Message } from "./message.tsx"
 import { PicturesRow } from "./picture.tsx"
-import { Spinner } from "./spinner.tsx"
 import { Fold, StepRow, Still } from "./step.tsx"
 
-function Thought({ latest }: { latest: boolean }) {
-  const title = latest ? "Thinking…" : "Thought"
-
+function Thought() {
   return (
-    <Still icon={ICONS.thought} label={title}>
-      {title}
+    <Still icon={ICONS.thought} label="Thought">
+      Thought
     </Still>
   )
 }
@@ -44,7 +42,7 @@ function Note({ text }: { text: string }) {
   )
 }
 
-function ItemView({ item, latest, inside }: { item: Item; latest: boolean; inside: boolean }) {
+function ItemView({ item, inside }: { item: Item; inside: boolean }) {
   switch (item.type) {
     case "message":
       return <Message said={item} />
@@ -59,7 +57,7 @@ function ItemView({ item, latest, inside }: { item: Item; latest: boolean; insid
         </View>
       )
     case "thought":
-      return <Thought latest={latest} />
+      return <Thought />
     case "note":
       return <Note text={item.text} />
   }
@@ -137,28 +135,34 @@ function Publish() {
   )
 }
 
-function Now({ since }: { since: number | null }) {
+function Now({ since, work }: Pick<Extract<Line, { readonly type: "now" }>, "since" | "work">) {
   const theme = useTheme()
+  const now = useNow(SECOND, since !== null)
+  const verb = work.type === "thinking" ? "Thinking" : "Working"
+  const elapsed = since === null ? null : duration(now - since)
+  const step = work.type === "step" ? work.title : null
+  const words = [verb, elapsed, step].filter((part) => part !== null).join(" · ")
+  const label = step === null ? verb : `${verb}, ${step}`
 
   return (
-    <View accessibilityLabel="Working" accessible style={styles.now}>
+    <View accessibilityLabel={label} accessible style={styles.now}>
       <StatusDot tone="working" />
-      <Txt color={theme.mutedForeground}>Working</Txt>
-      {since === null ? null : <Elapsed since={since} />}
+      <Txt color={theme.mutedForeground} numberOfLines={1} style={styles.nowText}>
+        {words}
+      </Txt>
     </View>
   )
 }
 
-function GroupLine({ row, title, running }: { row: Row; title: string; running: boolean }) {
+function GroupLine({ row, title, looks }: { row: Row; title: string; looks: boolean }) {
   const { open, toggle } = useChatPlace()
 
   return (
     <Fold
-      icon={row.line.type === "worked" ? ICONS.waiting : ICONS.search}
+      icon={looks ? ICONS.search : ICONS.waiting}
       label={title}
       onPress={() => toggle(row.key)}
       open={open.has(row.key)}
-      trailing={running ? <Spinner /> : null}
     >
       {title}
     </Fold>
@@ -168,8 +172,8 @@ function GroupLine({ row, title, running }: { row: Row; title: string; running: 
 function Worked({ row, line }: { row: Row; line: Extract<Line, { readonly type: "worked" }> }) {
   return (
     <GroupLine
+      looks={false}
       row={row}
-      running={false}
       title={[line.went, line.answers === "" ? line.steps : line.answers].filter((part) => part !== null).join(" · ")}
     />
   )
@@ -180,9 +184,9 @@ function LineView({ row }: { row: Row }) {
 
   switch (line.type) {
     case "item":
-      return <ItemView inside={row.inside} item={line.item} latest={line.latest} />
+      return <ItemView inside={row.inside} item={line.item} />
     case "group":
-      return <GroupLine row={row} running={line.running} title={line.title} />
+      return <GroupLine looks={line.looks} row={row} title={line.title} />
     case "worked":
       return <Worked line={line} row={row} />
     case "pictures":
@@ -194,7 +198,7 @@ function LineView({ row }: { row: Row }) {
     case "publish":
       return <Publish />
     case "now":
-      return <Now since={line.since} />
+      return <Now since={line.since} work={line.work} />
   }
 }
 
@@ -228,4 +232,5 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.55 },
   publish: { alignItems: "flex-start", paddingVertical: space.sm },
   now: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 44 },
+  nowText: { flexShrink: 1, fontVariant: ["tabular-nums"] },
 })

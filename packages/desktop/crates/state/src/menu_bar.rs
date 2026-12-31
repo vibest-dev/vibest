@@ -8,14 +8,11 @@ use vibest_api::types::{UsagePage, UsagePageDataItemLimitsItemResetAt};
 use crate::asked::{Ask, asked};
 use crate::attention::one_line;
 use crate::focus::{OpenAsk, Waiting};
-use crate::model::{Session, millis};
+use crate::model::{DAY_MS, Elapsed, Session, elapsed_since, millis};
 
 pub const MAX_ROWS: usize = 5;
 pub const USAGE_REFRESH_SECS: f64 = 5.0 * 60.0;
 
-const MINUTE_MS: i64 = 60_000;
-const HOUR_MS: i64 = 60 * MINUTE_MS;
-const DAY_MS: i64 = 24 * HOUR_MS;
 const SCREEN_MARGIN: f32 = 8.0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -72,19 +69,12 @@ pub fn tray_title(count: usize) -> String {
 }
 
 pub fn age(at_ms: i64, now_ms: i64) -> String {
-    let elapsed = now_ms.saturating_sub(at_ms).max(0);
-    let (unit, suffix) = match elapsed {
-        ..MINUTE_MS => {
-            crate::clock::note_change(at_ms.checked_add(MINUTE_MS));
-            return "just now".into();
-        }
-        MINUTE_MS..HOUR_MS => (MINUTE_MS, "min ago"),
-        HOUR_MS..DAY_MS => (HOUR_MS, "h ago"),
-        _ => (DAY_MS, "d ago"),
-    };
-    let count = elapsed / unit;
-    crate::clock::note_change((count + 1).checked_mul(unit).and_then(|step| at_ms.checked_add(step)));
-    format!("{count} {suffix}")
+    match elapsed_since(at_ms, now_ms) {
+        Elapsed::Now => "just now".into(),
+        Elapsed::Minutes(count) => format!("{count} min ago"),
+        Elapsed::Hours(count) => format!("{count} h ago"),
+        Elapsed::Days(count) => format!("{count} d ago"),
+    }
 }
 
 pub fn waiting_rows<'g, 'a, 's>(
@@ -239,6 +229,9 @@ mod tests {
     use crate::focus::Attention;
     use crate::groups::ProjectGroup;
     use crate::identity::ProjectKey;
+
+    const MINUTE_MS: i64 = 60_000;
+    const HOUR_MS: i64 = 60 * MINUTE_MS;
 
     fn project_group(label: &str) -> ProjectGroup {
         ProjectGroup {

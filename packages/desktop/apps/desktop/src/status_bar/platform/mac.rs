@@ -4,19 +4,21 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use rune::{
-    AppHandle, ContentSizing, Cx, DesktopPointerKind, DesktopPointerSubscription, DisplayTarget, El, Key, KeyEvent,
-    KeyPolicy, KeyboardDispatch, Mods, OverlayHandle, OverlayInput, OverlayLevel, OverlayOptions, OverlayPlacement,
-    OverlaySpec, PointerDispatch, ResolvedPlacement, Tray, TrayEvent, TrayIcon, TraySpec, Tx,
+    AppHandle, ContentSizing, Cx, DesktopPointerKind, DesktopPointerSubscription, DisplayTarget, El, KeyEvent,
+    KeyPolicy, KeyboardDispatch, OverlayHandle, OverlayInput, OverlayLevel, OverlayOptions, OverlayPlacement,
+    OverlaySpec, PointerDispatch, Runtime, Tray, TrayEvent, TrayIcon, TraySpec, Tx,
 };
 use rune_kit::{KitCx as _, KitTheme};
 use vibest_kernel::App;
-use vibest_state::menu_bar::{MenuBarPanel, RowTarget, panel_origin, step_selection, tray_title};
+use vibest_state::menu_bar::{MenuBarPanel, RowTarget, panel_origin, tray_title};
 use vibest_ui::look::{Look, kit_theme, or_mono, wear_theme};
 use vibest_ui::style::SPACING_1;
 
 use super::{HostEvent, StatusBarHost};
 use crate::status_bar::icon;
-use crate::status_bar::view::{PANEL_SURFACE_WIDTH, PANEL_WIDTH, SHADOW_BOTTOM, SHADOW_TOP, SHADOW_X, overlay_surface};
+use crate::status_bar::view::{
+    KeyOutcome, PANEL_KEY, PANEL_SURFACE_WIDTH, PANEL_WIDTH, SHADOW_TOP, SHADOW_X, handle_key, overlay_surface,
+};
 
 const PANEL_GAP: f32 = SPACING_1;
 const MIN_PANEL_HEIGHT: f32 = 40.0;
@@ -31,6 +33,7 @@ pub struct MacStatusBar {
     pointer_sub: Option<DesktopPointerSubscription>,
     events: Arc<Mutex<Vec<HostEvent>>>,
     card_rect: Arc<Mutex<Option<[f32; 4]>>>,
+    local_card: Arc<Mutex<Option<[f32; 4]>>>,
     tray_rect_pt: Arc<Mutex<Option<[f32; 4]>>>,
     in_tray_down: Arc<AtomicBool>,
     count: usize,
@@ -45,6 +48,7 @@ impl MacStatusBar {
             pointer_sub: None,
             events: Arc::new(Mutex::new(Vec::new())),
             card_rect: Arc::new(Mutex::new(None)),
+            local_card: Arc::new(Mutex::new(None)),
             tray_rect_pt: Arc::new(Mutex::new(None)),
             in_tray_down: Arc::new(AtomicBool::new(false)),
             count: 0,
@@ -142,12 +146,17 @@ impl StatusBarHost for MacStatusBar {
         let (icon_pt, screen_pt, display) = tray_geometry(tray);
         *self.tray_rect_pt.lock().unwrap_or_else(|e| e.into_inner()) = Some(icon_pt);
         let (gx, gy) = panel_origin(icon_pt, screen_pt, PANEL_WIDTH, PANEL_GAP, SHADOW_X, SHADOW_TOP);
-        *self.card_rect.lock().unwrap_or_else(|e| e.into_inner()) =
-            Some([gx + SHADOW_X, gy + SHADOW_TOP, PANEL_WIDTH, INITIAL_PANEL_HEIGHT]);
-        let display_origin = (screen_pt[0], screen_pt[1]);
+        let initial = self
+            .local_card
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .map(|[x, y, w, h]| [gx + x, gy + y, w, h])
+            .unwrap_or([gx + SHADOW_X, gy + SHADOW_TOP, PANEL_WIDTH, INITIAL_PANEL_HEIGHT]);
+        *self.card_rect.lock().unwrap_or_else(|e| e.into_inner()) = Some(initial);
+        let overlay_origin = (gx, gy);
         let placement = OverlayPlacement::Rect {
-            x: gx - display_origin.0,
-            y: gy - display_origin.1,
+            x: gx - screen_pt[0],
+            y: gy - screen_pt[1],
             width: PANEL_SURFACE_WIDTH,
             height: INITIAL_PANEL_HEIGHT,
         };
@@ -155,44 +164,35 @@ impl StatusBarHost for MacStatusBar {
         let overlay = match &self.overlay {
             Some(overlay) => overlay.clone(),
             None => {
-                let events = self.events.clone();
-                let window = self.window.clone();
-                let card_rect = self.card_rect.clone();
-                let in_tray_down = self.in_tray_down.clone();
+                let bridge = PanelBridge {
+                    events: self.events.clone(),
+                    window: self.window.clone(),
+                    card_rect: self.card_rect.clone(),
+                    local_card: self.local_card.clone(),
+                    in_tray_down: self.in_tray_down.clone(),
+                };
                 let init_panel = panel.clone();
                 let init_look = look.clone();
                 let init_display = display.clone();
                 let handle = self.window.overlay(move || {
-                    let state = PanelOverlay::new(
-                        init_panel,
-                        init_look,
-                        display_origin,
-                        events,
-                        window,
-                        card_rect,
-                        in_tray_down,
-                    );
-                    let spec = OverlaySpec::new(
-                        "menu-bar-panel",
-                        (PANEL_SURFACE_WIDTH, INITIAL_PANEL_HEIGHT),
-                        overlay_view,
-                    )
-                    .options(OverlayOptions {
-                        placement: Some(placement),
-                        display: init_display,
-                        level: OverlayLevel::AboveStatus,
-                        keys: KeyPolicy::OnDemand,
-                        input: OverlayInput::All,
-                        ..OverlayOptions::default()
-                    })
-                    .sizing(ContentSizing::FitHeight)
-                    .min_size((PANEL_SURFACE_WIDTH, MIN_PANEL_HEIGHT))
-                    .max_size((PANEL_SURFACE_WIDTH, MAX_PANEL_HEIGHT))
-                    .keyboard_dispatch(KeyboardDispatch::Immediate)
-                    .pointer_dispatch(PointerDispatch::Immediate)
-                    .on_key(overlay_on_key)
-                    .on_focus(overlay_on_focus)
-                    .on_placement(overlay_on_placement);
+                    let state = PanelOverlay::new(init_panel, init_look, overlay_origin, bridge);
+                    let spec = OverlaySpec::new(PANEL_KEY, (PANEL_SURFACE_WIDTH, INITIAL_PANEL_HEIGHT), overlay_view)
+                        .options(OverlayOptions {
+                            placement: Some(placement),
+                            display: init_display,
+                            level: OverlayLevel::AboveStatus,
+                            keys: KeyPolicy::OnDemand,
+                            input: OverlayInput::All,
+                            ..OverlayOptions::default()
+                        })
+                        .sizing(ContentSizing::FitHeight)
+                        .min_size((PANEL_SURFACE_WIDTH, MIN_PANEL_HEIGHT))
+                        .max_size((PANEL_SURFACE_WIDTH, MAX_PANEL_HEIGHT))
+                        .keyboard_dispatch(KeyboardDispatch::Immediate)
+                        .pointer_dispatch(PointerDispatch::Immediate)
+                        .on_key(overlay_on_key)
+                        .on_focus(overlay_on_focus)
+                        .on_frame_drawn(overlay_on_frame_drawn);
                     (spec, state)
                 });
                 self.overlay = Some(handle.clone());
@@ -203,7 +203,7 @@ impl StatusBarHost for MacStatusBar {
         overlay.set_display(display);
         overlay.set_placement(Some(placement));
         overlay.update(move |state, tx| {
-            state.open(panel, look, display_origin, tx);
+            state.open(panel, look, overlay_origin, tx);
         });
         overlay.show();
         overlay.request_keys();
@@ -245,29 +245,26 @@ impl StatusBarHost for MacStatusBar {
     }
 }
 
+struct PanelBridge {
+    events: Arc<Mutex<Vec<HostEvent>>>,
+    window: AppHandle<App>,
+    card_rect: Arc<Mutex<Option<[f32; 4]>>>,
+    local_card: Arc<Mutex<Option<[f32; 4]>>>,
+    in_tray_down: Arc<AtomicBool>,
+}
+
 struct PanelOverlay {
     panel: MenuBarPanel,
     selected: Option<usize>,
     had_focus: bool,
     look: Look,
     theme: KitTheme,
-    display_origin: (f32, f32),
-    events: Arc<Mutex<Vec<HostEvent>>>,
-    window: AppHandle<App>,
-    card_rect: Arc<Mutex<Option<[f32; 4]>>>,
-    in_tray_down: Arc<AtomicBool>,
+    overlay_origin: (f32, f32),
+    bridge: PanelBridge,
 }
 
 impl PanelOverlay {
-    fn new(
-        panel: MenuBarPanel,
-        look: Look,
-        display_origin: (f32, f32),
-        events: Arc<Mutex<Vec<HostEvent>>>,
-        window: AppHandle<App>,
-        card_rect: Arc<Mutex<Option<[f32; 4]>>>,
-        in_tray_down: Arc<AtomicBool>,
-    ) -> Self {
+    fn new(panel: MenuBarPanel, look: Look, overlay_origin: (f32, f32), bridge: PanelBridge) -> Self {
         let theme = kit_theme(&look);
         Self {
             panel,
@@ -275,18 +272,15 @@ impl PanelOverlay {
             had_focus: false,
             look,
             theme,
-            display_origin,
-            events,
-            window,
-            card_rect,
-            in_tray_down,
+            overlay_origin,
+            bridge,
         }
     }
 
-    fn open(&mut self, panel: MenuBarPanel, look: Look, display_origin: (f32, f32), tx: &mut Tx) {
+    fn open(&mut self, panel: MenuBarPanel, look: Look, overlay_origin: (f32, f32), tx: &mut Tx) {
         self.selected = None;
         self.had_focus = false;
-        self.display_origin = display_origin;
+        self.overlay_origin = overlay_origin;
         self.apply_look(look, tx);
         self.panel = panel;
     }
@@ -311,14 +305,14 @@ impl PanelOverlay {
         self.had_focus = false;
         self.selected = None;
         tx.close_window();
-        push_event(&self.events, &self.window, HostEvent::Closed);
+        push_event(&self.bridge.events, &self.bridge.window, HostEvent::Closed);
     }
 
     fn activate(&mut self, target: RowTarget, tx: &mut Tx) {
         self.had_focus = false;
         self.selected = None;
         tx.close_window();
-        push_event(&self.events, &self.window, HostEvent::Activate(target));
+        push_event(&self.bridge.events, &self.bridge.window, HostEvent::Activate(target));
     }
 }
 
@@ -332,52 +326,34 @@ fn overlay_view(state: &PanelOverlay, cx: &mut Cx<PanelOverlay>) -> El {
 }
 
 fn overlay_on_key(state: &mut PanelOverlay, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if event.mods != Mods::default() {
-        return false;
-    }
-    match event.key {
-        Key::Escape => {
+    match handle_key(&state.panel, &mut state.selected, event) {
+        KeyOutcome::Ignored => false,
+        KeyOutcome::Moved => true,
+        KeyOutcome::Dismiss => {
             state.dismiss(tx);
             true
         }
-        Key::Down => {
-            state.selected = step_selection(state.selected, 1, state.panel.action_count());
+        KeyOutcome::Activate(target) => {
+            state.activate(target, tx);
             true
         }
-        Key::Up => {
-            state.selected = step_selection(state.selected, -1, state.panel.action_count());
-            true
-        }
-        Key::Enter => {
-            let index = state.selected.or_else(|| (state.panel.action_count() > 0).then_some(0));
-            if let Some(index) = index
-                && let Some(target) = state.panel.row_target(index)
-            {
-                state.activate(target, tx);
-                return true;
-            }
-            false
-        }
-        _ => false,
     }
 }
 
 fn overlay_on_focus(state: &mut PanelOverlay, focused: bool, tx: &mut Tx) {
     if focused {
         state.had_focus = true;
-    } else if state.had_focus && !state.in_tray_down.load(Ordering::Acquire) {
+    } else if state.had_focus && !state.bridge.in_tray_down.load(Ordering::Acquire) {
         state.dismiss(tx);
     }
 }
 
-fn overlay_on_placement(state: &mut PanelOverlay, resolved: ResolvedPlacement, _tx: &mut Tx) {
-    let card_h = (resolved.size.1 - SHADOW_TOP - SHADOW_BOTTOM).max(1.0);
-    *state.card_rect.lock().unwrap_or_else(|e| e.into_inner()) = Some([
-        state.display_origin.0 + resolved.origin.0 + SHADOW_X,
-        state.display_origin.1 + resolved.origin.1 + SHADOW_TOP,
-        PANEL_WIDTH,
-        card_h,
-    ]);
+fn overlay_on_frame_drawn(rt: &Runtime<PanelOverlay>) {
+    if let Some(([x, y, w, h], _)) = rt.presented(PANEL_KEY) {
+        let (ox, oy) = rt.state.overlay_origin;
+        *rt.state.bridge.local_card.lock().unwrap_or_else(|e| e.into_inner()) = Some([x, y, w, h]);
+        *rt.state.bridge.card_rect.lock().unwrap_or_else(|e| e.into_inner()) = Some([ox + x, oy + y, w, h]);
+    }
 }
 
 fn apply_count(tray: &Tray, count: usize) {

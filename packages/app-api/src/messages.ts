@@ -189,6 +189,7 @@ export const useMessages = ({ sessionId, environmentId }: SessionRequest, { work
   const chain = useRef(Promise.resolve())
   const waiting = useRef({ older: false, newer: false })
   const count = useRef(0)
+  const blockId = useRef(0)
 
   const commit = (given: Messages) => {
     const next = replaceEqualDeep(current.current, given)
@@ -278,7 +279,7 @@ export const useMessages = ({ sessionId, environmentId }: SessionRequest, { work
     if (!follows) return
 
     return live.hear({ sessionId, environmentId, everything: true }, (item) => {
-      setWriting((now) => written(now, item))
+      setWriting((now) => written(now, item, () => blockId.current++))
 
       if (item.type === "session.inbox.enqueued") {
         const { requestId, messageId } = item.data

@@ -43,7 +43,21 @@ struct StatusBar {
     usage: Option<ClaudeUsage>,
     usage_fetched_at: Option<f64>,
     usage_job: Option<Job<Result<Option<ClaudeUsage>, String>>>,
+    usage_dirty: bool,
+    store_version: Option<u64>,
+    next_age_ms: Option<i64>,
     last_panel: Option<(MenuBarPanel, Look)>,
+}
+
+impl StatusBar {
+    fn clear_open(&mut self, tx: &mut Tx) {
+        self.open = false;
+        self.usage_dirty = false;
+        self.store_version = None;
+        self.next_age_ms = None;
+        self.last_panel = None;
+        tx.cancel_wake(AGE_WAKE);
+    }
 }
 
 pub fn register(app: &mut Builder) {
@@ -68,9 +82,7 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         app[&STATUS_BAR].visible = want_visible;
         if !want_visible {
             app[&STATUS_BAR].count = None;
-            app[&STATUS_BAR].open = false;
-            app[&STATUS_BAR].last_panel = None;
-            tx.cancel_wake(AGE_WAKE);
+            app[&STATUS_BAR].clear_open(tx);
         }
         host.set_visible(want_visible);
     }
@@ -84,9 +96,14 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     if app[&STATUS_BAR].usage_job.as_ref().is_some_and(Job::is_ready)
         && let Some(mut job) = app[&STATUS_BAR].usage_job.take()
         && let Some(Ok(usage)) = job.take()
+        && app[&STATUS_BAR].usage != usage
     {
         app[&STATUS_BAR].usage = usage;
+        app[&STATUS_BAR].usage_dirty = true;
     }
+
+    let now_ms = tx.unix_ms();
+    let mut just_opened = false;
 
     for event in host.take_events() {
         match event {
@@ -95,31 +112,33 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
                     continue;
                 }
                 if app[&STATUS_BAR].open {
-                    app[&STATUS_BAR].open = false;
-                    app[&STATUS_BAR].last_panel = None;
-                    tx.cancel_wake(AGE_WAKE);
+                    app[&STATUS_BAR].clear_open(tx);
                     host.close_panel();
+                    just_opened = false;
                 } else {
                     app[&STATUS_BAR].open = true;
-                    maybe_refresh_usage(app, now, tx.unix_ms());
-                    let (panel, look, next_age) = snapshot(app, tx.unix_ms());
-                    app[&STATUS_BAR].last_panel = Some((panel.clone(), look.clone()));
+                    maybe_refresh_usage(app, now, now_ms);
+                    let (panel, look, next_age) = snapshot(app, now_ms);
+                    let store_version = app.version(&STORE);
+                    let status = &mut app[&STATUS_BAR];
+                    status.usage_dirty = false;
+                    status.store_version = Some(store_version);
+                    status.next_age_ms = next_age;
+                    status.last_panel = Some((panel.clone(), look.clone()));
                     host.open_panel(panel, look);
                     arm_age_wake(tx, next_age);
+                    just_opened = true;
                 }
             }
             HostEvent::Closed => {
                 if app[&STATUS_BAR].open {
-                    app[&STATUS_BAR].open = false;
-                    app[&STATUS_BAR].last_panel = None;
-                    tx.cancel_wake(AGE_WAKE);
+                    app[&STATUS_BAR].clear_open(tx);
                     host.close_panel();
+                    just_opened = false;
                 }
             }
             HostEvent::Activate(target) => {
-                app[&STATUS_BAR].open = false;
-                app[&STATUS_BAR].last_panel = None;
-                tx.cancel_wake(AGE_WAKE);
+                app[&STATUS_BAR].clear_open(tx);
                 host.close_panel();
                 host.bring_to_front();
                 vibest_feature_panes::close_look(app);
@@ -127,22 +146,36 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
                 if let RowTarget::Ask(key) = target {
                     vibest_feature_hub::show_ask(app, key);
                 }
+                just_opened = false;
                 changed = true;
             }
         }
     }
 
-    if app[&STATUS_BAR].open {
-        let (panel, look, next_age) = snapshot(app, tx.unix_ms());
-        let same = app[&STATUS_BAR]
+    if app[&STATUS_BAR].open && !just_opened {
+        let store_version = app.version(&STORE);
+        let status = &app[&STATUS_BAR];
+        let look_changed = status
             .last_panel
             .as_ref()
-            .is_some_and(|(prev_panel, prev_look)| prev_panel == &panel && prev_look == &look);
-        if !same {
-            app[&STATUS_BAR].last_panel = Some((panel.clone(), look.clone()));
-            host.update_panel(panel, look);
+            .is_none_or(|(_, prev_look)| prev_look != look::look(app));
+        let age_due = status.next_age_ms.is_some_and(|at| now_ms >= at);
+        if status.store_version != Some(store_version) || status.usage_dirty || look_changed || age_due {
+            let (panel, look, next_age) = snapshot(app, now_ms);
+            let same = app[&STATUS_BAR]
+                .last_panel
+                .as_ref()
+                .is_some_and(|(prev_panel, prev_look)| prev_panel == &panel && prev_look == &look);
+            let status = &mut app[&STATUS_BAR];
+            status.usage_dirty = false;
+            status.store_version = Some(store_version);
+            status.next_age_ms = next_age;
+            if !same {
+                status.last_panel = Some((panel.clone(), look.clone()));
+                host.update_panel(panel, look);
+            }
+            arm_age_wake(tx, next_age);
         }
-        arm_age_wake(tx, next_age);
     }
 
     app[&STATUS_BAR].host = Some(host);

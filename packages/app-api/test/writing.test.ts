@@ -65,18 +65,45 @@ describe("the text while it is written", () => {
     ).toEqual([])
   })
 
-  it("stands once, also when the record has it first", () => {
+  it("stands once, also when the record has it first or starts with an empty line", () => {
     const writing = hear([], "session.text.delta", { delta: "The page asks" })
 
     expect(notRecorded(writing, [answer("The page asks the database.\n")])).toEqual([])
     expect(notRecorded(writing, [answer("I look at the page.")])).toEqual(writing)
     expect(notRecorded(writing, [{ ...answer("The page asks why"), role: "user" }])).toEqual(writing)
+
+    const leadingBlank = hear([], "session.text.delta", { delta: "\nThe page asks" })
+
+    expect(notRecorded(leadingBlank, [answer("\nThe page asks the database.")])).toEqual([])
+    expect(writingRows(leadingBlank, [])[0]?.line).toMatchObject({ item: { text: "\nThe page asks" } })
   })
 
-  it("never takes the place of a text that was written before it", () => {
-    const [first] = writingRows(hear([], "session.text.delta", { delta: "One" }), [])
-    const [second] = writingRows(hear([], "session.text.delta", { delta: "Two" }), [first!])
+  it("never takes the place of a text that was written before it and skips reasoning rows", () => {
+    let next = 0
+    const nextId = () => next++
 
-    expect([first?.key, second?.key]).toEqual(["writing/0", "writing/1"])
+    const step = (writing: Writing, type: string, data: Readonly<Record<string, string | number>> = {}) =>
+      written(
+        writing,
+        item({
+          eventId: "evt_000000000002TestTestTestTe",
+          createdAt: 1,
+          environmentId: DEMO_MACHINE,
+          type,
+          data: { sessionId: DEMO.runner, ordinal: 0, ...data },
+        }),
+        nextId,
+      )
+
+    const thought = step([], "session.reasoning.started")
+
+    expect(writingRows(thought, [])).toEqual([])
+
+    const firstBlock = step(thought, "session.text.delta", { ordinal: 1, delta: "One" })
+    const [first] = writingRows(firstBlock, [])
+    const [second] = writingRows(step([], "session.text.delta", { delta: "Two" }), [first!])
+
+    expect([first?.key, second?.key]).toEqual(["writing/1", "writing/2"])
+    expect(writingRows(firstBlock, [first!])).toEqual([])
   })
 })

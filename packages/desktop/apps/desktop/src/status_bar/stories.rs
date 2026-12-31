@@ -1,14 +1,14 @@
 //! Stories for the menu bar panel across its four states: three questions, eight, none, and no usage.
 
-use rune::{Cx, El, Key, KeyEvent, Mods, Tx, col, text};
+use rune::{Cx, El, KeyEvent, Tx, col, text};
 use rune_kit::KitCx as _;
 use vibest_kernel::{App, Slot};
-use vibest_state::menu_bar::{ClaudeUsage, MenuBarPanel, RowTarget, WaitingRow, step_selection};
+use vibest_state::menu_bar::{ClaudeUsage, MenuBarPanel, RowTarget, WaitingRow};
 use vibest_ui::stories::{self, Story};
 use vibest_ui::style::{SPACING_2, SPACING_6, TEXT_XS};
 use vibest_ui::theme::Palette;
 
-use super::view;
+use super::view::{self, KeyOutcome};
 
 #[derive(Default)]
 pub(crate) struct PanelStory {
@@ -67,37 +67,17 @@ fn activate(app: &mut App, target: RowTarget, _: &mut Tx) {
 }
 
 pub(crate) fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if !app[&PANEL_STORY].active || event.mods != Mods::default() {
+    let story = &mut app[&PANEL_STORY];
+    if !story.active {
         return false;
     }
-    match event.key {
-        Key::Down => {
-            let count = app[&PANEL_STORY].panel.action_count();
-            app[&PANEL_STORY].selected = step_selection(app[&PANEL_STORY].selected, 1, count);
+    match view::handle_key(&story.panel, &mut story.selected, event) {
+        KeyOutcome::Ignored => false,
+        KeyOutcome::Moved | KeyOutcome::Dismiss => true,
+        KeyOutcome::Activate(target) => {
+            activate(app, target, tx);
             true
         }
-        Key::Up => {
-            let count = app[&PANEL_STORY].panel.action_count();
-            app[&PANEL_STORY].selected = step_selection(app[&PANEL_STORY].selected, -1, count);
-            true
-        }
-        Key::Enter => {
-            let index = app[&PANEL_STORY]
-                .selected
-                .or_else(|| (app[&PANEL_STORY].panel.action_count() > 0).then_some(0));
-            if let Some(index) = index
-                && let Some(target) = app[&PANEL_STORY].panel.row_target(index)
-            {
-                activate(app, target, tx);
-                return true;
-            }
-            false
-        }
-        Key::Escape => {
-            app[&PANEL_STORY].selected = None;
-            true
-        }
-        _ => false,
     }
 }
 

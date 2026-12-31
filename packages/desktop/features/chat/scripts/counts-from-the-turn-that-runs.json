@@ -425,8 +425,9 @@
   ],
   "expect": [
     "[.elements[] | select(.text == \"Check the new door time.\" and .role != \"textbox\")] | length == 1",
-    "any(.elements[]; (.text // \"\") | startswith(\"Working · 1m \"))",
-    "any(.elements[]; (.text // \"\") | contains(\"node wait.mjs\"))",
-    "all(.elements[]; (.text // \"\") | contains(\"1 step\") | not)"
+    "any(.elements[]; (.text // \"\") | startswith(\"Working · 1m \") and contains(\"node wait.mjs\"))",
+    "any(.elements[]; .key == \"chat-call_05/group\")",
+    "any(.elements[]; .text == \"1 step\")",
+    "all(.elements[]; .key != \"chat-turn-5/worked\")"
   ]
 }
