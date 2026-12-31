@@ -5,7 +5,7 @@ import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
 
 import { DEMO, DEMO_MACHINE } from "../src/demo.ts"
-import { carriedOpen, doingOf, duration, type Row, runningWork, turnRows } from "../src/rows.ts"
+import { doingOf, duration, type Row, runningWork, turnRows } from "../src/rows.ts"
 import { tookOf } from "../src/step.ts"
 import { turnsOf } from "../src/turns.ts"
 import { written } from "../src/writing.ts"
@@ -299,34 +299,29 @@ describe("the lines of a turn", () => {
     )
   })
 
-  it("carries open running groups across turn end while keeping folded turns folded", () => {
+  it("keeps the running layout for a finished turn when keepRunning is set", () => {
     const parts = [
-      tool("s1", "read", "a.rs"),
-      tool("s2", "read", "b.rs"),
+      tool("s1", "command", "pnpm test"),
+      tool("s2", "edit", "a.rs"),
       text("Found it."),
-      tool("s3", "command", "pnpm test"),
-      tool("s4", "read", "c.rs"),
-      tool("s5", "read", "d.rs"),
-      tool("s6", "edit", "a.rs"),
+      tool("s3", "read", "b.rs"),
+      tool("s4", "command", "pnpm check"),
     ]
 
-    const [running] = turnsOf(
-      [message("m", "user", [text("Go")], { executionId: 1 }), message("a", "assistant", parts, { executionId: 1 })],
-      true,
+    const over = turn(
+      parts,
+      ended(20_000, { files: [{ path: "a.rs", added: 2, removed: 1 }], commands: { total: 2, failed: 0 } }),
     )
 
-    const recorded = new Map<string, string>()
+    const kept = turnRows(over, new Set(["s3/group"]), undefined, true)
 
-    turnRows(running!, NONE, undefined, (stepId, group) => recorded.set(stepId, group))
-    const runningGroups = new Map([[running!.id, recorded]])
-    const over = turn(parts, ended(20_000))
+    expect(keys(kept)).toEqual(["m", "s1/group", "a/2", "s3/group", "s3", "s4", "a/5", "turn-1/end"])
+    expect(kept.at(-1)!.line).toMatchObject({ type: "ended", took: "20s", result: { files: 1 } })
 
-    expect(carriedOpen([over], [over.id], runningGroups, NONE)).toBeNull()
+    const finished = turnRows(over, NONE)
 
-    const carried = carriedOpen([over], [over.id], runningGroups, new Set(["s3/group"]))
-
-    expect(carried).toEqual(new Set(["s3/group", "turn-1/worked", "s4/group"]))
-    expect(carried?.has("s1/group")).toBe(false)
+    expect(keys(finished)).toEqual(["m", "turn-1/worked", "a/5", "turn-1/end"])
+    expect(finished[1]!.line).toMatchObject({ type: "worked", went: "20s", steps: "4 steps" })
   })
 
   it("starts a part of its own with a message of the person in the middle of a turn", () => {

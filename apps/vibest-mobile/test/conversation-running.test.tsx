@@ -29,37 +29,37 @@ const tool = (
   return state === "output-available" ? { ...base, state, output: null } : { ...base, state }
 }
 
-const thought: Transcript.Part = {
-  type: "reasoning",
-  text: "",
-  providerMetadata: { vibest: { ref: "r1", size: 1 } },
-}
-
-const mixedTurn = (over: boolean): Transcript.MessagePage => {
+const twoRunsTurn = (over: boolean): Transcript.MessagePage => {
   const meta = { harness: "claude", time: 1000, executionId: 1 }
   const startedAt = Date.now() - 14_000
 
-  const steps: Transcript.Part[] = [
+  const parts: Transcript.Part[] = [
+    tool("s1", "command", "pnpm test", "output-available"),
+    tool("s2", "edit", "a.rs", "output-available"),
+    { type: "text", text: "Found it." },
+    tool("s3", "read", "b.rs", "output-available"),
     tool(
-      "s1",
+      "s4",
       "command",
-      "pnpm test",
+      "pnpm check",
       over ? "output-available" : "input-available",
       over ? { startedAt, endedAt: startedAt + 5000 } : { startedAt },
     ),
-    tool("s2", "read", "a.rs", "output-available"),
-    tool("s3", "read", "b.rs", "output-available"),
-    thought,
-    tool("s4", "edit", "a.rs", "output-available"),
+    { type: "text", text: "Fixed." },
   ]
 
-  const user: Transcript.Message = { id: "u1", role: "user", metadata: meta, parts: [{ type: "text", text: "Fix it" }] }
+  const user: Transcript.Message = {
+    id: "u1",
+    role: "user",
+    metadata: meta,
+    parts: [{ type: "text", text: "Fix it" }],
+  }
 
   const assistant: Transcript.Message = {
     id: "a1",
     role: "assistant",
     metadata: meta,
-    parts: over ? [...steps, { type: "text", text: "Fixed." }] : steps,
+    parts,
   }
 
   const idle: Transcript.Message = {
@@ -73,8 +73,8 @@ const mixedTurn = (over: boolean): Transcript.MessagePage => {
           outcome: "completed",
           allocatedAt: 1000,
           endedAt: 21_000,
-          files: [],
-          commands: { total: 1, failed: 0 },
+          files: [{ path: "a.rs", added: 2, removed: 1 }],
+          commands: { total: 2, failed: 0 },
         },
       },
     ],
@@ -83,68 +83,124 @@ const mixedTurn = (over: boolean): Transcript.MessagePage => {
   return { data: over ? [idle, assistant, user] : [assistant, user], cursor: {} }
 }
 
+const finish = (app: ReturnType<typeof open>) => {
+  app.push(DEMO_MACHINE, {
+    type: "session.status",
+    data: { status: { environmentId: DEMO_MACHINE, sessionId: DEMO.chats.retry, status: "idle", git: null } },
+  })
+  app.push(DEMO_MACHINE, { type: "session.message.updated", data: { sessionId: DEMO.chats.retry } })
+}
+
 afterEach(closeMounted)
 
 describe("a running turn in the phone conversation", () => {
-  it("keeps a folded turn folded when it ends while scrolled up", async () => {
+  it("keeps the running layout when a turn ends while scrolled up with nothing open, and finishes on reopen", async () => {
     const user = userEvent.setup()
     let over = false
 
     const app = open({
-      messages: async () => mixedTurn(over),
+      messages: async () => twoRunsTurn(over),
       inbox: async () => [],
     })
 
-    app.show(<AgentScreen environmentId={DEMO_MACHINE} sessionId={DEMO.chats.retry} />)
+    const shown = app.show(<AgentScreen environmentId={DEMO_MACHINE} sessionId={DEMO.chats.retry} />)
 
-    await button("4 steps")
+    expect(await screen.findAllByRole("button", { name: "2 steps" })).toHaveLength(2)
+    expect(screen.getByText("Found it.")).toBeTruthy()
+    expect(screen.getByText("Fixed.")).toBeTruthy()
+    expect(screen.getByLabelText("Working, pnpm check")).toBeTruthy()
+
     await user.click(await button("Scroll to the start"))
     await button("Jump to the end")
 
     over = true
-    app.push(DEMO_MACHINE, { type: "session.message.updated", data: { sessionId: DEMO.chats.retry } })
+    finish(app)
+
+    await screen.findByRole("button", { name: "20s · 1 file +2 −1" }, SOON)
+    const groups = screen.getAllByRole("button", { name: "2 steps" })
+
+    expect(groups).toHaveLength(2)
+    expect(groups[0]!.getAttribute("aria-expanded")).toBe("false")
+    expect(groups[1]!.getAttribute("aria-expanded")).toBe("false")
+    expect(screen.getByText("Found it.")).toBeTruthy()
+    expect(screen.getByText("Fixed.")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "20s · 4 steps" })).toBeNull()
+    expect(screen.queryByLabelText(/^Working/)).toBeNull()
+
+    shown.unmount()
+    app.show(<AgentScreen environmentId={DEMO_MACHINE} sessionId={DEMO.chats.retry} />)
 
     const worked = await screen.findByRole("button", { name: "20s · 4 steps" }, SOON)
 
     expect(worked.getAttribute("aria-expanded")).toBe("false")
-    expect(screen.queryByText("pnpm test")).toBeNull()
-    expect(screen.queryByText("Thought")).toBeNull()
+    expect(screen.queryByText("Found it.")).toBeNull()
+    expect(screen.getByText("Fixed.")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "1 file +2 −1" })).toBeTruthy()
   })
 
-  it("keeps an opened running group open when it ends while scrolled up and keeps the running step still", async () => {
+  it("keeps the running layout at the foot when the second run is open and keeps the running step still", async () => {
     const user = userEvent.setup()
     let over = false
 
     const app = open({
-      messages: async () => mixedTurn(over),
+      messages: async () => twoRunsTurn(over),
       inbox: async () => [],
     })
 
     app.show(<AgentScreen environmentId={DEMO_MACHINE} sessionId={DEMO.chats.retry} />)
 
-    await user.click(await button("4 steps"))
+    const runs = await screen.findAllByRole("button", { name: "2 steps" })
 
-    const runningStep = await screen.findByLabelText("pnpm test, running")
+    await user.click(runs[1]!)
+
+    const runningStep = await screen.findByLabelText("pnpm check, running")
 
     expect(within(runningStep).queryByRole("progressbar")).toBeNull()
     expect(within(runningStep).queryByText(/^\d+s$/)).toBeNull()
 
-    await user.click(await button("Scroll to the start"))
-    await button("Jump to the end")
+    over = true
+    finish(app)
+
+    await screen.findByRole("button", { name: "20s · 1 file +2 −1" }, SOON)
+    const groups = screen.getAllByRole("button", { name: "2 steps" })
+
+    expect(groups).toHaveLength(2)
+    expect(groups[0]!.getAttribute("aria-expanded")).toBe("false")
+    expect(groups[1]!.getAttribute("aria-expanded")).toBe("true")
+    expect(screen.queryByLabelText("pnpm test")).toBeNull()
+    expect(screen.getByText("Found it.")).toBeTruthy()
+    expect(screen.getByLabelText("Read b.rs")).toBeTruthy()
+    expect(within(screen.getByLabelText("pnpm check")).getByText("5s")).toBeTruthy()
+    expect(screen.getByText("Fixed.")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "20s · 4 steps" })).toBeNull()
+    expect(screen.queryByLabelText(/^Working/)).toBeNull()
+  })
+
+  it("takes the finished layout at once when a turn ends at the foot with nothing open", async () => {
+    let over = false
+
+    const app = open({
+      messages: async () => twoRunsTurn(over),
+      inbox: async () => [],
+    })
+
+    app.show(<AgentScreen environmentId={DEMO_MACHINE} sessionId={DEMO.chats.retry} />)
+
+    expect(await screen.findAllByRole("button", { name: "2 steps" })).toHaveLength(2)
+    expect(screen.getByText("Found it.")).toBeTruthy()
+    expect(screen.getByText("Fixed.")).toBeTruthy()
 
     over = true
-    app.push(DEMO_MACHINE, { type: "session.message.updated", data: { sessionId: DEMO.chats.retry } })
+    finish(app)
 
     const worked = await screen.findByRole("button", { name: "20s · 4 steps" }, SOON)
 
-    expect(worked.getAttribute("aria-expanded")).toBe("true")
-    const finishedStep = await screen.findByLabelText("pnpm test")
-
-    expect(within(finishedStep).getByText("5s")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Read 2 files" }).getAttribute("aria-expanded")).toBe("true")
-    expect(screen.getByLabelText("Read a.rs")).toBeTruthy()
-    expect(screen.getByLabelText("Read b.rs")).toBeTruthy()
-    expect(screen.getByLabelText("Edited a.rs")).toBeTruthy()
+    expect(worked.getAttribute("aria-expanded")).toBe("false")
+    expect(screen.queryByRole("button", { name: "2 steps" })).toBeNull()
+    expect(screen.queryByText("Found it.")).toBeNull()
+    expect(screen.getByText("Fixed.")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "1 file +2 −1" })).toBeTruthy()
+    expect(screen.queryByLabelText(/^Working/)).toBeNull()
   })
 
   it("keeps streamed words with a leading empty line once and in place when recorded", async () => {

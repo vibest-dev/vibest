@@ -186,50 +186,17 @@ const picturesUnder = (
 
 const isNote = ({ line }: Row) => line.type === "item" && line.item.type === "note"
 
-export const carriedOpen = (
-  turns: readonly Turn[],
-  endedIds: readonly string[],
-  runningGroups: ReadonlyMap<string, ReadonlyMap<string, string>>,
-  open: ReadonlySet<string>,
-): ReadonlySet<string> | null => {
-  let next: Set<string> | null = null
-
-  for (const turnId of endedIds) {
-    const prev = runningGroups.get(turnId)
-
-    if (prev === undefined) continue
-    const openedSteps = new Set<string>()
-
-    for (const [stepId, group] of prev) if (open.has(group)) openedSteps.add(stepId)
-
-    if (openedSteps.size === 0) continue
-
-    const turn = turns.find(({ id }) => id === turnId)
-
-    if (turn === undefined) continue
-    next ??= new Set(open)
-    next.add(workedKey(turn))
-
-    for (let at = 0; at < turn.items.length;) {
-      const end = stepRun(turn.items, at, 2, lookedWell)
-
-      if (end > at && openedSteps.has(turn.items[at]!.id)) next.add(groupKey(turn.items[at]!))
-      at = Math.max(end, at + 1)
-    }
-  }
-
-  return next
-}
-
 export const turnRows = (
   turn: Turn,
   open: ReadonlySet<string>,
   sessionId?: string,
-  onGroup?: (stepId: string, groupKey: string) => void,
+  keepRunning = false,
+  onGroup?: (groupKey: string) => void,
 ): readonly Row[] => {
   const { items, endedAt, startedAt, result, outcome } = turn
   const sent = sentPicturesIn(items)
   const over = endedAt !== null
+  const asRunning = !over || keepRunning
   const steps = items.filter(isWork)
   const lastText = items.findLastIndex(({ type }) => type === "text")
   const afterWork = items.findLastIndex(isWork) + 1
@@ -244,7 +211,7 @@ export const turnRows = (
   const filesAt = items.findLastIndex((item) => item.type === "files" && !item.sent)
   const took = over && endedAt - startedAt >= WORTH_SAYING ? duration(endedAt - startedAt) : null
   const worked = workedKey(turn)
-  const folds = over && steps.length > 0
+  const folds = !asRunning && steps.length > 0
   const rows: Row[] = []
 
   const belongs = (item: Item, at: number) => {
@@ -268,7 +235,7 @@ export const turnRows = (
   for (let at = 0; at < items.length;) {
     const item = items[at]!
 
-    if (!over && item.type === "thought") {
+    if (asRunning && item.type === "thought") {
       at += 1
       continue
     }
@@ -293,14 +260,14 @@ export const turnRows = (
       continue
     }
 
-    const end = over ? stepRun(items, at, 2, lookedWell) : stepRun(items, at, 1, runningStep)
+    const end = asRunning ? stepRun(items, at, 1, runningStep) : stepRun(items, at, 2, lookedWell)
     const together = items.slice(at, Math.max(end, at + 1))
     const group = groupKey(item)
 
     if (end > at) {
-      if (onGroup !== undefined) for (const each of together) if (each.type === "step") onGroup(each.id, group)
+      onGroup?.(group)
 
-      const title = over ? groupTitle(together.filter(lookedWell)) : stepsTitle(together)
+      const title = asRunning ? stepsTitle(together) : groupTitle(together.filter(lookedWell))
 
       rows.push({
         key: group,
@@ -308,7 +275,7 @@ export const turnRows = (
         line: {
           type: "group",
           title,
-          looks: over,
+          looks: !asRunning,
         },
       })
 
@@ -318,7 +285,7 @@ export const turnRows = (
     if (end === at || open.has(group))
       rows.push(
         ...together
-          .filter((each) => over || each.type !== "thought")
+          .filter((each) => !asRunning || each.type !== "thought")
           .map((each) => ({
             key: each.id,
             inside: end > at,

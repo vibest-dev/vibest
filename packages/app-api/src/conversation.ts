@@ -7,7 +7,7 @@ import type { SessionRequest } from "./api.ts"
 import { useAsks } from "./asks.ts"
 import { saidNow, unsupportedOf, useMessages, waitingOf } from "./messages.ts"
 import { openTodo } from "./progress.ts"
-import { carriedOpen, doingOf, type Row, turnRows } from "./rows.ts"
+import { doingOf, type Row, turnRows } from "./rows.ts"
 import { turnsOf } from "./turns.ts"
 import { notRecorded, writingRows } from "./writing.ts"
 
@@ -35,6 +35,7 @@ const kept = (before: readonly Row[], written: readonly Row[], rows: readonly Ro
 }
 
 interface Reader {
+  readonly above: boolean
   readonly watched: boolean
   readonly connected: boolean
   readonly unpublished: boolean
@@ -45,7 +46,7 @@ const PUBLISH: readonly Row[] = [{ key: "publish", inside: false, line: { type: 
 export const useConversation = (
   session: SessionRequest,
   status: AgentStatus,
-  { watched, connected, unpublished }: Reader,
+  { above, watched, connected, unpublished }: Reader,
 ) => {
   const works = status === "working"
 
@@ -53,9 +54,10 @@ export const useConversation = (
   const asking = useAsks(session)
   const { transcript, writing } = reading
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  const [keptRunning, setKeptRunning] = useState<ReadonlySet<string>>(new Set())
   const before = useRef<readonly Row[]>([])
   const written = useRef<readonly Row[]>([])
-  const runningGroups = useRef<Map<string, Map<string, string>>>(new Map())
+  const runningGroups = useRef<Map<string, Set<string>>>(new Map())
 
   const turns = useMemo(() => (transcript === null ? [] : turnsOf(transcript.messages, works)), [transcript, works])
 
@@ -63,18 +65,24 @@ export const useConversation = (
   const going = goingIds.join("\n")
   const [went, setWent] = useState(going)
 
-  let activeOpen = open
+  let activeKept = keptRunning
 
   if (went !== going) {
     setWent(going)
 
     const stillRunning = new Set(goingIds)
     const endedIds = went === "" ? [] : went.split("\n").filter((id) => !stillRunning.has(id))
-    const next = carriedOpen(turns, endedIds, runningGroups.current, open)
 
-    if (next !== null) {
-      activeOpen = next
-      setOpen(next)
+    const keep = endedIds.filter((id) => {
+      if (above) return true
+      const groups = runningGroups.current.get(id)
+
+      return groups !== undefined && [...groups].some((group) => open.has(group))
+    })
+
+    if (keep.length > 0) {
+      activeKept = new Set([...keptRunning, ...keep])
+      setKeptRunning(activeKept)
     }
   }
 
@@ -94,12 +102,12 @@ export const useConversation = (
 
   const said = useMemo(() => {
     const rows = turns.flatMap((turn) => {
-      if (turn.endedAt !== null) return turnRows(turn, activeOpen, session.sessionId)
-      const groups = new Map<string, string>()
+      if (turn.endedAt !== null) return turnRows(turn, open, session.sessionId, activeKept.has(turn.id))
+      const groups = new Set<string>()
 
       runningGroups.current.set(turn.id, groups)
 
-      return turnRows(turn, activeOpen, session.sessionId, (stepId, group) => groups.set(stepId, group))
+      return turnRows(turn, open, session.sessionId, true, (group) => groups.add(group))
     })
 
     before.current = kept(before.current, written.current, [
@@ -108,7 +116,7 @@ export const useConversation = (
     ])
 
     return before.current
-  }, [activeOpen, session.sessionId, transcript, turns])
+  }, [activeKept, open, session.sessionId, transcript, turns])
 
   const writes = useMemo(() => {
     written.current = transcript === null ? [] : writingRows(unrecorded, said)
