@@ -504,3 +504,113 @@ fn pills_over_the_field_stay_one_row_narrow_in_order_and_float_waiting_messages(
         "new waiting message must not auto-open the list"
     );
 }
+
+#[test]
+fn unlock_and_unlocked_wake_reconnect_only_disconnected_environments() {
+    const CONNECTED: &str = "00000000-0000-4000-8000-000000000002";
+    const NEEDS_LOGIN: &str = "00000000-0000-4000-8000-000000000003";
+    const HC_DROPPED: &str = "00000000-0000-4000-8000-000000000004";
+    const HERDR_OFF: &str = "00000000-0000-4000-8000-000000000005";
+    let connect_connected = format!("POST /api/environment/{CONNECTED}/connect");
+    let connect_login = format!("POST /api/environment/{NEEDS_LOGIN}/connect");
+    let connect_hc = format!("POST /api/environment/{HC_DROPPED}/connect");
+    let connect_herdr = format!("POST /api/environment/{HERDR_OFF}/connect");
+    let peer = |id: &str, name: &str, status: &str, here: Option<Value>| {
+        let mut row = json!({
+            "name": name,
+            "environmentId": id,
+            "target": { "type": "ssh", "destination": name },
+            "status": status,
+        });
+        if let Some(here) = here {
+            row["here"] = here;
+        }
+        row
+    };
+    let connected = peer(
+        CONNECTED,
+        "mac-mini",
+        "connected",
+        Some(json!([{ "runtime": "hc", "visible": true, "as": "mini-hc" }])),
+    );
+    let needs_login = peer(NEEDS_LOGIN, "devbox", "needs_login", None);
+    let hc_up = peer(
+        HC_DROPPED,
+        "studio",
+        "connected",
+        Some(json!([{ "runtime": "hc", "visible": true, "as": "studio" }])),
+    );
+    let hc_down = peer(
+        HC_DROPPED,
+        "studio",
+        "connected",
+        Some(json!([{
+            "runtime": "hc",
+            "visible": false,
+            "as": "studio",
+            "note": "hc here reaches studio as studio: needs_login; fix: hc machine login studio",
+        }])),
+    );
+    let herdr_off = peer(
+        HERDR_OFF,
+        "oldbox",
+        "connected",
+        Some(json!([{
+            "runtime": "herdr",
+            "visible": false,
+            "as": "oldbox/default",
+            "note": "herdr here has oldbox/default disabled; fix: herdr machine enable 1",
+        }])),
+    );
+    let list = |rows: Value| {
+        json!({
+            "data": rows,
+            "cursor": {},
+            "environmentId": LOCAL_ENV,
+            "guests": [],
+        })
+    };
+    let overrides = json!({
+        "answers": {
+            "GET /api/environment": list(json!([connected.clone(), needs_login.clone(), hc_up, herdr_off.clone()])),
+            connect_connected.clone(): connected.clone(),
+            connect_login.clone(): { "_tag": "EnvironmentUnavailable", "message": "still locked" },
+            connect_hc.clone(): hc_down.clone(),
+            connect_herdr.clone(): herdr_off.clone(),
+        }
+    });
+    let mut client = Client::open_with("../state/fixtures/machines.json", overrides);
+    // The cached picture still says studio's hc mirror is visible, while fresh environment.list reports it down.
+    client.set_answer(
+        "GET /api/environment",
+        list(json!([connected, needs_login, hc_down, herdr_off])),
+    );
+
+    // Waking while still locked must not dial yet.
+    client.power(rune::PowerEvent::ScreenLocked);
+    client.power(rune::PowerEvent::WillSleep);
+    client.power(rune::PowerEvent::DidWake { user: false });
+    client.power(rune::PowerEvent::DidWake { user: true });
+    assert!(client.request_bodies(&connect_login).is_empty());
+    assert!(client.request_bodies(&connect_hc).is_empty());
+    assert!(client.request_bodies(&connect_connected).is_empty());
+    assert!(client.request_bodies(&connect_herdr).is_empty());
+
+    // Unlocking reads fresh environment.list and dials only disconnected peers and down hc mirrors.
+    client.power(rune::PowerEvent::ScreenUnlocked);
+    client.wait_until(|c| c.request_bodies(&connect_login).len() == 1 && c.request_bodies(&connect_hc).len() == 1);
+    assert!(client.request_bodies(&connect_connected).is_empty());
+    assert!(client.request_bodies(&connect_herdr).is_empty());
+    assert!(!client.has_text("still locked"));
+
+    // Dark wake while unlocked must not dial; an interactive wake without a prior lock does.
+    client.power(rune::PowerEvent::WillSleep);
+    client.power(rune::PowerEvent::DidWake { user: false });
+    assert_eq!(client.request_bodies(&connect_login).len(), 1);
+    assert_eq!(client.request_bodies(&connect_hc).len(), 1);
+
+    client.power(rune::PowerEvent::DidWake { user: true });
+    client.wait_until(|c| c.request_bodies(&connect_login).len() == 2 && c.request_bodies(&connect_hc).len() == 2);
+    assert!(client.request_bodies(&connect_connected).is_empty());
+    assert!(client.request_bodies(&connect_herdr).is_empty());
+}
