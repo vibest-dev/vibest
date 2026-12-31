@@ -62,7 +62,6 @@ const todoOf = (...steps: ReadonlyArray<typeof REPORT | typeof NOTES | ReturnTyp
 describe("how far a main agent is", () => {
   it("says what its helpers do while one works or needs somebody", () => {
     expect(lineOf("working", "working", "blocked")).toBe("3 helpers · 2 working · 1 needs you")
-    expect(helpersAtWork([helper("working"), helper("working"), helper("blocked")])?.total).toBe(3)
     expect(lineOf("working")).toBe("1 helper · 1 working")
     expect(lineOf("idle", "blocked", "done", "error")).toBe("4 helpers · 2 need you")
     expect(lineOf("idle", "done")).toBeNull()

@@ -67,7 +67,7 @@ describe("the row of pills over the chat field", () => {
     const row = screen.getByTestId("progress")
 
     expect(getComputedStyle(row).flexDirection).toBe("row")
-    expect(getComputedStyle(row).flexWrap).toBe("nowrap")
+    expect(getComputedStyle(row).overflowX).toBe("auto")
     expect(agents.compareDocumentPosition(todo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(todo.compareDocumentPosition(waiting) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(waiting.compareDocumentPosition(own) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()

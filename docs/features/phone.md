@@ -113,9 +113,9 @@ full the context is once above 0 %, opening the sheet with the exact percentage 
 
 While helpers of a main agent work or need somebody, one of its to-dos is open, or messages from others wait, one row of
 pills stands over the field in that order: helpers (_3 helpers · 2 working · 1 needs you_), the to-do (_Run the tests ·
-2 of 5_), and waiting messages (_18 messages waiting_). Helpers and the to-do open the details with both lists; a
-question of the agent itself takes their place. When the row is too narrow for all of them, the name of the to-do is cut
-first, then helpers shorten to their number and messages to theirs, keeping the icons, numbers and _2 of 5_ on one row.
+2 of 5_, with a long name cut beside its position), and waiting messages (_18 messages waiting_). Helpers and the to-do
+open the details with both lists; a question of the agent itself takes their place. When the row is wider than the
+screen it scrolls sideways without an indicator.
 
 The field stays above the keyboard. Everything has a label for VoiceOver and TalkBack, follows the text size of the phone
 and has a light and a dark look. The demo shows each of these states without an environment.
