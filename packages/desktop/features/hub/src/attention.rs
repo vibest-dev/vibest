@@ -205,6 +205,12 @@ impl Attention {
             })
     }
 
+    /// Which list is on screen and the question open in it; an answered one gives way to the next by itself.
+    fn open_question(&self) -> (Option<Place>, Option<AskKey>) {
+        let selected = self.at.as_ref().and_then(|at| self.scopes.get(at)?.selected.clone());
+        (self.at.clone(), selected)
+    }
+
     fn follow(&mut self, store: &Store) -> Vec<AskKey> {
         self.forms.values_mut().for_each(Form::take);
         let at = Place::on_screen(store);
@@ -628,10 +634,10 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         agent::follow_cards(app, tx);
         let mut page = std::mem::take(&mut app[&ATTENTION]);
         page.followed = Some(version);
-        let was = page.at.clone();
+        let was = page.open_question();
         let dropped = page.follow(&app[&STORE]);
         app[&ATTENTION] = page;
-        if was != app[&ATTENTION].at {
+        if was != app[&ATTENTION].open_question() {
             still::forget(app);
         }
         clear_dropped_comments(app, dropped);
