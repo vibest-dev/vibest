@@ -302,12 +302,32 @@
     {
       "t": 0.6,
       "type": "tap",
-      "key": "project-github.com/me/shop"
+      "key": "project-github.com/me/shop",
+      "wait_s": 5
     },
     {
       "t": 1.1,
       "type": "tap",
-      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd",
+      "wait_s": 5
+    },
+    {
+      "t": 1.6,
+      "type": "wait",
+      "key": "chat-picture-c41:1/#0",
+      "wait_s": 5
+    },
+    {
+      "t": 1.7,
+      "type": "wait",
+      "key": "chat-picture-c41:2/#0",
+      "wait_s": 5
+    },
+    {
+      "t": 1.8,
+      "type": "wait",
+      "key": "chat-picture-c41:9/#0",
+      "wait_s": 5
     }
   ],
   "expect": [
