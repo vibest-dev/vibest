@@ -340,13 +340,19 @@ fn pills_over_the_field_stay_one_row_narrow_in_order_and_float_waiting_messages(
     client.wait_until(|c| c.has_element(&opened_key));
 
     let opened = client.element(&opened_key).unwrap().rect;
+    let fifth = client.element("chat-message-25").unwrap().rect;
+    let sixth = client.element("chat-message-26").unwrap().rect;
     assert!(
         opened[1] + opened[3] <= before_others[1],
         "floating list must sit above the pill"
     );
     assert!(
-        opened[3] > 156.0 && opened[3] < 185.0,
-        "at most five rows in sight before scrolling"
+        fifth[1] + fifth[3] <= opened[1] + opened[3] + 0.5,
+        "all five wrapped waiting messages must fit in sight"
+    );
+    assert!(
+        sixth[1] + sixth[3] > opened[1] + opened[3] + 1.0,
+        "sixth waiting message must scroll past the five in sight"
     );
     assert!(client.has_text("Ask the warehouse"));
     assert_eq!(client.element(&dock_key).unwrap().rect, before_dock);
@@ -423,4 +429,78 @@ fn pills_over_the_field_stay_one_row_narrow_in_order_and_float_waiting_messages(
         "expected agents to shorten before messages"
     );
     assert!(saw_all_short, "expected messages to shorten at narrowest widths");
+
+    // Leaving the conversation clears open state so returning does not pop the list open by itself.
+    client.set_viewport((1200.0, 800.0), 1.0);
+    client.settle();
+    client.click(&others_key);
+    client.wait_until(|c| c.has_element(&opened_key));
+    client.click(&format!("pane-terminal-{row}"));
+    client.settle();
+    client.click(&format!("pane-chat-{row}"));
+    client.settle();
+    assert!(!client.has_element(&opened_key));
+
+    // Emptying the waiting queue clears open state so a later message does not pop the list open by itself.
+    client.click(&others_key);
+    client.wait_until(|c| c.has_element(&opened_key));
+    let inbox_route = format!("GET /api/experimental/session/{SHOP_LEAD}/inbox");
+    client.set_answer(&inbox_route, json!({ "data": [], "cursor": {} }));
+    client.say(&[json!({
+        "type": "session.execution.completed",
+        "eventId": "evt_0000000000a1FixtureFixture",
+        "createdAt": 1_799_999_940_000_i64,
+        "environmentId": LOCAL_ENV,
+        "durable": { "aggregateId": SHOP_LEAD, "seq": 100, "version": 1 },
+        "data": { "sessionId": SHOP_LEAD, "executionId": 5 }
+    })]);
+    client.wait_until(|c| !c.has_element(&others_key));
+    assert!(!client.has_element(&opened_key));
+    client.set_answer(
+        &inbox_route,
+        json!({
+            "data": [{
+                "id": 27,
+                "type": "user",
+                "payload": { "text": "A fresh report arrived.", "files": [] },
+                "delivery": "queue",
+                "sender": {
+                    "type": "session",
+                    "environmentId": LOCAL_ENV,
+                    "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+                    "agent": "reviewer",
+                    "title": "Check the retry"
+                },
+                "time": { "created": 1_799_999_950_000_i64 }
+            }],
+            "cursor": {}
+        }),
+    );
+    client.say(&[json!({
+        "type": "session.inbox.enqueued",
+        "eventId": "evt_0000000000a2FixtureFixture",
+        "createdAt": 1_799_999_950_000_i64,
+        "environmentId": LOCAL_ENV,
+        "durable": { "aggregateId": SHOP_LEAD, "seq": 101, "version": 4 },
+        "data": {
+            "sessionId": SHOP_LEAD,
+            "messageId": 27,
+            "requestId": "req-27",
+            "sender": {
+                "type": "session",
+                "environmentId": LOCAL_ENV,
+                "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+                "agent": "reviewer",
+                "title": "Check the retry"
+            },
+            "text": "A fresh report arrived.",
+            "delivery": "queue",
+            "sourceEnvironmentId": LOCAL_ENV
+        }
+    })]);
+    client.wait_until(|c| c.has_element(&others_key));
+    assert!(
+        !client.has_element(&opened_key),
+        "new waiting message must not auto-open the list"
+    );
 }

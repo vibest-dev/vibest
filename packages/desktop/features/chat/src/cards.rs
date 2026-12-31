@@ -235,9 +235,17 @@ impl Card {
         match self {
             Self::Questions { .. } => "Question".into(),
             Self::Plan(_) => "Plan".into(),
-            Self::Todos(_) => self
-                .todo()
-                .map_or_else(|| "To-dos".into(), |(what, place)| format!("To-dos · {what} · {place}")),
+            Self::Todos(_) => self.todo().map_or_else(
+                || "To-dos".into(),
+                |(what, place)| {
+                    let line = what.lines().next().unwrap_or_default();
+                    let short: String = match line.chars().count() > TODO_LETTERS {
+                        true => line.chars().take(TODO_LETTERS - 1).chain(['…']).collect(),
+                        false => line.into(),
+                    };
+                    format!("To-dos · {short} · {place}")
+                },
+            ),
         }
     }
 
@@ -257,12 +265,7 @@ impl Card {
         let Self::Todos(todos) = self else { return None };
         let first = |state| todos.iter().position(|todo| todo.state == state);
         let at = first(TodoState::Now).or_else(|| first(TodoState::Open))?;
-        let line = todos[at].text.lines().next().unwrap_or_default();
-        let what = match line.chars().count() > TODO_LETTERS {
-            true => line.chars().take(TODO_LETTERS - 1).chain(['…']).collect(),
-            false => line.into(),
-        };
-        Some((what, format!("{} of {}", at + 1, todos.len())))
+        Some((todos[at].text.clone(), format!("{} of {}", at + 1, todos.len())))
     }
 }
 
@@ -401,6 +404,20 @@ mod tests {
         assert_eq!(text_of(&asked).as_deref(), Some("They said: here."));
         let planned = part("ExitPlanMode", json!({ "plan": "# Wait" }));
         assert_eq!(text_of(&planned).as_deref(), Some("# Wait"));
+    }
+
+    #[test]
+    fn a_long_or_multiline_todo_stays_whole_for_the_pill_and_shortens_only_in_the_title() {
+        let long = "Check every single picture in light and dark mode across all panes\nand verify spacing";
+        let card = Card::Todos(vec![Todo {
+            text: long.into(),
+            state: TodoState::Now,
+        }]);
+        assert_eq!(card.todo(), Some((long.into(), "1 of 1".into())));
+        let title = card.title();
+        assert!(title.starts_with("To-dos · Check every single picture"));
+        assert!(title.ends_with("… · 1 of 1"));
+        assert!(!title.contains('\n'));
     }
 
     #[test]

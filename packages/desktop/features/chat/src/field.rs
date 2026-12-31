@@ -435,14 +435,23 @@ pub fn dock(app: &App, cx: &mut Cx<App>, row_id: &RowId, width: f32, high: f32) 
     };
     let files = cx.layout_size(&name("files", pane)).map_or(0.0, |size| size[1]);
     let words = (high / 2.0 - buttons - files).max(1.0);
+    let chat = app[&STORE].chat(row_id);
+    let (own, others) = chat.map_or_else(|| (Vec::new(), Vec::new()), |chat| waiting::split(&chat.waiting));
+    let own_waiting = waiting::own_rows(
+        row_id,
+        &own,
+        |id| chat.is_some_and(|chat| chat.is_delivered(id)),
+        &k,
+        &p,
+    );
     col()
         .w_full()
         .shrink()
         .min_h(0.0)
         .gap(INLINE_GAP)
         .children(request::card(app, cx, pane, None))
-        .children(progress::view(app, row_id, width, &k))
-        .children(waiting::view(app, row_id, &k, &p))
+        .children(progress::view(app, row_id, others.len(), width, &k))
+        .children(own_waiting)
         .child(
             col()
                 .w_full()

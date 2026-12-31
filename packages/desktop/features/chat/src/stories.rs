@@ -485,7 +485,7 @@ fn progress_line(app: &mut App) {
             count: 18,
             is_open: false,
         };
-        let each = [760.0_f32, 640.0, 420.0, 260.0].map(|width| {
+        let each = [760.0_f32, 640.0, 420.0, 260.0, 183.0].map(|width| {
             let row_id = RowId::session(MACHINE, &width.to_string());
             let row = progress::line(&row_id, Some(agents.clone()), todo, Some(waiting), width, &k);
             col()

@@ -511,7 +511,7 @@
       "all(.elements[]; .key != \"chat-opened-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")"
     ],
     "2.8": [
-      "[(\"helpers\", \"todo\", \"others\", \"opened\", \"waiting\", \"frame\") as $p | first(.elements[] | select(.key == \"chat-\\($p)-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") | .rect)] as [$a, $t, $m, $box, $own, $field] | $box[1] + $box[3] <= $m[1] and $box[3] > 156 and $box[3] < 185 and $a[1] == $t[1] and $t[1] == $m[1] and ($own[1] - ($m[1] + $m[3]) - 8 | fabs) < 0.5 and ($field[1] - ($own[1] + $own[3]) - 8 | fabs) < 0.5",
+      "[(\"helpers\", \"todo\", \"others\", \"opened\", \"waiting\", \"frame\") as $p | first(.elements[] | select(.key == \"chat-\\($p)-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\") | .rect)] as [$a, $t, $m, $box, $own, $field] | [first(.elements[] | select(.key == \"chat-message-25\") | .rect), first(.elements[] | select(.key == \"chat-message-26\") | .rect)] as [$fifth, $sixth] | $box[1] + $box[3] <= $m[1] and $fifth[1] + $fifth[3] <= $box[1] + $box[3] + 0.5 and $sixth[1] + $sixth[3] > $box[1] + $box[3] + 1 and $a[1] == $t[1] and $t[1] == $m[1] and ($own[1] - ($m[1] + $m[3]) - 8 | fabs) < 0.5 and ($field[1] - ($own[1] + $own[3]) - 8 | fabs) < 0.5",
       "any(.elements[]; .text == \"Ask the warehouse\")"
     ],
     "4.6": [

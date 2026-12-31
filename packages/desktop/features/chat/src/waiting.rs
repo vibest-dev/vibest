@@ -28,7 +28,7 @@ const FROM_MAX: f32 = 0.4;
 /// So many of the person's own have a row over the field, the last ones. The rest is with those of others.
 const OWN: usize = 3;
 /// So many of those of others are in sight where they are open.
-const IN_SIGHT: f32 = 5.0;
+const IN_SIGHT: usize = 5;
 /// The widest the floating list of waiting messages gets, clamped to the conversation column.
 const LIST_MAX_WIDTH: f32 = 480.0;
 
@@ -62,24 +62,30 @@ pub fn close(app: &mut App, pane: &RowId) -> bool {
     others_count(app, pane) > 0
 }
 
-pub fn others_count(app: &App, pane: &RowId) -> usize {
+/// Closes the floating list when its conversation leaves the screen or has no more waiting messages from others.
+pub fn follow(app: &mut App, shown: &[RowId]) -> bool {
+    let Some(pane) = app[&OPEN].clone() else {
+        return false;
+    };
+    if !shown.contains(&pane) || others_count(app, &pane) == 0 {
+        app[&OPEN] = None;
+        return true;
+    }
+    false
+}
+
+fn others_count(app: &App, pane: &RowId) -> usize {
     app[&STORE].chat(pane).map_or(0, |chat| split(&chat.waiting).1.len())
 }
 
 /// The person's own waiting messages, which stay between the pills and the field.
-pub fn view(app: &App, pane: &RowId, k: &Kit, p: &Palette) -> Option<El> {
-    let chat = app[&STORE].chat(pane)?;
-    own_list(pane, &chat.waiting, |id| chat.is_delivered(id), k, p)
-}
-
-pub fn own_list(
+pub fn own_rows(
     pane: &RowId,
-    waiting: &[SessionInboxItem],
+    own: &[&SessionInboxItem],
     is_delivered: impl Fn(i64) -> bool,
     k: &Kit,
     p: &Palette,
 ) -> Option<El> {
-    let (own, _) = split(waiting);
     if own.is_empty() {
         return None;
     }
@@ -114,12 +120,12 @@ fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let Some(dock) = cx.layout(&dock_key(pane)) else {
         return;
     };
-    let k = cx.kit();
-    let p = k.ext::<Palette>();
     let width = dock[2].min(LIST_MAX_WIDTH);
     let max_left = (dock[0] + dock[2] - width).max(dock[0]);
     let left = trigger[0].clamp(dock[0], max_left);
     let anchor = [left, trigger[1], width, trigger[3]];
+    let top = cx.layout(&page_key(pane)).map_or(0.0, |rect| rect[1]);
+    let available = trigger[1] - top - INLINE_GAP - SPACING_3;
     popover(
         pane,
         &others,
@@ -127,10 +133,25 @@ fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         anchor,
         Some(page_key(pane)),
         width,
-        &k,
-        &p,
+        available,
+        cx,
         over,
     );
+}
+
+fn list_height(cx: &Cx<App>, scope: &str, others: &[&SessionInboxItem], available: f32) -> f32 {
+    let shown = others.len().min(IN_SIGHT);
+    let gaps = shown.saturating_sub(1) as f32 * INLINE_GAP_TIGHT;
+    let pad = 2.0 * SPACING_2;
+    let cap = available.max(LIST_ROW_HEIGHT + pad);
+    let mut measured = 0.0;
+    for each in &others[..shown] {
+        let Some(size) = cx.layout_size_in(scope, &format!("chat-message-{}", each.id)) else {
+            return (shown as f32 * LIST_ROW_HEIGHT + gaps + pad).min(cap);
+        };
+        measured += size[1];
+    }
+    (measured.ceil() + gaps + pad).min(cap)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -141,17 +162,20 @@ pub(crate) fn popover(
     anchor: [f32; 4],
     boundary: Option<String>,
     width: f32,
-    k: &Kit,
-    p: &Palette,
+    available: f32,
+    cx: &Cx<App>,
     over: &mut Vec<El>,
 ) {
     if others.is_empty() {
         return;
     }
-    let highest = IN_SIGHT * LIST_ROW_HEIGHT + (IN_SIGHT - 1.0) * INLINE_GAP_TIGHT + 2.0 * SPACING_2;
+    let k = cx.kit();
+    let p = k.ext::<Palette>();
+    let content_key = format!("chat-opened-{pane}");
+    let highest = list_height(cx, &content_key, others, available);
     let rows = others
         .iter()
-        .map(|each| message(pane, each, is_delivered(each.id), k, p));
+        .map(|each| message(pane, each, is_delivered(each.id), &k, &p));
     let list = col()
         .w_full()
         .max_h(highest)
@@ -166,7 +190,7 @@ pub(crate) fn popover(
         .child(k.scroll_bar(list));
     let pane_close = pane.clone();
     let mut pop = Popover::new(format!("chat-others-popover-{pane}"))
-        .content_key(format!("chat-opened-{pane}"))
+        .content_key(content_key)
         .anchor_rect(anchor)
         .placement(Placement::TopStart)
         .gutter(INLINE_GAP)
@@ -185,7 +209,7 @@ pub(crate) fn popover(
     if let Some(boundary) = boundary {
         pop = pop.boundary(boundary);
     }
-    pop.build_overlay(k, over);
+    pop.build_overlay(&k, over);
 }
 
 pub(crate) fn story_block(
@@ -197,7 +221,7 @@ pub(crate) fn story_block(
 ) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let (_, others) = split(waiting);
+    let (own, others) = split(waiting);
     let wait = (!others.is_empty()).then_some(crate::progress::Waiting {
         count: others.len(),
         is_open,
@@ -205,13 +229,24 @@ pub(crate) fn story_block(
     let pill_row = crate::progress::line(row_id, None, None, wait, 560.0, &k);
     if is_open && let Some(trigger) = cx.layout(&trigger_key(row_id)) {
         let anchor = [trigger[0], trigger[1], LIST_MAX_WIDTH, trigger[3]];
-        popover(row_id, &others, |_| false, anchor, None, LIST_MAX_WIDTH, &k, &p, over);
+        let available = trigger[1] - INLINE_GAP - SPACING_3;
+        popover(
+            row_id,
+            &others,
+            |_| false,
+            anchor,
+            None,
+            LIST_MAX_WIDTH,
+            available,
+            cx,
+            over,
+        );
     }
     let head = text(format!("{} waiting", waiting.len()))
         .font(TEXT_XS)
         .color(p.muted_foreground);
-    let drawn = own_list(row_id, waiting, |_| false, &k, &p);
-    let top = is_open.then(|| el().h(200.0));
+    let drawn = own_rows(row_id, &own, |_| false, &k, &p);
+    let top = is_open.then(|| el().h(320.0));
     col()
         .w(560.0)
         .gap(INLINE_GAP)

@@ -37,7 +37,7 @@ use crate::progress::{self, Todo};
 use crate::rows::{Line, NOW, Row, running_work, turn_rows_with};
 use crate::step::Shown;
 use crate::turns::{Item, Sender, turns};
-use crate::{field, request};
+use crate::{field, request, waiting};
 
 mod live;
 #[cfg(test)]
@@ -143,6 +143,7 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
                 | crate::show_pending_reply(app, pane, tx)
                 | request::follow(app, &Field::Message { row: pane.clone() }, tx).0;
         }
+        is_new |= waiting::follow(app, &shown);
         let_go(app, &shown);
     }
     let pages = &app[&CHATS].pages;

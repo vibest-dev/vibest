@@ -7,6 +7,7 @@ use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::agent_tree::{Helpers, helpers_at_work};
 use vibest_state::agents::session_in;
+use vibest_state::attention::one_line;
 use vibest_state::identity::RowId;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::icons;
@@ -55,23 +56,25 @@ struct Fit {
     agents_short: bool,
     todo: TodoFit,
     messages_short: bool,
+    tight: bool,
 }
 
 /// Picks what to shorten so all pills stay on one row: first the to-do's name, then agents to their count, then
-/// messages to their count.
+/// messages to their count, and finally tighter padding and gaps when even the short pills exceed the width.
 fn fit(width: f32, agents: Option<(f32, f32)>, todo: Option<(f32, f32, f32)>, messages: Option<(f32, f32)>) -> Fit {
     let present = usize::from(agents.is_some()) + usize::from(todo.is_some()) + usize::from(messages.is_some());
     let gaps = present.saturating_sub(1) as f32 * INLINE_GAP;
     let budget = (width - gaps).max(0.0);
     let (a_full, a_short) = agents.unwrap_or((0.0, 0.0));
     let (t_full, t_min_name, t_bare) = todo.unwrap_or((0.0, 0.0, 0.0));
-    let (m_full, _) = messages.unwrap_or((0.0, 0.0));
+    let (m_full, m_short) = messages.unwrap_or((0.0, 0.0));
 
     if a_full + t_full + m_full <= budget {
         return Fit {
             agents_short: false,
             todo: TodoFit::Full,
             messages_short: false,
+            tight: false,
         };
     }
     if todo.is_some() && a_full + t_bare + m_full <= budget {
@@ -85,6 +88,7 @@ fn fit(width: f32, agents: Option<(f32, f32)>, todo: Option<(f32, f32, f32)>, me
             agents_short: false,
             todo: todo_fit,
             messages_short: false,
+            tight: false,
         };
     }
     if agents.is_some() && a_short + t_bare + m_full <= budget {
@@ -92,12 +96,14 @@ fn fit(width: f32, agents: Option<(f32, f32)>, todo: Option<(f32, f32, f32)>, me
             agents_short: true,
             todo: TodoFit::Bare,
             messages_short: false,
+            tight: false,
         };
     }
     Fit {
         agents_short: agents.is_some(),
         todo: TodoFit::Bare,
         messages_short: messages.is_some(),
+        tight: a_short + t_bare + m_short > budget,
     }
 }
 
@@ -138,7 +144,7 @@ pub fn todo(turns: &[Turn]) -> Option<Todo> {
 
 /// None while there is nothing to say. Agents and the to-do show only for a main agent while it asks nothing itself;
 /// waiting messages from others show for any conversation that has them.
-pub fn view(app: &App, pane: &RowId, width: f32, k: &Kit) -> Option<El> {
+pub fn view(app: &App, pane: &RowId, others: usize, width: f32, k: &Kit) -> Option<El> {
     let store = &app[&STORE];
     let is_asked = store.asked(pane).is_some();
     let main = (!is_asked)
@@ -151,7 +157,6 @@ pub fn view(app: &App, pane: &RowId, width: f32, k: &Kit) -> Option<El> {
         .flatten();
     let agents = main.and_then(|(group, main)| helpers_at_work(group, main));
     let todo = main.and_then(|_| app[&CHATS].pages.get(pane)?.todo.as_ref());
-    let others = waiting::others_count(app, pane);
     let waiting = (others > 0).then(|| Waiting {
         count: others,
         is_open: waiting::is_open(app, pane),
@@ -187,13 +192,15 @@ pub fn line(
     });
     let todo_data = todo.map(|todo| {
         let dot_place = format!("· {}", todo.place);
+        let shown_what = one_line(&todo.what);
         let full = format!("{} {dot_place}", todo.what);
-        let name_w = wide(&todo.what);
+        let label = format!("{shown_what} {dot_place}");
+        let name_w = wide(&shown_what);
         let dot_w = wide(&dot_place);
         let t_full = PILL_CHROME + name_w + INLINE_GAP_TIGHT + dot_w;
         let t_min_name = PILL_CHROME + cut.min(name_w) + INLINE_GAP_TIGHT + dot_w;
         let t_bare = PILL_CHROME + wide(&todo.place);
-        (todo, full, dot_place, (t_full, t_min_name, t_bare))
+        (todo, shown_what, full, label, dot_place, (t_full, t_min_name, t_bare))
     });
     let messages_data = waiting.map(|waiting| {
         let full = format!("{} waiting", count(waiting.count, "message", "messages"));
@@ -205,9 +212,15 @@ pub fn line(
     let fitted = fit(
         width,
         agents_data.as_ref().map(|(_, _, _, w)| *w),
-        todo_data.as_ref().map(|(_, _, _, w)| *w),
+        todo_data.as_ref().map(|(_, _, _, _, _, w)| *w),
         messages_data.as_ref().map(|(_, _, _, w)| *w),
     );
+    let padding_x = if fitted.tight {
+        INLINE_GAP
+    } else {
+        CHAT_BUBBLE_PADDING_X
+    };
+    let row_gap = if fitted.tight { INLINE_GAP_TIGHT } else { INLINE_GAP };
 
     let agents_pill = agents_data.map(|(helpers, full, short, _)| {
         let hint = fitted.agents_short.then(|| full.clone());
@@ -220,6 +233,7 @@ pub fn line(
             &icons::LAYERS,
             full,
             hint,
+            padding_x,
             move |font, ink| match fitted.agents_short {
                 true => text(short).font(font).color(if has_need { blocked } else { ink }),
                 false => {
@@ -235,28 +249,29 @@ pub fn line(
         )
     });
 
-    let todo_pill = todo_data.map(|(todo, full, dot_place, _)| {
-        let is_cut = fitted.todo != TodoFit::Full;
-        let hint = is_cut.then(|| full.clone());
-        let (what, place) = (todo.what.clone(), todo.place.clone());
+    let todo_pill = todo_data.map(|(todo, shown_what, full, label, dot_place, _)| {
+        let is_cut = fitted.todo != TodoFit::Full || shown_what != todo.what;
+        let hint = is_cut.then_some(full);
+        let place = todo.place.clone();
         let (pane, step) = (pane.to_owned(), todo.clone());
         let mut el = chip(
             format!("chat-todo-{pane}"),
             &icons::VIEW_LIST,
-            full,
+            label,
             hint,
+            padding_x,
             move |font, ink| match fitted.todo {
                 TodoFit::Full => row()
                     .gap(INLINE_GAP_TIGHT)
                     .center_y()
-                    .child(text(what).font(font).color(ink))
+                    .child(text(shown_what).font(font).color(ink))
                     .child(text(dot_place).font(font).color(ink)),
                 TodoFit::Cut(_) => row()
                     .gap(INLINE_GAP_TIGHT)
                     .center_y()
                     .shrink()
                     .min_w(0.0)
-                    .child(text(what).font(font).color(ink).truncate().shrink().min_w(0.0))
+                    .child(text(shown_what).font(font).color(ink).truncate().shrink().min_w(0.0))
                     .child(text(dot_place).font(font).color(ink)),
                 TodoFit::Bare => text(place).font(font).color(ink),
             },
@@ -282,6 +297,7 @@ pub fn line(
             &icons::MESSAGE_SQUARE,
             full,
             hint,
+            padding_x,
             move |font, ink| text(shown).font(font).color(ink),
             move |button| {
                 button
@@ -298,15 +314,17 @@ pub fn line(
         .w_full()
         .center_y()
         .clip_x()
-        .gap(INLINE_GAP);
+        .gap(row_gap);
     Some(line.children(agents_pill).children(todo_pill).children(messages_pill))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn chip(
     key: String,
     glyph: &'static Icon,
     label: String,
     hint: Option<String>,
+    padding_x: f32,
     content: impl FnOnce(TextStyle, Color) -> El + 'static,
     configure: impl FnOnce(Button) -> Button,
     k: &Kit,
@@ -321,7 +339,7 @@ fn chip(
     configure(button)
         .build(k)
         .key(key)
-        .px(CHAT_BUBBLE_PADDING_X)
+        .px(padding_x)
         .radius(BUTTON_HEIGHT / 2.0)
         .preserve_focus_on_press(true)
 }
@@ -347,6 +365,7 @@ mod tests {
                 agents_short: false,
                 todo: TodoFit::Full,
                 messages_short: false,
+                tight: false,
             }
         );
 
@@ -356,6 +375,7 @@ mod tests {
                 agents_short: false,
                 todo: TodoFit::Cut(150.0),
                 messages_short: false,
+                tight: false,
             }
         );
 
@@ -365,6 +385,7 @@ mod tests {
                 agents_short: false,
                 todo: TodoFit::Bare,
                 messages_short: false,
+                tight: false,
             }
         );
 
@@ -374,6 +395,7 @@ mod tests {
                 agents_short: true,
                 todo: TodoFit::Bare,
                 messages_short: false,
+                tight: false,
             }
         );
 
@@ -383,6 +405,7 @@ mod tests {
                 agents_short: true,
                 todo: TodoFit::Bare,
                 messages_short: false,
+                tight: false,
             }
         );
 
@@ -392,6 +415,27 @@ mod tests {
                 agents_short: true,
                 todo: TodoFit::Bare,
                 messages_short: true,
+                tight: false,
+            }
+        );
+
+        assert_eq!(
+            fit(56.0 + 86.0 + 64.0 + gaps, agents, todo, messages),
+            Fit {
+                agents_short: true,
+                todo: TodoFit::Bare,
+                messages_short: true,
+                tight: false,
+            }
+        );
+
+        assert_eq!(
+            fit(183.0, agents, todo, messages),
+            Fit {
+                agents_short: true,
+                todo: TodoFit::Bare,
+                messages_short: true,
+                tight: true,
             }
         );
     }
@@ -408,6 +452,7 @@ mod tests {
                 agents_short: false,
                 todo: TodoFit::Cut(120.0),
                 messages_short: false,
+                tight: false,
             }
         );
         assert_eq!(
@@ -416,6 +461,7 @@ mod tests {
                 agents_short: true,
                 todo: TodoFit::Bare,
                 messages_short: false,
+                tight: false,
             }
         );
 
@@ -425,6 +471,7 @@ mod tests {
                 agents_short: true,
                 todo: TodoFit::Bare,
                 messages_short: false,
+                tight: false,
             }
         );
         assert_eq!(
@@ -433,6 +480,7 @@ mod tests {
                 agents_short: true,
                 todo: TodoFit::Bare,
                 messages_short: true,
+                tight: false,
             }
         );
 
@@ -442,6 +490,7 @@ mod tests {
                 agents_short: false,
                 todo: TodoFit::Bare,
                 messages_short: false,
+                tight: false,
             }
         );
         assert_eq!(
@@ -450,6 +499,7 @@ mod tests {
                 agents_short: false,
                 todo: TodoFit::Bare,
                 messages_short: true,
+                tight: false,
             }
         );
 
@@ -459,6 +509,7 @@ mod tests {
                 agents_short: false,
                 todo: TodoFit::Bare,
                 messages_short: true,
+                tight: false,
             }
         );
     }
