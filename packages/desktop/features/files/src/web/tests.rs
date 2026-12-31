@@ -104,6 +104,7 @@ pub(super) async fn open_html_tab_with(
     let waker: rune::Waker = Arc::new(move || wake.notify_one());
     let work = Work::new(Handle::current(), waker.clone());
     let (live_client, snapshots) = LiveClient::new(vibestd.client(), Duration::from_secs(3600), Arc::default());
+    let news = live_client.news();
     tokio::spawn(live_client.run());
     let files_settings = FileSettings::new(None, &work);
     let mut store = Store::new(
@@ -113,6 +114,7 @@ pub(super) async fn open_html_tab_with(
         page_exec_with(html),
         work,
     );
+    store.follow_news(news);
     store.set_visible(true);
     until(&woken, || {
         if store.has_news() {

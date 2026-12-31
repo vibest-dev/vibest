@@ -587,9 +587,12 @@ impl Store {
                         if matches!(store.page_turns.stage(&req), Some(TurnStage::Confirming { .. })) {
                             let expire_req = req;
                             store
-                                .after(tokio::time::sleep(Duration::from_millis(350)), move |store, ()| {
-                                    store.page_turns.expire_confirming_request(&expire_req);
-                                })
+                                .after(
+                                    async move { tokio::time::sleep(Duration::from_millis(350)).await },
+                                    move |store, ()| {
+                                        store.page_turns.expire_confirming_request(&expire_req);
+                                    },
+                                )
                                 .detach();
                         }
                     }

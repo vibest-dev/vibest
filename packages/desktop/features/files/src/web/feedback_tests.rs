@@ -134,7 +134,15 @@ async fn busy_agent_and_two_messages_track_independently_and_pause_clear_on_hove
 
     // Turn 5 picks up message 1.
     vibestd.say(&[send_event_delivered(HELPER_B, 10, 5)]);
-    step(&mut rt, &mut t);
+    until(&woken, || {
+        t += 1.0 / 60.0;
+        rt.frame(t);
+        matches!(
+            rt.state[&vibest_client::store::STORE].page_turn(&req1),
+            Some(vibest_state::comments::TurnStage::Working { execution_id: 5, .. })
+        )
+    })
+    .await;
 
     // Send message 2 while turn 5 is still running.
     click_and_send(&mut rt, id, &mut t, "Second comment.");
@@ -152,11 +160,27 @@ async fn busy_agent_and_two_messages_track_independently_and_pause_clear_on_hove
         .expect("requestId 2")
         .to_owned();
     vibestd.say(&[send_event_enqueued(HELPER_B, 11, &req2)]);
-    step(&mut rt, &mut t);
+    until(&woken, || {
+        t += 1.0 / 60.0;
+        rt.frame(t);
+        matches!(
+            rt.state[&vibest_client::store::STORE].page_turn(&req2),
+            Some(vibest_state::comments::TurnStage::Waiting { message_id: 11 })
+        )
+    })
+    .await;
 
     // Turn 5 finishes: message 2 is still Waiting so the bar MUST still show Working (for batch 2).
     vibestd.say(&[send_event_completed(HELPER_B, 5)]);
-    step(&mut rt, &mut t);
+    until(&woken, || {
+        t += 1.0 / 60.0;
+        rt.frame(t);
+        matches!(
+            rt.state[&vibest_client::store::STORE].page_turn(&req1),
+            Some(vibest_state::comments::TurnStage::Answered { execution_id: 5, .. })
+        )
+    })
+    .await;
     assert!(matches!(
         feedback::bar_state(&rt.state, &key),
         Some(BarFeedback::Working { count: 1, .. })
@@ -217,17 +241,17 @@ async fn unconfirmed_session_falls_back_to_sent_notice_and_clears_marks() {
     })
     .await;
 
-    // Advance past the 0.35 s confirmation grace window -> falls back to "Sent to Helper B" and clears feedback.
-    t += 0.5;
-    rt.frame(t);
-    rt.settle_all();
-    assert!(feedback::bar_state(&rt.state, &key).is_none());
-    assert!(
+    // Wait for the 350 ms confirmation grace timer -> falls back to "Sent to Helper B" and clears feedback.
+    until(&woken, || {
+        t += 1.0 / 60.0;
+        rt.frame(t);
+        rt.settle_all();
         rt.elements()
             .iter()
-            .any(|el| el.key.as_deref() == Some("page-bar-sent")),
-        "unconfirmed session must show Piece 3's Sent notice"
-    );
+            .any(|el| el.key.as_deref() == Some("page-bar-sent"))
+    })
+    .await;
+    assert!(feedback::bar_state(&rt.state, &key).is_none());
     assert!(
         rt.elements()
             .iter()

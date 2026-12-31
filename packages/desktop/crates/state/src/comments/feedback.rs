@@ -545,9 +545,12 @@ mod tests {
                 "parts": [{ "type": "text", "text": "a" }]
             },
             {
-                "id": "m2", "role": "assistant",
+                "id": "m2", "role": "system",
                 "metadata": { "harness": "claude", "executionId": 9, "delivered": [] },
-                "parts": [{ "type": "data-vibest-idle", "data": { "allocatedAt": 1, "outcome": "completed" } }]
+                "parts": [{
+                    "type": "data-vibest-idle",
+                    "data": { "allocatedAt": 1, "endedAt": 10, "outcome": "completed", "files": [], "commands": { "total": 0, "failed": 0 } }
+                }]
             },
             {
                 "id": "m3", "role": "user",
@@ -560,9 +563,12 @@ mod tests {
                 "parts": [{ "type": "text", "text": "c" }]
             },
             {
-                "id": "m5", "role": "assistant",
+                "id": "m5", "role": "system",
                 "metadata": { "harness": "claude", "executionId": 11, "delivered": [] },
-                "parts": [{ "type": "data-vibest-idle", "data": { "allocatedAt": 2, "outcome": "interrupted" } }]
+                "parts": [{
+                    "type": "data-vibest-idle",
+                    "data": { "allocatedAt": 2, "endedAt": 12, "outcome": "interrupted", "files": [], "commands": { "total": 0, "failed": 0 } }
+                }]
             }
         ]))
         .expect("messages");
