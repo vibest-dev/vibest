@@ -171,7 +171,7 @@ fn tile_precedence_covers_agents_issues_github_favicons_and_files() {
     );
     assert_eq!(
         resolve("https://linear.app/docs", LinkFileState::Unknown),
-        Some(TileSpec::Favicon(fav))
+        Some(TileSpec::Favicon(fav.clone()))
     );
     assert_eq!(
         resolve("https://example.com/docs", LinkFileState::Unknown),
@@ -206,6 +206,7 @@ fn offscreen_web_links_do_not_request_favicons_until_visible() {
     use rune_kit::KitCx as _;
 
     static REQUESTED: Slot<RefCell<Vec<String>>> = Slot::new();
+    static VIS_DOC: Slot<String> = Slot::new();
 
     fn noop_image(_: &App, _: &Scope, _: &str, _: &str) -> ImageFile {
         ImageFile::Missing
@@ -230,13 +231,13 @@ fn offscreen_web_links_do_not_request_favicons_until_visible() {
         ));
     }
     doc.push_str("Hidden site [hidden.example](https://hidden.example/page).\n");
-    let doc = Arc::new(doc);
 
     fn register_requested(b: &mut vibest_kernel::Builder) {
-        b.slot(&REQUESTED);
+        b.slot(&REQUESTED).slot(&VIS_DOC);
     }
 
     let mut app = App::new(&[crate::register, register_requested]);
+    app[&VIS_DOC] = doc;
     join(
         &mut app,
         Hooks {
@@ -270,16 +271,16 @@ fn offscreen_web_links_do_not_request_favicons_until_visible() {
     );
     app.start(Arc::new(|| {}));
 
-    let doc_for_view = doc.clone();
-    let view = move |app: &App, cx: &mut Cx<App>| {
+    fn view(app: &App, cx: &mut Cx<App>) -> El {
         crate::look::wear(app, cx, |cx| {
             let k = cx.kit();
-            let drawn = prose::markdown(app, "vis-test", &doc_for_view, &k).windowed(false);
+            let doc = &app[&VIS_DOC];
+            let drawn = prose::markdown(app, "vis-test", doc, &k).windowed(false);
             let drawn = attach(
                 app,
                 drawn,
                 "vis-test",
-                &doc_for_view,
+                doc,
                 Scope::default(),
                 Layout {
                     text_width: 360.0,
@@ -296,7 +297,7 @@ fn offscreen_web_links_do_not_request_favicons_until_visible() {
                 .scroll(ScrollSpec { stick_bottom: false })
                 .child(drawn)
         })
-    };
+    }
 
     let mut rt = Runtime::new(app, view, (400.0, 200.0), Env::new(false, 1.0));
     rt.frame(0.0);

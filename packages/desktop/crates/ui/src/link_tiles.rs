@@ -91,7 +91,7 @@ impl TileRenderer {
     /// Builds a Rune [`InlineIcon`] for `spec` at `size` points (`SIZE_TILE_SM` in prose, `SIZE_ICON_SM` in captions).
     pub fn inline_icon(&self, spec: &TileSpec, size: f32, dark: bool, muted_fg: Color) -> Option<InlineIcon> {
         let (image, is_raw_ico) = self.resolve_image(spec, size, dark, muted_fg)?;
-        let mut icon = InlineIcon::image(image.pixels()).size(size).gap(SPACING_1);
+        let mut icon = InlineIcon::image(image.pixels().clone()).size(size).gap(SPACING_1);
         if is_raw_ico {
             icon = icon.radius(size * CORNER);
         }

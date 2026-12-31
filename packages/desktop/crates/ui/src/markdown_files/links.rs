@@ -199,7 +199,7 @@ pub(super) fn attach_unified(
 
     if let Some(indexed) = indexed {
         if let Some(h) = hooks {
-            drawn = attach_file_paths(app, drawn, &indexed.code_paths, &indexed.text_paths, &scope, h, p);
+            drawn = attach_file_paths(app, drawn, &indexed.code_paths, &indexed.text_paths, &scope, h, &p);
 
             let mut file_urls = Vec::new();
             let mut seen_file_urls = HashSet::new();
