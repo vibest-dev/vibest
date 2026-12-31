@@ -596,6 +596,7 @@ pub fn link_icon(kind: AttentionLinkKind) -> &'static Icon {
         AttentionLinkKind::Document => &icons::FILE_TEXT,
         AttentionLinkKind::Pull => &icons::PULL_REQUEST,
         AttentionLinkKind::Issue => &icons::CIRCLE_CHECK,
+        AttentionLinkKind::Agent => &icons::MESSAGE_SQUARE,
     }
 }
 

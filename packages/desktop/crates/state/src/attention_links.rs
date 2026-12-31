@@ -20,6 +20,7 @@ pub enum AttentionLinkKind {
     Pull,
     Issue,
     Web,
+    Agent,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -77,6 +78,9 @@ pub fn attention_link(href: &str) -> Option<AttentionLink> {
     }
     if let Some(issue) = parse_issue_ref(raw, false) {
         return Some(issue);
+    }
+    if let Some(agent) = parse_agent_ref(raw) {
+        return Some(agent);
     }
 
     let file_part = strip_file_prefix(raw)?;
@@ -138,6 +142,7 @@ pub fn attention_link_key(link: &AttentionLink) -> String {
         AttentionLinkKind::Pull => "pull",
         AttentionLinkKind::Issue => "issue",
         AttentionLinkKind::Web => "web",
+        AttentionLinkKind::Agent => "agent",
     };
     format!("{kind}:{}", link.target)
 }
@@ -151,6 +156,8 @@ pub fn same_attention_link(a: &AttentionLink, b: &AttentionLink) -> bool {
 pub enum AttentionLinkAction {
     /// Open in place in Attention's stage (local file/page/picture, pull request, project issue, or web address).
     InPlace(AttentionLink),
+    /// Open the linked agent's conversation.
+    OpenSession(String),
     /// Open in the system browser or OS handler (Command-held web address, or mailto/tel/sms).
     Browser(String),
     /// Ignore (empty, fragment-only, or unsupported/unsafe scheme).
@@ -159,9 +166,12 @@ pub enum AttentionLinkAction {
 
 /// Decides where pressing `href` inside an Attention question goes.
 /// Web addresses open in place on an ordinary press and in the browser when Command is held;
-/// pull requests and project issues always keep their own in-place views.
+/// pull requests and project issues always keep their own in-place views; agent links open their conversation.
 pub fn attention_link_action(href: &str, cmd_held: bool) -> AttentionLinkAction {
     if let Some(link) = attention_link(href) {
+        if link.kind == AttentionLinkKind::Agent {
+            return AttentionLinkAction::OpenSession(link.target);
+        }
         if link.kind == AttentionLinkKind::Web && cmd_held {
             return AttentionLinkAction::Browser(link.target);
         }
@@ -315,6 +325,7 @@ pub fn attention_links<'a>(texts: impl IntoIterator<Item = &'a str>) -> Vec<Atte
                 continue;
             }
             if let Some(link) = attention_link(&dest_url)
+                && link.kind != AttentionLinkKind::Agent
                 && seen.insert(attention_link_key(&link))
             {
                 out.push(link);
@@ -344,6 +355,72 @@ pub fn raw_link_href<'a>(texts: impl IntoIterator<Item = &'a str>, target: &Atte
         }
     }
     None
+}
+
+/// Unique `ses_...` link destinations written in `source`, skipping inline code, fenced code, and email autolinks.
+pub fn agent_link_targets(source: &str) -> Vec<String> {
+    if !source.contains("ses_") {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for event in Parser::new_ext(source, OPTIONS) {
+        let Event::Start(Tag::Link {
+            link_type, dest_url, ..
+        }) = event
+        else {
+            continue;
+        };
+        if link_type == LinkType::Email {
+            continue;
+        }
+        if let Some(link) = attention_link(&dest_url)
+            && link.kind == AttentionLinkKind::Agent
+            && seen.insert(link.target.clone())
+        {
+            out.push(link.target);
+        }
+    }
+    out
+}
+
+/// First plain words of a Markdown text, stripped of formatting and link addresses, normalized onto one line.
+pub fn plain_words(markdown: &str, max_chars: usize) -> String {
+    let mut out = String::new();
+    let mut count = 0usize;
+    let mut need_space = false;
+    let push_words = |out: &mut String, count: &mut usize, need_space: &mut bool, chunk: &str| {
+        for word in chunk.split_whitespace() {
+            if *count >= max_chars {
+                return;
+            }
+            if !out.is_empty() && *need_space {
+                out.push(' ');
+                *count += 1;
+            }
+            for ch in word.chars() {
+                if *count >= max_chars {
+                    return;
+                }
+                out.push(ch);
+                *count += 1;
+            }
+            *need_space = true;
+        }
+    };
+    for event in Parser::new_ext(markdown, OPTIONS) {
+        if count >= max_chars {
+            break;
+        }
+        match event {
+            Event::Text(text) | Event::Code(text) => push_words(&mut out, &mut count, &mut need_space, &text),
+            Event::SoftBreak | Event::HardBreak | Event::End(_) => {
+                need_space = true;
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 fn strip_ascii_prefix<'a>(value: &'a str, prefix: &str) -> Option<&'a str> {
@@ -411,6 +488,24 @@ fn parse_issue_ref(value: &str, allow_bare_number: bool) -> Option<AttentionLink
         });
     }
     None
+}
+
+fn parse_agent_ref(value: &str) -> Option<AttentionLink> {
+    let rest = value.strip_prefix("ses_")?;
+    if rest.is_empty()
+        || !rest
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        return None;
+    }
+    Some(AttentionLink {
+        kind: AttentionLinkKind::Agent,
+        target: value.to_owned(),
+        name: value.to_owned(),
+        repository: None,
+        number: None,
+    })
 }
 
 fn is_line_anchor(fragment: &str) -> bool {
@@ -576,5 +671,42 @@ mod tests {
         assert_eq!(web_display_name("http://100.64.0.10:8765/"), "100.64.0.10:8765");
         assert!(is_web_url("http://100.64.0.10:8765/"));
         assert!(!is_web_url("file:///tmp/a.html"));
+    }
+
+    #[test]
+    fn agent_links_parse_open_session_and_stay_out_of_in_place_links() {
+        let id = "ses_00000000001fFixtureFixture";
+        assert_eq!(
+            attention_link(id),
+            Some(AttentionLink {
+                kind: AttentionLinkKind::Agent,
+                target: id.into(),
+                name: id.into(),
+                repository: None,
+                number: None,
+            })
+        );
+        assert_eq!(
+            attention_link_action(id, false),
+            AttentionLinkAction::OpenSession(id.into())
+        );
+        assert_eq!(
+            attention_link_action(id, true),
+            AttentionLinkAction::OpenSession(id.into())
+        );
+        assert_eq!(
+            attention_link("ses_notes.md").unwrap().kind,
+            AttentionLinkKind::Document
+        );
+        assert_eq!(
+            attention_link("ses_dir/file.rs").unwrap().kind,
+            AttentionLinkKind::Document
+        );
+
+        let prose = format!("Check [Landing page]({id}), `[code](ses_ignored)`, [again]({id}) and [plan](plan.md).");
+        let in_place = attention_links([prose.as_str()]);
+        assert_eq!(in_place.len(), 1);
+        assert_eq!(in_place[0].kind, AttentionLinkKind::Document);
+        assert_eq!(agent_link_targets(&prose), vec![id.to_owned()]);
     }
 }

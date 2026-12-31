@@ -648,6 +648,10 @@ pub(crate) fn sync_viewers(app: &mut App) -> bool {
                 super::comments::record_opened_web_page(app, &ask, &link.target, &link);
                 changed |= (viewers.sync_file)(app, Some(StandaloneTarget::Web { ask, url: link.target }));
             }
+            AttentionLinkKind::Agent => {
+                app[&ATTENTION].file_lookup = None;
+                changed |= clear_viewers(app, viewers);
+            }
         },
     }
     changed

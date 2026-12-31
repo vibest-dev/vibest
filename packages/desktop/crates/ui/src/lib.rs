@@ -63,6 +63,7 @@ pub fn register(app: &mut Builder) {
         .slot(&hover::CARD)
         .on_poll(hover::poll)
         .slot(&still::STILL)
+        .slot(&still::KNOWN_SESSION)
         .on_poll(still::poll)
         .slot(&stories::SHOWN)
         .slot(&marks::DRAFTS)

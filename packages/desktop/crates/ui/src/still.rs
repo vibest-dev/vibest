@@ -1,12 +1,13 @@
 //! Which link the pointer rests on, for the still beside it. What a still shows is drawn by the files feature; every
 //! Markdown that resolves its links in a [`Scope`] reports here.
 
+use std::collections::HashSet;
 use std::hash::Hash;
 
 use rune::{Tx, WakeKey};
 use rune_kit::Markdown;
 use vibest_kernel::{App, Slot};
-use vibest_state::attention_links::attention_link;
+use vibest_state::attention_links::{AttentionLinkKind, agent_link_targets, attention_link};
 use vibest_state::markdown_files::Scope;
 
 const OPEN: f64 = 0.3;
@@ -14,6 +15,7 @@ const CLOSE: f64 = 0.15;
 const WAKE: WakeKey = WakeKey::new(0x7669_6265_7374_696c);
 
 pub static STILL: Slot<Still> = Slot::new();
+pub static KNOWN_SESSION: Slot<Option<fn(&App, &str) -> bool>> = Slot::new();
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shown {
@@ -52,8 +54,29 @@ pub fn forget(app: &mut App) {
 }
 
 /// Reports the links of this text to the still, which takes the place of the tooltip with the address. `scope` is
-/// asked only when the pointer comes to a link; `key` is all it depends on.
-pub fn watch(drawn: Markdown, key: impl Hash, scope: impl Fn(&App) -> Scope + 'static) -> Markdown {
+/// asked only when the pointer comes to a link; `key` is all it depends on. An agent link (`ses_...`) whose session is
+/// not known here stays plain text.
+pub fn watch(
+    app: &App,
+    words: &str,
+    mut drawn: Markdown,
+    key: impl Hash,
+    scope: impl Fn(&App) -> Scope + 'static,
+) -> Markdown {
+    if words.contains("ses_")
+        && let Some(is_known) = app[&KNOWN_SESSION]
+    {
+        let unknown: HashSet<String> = agent_link_targets(words)
+            .into_iter()
+            .filter(|id| !is_known(app, id))
+            .collect();
+        if !unknown.is_empty() {
+            drawn = drawn.link_targets(move |url| match attention_link(url) {
+                Some(link) if link.kind == AttentionLinkKind::Agent => !unknown.contains(&link.target),
+                _ => true,
+            });
+        }
+    }
     drawn
         .on_link_hover_key(key)
         .on_link_hover(

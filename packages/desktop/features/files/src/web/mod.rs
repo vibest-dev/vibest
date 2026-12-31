@@ -34,7 +34,7 @@ use std::collections::HashMap;
 
 use rune::{Tx, Waker};
 use vibest_client::preview::{Content, is_html};
-use vibest_client::store::{AskKey, parse_attention_review_key};
+use vibest_client::store::{AskKey, STORE, parse_attention_review_key};
 use vibest_kernel::{App, Slot};
 use vibest_state::panel_tabs::PanelFile;
 use vibest_ui::marks::is_drawing;
@@ -67,6 +67,7 @@ pub(crate) static WEB: Slot<Webs> = Slot::new();
 
 pub(crate) fn start(app: &mut App, waker: Waker) {
     app[&WEB].waker = Some(waker);
+    app[&vibest_ui::still::KNOWN_SESSION] = Some(|app, id| app[&STORE].linked_session(None, id).is_some());
 }
 
 pub(super) fn key(file: &PanelFile) -> Key {

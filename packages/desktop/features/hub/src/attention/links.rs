@@ -49,7 +49,7 @@ pub(crate) fn attention_markdown(
     }
     let md_key = name.to_owned();
     let asked = ask.clone();
-    still::watch(drawn, ask.clone(), move |app| still_scope(app, &asked))
+    still::watch(app, words, drawn, ask.clone(), move |app| still_scope(app, &asked))
         .link_pill(move |url| {
             let link = attention_link(url)?;
             let style = PillStyle::new()
@@ -83,6 +83,10 @@ fn open_href(app: &mut App, place: &Place, ask: &AskKey, md_key: &str, url: &str
     let cmd_held = tx.mods().logo || tx.mods().cmd;
     let link = match attention_link_action(url, cmd_held) {
         AttentionLinkAction::InPlace(link) => link,
+        AttentionLinkAction::OpenSession(session_id) => {
+            app[&STORE].open_linked_session(Some(&ask.0), &session_id);
+            return;
+        }
         AttentionLinkAction::Browser(target) => {
             prose::open_url(app, &target, tx);
             return;

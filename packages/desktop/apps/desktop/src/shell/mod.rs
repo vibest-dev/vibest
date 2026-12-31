@@ -99,6 +99,10 @@ pub(crate) fn build(started: Started) -> App {
                 app[&STORE].open_markdown_link(scope, link.to_owned());
             },
             open_pull: |app, url| app[&STORE].open_pull(url),
+            open_session: |app, scope, id| {
+                let env = scope.vibest_project.as_ref().map(|(env, _, _)| env.as_str());
+                app[&STORE].open_linked_session(env, id);
+            },
         },
     );
     app.put(&STORE, started.store);
