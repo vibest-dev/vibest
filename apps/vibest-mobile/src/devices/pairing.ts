@@ -3,10 +3,10 @@ import {
   type AccountRecord,
   type ActivePairing,
   type BaseLetterPayload,
+  type OutgoingLetter,
   type PairCommitLetter,
   type PairRevealLetter,
   type ServerPhone,
-  type TrustedPeer,
   RING_PAYLOAD,
 } from "./protocol.ts"
 
@@ -45,12 +45,6 @@ export const signedFetch = async (
   }
 }
 
-export interface OutgoingLetter {
-  readonly recipientId: string
-  readonly sealed: string
-  readonly ring?: string
-}
-
 export interface PairingStepResult {
   readonly pairings: readonly ActivePairing[]
   readonly outgoing: readonly OutgoingLetter[]
@@ -60,17 +54,8 @@ export interface PairingStepResult {
 export const buildInitialPairings = async (
   driver: DevicesDriver,
   account: AccountRecord,
-  serverPhones: readonly ServerPhone[],
-  trusted: Readonly<Record<string, TrustedPeer>>,
-  existingPairings: readonly ActivePairing[],
+  targets: readonly ServerPhone[],
 ): Promise<PairingStepResult> => {
-  const targets = serverPhones.filter(
-    (phone) =>
-      phone.id !== account.phoneId &&
-      trusted[phone.id] === undefined &&
-      !existingPairings.some((each) => each.peerPhoneId === phone.id),
-  )
-
   const added: ActivePairing[] = []
   const outgoing: OutgoingLetter[] = []
 
@@ -98,7 +83,7 @@ export const buildInitialPairings = async (
     outgoing.push({ recipientId: target.id, sealed, ...(ring !== undefined && { ring }) })
   }
 
-  return { pairings: [...existingPairings, ...added], outgoing }
+  return { pairings: added, outgoing }
 }
 
 const sealReveal = (
@@ -150,7 +135,8 @@ const receiveCommit = async (
     sender.sealKey,
   )
 
-  const askedBefore = (each: ActivePairing) => each.role === "existing" && each.peerPhoneId === from
+  const askedBefore = (each: ActivePairing) =>
+    each.peerPhoneId === from && (each.role === "existing" || each.stage !== "committed")
 
   return {
     pairings: [

@@ -42,50 +42,50 @@ export function StepCard({
 
 export function PairingCard({
   pairing: { pairId, role, stage, code, peerName },
-  onRejected,
+  besideAnotherWay = false,
 }: {
   pairing: ActivePairing
-  onRejected?: () => void
+  besideAnotherWay?: boolean
 }) {
   const { snapshot, store } = useYourDevices()
-  const hasComputers = useComputers().list.length > 0
+  const gives = useComputers().list.length > 0
   const { busy } = snapshot
-  const allows = role === "existing"
-
-  const reject = () => {
-    store.reject(pairId)
-    onRejected?.()
-  }
-
-  const asks = allows && hasComputers ? `${peerName ?? "A new device"} wants your computers` : undefined
+  const isAsked = role === "existing"
+  const wish = `${peerName ?? "A new device"} wants your computers`
   const peer = peerName ?? "your other device"
-  const other = allows || hasComputers ? "other device" : "iPhone"
 
   if (stage !== "confirm" || code === undefined)
     return (
-      <StepCard title={asks ?? `Open Vibest on your ${other}`} waiting="Waiting for your other device…">
-        {onRejected === undefined ? (
-          <Button disabled={busy} kind="plain" onPress={reject} testID="reject-device">
-            {allows ? "Don't allow" : "Cancel"}
+      <StepCard
+        title={isAsked && gives ? wish : `Open Vibest on your ${isAsked || gives ? "other device" : "iPhone"}`}
+        waiting="Waiting for your other device…"
+      >
+        {besideAnotherWay ? null : (
+          <Button disabled={busy} kind="plain" onPress={() => store.reject(pairId)} testID="reject-device">
+            {isAsked ? "Don't allow" : "Cancel"}
           </Button>
-        ) : null}
+        )}
       </StepCard>
     )
 
   return (
     <StepCard
-      text={asks === undefined ? undefined : `Check that ${peer} shows the same number.`}
-      title={asks ?? `Does ${peer} show the same number?`}
+      text={
+        gives
+          ? `Check that ${peer} shows the same number. It then gets your computers, and those you add later.`
+          : undefined
+      }
+      title={gives ? wish : `Does ${peer} show the same number?`}
     >
       <Txt accessibilityLabel={`Number ${code}`} style={styles.code} testID="pairing-code">
         {code}
       </Txt>
       <View style={styles.actions}>
         <Button busy={busy} disabled={busy} onPress={() => void store.trust(pairId)} testID="trust-device">
-          {allows ? "Allow" : "Same number"}
+          {gives ? "Allow" : "Same number"}
         </Button>
-        <Button disabled={busy} kind="plain" onPress={reject} testID="reject-device">
-          {allows ? "Don't allow" : "Not the same"}
+        <Button disabled={busy} kind="plain" onPress={() => store.reject(pairId)} testID="reject-device">
+          {gives ? "Don't allow" : "Not the same"}
         </Button>
       </View>
     </StepCard>

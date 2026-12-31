@@ -8,6 +8,8 @@ Wire protocol for optional Sign in with Apple and letting a person's phones and 
 - **`phoneId`**: `SHA-256(raw 32-byte linkKey)` in lowercase hex (64 digits). Passed as `ASAuthorizationAppleIDRequest.nonce` at sign-in and stored as `phone.id`.
 - **`sealKey`**: 32-byte X25519 public key (44-character standard Base64 ending with `=`), shared with [push notifications](push-notifications.md).
 
+What a phone knows about the others (the devices it trusts, the names of computers, a comparison in progress, letters not yet sent or opened) stays with the link key in the keychain, readable on this device only (`ThisDeviceOnly`): a backup restored on another phone does not bring it.
+
 ## Request signature
 
 Every phone call to `account.vibest.dev` carries no session token and no cookie. Instead it sends:
@@ -106,7 +108,7 @@ Each phone's display `name` comes from the phone itself (the same `Constants.dev
    ```json
    { "type": "pair.commit", "pairId": "...", "from": "<phoneId_E>", "commit": "<commit_E>" }
    ```
-   Both sides are now committed before either reveals its nonce, limiting a server in the middle to one guess in a million.
+   Both sides are now committed before either reveals its nonce, so neither side, nor a server between them, can choose its keys or nonce to fit those of the other.
 3. **N -> E (`0x01`, `pair.reveal`):** Only after receiving `pair.commit` for `pairId`, N sends its keys, nonce, and own `name`:
    ```json
    {
@@ -120,7 +122,7 @@ Each phone's display `name` comes from the phone itself (the same `Constants.dev
    }
    ```
 4. **E -> N (`0x01`, `pair.reveal`):** E checks `SHA-256(linkKey_N) == phoneId_N` and `commit(linkKey_N, sealKey_N, nonce_N) == commit_N` (aborting on mismatch), then sends its own `pair.reveal` with `linkKey_E`, `sealKey_E`, and `nonce_E`. N checks `phoneId_E` and `commit_E` the same way.
-5. **Confirm:** Both devices show `code` (`707 857` in the fixture). Each side trusts the other on its own press (_Allow_ on E, _Same number_ on N) and saves `(phoneId, linkKey, sealKey)` locally; no message confirms it back. Because `GET /phones` deletes letters on fetch, if E's `0x02` `computers` letter reaches N before _Same number_ is tapped, N keeps unopened `0x02` letters locally until _Same number_ saves E's trusted `sealKey` and then opens them. Once a `pairId` is finished or cancelled, ignore further letters for that `pairId` without blocking a later device starting a new `pairId`.
+5. **Confirm:** Both devices show `code` (`707 857` in the fixture). Each side trusts the other on its own press (_Allow_ on a phone that has computers, _Same number_ on one that has none, whichever of the two signed in first) and saves `(phoneId, linkKey, sealKey)` locally; no message confirms it back. **Each press lets the other device in on the computers of the phone it is made on, at once,** and on those added there later; the card says so. The digits compare what both devices hold of this exchange: the `linkKey`, `sealKey` and nonce of each. A security review of this pairing comes before _Your devices_ is switched on. Because `GET /phones` deletes letters on fetch, if E's `0x02` `computers` letter reaches N before _Same number_ is tapped, N keeps unopened `0x02` letters locally until _Same number_ saves E's trusted `sealKey` and then opens them. Once a `pairId` is finished or cancelled, ignore further letters for that `pairId` without blocking a later device starting a new `pairId`.
 6. **E -> N (`0x02`, `computers`):** After _Allow_, E calls `device.add` (`POST /api/device` with `{ publicKey: linkKey_N, name }`) on each reachable computer and records `(N, computer) -> deviceId`. E sends one or more `0x02` letters carrying E's own `name` (each side keeps the other's name from N's `pair.reveal` and E's first `0x02` letter), each computer's `deviceId` (N's id returned by `device.add`), `senderDeviceId` (E's own `deviceId` on that computer), and `relays` with the home relay first:
    ```json
    {
@@ -141,10 +143,14 @@ Each phone's display `name` comes from the phone itself (the same `Constants.dev
    }
    ```
    `pending` and `tooOld` are optional lists of computer names, so that both devices can say what is still missing: computers E could not reach, and computers whose Vibest has no `device.add`. A list replaces the one of the letter before; a letter without it changes nothing. When E has several letters to send, the first one carries them.
-   N stores its own `deviceId` for each computer (for _Forget_), keeps `(E, computer) -> senderDeviceId`, and connects over iroh. Offline computers are added via `device.add` when E next reaches them and sent in a later `0x02` `computers` letter; so are computers whose letter could not be sent.
+   N stores its own `deviceId` for each computer (for _Forget_), keeps `(E, computer) -> senderDeviceId`, and connects over iroh. Offline computers are added via `device.add` when E next reaches them and sent in a later `0x02` `computers` letter; a computer that turns out too old then is reported the same way. A letter that could not be sent (no answer, or `5xx`) is kept and sent when the service answers again; its computers are let in already and do not count as offline.
    After _Same number_, N does the same for E with the computers it already has. So it does not matter which of two devices signed in first: the one with the computers brings them over. A device without computers sends the letter with an empty list, which tells the other that nothing is on its way.
-7. **Later computers and removal:** Whenever a phone scans a new computer, it notes it as pending for each trusted peer, and as soon as it is connected calls `device.add` for each locally trusted peer still in `GET /phones`, records `(peer, computer) -> deviceId`, and sends each a `0x02` `computers` letter (without `ring`); the receiver records `(sender, computer) -> senderDeviceId` the same way. When the person taps _Remove_ on another phone in _Your devices_, the phone calls `device.remove` with its stored `(other phone, computer) -> deviceId` on every reachable computer (naming any that did not answer), then calls `DELETE /phones/:id`.
+7. **Later computers and removal:** Whenever a phone scans a new computer, it notes it as pending for each trusted peer, and as soon as it is connected calls `device.add` for each locally trusted peer still in `GET /phones`, records `(peer, computer) -> deviceId`, and sends each a `0x02` `computers` letter (without `ring`); the receiver records `(sender, computer) -> senderDeviceId` the same way. When the person taps _Remove_ on another phone in _Your devices_, the phone calls `device.remove` with its stored `(other phone, computer) -> deviceId`, then calls `DELETE /phones/:id`. It can do so only for the computers it has such a pair for, and names those it removed the device from and those that did not answer. Access on any other computer goes on until the device is removed there, in Settings or with `vibest device remove`; when the phone has no pair at all, the device was signed out of the account and nothing more, and the page says that. `DELETE /account` takes no access away either.
+
+### Asking, and asking again
+
+A phone asks the others (step 1) after its own sign-in, and later only when the person presses _Ask again_, never by itself after a _Not the same_, _Don't allow_ or _Cancel_. A press asks each device in `GET /phones` that is not trusted yet, or that was trusted here but has sent no computers so far. A new `pair.commit` replaces an earlier exchange with the same device that had got an answer. While a phone without computers waits (for the other to sign in, to answer, or to reach a computer that is off) it keeps that in its record and shows its waiting page again after a restart.
 
 ## Shared fixture
 
-`packages/core/fixtures/your-devices.json` holds one worked example with fixed keys (keys, nonces, commits, six-digit code `707 857`, one `0x01` letter, one `0x02` letter, one `ring` notification, and one signed `POST /phones/:id/letters` request with `ring`). `apps/account`'s tests check the hashes, digits, lengths, and the signed request (including forwarding `ring` to the push relay and fetching the letters verbatim); opening the sealed letters and `ring` is checked by the mobile app's tests with the same file.
+`packages/core/fixtures/your-devices.json` holds one worked example with fixed keys (keys, nonces, commits, six-digit code `707 857`, one `0x01` letter, one `0x02` letter, one `ring` notification, and one signed `POST /phones/:id/letters` request with `ring`). `apps/account`'s tests check the hashes, digits, lengths, and the signed request (including forwarding `ring` to the push relay and fetching the letters verbatim); opening the sealed letters and `ring`, and the digits, are checked with the same file by the Swift test of the app's native module (`apps/vibest-mobile/modules/vibest-push/test/PushSealingTest.swift`).

@@ -54,6 +54,7 @@ export const mount = (
 
   const saved = new Map((yourDevices?.computers ?? DEMO_COMPUTERS).map((each) => [each.id, each]))
   const addComputer = async (computer: Computer) => void saved.set(computer.id, computer)
+  const refreshes = { count: 0 }
 
   const computers: Computers = {
     list: yourDevices?.computers ?? DEMO_COMPUTERS,
@@ -80,7 +81,18 @@ export const mount = (
 
   const Phone = ({ children }: { children: ReactNode }) => {
     const [list, setList] = useState(() => (saved.size === 0 ? computers.list : [...saved.values()]))
-    const shared = useMemo(() => ({ ...computers, list, refresh: async () => setList([...saved.values()]) }), [list])
+
+    const shared = useMemo(
+      () => ({
+        ...computers,
+        list,
+        refresh: async () => {
+          refreshes.count += 1
+          setList([...saved.values()])
+        },
+      }),
+      [list],
+    )
 
     return <ComputersContext value={shared}>{children}</ComputersContext>
   }
@@ -114,6 +126,7 @@ export const mount = (
   return {
     show,
     saved,
+    refreshes,
     pushed,
     failures,
     fleet,

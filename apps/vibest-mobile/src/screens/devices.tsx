@@ -5,6 +5,7 @@ import { AppleSignInButton } from "../devices/apple-button.tsx"
 import { ComputersToCome, PairingCard, ServiceProblem, StepCard } from "../devices/cards.tsx"
 import { useWatchDevices, useYourDevices } from "../devices/context.tsx"
 import { formatNameList } from "../devices/protocol.ts"
+import { deviceNameOf, isWaitingForComputers, phonesToAsk, type Removal } from "../devices/store.ts"
 import { tap } from "../haptics.ts"
 import { Icon, ICONS } from "../icon.tsx"
 import { useNow } from "../now.ts"
@@ -34,24 +35,60 @@ const seenOnLabel = (seenOn: string, now: number): string => {
   return `Last used ${formatted}`
 }
 
+const REMOVE_THERE = "in Settings or with `vibest device remove`"
+
+function Removed({ removal: { deviceName, from, missed } }: { removal: Removal }) {
+  if (missed.length > 0)
+    return (
+      <Callout
+        icon={ICONS.asleep}
+        text={`${from.length === 0 ? "" : `It was removed from ${formatNameList(from)}. `}Remove ${deviceName} there, ${REMOVE_THERE}.`}
+        title={`${formatNameList(missed)} did not answer, so ${deviceName} still has access there.`}
+        tone="needs-you"
+      />
+    )
+
+  return from.length === 0 ? (
+    <Callout
+      icon={ICONS.info}
+      text={`This device does not know which computers it has access to. Remove it on each of them, ${REMOVE_THERE}.`}
+      title={`${deviceName} was only signed out of your account.`}
+      tone="needs-you"
+    />
+  ) : (
+    <Callout
+      icon={ICONS.info}
+      text={`If it has access to other computers, remove it there, ${REMOVE_THERE}.`}
+      title={`${deviceName} was removed from ${formatNameList(from)}.`}
+      tone="idle"
+    />
+  )
+}
+
 export function DevicesScreen() {
   const theme = useTheme()
   const now = useNow()
   const { offered, ownName, snapshot, store } = useYourDevices()
   const [news, setNews] = useState(false)
-  const { account, serverPhones, trusted, pairings, removeMissed, busy, waitingForComputers } = snapshot
+  const { account, asking, serverPhones, trusted, pairings, removal, busy } = snapshot
+  const isWaiting = isWaitingForComputers(snapshot)
 
   useWatchDevices()
 
-  const askRemove = (phoneId: string, name: string) =>
+  const askRemove = (phoneId: string, name: string) => {
+    const known = Object.values(trusted[phoneId]?.computers ?? {}).map((computer) => computer.name)
+
     Alert.alert(
       `Remove ${name}?`,
-      `${name} will be signed out of this account and removed from every computer that answers.`,
+      known.length === 0
+        ? `${name} will be signed out of this account. This device does not know which computers it has access to: remove it on each of them, in Settings or with vibest device remove.`
+        : `${name} will be signed out of this account and removed from ${formatNameList(known)}. One that does not answer, and any other computer, lets it in until you remove it there.`,
       [
         { text: "Cancel", style: "cancel" },
         { text: "Remove", style: "destructive", onPress: () => void store.removeDevice(phoneId) },
       ],
     )
+  }
 
   const askSignOut = () =>
     Alert.alert(
@@ -66,7 +103,7 @@ export function DevicesScreen() {
   const askDeleteAccount = () =>
     Alert.alert(
       "Delete account?",
-      "This removes all of your devices from the account and ends Sign in with Apple. Your computers and notifications on this device stay as they are.",
+      "This removes all of your devices from the account and ends Sign in with Apple. Your computers and notifications on this device stay as they are. Your other devices keep their access too, until you remove them on the computer.",
       [
         { text: "Cancel", style: "cancel" },
         { text: "Delete account", style: "destructive", onPress: () => void store.deleteAccount() },
@@ -111,20 +148,11 @@ export function DevicesScreen() {
   return (
     <Screen onRefresh={async () => void (await store.sync())} reading>
       <ServiceProblem onRetry={() => void store.sync()} text={STILL_WORKS} />
-      {removeMissed === null ? null : (
-        <Callout
-          icon={ICONS.asleep}
-          text={`Remove ${removeMissed.deviceName} there, in Settings or with \`vibest device remove\`.`}
-          title={`${formatNameList(removeMissed.computers)} did not answer, so ${removeMissed.deviceName} still has access there.`}
-          tone="needs-you"
-        />
-      )}
+      {removal === null ? null : <Removed removal={removal} />}
       {pairings.map((pairing) => (
         <PairingCard key={pairing.pairId} pairing={pairing} />
       ))}
-      {waitingForComputers ? (
-        <StepCard title="Your computers are on their way" waiting="Waiting for your other device…" />
-      ) : null}
+      {isWaiting ? <StepCard title="Your computers are on their way" waiting="Waiting for your other device…" /> : null}
       <ComputersToCome />
       <Section inset={ICON_ROW_INSET} title="Devices">
         <ListRow
@@ -137,8 +165,7 @@ export function DevicesScreen() {
         {serverPhones.flatMap(({ id, seenOn }) => {
           if (id === account.phoneId) return []
 
-          const pairing = pairings.find(({ peerPhoneId }) => peerPhoneId === id)
-          const name = trusted[id]?.name ?? pairing?.peerName ?? "Another device"
+          const name = deviceNameOf(snapshot, id)
 
           return (
             <ListRow
@@ -163,6 +190,11 @@ export function DevicesScreen() {
           )
         })}
       </Section>
+      {(isWaiting || asking === "refused") && phonesToAsk(snapshot).length > 0 ? (
+        <Button disabled={busy} kind="secondary" onPress={() => void store.askAgain()} testID="ask-again">
+          Ask again
+        </Button>
+      ) : null}
       {account.news ? (
         <Section title="News">
           <ListRow

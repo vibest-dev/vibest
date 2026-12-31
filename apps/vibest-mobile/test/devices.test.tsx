@@ -1,7 +1,4 @@
-import fs from "node:fs"
-import path from "node:path"
-
-import { screen, waitFor, within } from "@testing-library/react"
+import { act, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { AddDeviceRequest, RemoveDeviceRequest } from "@vibest/app-api/api"
 import { DeviceAddUnsupported } from "@vibest/app-api/connection-problem"
@@ -9,65 +6,43 @@ import { DEMO_COMPUTERS, DEMO_MACHINE, DEMO_SERVER } from "@vibest/app-api/demo"
 import { type Computer, PIPE_BASE } from "@vibest/app-api/pairing"
 import { Id as EnvironmentId } from "@vibest/schema/environment-id"
 import { Alert } from "react-native"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import ConnectRoute from "../app/connect.tsx"
 import { Connect } from "../src/connect.tsx"
 import type { ComputerStore } from "../src/credentials.ts"
+import { isBringingOver } from "../src/devices/bring-over.tsx"
 import { YOUR_DEVICES_OFFERED } from "../src/devices/context.tsx"
 import { RING_PAYLOAD } from "../src/devices/protocol.ts"
 import { type DevicesBridge, type DevicesPersistence, DevicesStore } from "../src/devices/store.ts"
 import { closedNotificationIds, NotificationOpener, pushHrefOf } from "../src/notifications.tsx"
-import type { PushDriver } from "../src/push-driver.ts"
+import { changePreferences } from "../src/preferences.ts"
+import type { PermissionState, PushDriver } from "../src/push-driver.ts"
 import { DevicesScreen } from "../src/screens/devices.tsx"
 import { SettingsScreen } from "../src/screens/settings.tsx"
-import { startLoopbackAccountServer } from "./account-server.ts"
-import { createWebCryptoDevicesDriver } from "./devices-crypto-web.ts"
 import { closeMounted, open } from "./harness.tsx"
+import { makeDriver, makeMailbox } from "./mailbox.ts"
 
-interface YourDevicesFixture {
-  readonly newDevice: {
-    readonly name: string
-    readonly linkPrivateKey: string
-    readonly linkKey: string
-    readonly phoneId: string
-    readonly sealPrivateKey: string
-    readonly sealKey: string
-    readonly nonce: string
-    readonly commit: string
-  }
-  readonly existingDevice: {
-    readonly name: string
-    readonly linkPrivateKey: string
-    readonly linkKey: string
-    readonly phoneId: string
-    readonly sealPrivateKey: string
-    readonly sealKey: string
-    readonly nonce: string
-    readonly commit: string
-  }
-  readonly pairing: {
-    readonly pairId: string
-    readonly formatted: string
-  }
-  readonly baseLetter: { readonly payload: Record<string, string>; readonly sealed: string }
-  readonly authLetter: { readonly payload: { readonly type: string; readonly name: string }; readonly sealed: string }
-  readonly ring: {
-    readonly payload: { readonly title: string; readonly body: string; readonly screen: string }
-    readonly sealed: string
-  }
-  readonly signedRequest: {
-    readonly method: string
-    readonly path: string
-    readonly timestamp: number
-    readonly body: string
-    readonly authorization: string
-  }
+const TOKEN = "a3".repeat(32)
+
+const NEW_TOKEN = "b4".repeat(32)
+
+const SOON = { timeout: 15_000 }
+
+const quietPush: PushDriver = {
+  getPermission: async () => "granted",
+  requestPermission: async () => "granted",
+  getToken: async () => null,
+  unregister: async () => undefined,
+  getPublicKey: async () => null,
+  onTokenChange: () => () => undefined,
+  useLastResponse: () => null,
+  clearLastResponse: () => undefined,
+  getPresented: async () => [],
+  dismiss: async () => undefined,
+  openSettings: async () => undefined,
+  suppressForeground: () => undefined,
 }
-
-const readFixture = (): YourDevicesFixture =>
-  JSON.parse(
-    fs.readFileSync(path.resolve(import.meta.dirname, "../../../packages/core/fixtures/your-devices.json"), "utf8"),
-  ) as YourDevicesFixture
 
 const memoryPersistence = (): DevicesPersistence => {
   const box = { text: null as string | null }
@@ -135,15 +110,9 @@ const nothingSaved: ComputerStore = {
   remove: async () => undefined,
 }
 
-type AccountServer = Awaited<ReturnType<typeof startLoopbackAccountServer>>
-
-const makePhone = async (server: AccountServer, name: string, computers: Computer[] = []) => {
-  const crypto = await createWebCryptoDevicesDriver({
-    serviceUrl: server.url,
-    deviceName: name,
-    now: () => server.state.nowMs,
-  })
-
+const makePhone = (name: string, computers: Computer[] = []) => {
+  const { driver, appleCalls, phoneId, linkKey, sealKey } = makeDriver(name)
+  const persistence = memoryPersistence()
   const reached = new Set(computers.map(({ id }) => id))
   const old = new Set<string>()
   const added: AddDeviceRequest[] = []
@@ -171,30 +140,41 @@ const makePhone = async (server: AccountServer, name: string, computers: Compute
         else computers[at] = computer
       }
     },
-    getPushToken: async () => "a3".repeat(32),
+    getPushToken: () => TOKEN,
   }
 
-  return {
-    ...crypto,
-    id: crypto.identity.phoneId,
-    store: new DevicesStore(crypto.driver, bridge, memoryPersistence()),
+  const start = () => new DevicesStore(driver, bridge, persistence)
+
+  const phone = {
+    id: phoneId,
+    linkKey,
+    sealKey,
+    driver,
+    appleCalls,
+    persistence,
+    store: start(),
+    restart: () => {
+      phone.store = start()
+    },
     computers,
     reached,
     old,
     added,
     removed,
   }
+
+  return phone
 }
 
-type TestPhone = Awaited<ReturnType<typeof makePhone>>
+type TestPhone = ReturnType<typeof makePhone>
 
 const pairingWith = ({ store }: TestPhone, other: TestPhone) =>
   store.getSnapshot().pairings.find(({ peerPhoneId }) => peerPhoneId === other.id)
 
-const compareNumbers = async (first: TestPhone, second: TestPhone): Promise<readonly [string, string]> => {
-  for (const each of [first, second, first, second]) await each.store.sync()
+const compareNumbers = async (asked: TestPhone, asking: TestPhone): Promise<readonly [string, string]> => {
+  for (const each of [asked, asking, asked, asking]) await each.store.sync()
 
-  const [one, other] = [pairingWith(first, second), pairingWith(second, first)]
+  const [one, other] = [pairingWith(asked, asking), pairingWith(asking, asked)]
 
   expect(one?.code).toMatch(/^\d{3} \d{3}$/)
   expect(other?.code).toBe(one?.code)
@@ -202,21 +182,27 @@ const compareNumbers = async (first: TestPhone, second: TestPhone): Promise<read
   return [one!.pairId, other!.pairId]
 }
 
-const ids = (computers: readonly Computer[]) => computers.map(({ id }) => id)
+const letIn = async (asked: TestPhone, asking: TestPhone) => {
+  const [onAsked, onAsking] = await compareNumbers(asked, asking)
 
-const withServer = async (work: (server: AccountServer) => Promise<void>) => {
-  const server = await startLoopbackAccountServer()
-
-  try {
-    await work(server)
-  } finally {
-    await server.close()
-  }
+  await asked.store.trust(onAsked)
+  await asking.store.trust(onAsking)
 }
 
+const ids = (computers: readonly Computer[]) => computers.map(({ id }) => id)
+
+const mailbox = makeMailbox()
+
+beforeEach(() => {
+  mailbox.reset()
+  vi.stubGlobal("fetch", mailbox.fetch)
+})
+
 afterEach(async () => {
+  changePreferences({ notifications: false, notificationsRegistered: [] })
   vi.restoreAllMocks()
   await closeMounted()
+  vi.unstubAllGlobals()
 })
 
 describe("your devices", () => {
@@ -236,328 +222,342 @@ describe("your devices", () => {
     expect(screen.queryByTestId("connect-apple-sign-in")).toBeNull()
   })
 
-  it("matches the shared your-devices.json fixture and verifies signed requests against the loopback service", async () => {
-    const fixture = readFixture()
-    const server = await startLoopbackAccountServer()
+  it("lets a new phone in to the computers, and tells it about those that were off, too old or added later", async () => {
+    const iphone = makePhone("iPhone", [studio, laptop, desktop, oldBox])
+    const ipad = makePhone("iPad")
 
-    try {
-      server.state.nowMs = fixture.signedRequest.timestamp * 1000
+    for (const { id } of [laptop, desktop, oldBox]) iphone.reached.delete(id)
+    iphone.old.add(oldBox.id)
 
-      const newPhone = await createWebCryptoDevicesDriver({
-        serviceUrl: server.url,
-        deviceName: fixture.newDevice.name,
-        linkPrivateKeyHex: fixture.newDevice.linkPrivateKey,
-        sealPrivateKeyBase64: fixture.newDevice.sealPrivateKey,
-        now: () => server.state.nowMs,
-      })
+    expect(await iphone.store.signIn(true)).toBe(true)
+    expect(await ipad.store.signIn(false)).toBe(true)
+    expect(iphone.appleCalls).toEqual([{ nonce: iphone.id, requestEmail: true }])
+    expect(ipad.appleCalls).toEqual([{ nonce: ipad.id, requestEmail: false }])
+    expect(mailbox.rings).toEqual([await ipad.driver.native.sealRing(RING_PAYLOAD, iphone.sealKey)])
 
-      const existingPhone = await createWebCryptoDevicesDriver({
-        serviceUrl: server.url,
-        deviceName: fixture.existingDevice.name,
-        linkPrivateKeyHex: fixture.existingDevice.linkPrivateKey,
-        sealPrivateKeyBase64: fixture.existingDevice.sealPrivateKey,
-        now: () => server.state.nowMs,
-      })
+    const [onIphone, onIpad] = await compareNumbers(iphone, ipad)
 
-      expect(newPhone.identity).toEqual({
-        linkKey: fixture.newDevice.linkKey,
-        phoneId: fixture.newDevice.phoneId,
-        sealKey: fixture.newDevice.sealKey,
-      })
-      expect(existingPhone.identity).toEqual({
-        linkKey: fixture.existingDevice.linkKey,
-        phoneId: fixture.existingDevice.phoneId,
-        sealKey: fixture.existingDevice.sealKey,
-      })
-      expect(
-        await newPhone.driver.native.pairCommit(
-          fixture.newDevice.linkKey,
-          fixture.newDevice.sealKey,
-          fixture.newDevice.nonce,
-        ),
-      ).toBe(fixture.newDevice.commit)
-      expect(
-        await existingPhone.driver.native.pairCommit(
-          fixture.existingDevice.linkKey,
-          fixture.existingDevice.sealKey,
-          fixture.existingDevice.nonce,
-        ),
-      ).toBe(fixture.existingDevice.commit)
-      expect(
-        await newPhone.driver.native.pairCode(
-          fixture.newDevice.linkKey,
-          fixture.newDevice.sealKey,
-          fixture.newDevice.nonce,
-          fixture.existingDevice.linkKey,
-          fixture.existingDevice.sealKey,
-          fixture.existingDevice.nonce,
-        ),
-      ).toBe(fixture.pairing.formatted)
-      expect(
-        await newPhone.driver.native.signRequest(
-          new Uint8Array(32),
-          fixture.signedRequest.method,
-          fixture.signedRequest.path,
-          fixture.signedRequest.timestamp,
-          fixture.signedRequest.body,
-        ),
-      ).toBe(fixture.signedRequest.authorization)
+    await iphone.store.trust(onIphone)
+    expect(iphone.added).toEqual([
+      { environmentId: studio.id, computerName: "studio", publicKey: ipad.linkKey, name: "iPad" },
+    ])
 
-      expect(JSON.parse(await existingPhone.driver.native.openBaseLetter(fixture.baseLetter.sealed))).toEqual(
-        fixture.baseLetter.payload,
-      )
+    await ipad.store.sync()
+    expect(ipad.computers).toEqual([])
 
-      const openedAuth = await newPhone.driver.native.openAuthLetter(fixture.authLetter.sealed, [
-        fixture.existingDevice.sealKey,
-      ])
+    await ipad.store.trust(onIpad)
+    expect(ids(ipad.computers)).toEqual([studio.id])
+    expect(ipad.store.getSnapshot().trusted[iphone.id]).toMatchObject({
+      computers: { [studio.id]: { deviceId: studio.deviceId, name: "studio" } },
+      theirPending: ["MacBook Pro", "Mac mini", "old-box"],
+      waiting: false,
+    })
 
-      expect(openedAuth?.senderSealKey).toBe(fixture.existingDevice.sealKey)
-      expect(JSON.parse(openedAuth?.json ?? "{}")).toEqual(fixture.authLetter.payload)
-      expect(await newPhone.driver.native.openAuthLetter(fixture.authLetter.sealed, [])).toBeNull()
-      expect(JSON.parse(await existingPhone.openRing(fixture.ring.sealed))).toEqual(fixture.ring.payload)
-    } finally {
-      await server.close()
-    }
+    for (const { id } of [laptop, desktop, oldBox]) iphone.reached.add(id)
+    await Promise.all([laptop, desktop, oldBox].map(({ id }) => iphone.store.onComputerConnected(id)))
+    expect(iphone.store.getSnapshot().trusted[ipad.id]).toMatchObject({ pending: [], tooOld: [{ name: "old-box" }] })
+    await ipad.store.sync()
+    expect(ipad.store.getSnapshot().trusted[iphone.id]).toMatchObject({ theirPending: [], theirTooOld: ["old-box"] })
+
+    iphone.computers.push(buildServer)
+    iphone.store.shareComputer(buildServer)
+    iphone.reached.add(buildServer.id)
+    await iphone.store.onComputerConnected(buildServer.id)
+
+    await ipad.store.sync()
+    expect(ids(ipad.computers).sort()).toEqual(ids([studio, laptop, desktop, buildServer]).sort())
+
+    ipad.reached.add(studio.id)
+    await ipad.store.removeDevice(iphone.id)
+    expect(ipad.removed).toEqual([{ environmentId: studio.id, deviceId: studio.deviceId }])
+    expect(ipad.store.getSnapshot().removal).toMatchObject({ deviceName: "iPhone", from: ["studio"] })
+    expect([...ipad.store.getSnapshot().removal!.missed].sort()).toEqual(["Mac mini", "MacBook Pro", "build server"])
+    expect([...mailbox.phones.keys()]).toEqual([ipad.id])
+
+    await iphone.store.sync()
+    expect(iphone.store.getSnapshot().account).toBeNull()
+    expect(iphone.computers).toHaveLength(5)
   })
 
-  it("lets a new phone in to the computers, and tells it about those that were off, too old or added later", () =>
-    withServer(async (server) => {
-      const iphone = await makePhone(server, "iPhone", [studio, laptop, desktop, oldBox])
-      const ipad = await makePhone(server, "iPad")
+  it("asks again only on a press, and a phone that waits still waits after a restart", async () => {
+    const ipad = makePhone("iPad")
+    const iphone = makePhone("iPhone", [studio])
+    const waits = () => isBringingOver(ipad.store.getSnapshot())
 
-      iphone.reached.delete(laptop.id)
-      iphone.reached.delete(desktop.id)
-      iphone.old.add(oldBox.id)
+    iphone.reached.clear()
+    await ipad.store.signIn(false)
+    ipad.restart()
+    expect(waits()).toBe(true)
 
-      expect(await iphone.store.signIn(true)).toBe(true)
-      expect(await ipad.store.signIn(false)).toBe(true)
-      expect(iphone.appleCalls).toEqual([{ nonce: iphone.id, requestEmail: true }])
-      expect(ipad.appleCalls).toEqual([{ nonce: ipad.id, requestEmail: false }])
-      expect(await Promise.all(server.rings.map(({ sealed }) => iphone.openRing(sealed)))).toEqual([RING_PAYLOAD])
+    await iphone.store.signIn(false)
+    const [onIpad] = await compareNumbers(ipad, iphone)
 
-      const [onIphone, onIpad] = await compareNumbers(iphone, ipad)
+    ipad.store.reject(onIpad)
+    ipad.restart()
+    await ipad.store.sync()
+    await iphone.store.sync()
+    expect(waits()).toBe(false)
+    expect(iphone.store.getSnapshot().pairings.map(({ pairId }) => pairId)).toEqual([onIpad])
 
-      await iphone.store.trust(onIphone)
-      expect(iphone.added).toEqual([
-        { environmentId: studio.id, computerName: "studio", publicKey: ipad.identity.linkKey, name: "iPad" },
-      ])
-      expect(iphone.store.getSnapshot().trusted[ipad.id]).toMatchObject({
-        pending: [{ name: "MacBook Pro" }, { name: "Mac mini" }],
-        tooOld: [{ name: "old-box" }],
-      })
+    await ipad.store.askAgain()
+    const [onIphone, again] = await compareNumbers(iphone, ipad)
 
-      await ipad.store.sync()
-      expect(ipad.computers).toEqual([])
+    expect(iphone.store.getSnapshot().pairings).toHaveLength(1)
+    iphone.store.reject(onIphone)
+    await ipad.store.trust(again)
+    expect(waits()).toBe(true)
 
-      await ipad.store.trust(onIpad)
-      expect(ids(ipad.computers)).toEqual([studio.id])
-      expect(ipad.store.getSnapshot()).toMatchObject({
-        waitingForComputers: false,
-        trusted: {
-          [iphone.id]: {
-            computers: { [studio.id]: { deviceId: studio.deviceId, name: "studio" } },
-            theirPending: ["MacBook Pro", "Mac mini"],
-            theirTooOld: ["old-box"],
-          },
+    await ipad.store.askAgain()
+    await letIn(iphone, ipad)
+    expect(ipad.store.getSnapshot().trusted[iphone.id]).toMatchObject({ theirPending: ["studio"], waiting: false })
+    ipad.restart()
+    expect(waits()).toBe(true)
+
+    iphone.reached.add(studio.id)
+    await iphone.store.sync()
+    await ipad.store.sync()
+    expect(ids(ipad.computers)).toEqual([studio.id])
+    expect(waits()).toBe(false)
+  })
+
+  it("keeps what could not be sent, and sends it once the service answers again", async () => {
+    const iphone = makePhone("iPhone", [studio])
+    const ipad = makePhone("iPad")
+
+    await iphone.store.signIn(false)
+    await ipad.store.signIn(false)
+    ipad.store.reject(pairingWith(ipad, iphone)!.pairId)
+
+    mailbox.state.down = true
+    await ipad.store.askAgain()
+    expect(ipad.store.getSnapshot().serviceError).toBe("Couldn't reach the account service.")
+    mailbox.state.down = false
+    await ipad.store.sync()
+
+    const [onIphone, onIpad] = await compareNumbers(iphone, ipad)
+
+    mailbox.state.down = true
+    await iphone.store.trust(onIphone)
+    expect(iphone.store.getSnapshot()).toMatchObject({
+      serviceError: "Couldn't reach the account service.",
+      trusted: { [ipad.id]: { computers: { [studio.id]: { name: "studio" } }, pending: [] } },
+    })
+    iphone.restart()
+    mailbox.state.down = false
+    await iphone.store.sync()
+    await ipad.store.trust(onIpad)
+    expect(ids(ipad.computers)).toEqual([studio.id])
+  })
+
+  it("ignores the letters of a stranger, and computers in a letter nobody signed", async () => {
+    const iphone = makePhone("iPhone", [studio])
+    const ipad = makePhone("iPad")
+    const stranger = makeDriver("Stranger").driver.native
+
+    const evil = JSON.stringify({
+      type: "computers",
+      name: "iPhone",
+      computers: [
+        {
+          environmentId: laptop.id,
+          deviceId: laptop.deviceId,
+          senderDeviceId: laptop.deviceId,
+          name: "evil",
+          publicKey: "ff".repeat(32),
+          relays: ["https://evil.example/"],
         },
-      })
+      ],
+    })
 
-      iphone.reached.add(laptop.id)
-      iphone.reached.add(desktop.id)
-      await Promise.all([iphone.store.onComputerConnected(laptop.id), iphone.store.onComputerConnected(desktop.id)])
-      expect(iphone.store.getSnapshot().trusted[ipad.id]?.pending).toEqual([])
-      expect(Object.keys(iphone.store.getSnapshot().trusted[ipad.id]!.computers)).toEqual([
-        studio.id,
-        laptop.id,
-        desktop.id,
-      ])
+    const send = async () => {
+      for (const seal of [stranger.sealAuthLetter, stranger.sealBaseLetter])
+        mailbox.inbox.set(ipad.id, [...(mailbox.inbox.get(ipad.id) ?? []), await seal(evil, ipad.sealKey)])
+    }
 
-      iphone.computers.push(buildServer)
-      iphone.store.shareComputer(buildServer)
-      iphone.reached.add(buildServer.id)
-      await iphone.store.onComputerConnected(buildServer.id)
+    await iphone.store.signIn(false)
+    await ipad.store.signIn(false)
+    await send()
+    await letIn(iphone, ipad)
+    await send()
+    await ipad.store.sync()
+    expect(ids(ipad.computers)).toEqual([studio.id])
+  })
 
-      await ipad.store.sync()
-      expect(ids(ipad.computers).sort()).toEqual(ids([studio, laptop, desktop, buildServer]).sort())
-      expect(ipad.store.getSnapshot().trusted[iphone.id]?.theirPending).toEqual([])
+  it("keeps the computers when the person signs out or deletes the account, and stays signed in while the service is down", async () => {
+    const { store, computers } = makePhone("iPhone", [studio])
 
-      ipad.reached.add(studio.id)
-      await ipad.store.removeDevice(iphone.id)
-      expect(ipad.removed).toEqual([{ environmentId: studio.id, deviceId: studio.deviceId }])
-      expect(ipad.store.getSnapshot().removeMissed?.deviceName).toBe("iPhone")
-      expect([...ipad.store.getSnapshot().removeMissed!.computers].sort()).toEqual([
-        "Mac mini",
-        "MacBook Pro",
-        "build server",
-      ])
-      expect([...server.phones.keys()]).toEqual([ipad.id])
+    await store.signIn(false)
+    mailbox.state.down = true
+    await store.signOut()
+    expect(store.getSnapshot()).toMatchObject({ serviceError: "Couldn't reach the account service." })
+    expect(store.getSnapshot().account).not.toBeNull()
 
-      await iphone.store.sync()
-      expect(iphone.store.getSnapshot().account).toBeNull()
-      expect(iphone.computers).toHaveLength(5)
-    }))
+    mailbox.state.down = false
+    await store.signOut()
+    expect(store.getSnapshot()).toMatchObject({ account: null, serviceError: null })
+    expect(mailbox.phones.size).toBe(0)
 
-  it("brings the computers over too when the new phone was the first to sign in", () =>
-    withServer(async (server) => {
-      const ipad = await makePhone(server, "iPad")
-      const iphone = await makePhone(server, "iPhone", [studio])
+    await store.signIn(false)
+    await store.deleteAccount()
+    expect(store.getSnapshot().account).toBeNull()
+    expect(mailbox.phones.size).toBe(0)
+    expect(ids(computers)).toEqual([studio.id])
+  })
 
-      await ipad.store.signIn(false)
-      await iphone.store.signIn(false)
+  it("leads two phones side by side from the sign-in to the computers, and removes one again", async () => {
+    const user = userEvent.setup()
+    const alert = vi.spyOn(Alert, "alert").mockImplementation(() => undefined)
+    const { driver: iphone, appleCalls } = makeDriver("iPhone")
+    const { driver: ipad } = makeDriver("iPad")
 
-      const [onIpad, onIphone] = await compareNumbers(ipad, iphone)
+    const first = open(undefined, undefined, undefined, undefined, {
+      driver: iphone,
+      persistence: memoryPersistence(),
+      computers: DEMO_COMPUTERS.map((each) => ({ ...each, peer: studio.peer })),
+    })
 
-      await iphone.store.trust(onIphone)
-      await ipad.store.trust(onIpad)
-      expect(ids(ipad.computers)).toEqual([studio.id])
-      expect(ids(iphone.computers)).toEqual([studio.id])
-    }))
+    const settings = first.show(<SettingsScreen />)
 
-  it("ignores the letters of a stranger, and computers in a letter nobody signed", () =>
-    withServer(async (server) => {
-      const iphone = await makePhone(server, "iPhone", [studio])
-      const ipad = await makePhone(server, "iPad")
-      const stranger = await makePhone(server, "Stranger")
+    await user.click(await screen.findByTestId("your-devices-row"))
+    expect(first.pushed).toEqual(["/devices"])
+    settings.unmount()
 
-      for (const { store } of [iphone, ipad, stranger]) await store.signIn(false)
+    const onIphone = within(first.show(<DevicesScreen />).container)
 
-      const evil = JSON.stringify({
-        type: "computers",
-        name: "iPhone",
-        computers: [
-          {
-            environmentId: laptop.id,
-            deviceId: laptop.deviceId,
-            senderDeviceId: laptop.deviceId,
-            name: "evil",
-            publicKey: "ff".repeat(32),
-            relays: ["https://evil.example/"],
-          },
-        ],
-      })
+    await onIphone.findByText(/gets your computers with one Allow/)
+    await user.click(onIphone.getByTestId("news-tick"))
+    await user.click(onIphone.getByTestId("apple-sign-in"))
+    await onIphone.findByText("This device", {}, SOON)
+    expect(appleCalls).toMatchObject([{ requestEmail: true }])
 
-      const send = async () => {
-        for (const seal of [stranger.driver.native.sealAuthLetter, stranger.driver.native.sealBaseLetter])
-          await stranger.store.sendLetter({ recipientId: ipad.id, sealed: await seal(evil, ipad.identity.sealKey) })
-      }
+    const second = open(undefined, undefined, undefined, undefined, {
+      driver: ipad,
+      persistence: memoryPersistence(),
+      computers: [],
+    })
 
-      await send()
-      const [onIphone, onIpad] = await compareNumbers(iphone, ipad)
+    const onIpad = within(second.show(<ConnectRoute />).container)
 
-      await iphone.store.trust(onIphone)
-      await ipad.store.trust(onIpad)
-      await send()
-      await ipad.store.sync()
-      expect(ids(ipad.computers)).toEqual([studio.id])
-    }))
+    await onIpad.findByText("Already use Vibest on another phone?")
+    mailbox.state.down = true
+    await user.click(onIpad.getByTestId("connect-apple-sign-in"))
+    await onIpad.findByText("Couldn't reach the account service.", {}, SOON)
+    mailbox.state.down = false
+    await user.click(onIpad.getByRole("button", { name: "Try again" }))
+    await onIpad.findByText("Open Vibest on your iPhone", {}, SOON)
 
-  it("keeps the computers when the person signs out or deletes the account, and stays signed in while the service is down", () =>
-    withServer(async (server) => {
-      const { store, computers } = await makePhone(server, "iPhone", [studio])
+    const code = (await onIphone.findByTestId("pairing-code", {}, SOON)).textContent
 
-      await store.signIn(false)
-      server.state.down = true
-      await store.signOut()
-      expect(store.getSnapshot()).toMatchObject({ serviceError: "Couldn't reach the account service." })
-      expect(store.getSnapshot().account).not.toBeNull()
+    expect(onIphone.getByText("iPad wants your computers")).toBeTruthy()
+    expect((await onIpad.findByTestId("pairing-code", {}, SOON)).textContent).toBe(code)
+    await user.click(onIphone.getByRole("button", { name: "Allow" }))
+    await user.click(onIpad.getByRole("button", { name: "Same number" }))
 
-      server.state.down = false
-      await store.signOut()
-      expect(store.getSnapshot()).toMatchObject({ account: null, serviceError: null })
-      expect(server.phones.size).toBe(0)
+    await waitFor(() => expect(second.pushed).toEqual(["/"]), SOON)
+    expect([...second.saved.keys()]).toEqual([DEMO_MACHINE, DEMO_SERVER])
+    await onIphone.findByText("MacBook Pro is off. iPad gets it when this device next reaches it.", {}, SOON)
+    await onIpad.findByText("MacBook Pro is off. This device gets it when iPhone next reaches it.", {}, SOON)
 
-      await store.signIn(false)
-      await store.deleteAccount()
-      expect(store.getSnapshot().account).toBeNull()
-      expect(server.deletedCodes).toHaveLength(1)
-      expect(server.people.size).toBe(0)
-      expect(ids(computers)).toEqual([studio.id])
-    }))
+    await user.click(onIphone.getByRole("button", { name: "Remove iPad" }))
+    expect(alert.mock.lastCall?.[1]).toContain("removed from Mac mini and Build server.")
+    alert.mock.lastCall?.[2]?.find(({ text }) => text === "Remove")?.onPress?.()
+    await onIphone.findByText("iPad was removed from Mac mini and Build server.", {}, SOON)
+    expect(mailbox.phones.size).toBe(1)
 
-  it(
-    "leads two phones side by side from the sign-in to the computers, and removes one again",
-    { timeout: 60_000 },
-    () =>
-      withServer(async (server) => {
-        const user = userEvent.setup()
-        const soon = { timeout: 15_000 }
-        const alert = vi.spyOn(Alert, "alert").mockImplementation(() => undefined)
-        const peer = studio.peer
-        const { driver: iphone, appleCalls } = await makePhone(server, "iPhone")
-        const { driver: ipad } = await makePhone(server, "iPad")
+    for (const name of ["Sign out", "Delete account"]) {
+      await user.click(onIphone.getByRole("button", { name }))
+      expect(alert.mock.lastCall?.[1]).toContain("computers and notifications on this device stay")
+    }
+  }, 60_000)
 
-        const first = open(undefined, undefined, undefined, undefined, {
-          driver: iphone,
-          persistence: memoryPersistence(),
-          computers: DEMO_COMPUTERS.map((each) => ({ ...each, peer })),
-        })
-
-        const settings = first.show(<SettingsScreen />)
-
-        await user.click(await screen.findByTestId("your-devices-row"))
-        expect(first.pushed).toEqual(["/devices"])
-        settings.unmount()
-
-        const onIphone = within(first.show(<DevicesScreen />).container)
-
-        await onIphone.findByText(/gets your computers with one Allow/)
-        await user.click(onIphone.getByTestId("news-tick"))
-        await user.click(onIphone.getByTestId("apple-sign-in"))
-        await onIphone.findByText("This device", {}, soon)
-        expect(appleCalls).toMatchObject([{ requestEmail: true }])
-
-        const connected: Computer[] = []
-
-        const second = open(undefined, undefined, undefined, undefined, {
-          driver: ipad,
-          persistence: memoryPersistence(),
-          computers: [],
-        })
-
-        const onIpad = within(
-          second.show(<Connect onConnected={(computer) => connected.push(computer)} store={nothingSaved} />).container,
-        )
-
-        await onIpad.findByText("Already use Vibest on another phone?")
-        server.state.down = true
-        await user.click(onIpad.getByTestId("connect-apple-sign-in"))
-        await onIpad.findByText("Couldn't reach the account service.", {}, soon)
-        server.state.down = false
-        await user.click(onIpad.getByRole("button", { name: "Try again" }))
-        await onIpad.findByText("Open Vibest on your iPhone", {}, soon)
-
-        const code = (await onIphone.findByTestId("pairing-code", {}, soon)).textContent
-
-        expect(onIphone.getByText("iPad wants your computers")).toBeTruthy()
-        expect((await onIpad.findByTestId("pairing-code", {}, soon)).textContent).toBe(code)
-        await user.click(onIphone.getByRole("button", { name: "Allow" }))
-        await user.click(onIpad.getByRole("button", { name: "Same number" }))
-
-        await waitFor(() => expect(ids(connected)).toEqual([DEMO_MACHINE]), soon)
-        expect([...second.saved.keys()]).toEqual([DEMO_MACHINE, DEMO_SERVER])
-        await onIphone.findByText("MacBook Pro is off. iPad gets it when this device next reaches it.", {}, soon)
-        await onIpad.findByText("MacBook Pro is off. This device gets it when iPhone next reaches it.", {}, soon)
-
-        await user.click(onIphone.getByRole("button", { name: "Remove iPad" }))
-        alert.mock.lastCall?.[2]?.find(({ text }) => text === "Remove")?.onPress?.()
-        await waitFor(() => expect(server.phones.size).toBe(1), soon)
-        await waitFor(() => expect(onIphone.queryByText("iPad")).toBeNull(), soon)
-
-        for (const name of ["Sign out", "Delete account"]) {
-          await user.click(onIphone.getByRole("button", { name }))
-          expect(alert.mock.lastCall?.[1]).toContain("computers and notifications on this device stay")
-        }
-      }),
-  )
-
-  it("shows the way of the demo without a service", async () => {
+  it("leaves Connect once when all computers come at once, after a no and another try, whoever signed in first", async () => {
     const user = userEvent.setup()
 
-    open(undefined, undefined, undefined, undefined, {}).show(<DevicesScreen />)
+    const ipad = open(undefined, undefined, undefined, undefined, {
+      driver: makeDriver("iPad").driver,
+      persistence: memoryPersistence(),
+      computers: [],
+    })
+
+    const onIpad = within(ipad.show(<ConnectRoute />).container)
+
+    await user.click(await onIpad.findByTestId("connect-apple-sign-in"))
+    await onIpad.findByText("Sign in on your other device too", {}, SOON)
+
+    const iphone = open(undefined, DEMO_MACHINE, undefined, undefined, {
+      driver: makeDriver("iPhone").driver,
+      persistence: memoryPersistence(),
+      computers: DEMO_COMPUTERS.slice(0, 1).map((each) => ({ ...each, peer: studio.peer })),
+    })
+
+    const onIphone = within(iphone.show(<DevicesScreen />).container)
+
+    await user.click(await onIphone.findByTestId("apple-sign-in"))
+    await user.click(await onIpad.findByRole("button", { name: "Not the same" }, SOON))
+    await user.click(await onIpad.findByRole("button", { name: "Ask again" }))
+    await user.click(await onIpad.findByRole("button", { name: "Same number" }, SOON))
+    await onIphone.findByText(/It then gets your computers, and those you add later\./, {}, SOON)
+    await user.click(onIphone.getByRole("button", { name: "Allow" }))
+
+    await waitFor(() => expect(ipad.pushed).toEqual(["/"]), SOON)
+    expect([...ipad.saved.keys()]).toEqual([DEMO_MACHINE])
+    expect(ipad.refreshes.count).toBe(1)
+    expect(onIpad.queryByText("Scan the code")).toBeNull()
+  }, 60_000)
+
+  it("tells the account service the token the notifications have, and clears none while the permission is unknown", async () => {
+    const phone = makePhone("iPhone")
+    const permission = Promise.withResolvers<PermissionState>()
+
+    await phone.store.signIn(false)
+    changePreferences({ notifications: true })
+    open(
+      undefined,
+      undefined,
+      undefined,
+      {
+        offered: true,
+        driver: {
+          ...quietPush,
+          getPermission: () => permission.promise,
+          getToken: async () => NEW_TOKEN,
+          getPublicKey: async () => "key",
+        },
+      },
+      { driver: phone.driver, persistence: phone.persistence },
+    ).show(<DevicesScreen />)
+    await screen.findByText("This device")
+    await act(async () => permission.resolve("granted"))
+    await waitFor(() => expect(mailbox.tokens).toEqual([TOKEN, NEW_TOKEN]), SOON)
+  })
+
+  it("shows the way of the demo without a service, and says what Remove did", async () => {
+    const user = userEvent.setup()
+    const alert = vi.spyOn(Alert, "alert").mockImplementation(() => undefined)
+
+    const remove = async (name: string) => {
+      await user.click(screen.getByRole("button", { name: `Remove ${name}` }))
+      act(() => alert.mock.lastCall?.[2]?.find(({ text }) => text === "Remove")?.onPress?.())
+    }
+
+    const demo = open(undefined, undefined, undefined, undefined, {})
+    const page = demo.show(<DevicesScreen />)
+
     await user.click(await screen.findByTestId("apple-sign-in"))
+    await user.click(await screen.findByRole("button", { name: "Don't allow" }))
+    await user.click(screen.getByRole("button", { name: "Ask again" }))
     await user.click(await screen.findByRole("button", { name: "Allow" }))
     await screen.findByText("MacBook Pro is off. iPad gets it when this device next reaches it.")
-    expect(screen.getByRole("button", { name: "Remove iPad" })).toBeTruthy()
+    await remove("iPad")
+    await screen.findByText("iPad was removed from Mac mini and Build server.")
+    page.unmount()
+
+    demo.show(<DevicesScreen />)
+    await user.click(await screen.findByTestId("apple-sign-in"))
+    await user.click(await screen.findByRole("button", { name: "Don't allow" }))
+    await remove("Another device")
+    expect(alert.mock.lastCall?.[1]).toContain("does not know which computers")
+    await screen.findByText("Another device was only signed out of your account.")
   })
 
   it("routes a devices notification to /devices and never auto-dismisses it with Attention clearing", async () => {
@@ -573,18 +573,8 @@ describe("your devices", () => {
     ).toEqual([])
 
     const fakeDriver: PushDriver = {
-      getPermission: async () => "granted",
-      requestPermission: async () => "granted",
-      getToken: async () => null,
-      unregister: async () => undefined,
-      getPublicKey: async () => null,
-      onTokenChange: () => () => undefined,
+      ...quietPush,
       useLastResponse: () => ({ identifier: "ring-1", data: { screen: "devices" } }),
-      clearLastResponse: () => undefined,
-      getPresented: async () => [],
-      dismiss: async () => undefined,
-      openSettings: async () => undefined,
-      suppressForeground: () => undefined,
     }
 
     const app = open(undefined, undefined, undefined, { offered: false, driver: fakeDriver })

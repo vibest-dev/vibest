@@ -17,6 +17,8 @@ const router = {
 
 export const useRouter = () => router
 
+export const useLocalSearchParams = () => ({})
+
 interface Options {
   readonly headerSearchBarOptions?: {
     readonly placeholder?: string
