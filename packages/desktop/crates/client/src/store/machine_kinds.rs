@@ -28,21 +28,27 @@ impl Store {
             .unwrap_or_else(|| machine_kind(&self.snapshot.state, environment_id))
     }
 
-    /// Asks vibestd to reconnect every peer that is not connected (including one whose runtime mirror here is down).
-    /// Failures stay silent; the window shows whatever state vibestd reports.
+    /// Reads `environment.list` once and asks vibestd to reconnect every peer that is not connected (including one
+    /// whose `hc` mirror here is down). Failures stay silent; the window shows whatever state vibestd reports.
     pub fn reconnect_disconnected(&self) {
-        for environment in &self.snapshot.state.environments {
-            if !needs_reconnect(environment) {
-                continue;
-            }
-            let (client, id) = (self.client.clone(), environment.environment_id.to_string());
-            self.work.follow(|wake| {
-                Box::pin(async move {
-                    client.environment_connect(&id).await.ok();
-                    wake();
-                })
-            });
-        }
+        let (client, work) = (self.client.clone(), self.work.clone());
+        self.work
+            .start(async move {
+                let Ok(page) = client.environment_list().await else {
+                    return;
+                };
+                for environment in page.data {
+                    if !needs_reconnect(&environment) {
+                        continue;
+                    }
+                    let (client, id) = (client.clone(), environment.environment_id.to_string());
+                    work.start(async move {
+                        client.environment_connect(&id).await.ok();
+                    })
+                    .detach();
+                }
+            })
+            .detach();
     }
 }
 
@@ -52,5 +58,5 @@ fn needs_reconnect(environment: &EnvironmentInfo) -> bool {
             .here
             .iter()
             .flatten()
-            .any(|shown| shown.as_.is_some() && !shown.visible)
+            .any(|shown| shown.runtime == "hc" && shown.as_.is_some() && !shown.visible)
 }

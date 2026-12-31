@@ -26,6 +26,7 @@ type Side = {
   refuse: boolean
   hang: boolean
   login: boolean
+  reconnect: boolean
   initial: Runtime.RuntimeStatus
   events?: Runtime.RuntimeEvents
 }
@@ -39,6 +40,7 @@ const side = (id: string): Side => ({
   refuse: false,
   hang: false,
   login: false,
+  reconnect: false,
   initial: { status: "online" },
 })
 
@@ -91,7 +93,12 @@ const viewPlugin = (s: Side) =>
 
               if (s.refuse) return Effect.succeed([{ message: "cannot add", fix: "add by hand" }])
 
-              if (core === undefined || s.mirror.has(core)) return Effect.void
+              if (core === undefined || s.mirror.has(core)) {
+                if (core !== undefined && s.reconnect) s.login = false
+
+                return Effect.void
+              }
+
               s.mirror.set(core, event.name)
 
               if (s.login) return Effect.succeed([{ ...LOGIN, kept: false as const }])
@@ -312,13 +319,15 @@ describe("another environment's terminals here", () => {
   )
 
   it.effect(
-    "environment.connect on an already connected peer still runs connect.after and publishes updated runtime views",
+    "environment.connect on an already connected peer fires connect.after only for a down runtime and is a plain read once well",
     () =>
       runs(
         Effect.gen(function* () {
-          const { net, A, a, b } = yield* pair([], { login: true })
+          const otherSeen: Array<string> = []
+          const { net, A, a, b } = yield* pair([counting(otherSeen)], { login: true })
           const view = (row: Environment.Info | undefined) => row?.here?.find((r) => r.runtime === "view")
           assert.lengthOf(A.connects, 1)
+          assert.deepStrictEqual(otherSeen, ["mb"])
           assert.strictEqual(view((yield* listedEnvironments(a))[0])?.visible, false)
 
           const seen: Array<EventStream.Item> = []
@@ -332,7 +341,7 @@ describe("another environment's terminals here", () => {
           )
 
           const dials = net.argv.length
-          A.login = false
+          A.reconnect = true
 
           const now = yield* a.cli(
             a.raw["server.environment"]["environment.connect"]({ params: { environmentId: b.id } }),
@@ -340,16 +349,23 @@ describe("another environment's terminals here", () => {
 
           assert.strictEqual(net.argv.length, dials)
           assert.lengthOf(A.connects, 2)
+          assert.deepStrictEqual(otherSeen, ["mb"])
           assert.deepStrictEqual(view(now), { runtime: "view", visible: true, as: "mb" })
 
-          const told = yield* until(
-            Effect.sync(() =>
-              seen.flatMap((event) => (event.type === "environment.updated" ? [view(event.data.environment)] : [])),
-            ),
-            (rows) => rows.at(-1)?.visible === true,
+          const updates = () =>
+            seen.flatMap((event) => (event.type === "environment.updated" ? [view(event.data.environment)] : []))
+
+          const told = yield* until(Effect.sync(updates), (rows) => rows.at(-1)?.visible === true)
+          assert.deepStrictEqual(told.at(-1), { runtime: "view", visible: true, as: "mb" })
+
+          const again = yield* a.cli(
+            a.raw["server.environment"]["environment.connect"]({ params: { environmentId: b.id } }),
           )
 
-          assert.deepStrictEqual(told.at(-1), { runtime: "view", visible: true, as: "mb" })
+          assert.strictEqual(net.argv.length, dials)
+          assert.lengthOf(A.connects, 2)
+          assert.deepStrictEqual(view(again), { runtime: "view", visible: true, as: "mb" })
+          assert.lengthOf(updates(), told.length)
         }),
       ),
   )
