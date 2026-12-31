@@ -5,7 +5,10 @@ import path from "node:path"
 import url from "node:url"
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url))
-const PAGE_JS = fs.readFileSync(path.resolve(HERE, "../features/files/src/web/page.js"), "utf8")
+
+const PAGE_JS = ["page-links.js", "page.js", "page-inset.js"]
+  .map((name) => fs.readFileSync(path.resolve(HERE, `../features/files/src/web/${name}`), "utf8"))
+  .join("\n")
 
 function findBrowser() {
   const candidates = [

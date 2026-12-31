@@ -1,10 +1,10 @@
 //! Live HTML page lifecycle: mounting/unmounting the native web view (or Linux developer-tools stand-in), serving
 //! confined files, watching for reloads, restoring scroll, and routing script messages.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashSet, VecDeque};
 
-use rune::{Cx, El, NativeView, Tx, col, el, text};
+use rune::{Cx, El, NativeView, Tx, col, text};
 use rune_kit::Kit;
 use vibest_client::page_files::{PageFiles, ReadResult, folder_of, is_inside};
 use vibest_client::settings::files::FILES;
@@ -34,7 +34,13 @@ use crate::{PAGE, standalone};
 /// Isolated-world script injected into live HTML pages. `textOf` with its two tag sets is adapted from Prototypie,
 /// `apps/native/crates/proto-web/src/mac/annotate.js` at `fae719262` (MIT); changed to skip form fields, editable
 /// elements, and hidden nodes and to treat non-inline computed display values as block boundaries.
-pub(super) const PAGE_SCRIPT: &str = include_str!("page.js");
+pub(super) const PAGE_SCRIPT: &str = concat!(
+    include_str!("page-links.js"),
+    "\n",
+    include_str!("page.js"),
+    "\n",
+    include_str!("page-inset.js"),
+);
 
 /// The room the page is in, whose size says what is seen of it.
 pub(super) const ROOM: &str = "page-room";
@@ -77,6 +83,8 @@ pub(super) struct Live {
     pub(super) page: Page,
     /// The look, palette, zoom, and viewport size last sent to the web view.
     pub(super) worn: RefCell<Option<Worn>>,
+    /// Bottom scroll inset last requested for this page (0 outside Attention).
+    pub(super) bottom_inset: Cell<f32>,
     /// True only once the current load's entry file succeeded, so an empty 404 `Event::Loaded` never clears an error.
     pub(super) entry_ok: bool,
     /// True once the page has finished loading at least once (preserved across in-place reloads to avoid flicker).
@@ -223,6 +231,7 @@ fn create_live(app: &App, id: Target, file: PanelFile) -> Option<Live> {
         slot,
         page,
         worn: RefCell::new(None),
+        bottom_inset: Cell::new(0.0),
         entry_ok: false,
         is_settled: false,
         phase: Phase::Loading,
@@ -422,6 +431,10 @@ fn hear(app: &mut App, id: Target, drawn: bool, now: f64, tx: &mut Tx) -> bool {
                     live.is_settled = true;
                     live.over = None;
                     loaded = true;
+                    let inset = live.bottom_inset.get();
+                    if inset > 0.0 {
+                        live.page.run(&format!("vibest.inset({inset})"));
+                    }
                     let [x, y] = *scroll;
                     // An anchor in the address wins over the place the reader had scrolled to.
                     if (x, y) != (0.0, 0.0) && !live.web_url().is_some_and(|url| url.contains('#')) {
@@ -613,6 +626,7 @@ pub(crate) fn view(
             Phase::Loading | Phase::Loaded => {
                 let held = id != Target::Slot && feedback::is_before_on(app, &live.review_key);
                 let size = cx.layout_size(&id.key(ROOM)).unwrap_or_default();
+                let inset = bottom_inset.max(0.0);
                 let worn = Worn {
                     palette: p.clone(),
                     is_dark: k.dark,
@@ -625,11 +639,17 @@ pub(crate) fn view(
                     live.page.set_size(worn.size);
                     live.worn.replace(Some(worn));
                 }
+                if live.bottom_inset.get() != inset {
+                    live.bottom_inset.set(inset);
+                    if live.phase == Phase::Loaded {
+                        live.page.run(&format!("vibest.inset({inset})"));
+                    }
+                }
                 let overlay = live
                     .is_settled
-                    .then(|| marks::layer(app, id, live, size, round_bottom_right, cx, k));
-                let floating_bar = live.is_settled.then(|| bar::view(app, id, live, size, k));
-                let field = live.is_settled.then(|| field::view(app, id, live, size, cx, k));
+                    .then(|| marks::layer(app, id, live, size, inset, round_bottom_right, cx, k));
+                let floating_bar = live.is_settled.then(|| bar::view(app, id, live, size, inset, k));
+                let field = live.is_settled.then(|| field::view(app, id, live, size, inset, cx, k));
                 let mut room = col()
                     .key(id.key(ROOM))
                     .role("group")
@@ -656,8 +676,7 @@ pub(crate) fn view(
             .h_full()
             .on_mount(move |app: &mut App, _| mount(app, id))
             .on_unmount(move |app: &mut App, _| unmount(app, id))
-            .child(inner)
-            .children((bottom_inset > 0.0).then(|| el().key("page-bottom-inset").w_full().h(bottom_inset))),
+            .child(inner),
     )
 }
 

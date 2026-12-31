@@ -72,7 +72,6 @@ const FLASH_BEATS: &[Beat] = &[
     Beat::new(1.4).opacity(0.0),
 ];
 const TAG_BTN: f32 = 18.0;
-const BAR_CLEAR: f32 = 60.0;
 const WORKING_INK_OPACITY: f32 = 0.5;
 
 /// Lays the saved "Before" screenshot directly over the page at its original scroll offset without stretching.
@@ -472,6 +471,7 @@ pub(crate) fn paint_badge_tip(
     mark: &Mark,
     badge_rect: [f32; 4],
     viewport: [f32; 2],
+    bottom_clear: f32,
     k: &Kit,
     p: &Palette,
 ) -> El {
@@ -491,7 +491,7 @@ pub(crate) fn paint_badge_tip(
     let est_h = 54.0;
     let x = (badge_rect[0] - SPACING_1).clamp(SPACING_2, (vw - est_w - SPACING_2).max(SPACING_2));
     let below_y = badge_rect[1] + badge_rect[3] + SPACING_2;
-    let y = if below_y + est_h > vh - BAR_CLEAR {
+    let y = if below_y + est_h > vh - bottom_clear {
         (badge_rect[1] - est_h - SPACING_2).max(SPACING_2)
     } else {
         below_y

@@ -448,14 +448,22 @@ pub(super) fn field_agent_of(app: &App, id: Target, file: &PanelFile) -> FieldAg
 }
 
 /// The floating comment field host over the live page (always mounted once settled so field exit transitions play).
-pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], cx: &Cx<App>, k: &Kit) -> El {
+pub(super) fn view(app: &App, id: Target, live: &Live, size: [f32; 2], bottom_inset: f32, cx: &Cx<App>, k: &Kit) -> El {
     let viewport = visible_viewport(live, size);
     let exit_sent = app[&WEB].marks.exit_sent.get(&id).copied().unwrap_or(false);
-    let active = build_open_field(app, id, live, viewport, cx, k);
+    let active = build_open_field(app, id, live, viewport, bottom_inset, cx, k);
     field_host(&field_host_key(id), viewport, exit_sent, active)
 }
 
-fn build_open_field(app: &App, id: Target, live: &Live, viewport: [f32; 2], cx: &Cx<App>, k: &Kit) -> Option<El> {
+fn build_open_field(
+    app: &App,
+    id: Target,
+    live: &Live,
+    viewport: [f32; 2],
+    bottom_inset: f32,
+    cx: &Cx<App>,
+    k: &Kit,
+) -> Option<El> {
     let review_key = live.review_key.as_str();
     let review = app[&STORE].review(review_key)?;
     let writing = review.writing.as_ref().filter(|comment| comment.page().is_some())?;
@@ -475,7 +483,7 @@ fn build_open_field(app: &App, id: Target, live: &Live, viewport: [f32; 2], cx: 
         .map_or(if has_words { FIELD_OPEN_HEIGHT } else { FIELD_MIN_HEIGHT }, |s| s[1]);
     let outline = rect.map(|r| shape_anchor(app, page.mark_id, r));
     let place = app[&WEB].marks.places.get(&page.mark_id).copied();
-    let at = marks::field_place(outline, place, placement, [width, est_h])?;
+    let at = marks::field_place_above(outline, place, placement, [width, est_h], bottom_inset)?;
     let side = place.map_or(FieldSide::Below, |p| p.side);
     let other_unsent = review
         .comments

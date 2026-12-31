@@ -816,7 +816,86 @@ try {
     }
   }
 
-  console.log("page.js tests passed (10 suites)")
+  {
+    const page = await openFixture(
+      browser,
+      `<!doctype html>
+      <html><head><style>
+        body { margin: 0; font: 14px/20px sans-serif; height: 1400px; position: relative; }
+        #last { position: absolute; left: 20px; top: 1360px; height: 40px; margin: 0; }
+      </style></head><body><p id="last">Last line</p></body></html>`,
+      800,
+      600,
+    )
+
+    try {
+      assert.equal(await page.evalJs("document.documentElement.scrollHeight"), 1400)
+      assert.equal(await page.evalJs("document.documentElement.style.paddingBottom"), "")
+
+      await page.evalJs("window.scrollTo(0, 300); vibest.inset(136)")
+      assert.equal(await page.evalJs("window.scrollY"), 300)
+      assert.equal(await page.evalJs("document.documentElement.scrollHeight"), 1536)
+
+      const lastBottom = await page.evalJs(`(() => {
+        window.scrollTo(0, document.documentElement.scrollHeight)
+        return document.getElementById("last").getBoundingClientRect().bottom
+      })()`)
+
+      assert.ok(lastBottom <= 600 - 136 + 1, `last line should clear 136 inset, got bottom=${lastBottom}`)
+
+      await page.evalJs("window.scrollTo(0, 300); vibest.inset(76)")
+      assert.equal(await page.evalJs("window.scrollY"), 300)
+      assert.equal(await page.evalJs("document.documentElement.scrollHeight"), 1476)
+
+      await page.evalJs("vibest.inset(0)")
+      assert.equal(await page.evalJs("document.documentElement.style.paddingBottom"), "")
+      assert.equal(await page.evalJs("document.documentElement.scrollHeight"), 1400)
+    } finally {
+      await page.close()
+    }
+  }
+
+  {
+    const page = await openFixture(
+      browser,
+      `<!doctype html>
+      <html><head><style>
+        * { box-sizing: border-box; }
+        html { height: 100%; }
+        body { min-height: 100%; margin: 0; }
+        main { height: 1400px; }
+      </style></head><body><main>Long content</main></body></html>`,
+      800,
+      600,
+    )
+
+    try {
+      await page.evalJs("vibest.inset(136)")
+      assert.equal(await page.evalJs("document.documentElement.getBoundingClientRect().height"), 600)
+      assert.equal(await page.evalJs("document.documentElement.scrollHeight"), 1536)
+    } finally {
+      await page.close()
+    }
+  }
+
+  for (const html of [
+    `<!doctype html><html><head><style>html, body { margin: 0; height: 600px; overflow: hidden; }</style></head><body><p>Locked</p></body></html>`,
+    `<!doctype html><html><head><style>html, body { margin: 0; height: 100%; } main { height: 100%; overflow-y: auto; } .tall { height: 1400px; }</style></head><body><main><div class="tall">Inner scroll</div></main></body></html>`,
+    `<!doctype html><html><head><style>body { margin: 0; }</style></head><body><p>Short page</p></body></html>`,
+  ]) {
+    const page = await openFixture(browser, html, 800, 600)
+
+    try {
+      await page.evalJs("vibest.inset(136)")
+      assert.equal(await page.evalJs("document.documentElement.style.paddingBottom"), "")
+      assert.equal(await page.evalJs("document.body.style.paddingBottom"), "")
+      assert.equal(await page.evalJs("document.documentElement.scrollHeight"), 600)
+    } finally {
+      await page.close()
+    }
+  }
+
+  console.log("page.js tests passed (11 suites)")
 
   const server = http.createServer((_, response) => {
     response.setHeader("Content-Type", "text/html")

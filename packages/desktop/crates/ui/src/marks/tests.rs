@@ -13,8 +13,8 @@ use vibest_state::comments::{FieldPlace, FieldSide};
 
 use super::{
     BAR_CLEARANCE, BarActions, BarState, BarView, FieldActions, FieldAgent, FieldMode, FieldView, HoverTarget, Layer,
-    Mark, MarkShape, Placement, Tool, badge_rect_at, draw_into_png, draw_into_viewport_png, field, field_host,
-    field_place, field_width, floating_bar, is_visible, outline_rect, tag_place,
+    Mark, MarkShape, Placement, Tool, badge_rect_at, bottom_clearance, draw_into_png, draw_into_viewport_png, field,
+    field_host, field_place, field_place_above, field_width, floating_bar, is_visible, outline_rect, tag_place,
 };
 use crate::look;
 use crate::parts::written;
@@ -166,6 +166,12 @@ fn field_place_follows_offset_clamps_above_bar_and_centres_when_gone() {
     assert_eq!(gy, 400.0 - BAR_CLEARANCE - 80.0);
     assert!(gy + size[1] <= 400.0 - BAR_CLEARANCE + 0.5);
     assert!(gx >= SPACING_2);
+
+    // With a bottom inset (such as Attention's floating card), the field stays clear above both card and bar.
+    let [_, lifted_y] =
+        field_place_above(None, None, Placement::viewport([500.0, 500.0]), size, 136.0).expect("lifted gone field");
+    assert_eq!(lifted_y, 500.0 - bottom_clearance(136.0) - 80.0);
+    assert!(lifted_y + size[1] <= 500.0 - 136.0);
 }
 
 #[test]
@@ -527,6 +533,7 @@ fn narrow_bar_keeps_tools_and_shortens_count_and_hint() {
                 &BarView {
                     key: "test-bar",
                     viewport: [state.width, 320.0],
+                    bottom_inset: 0.0,
                     state: bar_state,
                     is_drawing: false,
                     menu_key: None,

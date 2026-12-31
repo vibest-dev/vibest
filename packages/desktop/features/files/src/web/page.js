@@ -372,7 +372,7 @@ const boot = () => {
 
   const placeField = (el, clickPt, boxRect = null, noBeside = false) => {
     const [W, vh] = viewportSize()
-    const H = vh - BAR_ROOM
+    const H = vh - bottomClear()
     const w = Math.min(FIELD_MAX_W, Math.max(160, W - 2 * FIELD_GAP))
     const b = el.getBoundingClientRect()
 
@@ -519,6 +519,10 @@ const boot = () => {
   let lastMeta = ""
   let waits = false
   let dirtySnap = true
+  let insetRoom = 0
+
+  const bottomClear = () => (insetRoom > 0 ? Math.max(insetRoom, 12) + 48 : BAR_ROOM)
+  const extraBottom = () => bottomClear() - BAR_ROOM
 
   const reportMeta = () => {
     if (!isWeb) return
@@ -598,66 +602,6 @@ const boot = () => {
 
   if (D.documentElement) new ResizeObserver(dirtySoon).observe(D.documentElement)
 
-  const leaves = (event, link) => {
-    const target = link.getAttribute("target") ?? D.querySelector("base[target]")?.getAttribute("target") ?? ""
-    const own = !target || ["_self", "_top", "_parent"].includes(target.toLowerCase())
-
-    return event.metaKey || event.shiftKey || (!own && !D.getElementsByName(target).length)
-  }
-
-  addEventListener(
-    "click",
-    (event) => {
-      if (!event.isTrusted || event.button !== 0 || event.defaultPrevented) return
-
-      const path = event.composedPath?.() ?? []
-      let link = null
-
-      for (const node of path) {
-        if (node instanceof Element && node.matches("a[href]")) {
-          link = node
-
-          break
-        }
-      }
-
-      if (!link && event.target instanceof Element) link = event.target.closest("a[href]")
-
-      if (!link) return
-
-      const raw = (link.getAttribute("href") || "").trim()
-
-      if (!raw || (!isWeb && raw.startsWith("#"))) return
-
-      const href = link.href?.baseVal ?? link.href ?? ""
-
-      if (!href) return
-
-      try {
-        const dest = new URL(href, location.href)
-
-        if (isWeb) {
-          if (link.hasAttribute("download")) return
-
-          const inWindow = /^https?:$/.test(dest.protocol) && !leaves(event, link)
-
-          if (inWindow || !/^(https?|mailto|tel|sms):$/.test(dest.protocol)) return
-        } else if (
-          dest.origin === location.origin &&
-          dest.pathname === location.pathname &&
-          dest.search === location.search &&
-          dest.hash
-        ) {
-          return
-        }
-      } catch {}
-
-      event.preventDefault()
-      tell("link", { href })
-    },
-    { capture: true },
-  )
-
   const scrolls = (el, dx, dy) => {
     const style = getComputedStyle(el)
     const can = (how, room) => /auto|scroll/.test(how) && room > 0
@@ -684,7 +628,8 @@ const boot = () => {
   const keepElement = (number, el, clickPt) => {
     turn()
 
-    const [, vh] = viewportSize()
+    const [, rawVh] = viewportSize()
+    const vh = Math.max(0, rawVh - extraBottom())
     const b0 = el.getBoundingClientRect()
     const hid = b0.bottom - (vh - 70)
     let pt = clickPt
@@ -781,7 +726,8 @@ const boot = () => {
       }
     }
 
-    const [vw, vh] = viewportSize()
+    const [vw, rawVh] = viewportSize()
+    const vh = Math.max(0, rawVh - extraBottom())
     const b = targetRect()
 
     if (b.top < 40 || b.bottom > vh - 80) {
@@ -823,7 +769,8 @@ const boot = () => {
 
       if (!next) return
 
-      const [, vh] = viewportSize()
+      const [, rawVh] = viewportSize()
+      const vh = Math.max(0, rawVh - extraBottom())
       const b = next.getBoundingClientRect()
 
       if (b.top < 40 || b.bottom > vh - 70) scrollBy({ top: b.top - vh / 3, behavior: "instant" })
@@ -846,7 +793,8 @@ const boot = () => {
 
       const el = (kind === "arrow" ? pick(pt[0], pt[1]) : inBox(rect)) || D.body
       const before = rectOf(el)
-      const [, vh] = viewportSize()
+      const [, rawVh] = viewportSize()
+      const vh = Math.max(0, rawVh - extraBottom())
       const hid = rect[1] + rect[3] - (vh - 70)
 
       if (hid > 0 && rect[3] < vh / 2) {
@@ -971,6 +919,10 @@ const boot = () => {
       if (!el || el === D.body) el = D.scrollingElement ?? D.documentElement
 
       el.scrollBy({ left: dx, top: dy, behavior: "instant" })
+    },
+    inset(px) {
+      insetRoom = Number.isFinite(px) && px > 0 ? px : 0
+      soon()
     },
     restore(x, y) {
       let left = 60

@@ -397,3 +397,24 @@ fn web_stand_in_opens_navigates_opens_external_and_fails() {
     page.answer(2, Some(("http://100.64.0.10:8765/slow", b"<title>Late</title>")));
     assert!(page.take_events().is_empty());
 }
+
+#[test]
+fn stand_in_tracks_bottom_inset_and_resets_on_reload() {
+    let slot = NativeView::new();
+    let page = Page::new(&slot, "", Arc::new(|| {})).expect("stand-in available");
+    page.open("index.html");
+    let _ = page.take_events();
+    page.answer(0, Some(("index.html", b"<html><body><p>Hello</p></body></html>")));
+    assert_eq!(page.take_events(), [Event::Loaded]);
+    assert_eq!(page.stand_in().inset, 0.0);
+
+    page.run("vibest.inset(136)");
+    assert_eq!(page.stand_in().inset, 136.0);
+    assert!(page.take_events().is_empty());
+
+    page.run("vibest.inset(76)");
+    assert_eq!(page.stand_in().inset, 76.0);
+
+    page.reload();
+    assert_eq!(page.stand_in().inset, 0.0);
+}

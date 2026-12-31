@@ -568,4 +568,204 @@ mod slot_tests {
             Some((slow_url.into(), Some("Recovered".into())))
         );
     }
+
+    #[tokio::test]
+    async fn attention_page_fills_full_height_and_updates_scroll_inset_for_file_and_web() {
+        #[derive(Default)]
+        struct TestInset(f32);
+        static TEST_INSET: Slot<TestInset> = Slot::new();
+        fn register_inset(app: &mut vibest_kernel::Builder) {
+            app.slot(&TEST_INSET);
+        }
+
+        let raw = include_str!("../../../../../state/fixtures/focus.json");
+        let fixture: Value = serde_json::from_str(raw).expect("parse focus fixture");
+        let vibestd = FakeVibestd::from_state_fixture(&fixture);
+        vibestd
+            .data()
+            .answers
+            .insert(format!("GET /api/session/status {ENV}"), json!({}));
+
+        let web_url = "http://100.64.0.10:8765/pricing";
+        let woken = Arc::new(Notify::new());
+        let wake = woken.clone();
+        let waker: rune::Waker = Arc::new(move || wake.notify_one());
+        let work = Work::new(Handle::current(), waker.clone());
+        let (live_client, snapshots) = LiveClient::new(vibestd.client(), Duration::from_secs(3600), Arc::default());
+        tokio::spawn(live_client.run());
+        let files_settings = FileSettings::new(None, &work);
+        let exec = Exec::played(&json!([
+            { "words": ["files", "/work/v1.html"], "stdout": HTML },
+            { "words": ["page", "/work/", "v1.html"], "stdout": HTML },
+            { "words": ["page-sums", "/work/"], "stdout": "12345 120 v1.html\n" },
+            { "words": ["web-page", web_url], "stdout": HTML }
+        ]));
+        let mut store = Store::new(snapshots, vibestd.client(), Cores::new(|_| None), exec, work);
+        store.set_visible(true);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while {
+            if store.has_news() {
+                store.poll();
+            }
+            store.groups().is_empty()
+        } {
+            tokio::time::timeout_at(deadline, woken.notified())
+                .await
+                .expect("store groups loaded");
+        }
+        store.open(StorePage::Attention);
+
+        let mut app = App::new(&[vibest_ui::register, crate::register, register_inset]);
+        app.put(&STORE, store);
+        app.put(&FILES, files_settings);
+        app[&TEST_INSET].0 = 136.0;
+        app.start(waker);
+
+        let ask = (ENV.to_owned(), "att_000000000001FixtureFixture".to_owned());
+        standalone::sync(
+            &mut app,
+            Some(vibest_client::store::StandaloneTarget::File {
+                ask: ask.clone(),
+                file: PanelFile {
+                    path: "/work/v1.html".into(),
+                    ..PanelFile::default()
+                },
+                mark: None,
+            }),
+        );
+
+        fn test_view(app: &App, cx: &mut Cx<App>) -> El {
+            vibest_ui::look::wear(app, cx, |cx| standalone::view(app, cx, app[&TEST_INSET].0))
+        }
+        fn tick(app: &mut App, now: f64, tx: &mut Tx) -> bool {
+            let mut changed = false;
+            if app[&STORE].has_news() {
+                app[&STORE].poll();
+                changed = true;
+            }
+            changed | crate::poll(app, now, tx)
+        }
+
+        let mut rt = Runtime::new(app, test_view, (800.0, 600.0), Env::new(false, 1.0));
+        rt.core_mut().reduced_motion = true;
+        rt.poll = Some(tick);
+
+        async fn wait_loaded(rt: &mut Runtime<App>, woken: &Notify, t: &mut f64, expect_web: bool) {
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+            loop {
+                *t += 1.0 / 60.0;
+                rt.frame(*t);
+                if rt.state[&WEB]
+                    .live
+                    .get(&Target::Slot)
+                    .is_some_and(|live| live.is_web() == expect_web && live.is_settled && live.page.stand_in().loaded)
+                {
+                    break;
+                }
+                tokio::time::timeout_at(deadline, woken.notified())
+                    .await
+                    .expect("slot page loaded");
+            }
+            *t += 1.0 / 60.0;
+            rt.frame(*t);
+            rt.settle_all();
+        }
+
+        let mut t = 0.0;
+        wait_loaded(&mut rt, &woken, &mut t, false).await;
+
+        // No spacer element under the web view; the page room fills the full height down to the foot.
+        assert!(
+            rt.elements()
+                .iter()
+                .all(|el| el.key.as_deref() != Some("page-bottom-inset"))
+        );
+        let room = rt
+            .elements()
+            .into_iter()
+            .find(|el| el.key.as_deref() == Some("page-room-s0"))
+            .expect("slot page room")
+            .rect;
+        assert!((room[3] - 600.0).abs() <= 0.5, "expected full height, got {room:?}");
+        assert_eq!(rt.state[&WEB].live[&Target::Slot].page.stand_in().inset, 136.0);
+
+        // Comment bar floats clear above the card/switcher inset while marking.
+        rt.state[&WEB].live.get_mut(&Target::Slot).expect("slot live").pointing = true;
+        for _ in 0..3 {
+            t += 1.0 / 60.0;
+            rt.frame(t);
+            rt.settle_all();
+        }
+        let bar = rt
+            .elements()
+            .into_iter()
+            .find(|el| el.key.as_deref() == Some("hub-page-bar-0"))
+            .expect("floating comment bar")
+            .rect;
+        assert!(
+            bar[1] + bar[3] <= 600.0 - 136.0 + 0.5,
+            "comment bar must stay clear above 136 inset, got {bar:?}"
+        );
+
+        // Changing inset updates page.js without reloading or changing the page's size.
+        rt.state[&TEST_INSET].0 = 76.0;
+        for _ in 0..3 {
+            t += 1.0 / 60.0;
+            rt.frame(t);
+            rt.settle_all();
+        }
+        let snap = rt.state[&WEB].live[&Target::Slot].page.stand_in();
+        assert_eq!(snap.inset, 76.0);
+        assert_eq!(snap.reloads, 0);
+        let room_after = rt
+            .elements()
+            .into_iter()
+            .find(|el| el.key.as_deref() == Some("page-room-s0"))
+            .expect("slot page room")
+            .rect;
+        assert!((room_after[3] - 600.0).abs() <= 0.5);
+        let bar_after = rt
+            .elements()
+            .into_iter()
+            .find(|el| el.key.as_deref() == Some("hub-page-bar-0"))
+            .expect("floating comment bar after inset change")
+            .rect;
+        assert!(bar_after[1] + bar_after[3] <= 600.0 - 76.0 + 0.5);
+        assert!(bar_after[1] > bar[1]);
+
+        // Reloading re-applies the active inset on load.
+        rt.state[&WEB].live[&Target::Slot].page.reload();
+        wait_loaded(&mut rt, &woken, &mut t, false).await;
+        let reloaded = rt.state[&WEB].live[&Target::Slot].page.stand_in();
+        assert_eq!(reloaded.reloads, 1);
+        assert_eq!(reloaded.inset, 76.0);
+
+        // Remote web addresses also fill full height and receive inset updates.
+        standalone::sync(
+            &mut rt.state,
+            Some(vibest_client::store::StandaloneTarget::Web {
+                ask,
+                url: web_url.into(),
+            }),
+        );
+        wait_loaded(&mut rt, &woken, &mut t, true).await;
+        assert!(
+            rt.elements()
+                .iter()
+                .all(|el| el.key.as_deref() != Some("page-bottom-inset"))
+        );
+        let web_room = rt
+            .elements()
+            .into_iter()
+            .find(|el| el.key.as_deref() == Some("page-room-s0"))
+            .expect("web page room")
+            .rect;
+        assert!((web_room[3] - 600.0).abs() <= 0.5);
+        assert_eq!(rt.state[&WEB].live[&Target::Slot].page.stand_in().inset, 76.0);
+
+        rt.state[&TEST_INSET].0 = 136.0;
+        t += 1.0 / 60.0;
+        rt.frame(t);
+        assert_eq!(rt.state[&WEB].live[&Target::Slot].page.stand_in().inset, 136.0);
+    }
 }

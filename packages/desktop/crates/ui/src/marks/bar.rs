@@ -6,7 +6,7 @@ use rune::{Cursor, El, ScrollSpec, Transition, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Menu};
 use vibest_kernel::App;
 
-use super::{BAR_CLEARANCE, Tool};
+use super::{Tool, bottom_clearance};
 use crate::icons;
 use crate::motion::{BASE, FAST, MEDIUM, glide};
 use crate::parts::{faded, icon_button, inline_icon_button, solid, working_mark};
@@ -103,6 +103,8 @@ pub struct BarView<'a> {
     pub key: &'a str,
     /// Visible page viewport `[width, height]` in points.
     pub viewport: [f32; 2],
+    /// Extra bottom clearance for floating chrome below the bar (such as Attention's floating question card).
+    pub bottom_inset: f32,
     /// Current state of the floating bar.
     pub state: BarState<'a>,
     /// True while actively dragging a shape (pales the bar to a fifth and makes it pass-through).
@@ -185,11 +187,14 @@ pub fn floating_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit) -> El {
     let list_el = (list_open && !view.items.is_empty()).then(|| build_list(view, actions, k, &p));
     let bar_el = build_bar(view, actions, k, &p);
 
+    let bar_bottom = view.bottom_inset.max(SPACING_3);
+    let clearance = bottom_clearance(view.bottom_inset);
+
     let list_exit = Transition::opacity().combined(Transition::offset(0.0, SPACING_1_5));
     let list_dock = col()
         .key(format!("{}-list-dock", view.key))
         .absolute(0.0, SPACING_2)
-        .size(vw, (vh - BAR_CLEARANCE - SPACING_2).max(0.0))
+        .size(vw, (vh - clearance - SPACING_2).max(0.0))
         .justify_end()
         .items_center()
         .occludes(false)
@@ -200,7 +205,7 @@ pub fn floating_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit) -> El {
     let bar_exit = Transition::opacity().combined(Transition::offset(0.0, SPACING_3));
     let bar_dock = row()
         .key(format!("{}-dock", view.key))
-        .absolute(0.0, (vh - SIZE_BAR - SPACING_3).max(SPACING_2))
+        .absolute(0.0, (vh - SIZE_BAR - bar_bottom).max(SPACING_2))
         .size(vw, SIZE_BAR)
         .justify_center()
         .center_y()
@@ -591,7 +596,8 @@ fn send_button(
 fn build_list(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> El {
     let [vw, vh] = view.viewport;
     let width = SIZE_POPOVER.min((vw - 2.0 * SPACING_2).max(MIN_LIST_WIDTH));
-    let max_h = (vh * 0.5).min((vh - BAR_CLEARANCE - SPACING_2).max(MIN_LIST_HEIGHT));
+    let clearance = bottom_clearance(view.bottom_inset);
+    let max_h = (vh * 0.5).min((vh - clearance - SPACING_2).max(MIN_LIST_HEIGHT));
     let enter = Transition::opacity()
         .combined(Transition::scale(0.96))
         .combined(Transition::offset(0.0, SPACING_1_5));
