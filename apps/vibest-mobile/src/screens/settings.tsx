@@ -6,7 +6,7 @@ import { Linking, StyleSheet, View } from "react-native"
 
 import { computerIcon, computerLook } from "../computer-state.ts"
 import { useComputers, useWay } from "../computers.ts"
-import { useOptionalYourDevices } from "../devices/context.tsx"
+import { useYourDevices } from "../devices/context.tsx"
 import { ICONS } from "../icon.tsx"
 import { Logo, StatusDot } from "../marks.tsx"
 import { environmentNotificationNote, useNotifications } from "../notifications.tsx"
@@ -47,7 +47,7 @@ function EnvironmentRow({ environmentId, name, kind, status }: VibestEnvironment
 
 function YourDevicesSection() {
   const router = useRouter()
-  const { offered, snapshot } = useOptionalYourDevices()
+  const { offered, snapshot } = useYourDevices()
 
   if (!offered) return null
 

@@ -1,24 +1,22 @@
 import { DEMO_MACHINE, DEMO_URL } from "@vibest/app-api/demo"
 import { type Computer, inviteOf, signIn } from "@vibest/app-api/pairing"
 import { CameraView, useCameraPermissions } from "expo-camera"
-import Constants from "expo-constants"
-import { useContext, useEffect, useRef, useState } from "react"
-import { ActivityIndicator, Linking, Platform, StyleSheet, View } from "react-native"
+import { useContext, useState } from "react"
+import { Linking, StyleSheet, View } from "react-native"
 
 import { ComputersContext } from "./computers.ts"
 import type { ComputerStore } from "./credentials.ts"
-import { AppleSignInButton } from "./devices/apple-button"
-import { useOptionalYourDevices } from "./devices/context.tsx"
+import { AppleSignInButton } from "./devices/apple-button.tsx"
+import { BringOver, isBringingOver } from "./devices/bring-over.tsx"
+import { ServiceProblem } from "./devices/cards.tsx"
+import { useYourDevices } from "./devices/context.tsx"
 import { ICONS } from "./icon.tsx"
 import { phone } from "./iroh.ts"
-import { IOS } from "./platform.ts"
-import { PairingCard } from "./screens/devices.tsx"
+import { phoneName } from "./phone-name.ts"
 import { radius, space, useTheme } from "./theme.ts"
 import { Button, Callout, Coded, Field, Screen, Section, Txt } from "./ui.tsx"
 
 const DEMO: Computer = { id: DEMO_MACHINE, name: "Demo", url: DEMO_URL, token: "demo", deviceId: "demo" }
-
-const phoneName = () => Constants.deviceName ?? (Platform.OS === "ios" ? "iPhone" : "Android phone")
 
 export function Connect({
   store,
@@ -34,37 +32,12 @@ export function Connect({
   const [scanning, setScanning] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState("")
-  const [waitingForOther, setWaitingForOther] = useState(false)
-  const [preferScan, setPreferScan] = useState(false)
   const [permission, askPermission] = useCameraPermissions()
+  const [bringing, setBringing] = useState<boolean>()
   const theme = useTheme()
-  const computers = useContext(ComputersContext)
-  const yourDevices = useOptionalYourDevices()
-  const knownCount = useRef(computers?.list.length ?? 0)
+  const devices = useYourDevices()
+  const isFirst = (useContext(ComputersContext)?.list.length ?? 0) === 0
   const asked = link === undefined || link === answered ? null : inviteOf(link)
-  const activeSnapshot = yourDevices.snapshot
-
-  const hasNewPairing =
-    activeSnapshot.pairings.some((each) => each.role === "new") || activeSnapshot.waitingForComputers
-
-  const showWaiting =
-    yourDevices.offered && activeSnapshot.account !== null && !preferScan && (waitingForOther || hasNewPairing)
-
-  useEffect(() => {
-    const current = computers?.list ?? []
-
-    if (!showWaiting) {
-      knownCount.current = current.length
-
-      return
-    }
-
-    if (current.length > knownCount.current && current[0] !== undefined) {
-      knownCount.current = current.length
-      setWaitingForOther(false)
-      onConnected(current[0])
-    }
-  }, [computers?.list, onConnected, showWaiting])
 
   const failed = (message: string) => {
     setAnswered(link)
@@ -75,19 +48,11 @@ export function Connect({
   const save = (computer: Computer) =>
     store.add(computer).then(
       () => {
-        if (computer.url !== DEMO_URL) void yourDevices.shareComputer(computer)
-
+        devices.store.shareComputer(computer)
         onConnected(computer)
       },
       () => failed("Could not save the connection on this phone."),
     )
-
-  const signInOtherPhone = async () => {
-    setProblem("")
-    setPreferScan(false)
-
-    if (await yourDevices.signIn(false)) setWaitingForOther(true)
-  }
 
   const connect = (text: string) => {
     setScanning(false)
@@ -126,70 +91,16 @@ export function Connect({
       </Screen>
     )
 
-  if (showWaiting) {
-    const { pairings, serviceError, busy: devicesBusy, waitingForComputers } = activeSnapshot
-    const activePairing = pairings.find((each) => each.role === "new") ?? pairings[0]
+  const bringOver = () => void devices.store.signIn(false).then((signedIn) => signedIn && setBringing(true))
 
+  if (isBringingOver(devices.snapshot) && (bringing ?? (isFirst && devices.snapshot.pairings.length > 0)))
     return (
-      <Screen onRefresh={async () => void (await yourDevices.sync())} reading>
-        <Head text="Bring your computers over from another phone or tablet." />
-        {serviceError === null ? null : (
-          <Callout
-            action={{ label: "Try again", onPress: () => void yourDevices.sync() }}
-            icon={ICONS.offline}
-            text="You can still connect by scanning a code."
-            title={serviceError}
-            tone="idle"
-          />
-        )}
-        {activePairing !== undefined ? (
-          <PairingCard
-            busy={devicesBusy}
-            onAllow={(pairId) => void yourDevices.allow(pairId)}
-            onReject={(pairId) => {
-              yourDevices.reject(pairId)
-              setWaitingForOther(false)
-              setPreferScan(true)
-            }}
-            onSameNumber={(pairId) => void yourDevices.confirmSameNumber(pairId)}
-            onScanInstead={() => {
-              setWaitingForOther(false)
-              setPreferScan(true)
-            }}
-            pairing={activePairing}
-          />
-        ) : (
-          <View style={[styles.waitingCard, { backgroundColor: theme.card, borderColor: theme.separator }]}>
-            <Txt kind="label">{waitingForComputers ? "Waiting for your computers" : "Open Vibest on your iPhone"}</Txt>
-            <Txt kind="small">
-              {waitingForComputers
-                ? "They will appear here as soon as your other device sends them."
-                : "Tap Allow there to send your computers to this device."}
-            </Txt>
-            <View style={styles.waitingRow}>
-              <ActivityIndicator color={IOS ? undefined : theme.tint} size="small" />
-              <Txt kind="small">Waiting…</Txt>
-            </View>
-            <View style={styles.actions}>
-              <Button disabled={devicesBusy} kind="secondary" onPress={() => void yourDevices.sync()}>
-                Check again
-              </Button>
-              <Button
-                kind="plain"
-                onPress={() => {
-                  setWaitingForOther(false)
-                  setPreferScan(true)
-                }}
-                testID="scan-instead"
-              >
-                Scan a code instead
-              </Button>
-            </View>
-          </View>
-        )}
-      </Screen>
+      <BringOver
+        head={<Head text="Your computers come from the phone or tablet you already use." />}
+        onConnected={onConnected}
+        onScan={() => setBringing(false)}
+      />
     )
-  }
 
   const action =
     pasted.trim() === "" ? (
@@ -250,16 +161,17 @@ export function Connect({
               value={pasted}
             />
           </Section>
-          {yourDevices.offered && activeSnapshot.account === null ? (
+          {devices.offered && devices.snapshot.account === null ? (
             <Section
               bare
-              footer="Sign in with Apple to bring your computers over from another phone or tablet."
+              footer="Sign in with Apple, and it lets this one in to your computers."
               title="Already use Vibest on another phone?"
             >
+              <ServiceProblem onRetry={bringOver} text="You can still connect by scanning a code." />
               <AppleSignInButton
-                busy={yourDevices.snapshot.busy}
-                disabled={busy || yourDevices.snapshot.busy}
-                onPress={() => void signInOtherPhone()}
+                busy={devices.snapshot.busy}
+                disabled={busy || devices.snapshot.busy}
+                onPress={bringOver}
                 testID="connect-apple-sign-in"
               />
             </Section>
@@ -299,12 +211,4 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   actions: { gap: space.xs },
-  waitingCard: {
-    borderRadius: radius.group,
-    borderCurve: "continuous",
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: space.lg,
-    gap: space.md,
-  },
-  waitingRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
 })

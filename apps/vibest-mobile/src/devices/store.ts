@@ -6,7 +6,7 @@ import { Predicate } from "effect"
 
 import { readStored, writeStored } from "../storage"
 import type { DevicesDriver } from "./driver.ts"
-import { advancePairingLetter, buildInitialPairings, signedFetch } from "./pairing.ts"
+import { advancePairingLetter, buildInitialPairings, type OutgoingLetter, signedFetch } from "./pairing.ts"
 import {
   type AccountRecord,
   type ActivePairing,
@@ -14,7 +14,6 @@ import {
   type ComputersLetter,
   type DevicesRecord,
   EMPTY_RECORD,
-  type IncomingPending,
   LETTER_MODE_AUTH,
   LETTER_MODE_BASE,
   packComputersLetters,
@@ -22,7 +21,6 @@ import {
   parseComputersLetter,
   parseReadPhonesResponse,
   parseRecord,
-  parseRenewResponse,
   parseSignInResponse,
   type ServerPhone,
   type SharedComputer,
@@ -37,12 +35,14 @@ const MAX_UNOPENED_LETTERS = 50
 
 const SERVICE_UNREACHABLE = "Couldn't reach the account service."
 
+const APPLE_FAILED = "Couldn't sign in with Apple."
+
 export interface DevicesBridge {
   readonly listComputers: () => readonly Computer[]
   readonly isConnected: (environmentId: string) => boolean
   readonly addDevice: (request: AddDeviceRequest) => Promise<Device.Added>
   readonly removeDevice: (request: RemoveDeviceRequest) => Promise<void>
-  readonly saveComputer: (computer: Computer) => Promise<void>
+  readonly saveComputers: (computers: readonly Computer[]) => Promise<void>
   readonly getPushToken: () => Promise<string | null>
 }
 
@@ -66,20 +66,46 @@ export interface DevicesSnapshot {
   readonly serverPhones: readonly ServerPhone[]
   readonly trusted: Readonly<Record<string, TrustedPeer>>
   readonly pairings: readonly ActivePairing[]
-  readonly incomingPending: Readonly<Record<string, IncomingPending>>
-  readonly incomingTooOld: Readonly<Record<string, readonly string[]>>
   readonly removeMissed: RemoveMissed | null
   readonly serviceError: string | null
   readonly busy: boolean
-  readonly syncing: boolean
   readonly waitingForComputers: boolean
 }
 
-const dropKey = <T>(record: Readonly<Record<string, T>>, key: string): Readonly<Record<string, T>> =>
-  Object.fromEntries(Object.entries(record).filter(([entryKey]) => entryKey !== key))
+export const NOT_SIGNED_IN: DevicesSnapshot = {
+  account: null,
+  serverPhones: [],
+  trusted: {},
+  pairings: [],
+  removeMissed: null,
+  serviceError: null,
+  busy: false,
+  waitingForComputers: false,
+}
 
-const refsFromMap = (map: ReadonlyMap<string, string>): readonly ComputerRef[] =>
-  [...map.entries()].map(([id, name]) => ({ id, name }))
+export type DevicesActions = Pick<
+  DevicesStore,
+  | "subscribe"
+  | "getSnapshot"
+  | "signIn"
+  | "sync"
+  | "trust"
+  | "reject"
+  | "shareComputer"
+  | "removeDevice"
+  | "signOut"
+  | "deleteAccount"
+  | "turnOffNews"
+>
+
+const refOf = ({ id, name }: Computer): ComputerRef => ({ id, name })
+
+const namesOf = (refs: readonly ComputerRef[]): readonly string[] => refs.map(({ name }) => name)
+
+const without = (refs: readonly ComputerRef[], computers: readonly { readonly id: string }[]): readonly ComputerRef[] =>
+  refs.filter(({ id }) => !computers.some((each) => each.id === id))
+
+const isUnreachable = (status: number): boolean => status === 0 || status >= 500
 
 export class DevicesStore {
   record: DevicesRecord
@@ -87,7 +113,6 @@ export class DevicesStore {
   removeMissed: RemoveMissed | null = null
   serviceError: string | null = null
   busy = false
-  syncing = false
   waitingForComputers = false
   snapshot: DevicesSnapshot
   readonly changes = listeners<[]>()
@@ -107,19 +132,10 @@ export class DevicesStore {
   readonly getSnapshot = (): DevicesSnapshot => this.snapshot
 
   buildSnapshot(): DevicesSnapshot {
-    return {
-      account: this.record.account,
-      serverPhones: this.serverPhones,
-      trusted: this.record.trusted,
-      pairings: this.record.pairings,
-      incomingPending: this.record.incomingPending,
-      incomingTooOld: this.record.incomingTooOld,
-      removeMissed: this.removeMissed,
-      serviceError: this.serviceError,
-      busy: this.busy,
-      syncing: this.syncing,
-      waitingForComputers: this.waitingForComputers,
-    }
+    const { account, trusted, pairings } = this.record
+    const { serverPhones, removeMissed, serviceError, busy, waitingForComputers } = this
+
+    return { account, serverPhones, trusted, pairings, removeMissed, serviceError, busy, waitingForComputers }
   }
 
   emit(): void {
@@ -133,728 +149,465 @@ export class DevicesStore {
     this.emit()
   }
 
+  changePeer(phoneId: string, change: (latest: TrustedPeer) => TrustedPeer): TrustedPeer | null {
+    const latest = this.record.trusted[phoneId]
+
+    if (latest === undefined) return null
+
+    const next = change(latest)
+
+    this.mutate({ trusted: { ...this.record.trusted, [phoneId]: next } })
+
+    return next
+  }
+
   clearAccount(): void {
-    this.record = EMPTY_RECORD
     this.serverPhones = []
     this.removeMissed = null
     this.serviceError = null
     this.waitingForComputers = false
-    this.persistence.write(JSON.stringify(this.record))
+    this.mutate(EMPTY_RECORD)
+  }
+
+  fail(message: string): false {
+    this.serviceError = message
     this.emit()
+
+    return false
   }
 
-  markFinished(pairId: string): readonly string[] {
-    if (this.record.finishedPairIds.includes(pairId)) return this.record.finishedPairIds
+  refused(status: number): false {
+    if (status !== 401) return this.fail(SERVICE_UNREACHABLE)
 
-    return [...this.record.finishedPairIds, pairId].slice(-MAX_FINISHED_PAIR_IDS)
+    this.clearAccount()
+
+    return false
   }
 
-  async sendLetter(recipientId: string, sealed: string, ring?: string): Promise<boolean> {
-    const body = JSON.stringify({ sealed, ...(ring !== undefined && { ring }) })
-    const result = await signedFetch(this.driver, "POST", `/phones/${recipientId}/letters`, body)
-
-    if (!result.ok && (result.status === 0 || result.status >= 500)) {
-      this.serviceError = SERVICE_UNREACHABLE
-      this.emit()
-    }
-
-    return result.ok
-  }
-
-  async signIn(news: boolean): Promise<boolean> {
-    if (this.busy) return false
-
+  async whileBusy<T>(work: () => Promise<T>): Promise<T> {
     this.busy = true
     this.serviceError = null
     this.emit()
 
     try {
-      const identity = await this.driver.readIdentity()
-      const apple = await this.driver.signInWithApple(identity.phoneId, news)
-
-      if (apple === null) return false
-
-      const pushToken = await this.bridge.getPushToken()
-
-      const body = JSON.stringify({
-        identityToken: apple.identityToken,
-        linkKey: identity.linkKey,
-        sealKey: identity.sealKey,
-        ...(pushToken !== null && { pushToken }),
-        news,
-      })
-
-      const result = await signedFetch(this.driver, "POST", "/signin", body)
-
-      if (!result.ok) {
-        this.serviceError = SERVICE_UNREACHABLE
-        this.emit()
-
-        return false
-      }
-
-      const parsed = parseSignInResponse(result.text)
-
-      if (parsed === null) {
-        this.serviceError = SERVICE_UNREACHABLE
-        this.emit()
-
-        return false
-      }
-
-      this.mutate({
-        account: {
-          personId: parsed.personId,
-          phoneId: parsed.phoneId,
-          linkKey: identity.linkKey,
-          sealKey: identity.sealKey,
-          news: parsed.news,
-        },
-      })
-
-      await this.sync()
-      await this.startPairingsWithUntrusted()
-
-      return true
-    } catch {
-      this.serviceError = SERVICE_UNREACHABLE
-      this.emit()
-
-      return false
+      return await work()
     } finally {
       this.busy = false
       this.emit()
     }
   }
 
-  async startPairingsWithUntrusted(): Promise<void> {
-    const account = this.record.account
+  async sendLetter({ recipientId, sealed, ring }: OutgoingLetter): Promise<boolean> {
+    const body = JSON.stringify({ sealed, ...(ring !== undefined && { ring }) })
+    const result = await signedFetch(this.driver, "POST", `/phones/${recipientId}/letters`, body)
 
-    if (account === null) return
+    if (!result.ok && isUnreachable(result.status)) this.fail(SERVICE_UNREACHABLE)
 
-    const step = await buildInitialPairings(
-      this.driver,
-      account,
-      this.serverPhones,
-      this.record.trusted,
-      this.record.pairings,
-    )
-
-    if (step.outgoing.length === 0) return
-
-    this.mutate({ pairings: step.pairings })
-
-    for (const letter of step.outgoing) await this.sendLetter(letter.recipientId, letter.sealed, letter.ring)
+    return result.ok
   }
 
-  async renew(options: { readonly pushToken?: string | null; readonly news?: false } = {}): Promise<boolean> {
-    const account = this.record.account
-
-    if (account === null) return false
-
-    const body = JSON.stringify({
-      ...(options.pushToken !== undefined && { pushToken: options.pushToken }),
-      ...(options.news !== undefined && { news: options.news }),
-    })
-
-    const result = await signedFetch(this.driver, "PATCH", "/phone", body)
-
-    if (!result.ok) {
-      if (result.status === 401) {
-        this.clearAccount()
-
-        return false
-      }
-
-      this.serviceError = SERVICE_UNREACHABLE
-      this.emit()
-
-      return false
-    }
-
-    const parsed = parseRenewResponse(result.text)
-
-    this.serviceError = null
-
-    if (parsed !== null) {
-      this.mutate({
-        account: {
-          ...account,
-          seenOn: parsed.seenOn,
-          ...(options.news === false && { news: false }),
-        },
-      })
-    } else {
-      this.emit()
-    }
+  async sendAll(letters: readonly OutgoingLetter[]): Promise<boolean> {
+    for (const letter of letters) if (!(await this.sendLetter(letter))) return false
 
     return true
   }
 
-  sync(): Promise<boolean> {
-    if (this.syncInFlight !== null) return this.syncInFlight
+  async signIn(news: boolean): Promise<boolean> {
+    if (this.busy) return false
 
-    const run = this.runSync().finally(() => {
-      this.syncInFlight = null
-    })
+    return this.whileBusy(async () => {
+      const { linkKey, sealKey, phoneId } = await this.driver.native.deviceIdentity(await this.driver.readLinkKey())
+      const apple = await this.driver.native.signInWithApple(phoneId, news)
 
-    this.syncInFlight = run
+      if (apple === null) return false
 
-    return run
-  }
+      const pushToken = await this.bridge.getPushToken()
 
-  async runSync(): Promise<boolean> {
-    const account = this.record.account
+      const result = await signedFetch(
+        this.driver,
+        "POST",
+        "/signin",
+        JSON.stringify({
+          identityToken: apple.identityToken,
+          linkKey,
+          sealKey,
+          ...(pushToken !== null && { pushToken }),
+          news,
+        }),
+      )
 
-    if (account === null) return false
+      if (!result.ok) return this.fail(isUnreachable(result.status) ? SERVICE_UNREACHABLE : APPLE_FAILED)
 
-    this.syncing = true
-    this.emit()
+      const answer = parseSignInResponse(result.text)
 
-    try {
-      const result = await signedFetch(this.driver, "GET", "/phones")
+      if (answer === null) return this.fail(SERVICE_UNREACHABLE)
 
-      if (!result.ok) {
-        if (result.status === 401) {
-          this.clearAccount()
+      this.mutate({ account: { phoneId, linkKey, sealKey, news: answer.news } })
 
-          return false
-        }
-
-        this.serviceError = SERVICE_UNREACHABLE
-        this.emit()
-
-        return false
-      }
-
-      const parsed = parseReadPhonesResponse(result.text)
-
-      if (parsed === null) {
-        this.serviceError = SERVICE_UNREACHABLE
-        this.emit()
-
-        return false
-      }
-
-      this.serviceError = null
-      this.serverPhones = parsed.phones
-
-      const own = parsed.phones.find((phone) => phone.id === account.phoneId)
-
-      if (own !== undefined && own.seenOn !== account.seenOn) {
-        this.mutate({ account: { ...account, seenOn: own.seenOn } })
-      } else {
-        this.emit()
-      }
-
-      for (const letter of parsed.letters) await this.processIncomingLetter(letter.sealed)
-
-      await this.tryOpenBufferedAuthLetters()
+      if (await this.sync()) await this.askOtherPhones()
 
       return true
-    } finally {
-      this.syncing = false
-      this.emit()
-    }
+    }).catch(() => this.fail(APPLE_FAILED))
   }
 
-  async processIncomingLetter(sealed: string): Promise<void> {
-    let mode: number
-
-    try {
-      mode = await this.driver.letterMode(sealed)
-    } catch {
-      return
-    }
-
-    if (mode === LETTER_MODE_BASE) {
-      await this.processBaseLetter(sealed)
-
-      return
-    }
-
-    if (mode === LETTER_MODE_AUTH) await this.processAuthLetter(sealed)
-  }
-
-  async processBaseLetter(sealed: string): Promise<void> {
-    const account = this.record.account
+  async askOtherPhones(): Promise<void> {
+    const { account, trusted, pairings } = this.record
 
     if (account === null) return
 
-    let json: string
+    const step = await buildInitialPairings(this.driver, account, this.serverPhones, trusted, pairings)
 
-    try {
-      json = await this.driver.openBaseLetter(sealed)
-    } catch {
-      return
-    }
+    if (step.outgoing.length === 0) return
 
-    const payload = parseBaseLetter(json)
+    this.mutate({ pairings: step.pairings })
+    await this.sendAll(step.outgoing)
+  }
 
-    if (payload === null || this.record.finishedPairIds.includes(payload.pairId)) return
+  async renew(changes: { readonly pushToken?: string | null; readonly news?: false } = {}): Promise<boolean> {
+    if (this.record.account === null) return false
 
-    const step = await advancePairingLetter(this.driver, account, this.serverPhones, this.record.pairings, payload)
+    const result = await signedFetch(this.driver, "PATCH", "/phone", JSON.stringify(changes))
+
+    return result.ok || this.refused(result.status)
+  }
+
+  async turnOffNews(): Promise<void> {
+    if (!(await this.renew({ news: false }))) return
+
+    const { account } = this.record
+
+    if (account !== null) this.mutate({ account: { ...account, news: false } })
+  }
+
+  sync(): Promise<boolean> {
+    this.syncInFlight ??= this.runSync().finally(() => {
+      this.syncInFlight = null
+    })
+
+    return this.syncInFlight
+  }
+
+  async runSync(): Promise<boolean> {
+    if (this.record.account === null) return false
+
+    const result = await signedFetch(this.driver, "GET", "/phones")
+
+    if (!result.ok) return this.refused(result.status)
+
+    const answer = parseReadPhonesResponse(result.text)
+
+    if (answer === null) return this.fail(SERVICE_UNREACHABLE)
+
+    this.serviceError = null
+    this.serverPhones = answer.phones
+    this.emit()
+
+    for (const { sealed } of answer.letters) await this.receive(sealed)
+
+    return true
+  }
+
+  async receive(sealed: string): Promise<void> {
+    const mode = await this.driver.native.letterMode(sealed).catch(() => null)
+
+    if (mode === LETTER_MODE_BASE) await this.receivePairing(sealed)
+
+    if (mode === LETTER_MODE_AUTH && !(await this.receiveComputers(sealed)) && this.record.pairings.length > 0)
+      this.mutate({ unopenedAuthLetters: [...this.record.unopenedAuthLetters, sealed].slice(-MAX_UNOPENED_LETTERS) })
+  }
+
+  async receivePairing(sealed: string): Promise<void> {
+    const { account } = this.record
+    const json = await this.driver.native.openBaseLetter(sealed).catch(() => null)
+    const letter = json === null ? null : parseBaseLetter(json)
+
+    if (account === null || letter === null || this.record.finishedPairIds.includes(letter.pairId)) return
+
+    const step = await advancePairingLetter(this.driver, account, this.serverPhones, this.record.pairings, letter)
 
     if (step === null) return
 
-    this.mutate({
-      pairings: step.pairings,
-      ...(step.abortedPairId !== undefined && {
-        finishedPairIds: this.markFinished(step.abortedPairId),
-        unopenedAuthLetters: step.pairings.length === 0 ? [] : this.record.unopenedAuthLetters,
-      }),
-    })
+    if (step.abortedPairId === undefined) this.mutate({ pairings: step.pairings })
+    else this.reject(step.abortedPairId)
 
-    for (const letter of step.outgoing) await this.sendLetter(letter.recipientId, letter.sealed, letter.ring)
+    await this.sendAll(step.outgoing)
   }
 
-  abortPairing(pairId: string): void {
-    const nextPairings = this.record.pairings.filter((each) => each.pairId !== pairId)
-
-    this.mutate({
-      pairings: nextPairings,
-      finishedPairIds: this.markFinished(pairId),
-      unopenedAuthLetters: nextPairings.length === 0 ? [] : this.record.unopenedAuthLetters,
-    })
-  }
-
-  async processAuthLetter(sealed: string): Promise<void> {
-    const opened = await this.openWithTrusted(sealed)
-
-    if (opened !== null) {
-      await this.applyComputersLetter(opened.peer, opened.letter)
-
-      return
+  finish(pairId: string): Pick<DevicesRecord, "pairings" | "finishedPairIds"> {
+    return {
+      pairings: this.record.pairings.filter((each) => each.pairId !== pairId),
+      finishedPairIds: [...this.record.finishedPairIds, pairId].slice(-MAX_FINISHED_PAIR_IDS),
     }
-
-    if (this.record.pairings.length === 0) return
-
-    this.mutate({
-      unopenedAuthLetters: [...this.record.unopenedAuthLetters, sealed].slice(-MAX_UNOPENED_LETTERS),
-    })
   }
 
-  async openWithTrusted(
-    sealed: string,
-  ): Promise<{ readonly peer: TrustedPeer; readonly letter: ComputersLetter } | null> {
+  reject(pairId: string): void {
+    const finished = this.finish(pairId)
+
+    this.mutate({ ...finished, ...(finished.pairings.length === 0 && { unopenedAuthLetters: [] }) })
+  }
+
+  async receiveComputers(sealed: string): Promise<boolean> {
     const peers = Object.values(this.record.trusted)
 
-    if (peers.length === 0) return null
-
-    let opened
-
-    try {
-      opened = await this.driver.openAuthLetter(
+    const opened = await this.driver.native
+      .openAuthLetter(
         sealed,
-        peers.map((peer) => peer.sealKey),
+        peers.map(({ sealKey }) => sealKey),
       )
-    } catch {
-      return null
-    }
+      .catch(() => null)
 
-    if (opened === null) return null
+    const peer = peers.find(({ sealKey }) => sealKey === opened?.senderSealKey)
+    const letter = opened === null ? null : parseComputersLetter(opened.json)
 
-    const peer = peers.find((each) => each.sealKey === opened.senderSealKey)
+    if (peer === undefined || letter === null) return false
 
-    if (peer === undefined) return null
+    await this.takeComputers(peer.phoneId, letter)
 
-    const letter = parseComputersLetter(opened.json)
-
-    return letter === null ? null : { peer, letter }
+    return true
   }
 
-  async tryOpenBufferedAuthLetters(): Promise<void> {
-    if (this.record.unopenedAuthLetters.length === 0) return
+  async openKeptLetters(): Promise<void> {
+    const kept: string[] = []
 
-    const remaining: string[] = []
+    for (const sealed of this.record.unopenedAuthLetters) if (!(await this.receiveComputers(sealed))) kept.push(sealed)
 
-    for (const sealed of this.record.unopenedAuthLetters) {
-      const opened = await this.openWithTrusted(sealed)
-
-      if (opened === null) remaining.push(sealed)
-      else await this.applyComputersLetter(opened.peer, opened.letter)
-    }
-
-    const nextBuffered = this.record.pairings.length === 0 ? [] : remaining
-
-    if (nextBuffered.length !== this.record.unopenedAuthLetters.length) {
-      this.mutate({ unopenedAuthLetters: nextBuffered })
-    }
+    this.mutate({ unopenedAuthLetters: this.record.pairings.length === 0 ? [] : kept })
   }
 
-  async applyComputersLetter(peer: TrustedPeer, letter: ComputersLetter): Promise<void> {
-    const nextComputers = { ...peer.computers }
-
-    for (const entry of letter.computers) {
-      nextComputers[entry.environmentId] = entry.senderDeviceId
-
-      await this.bridge.saveComputer({
-        id: entry.environmentId,
-        name: entry.name,
-        url: PIPE_BASE,
-        token: "",
-        deviceId: entry.deviceId,
-        peer: { publicKey: entry.publicKey, relays: entry.relays },
-      })
-    }
-
-    const senderName = letter.name.slice(0, 80)
-
-    const updatedPeer: TrustedPeer = {
-      ...peer,
-      name: senderName,
-      computers: nextComputers,
-    }
-
-    const nextPending =
-      letter.pending === undefined
-        ? this.record.incomingPending
-        : letter.pending.length === 0
-          ? dropKey(this.record.incomingPending, peer.phoneId)
-          : { ...this.record.incomingPending, [peer.phoneId]: { senderName, computers: letter.pending } }
-
-    const nextTooOld =
-      letter.tooOld === undefined
-        ? this.record.incomingTooOld
-        : letter.tooOld.length === 0
-          ? dropKey(this.record.incomingTooOld, peer.phoneId)
-          : { ...this.record.incomingTooOld, [peer.phoneId]: letter.tooOld }
+  async takeComputers(phoneId: string, { name, computers, pending, tooOld }: ComputersLetter): Promise<void> {
+    if (computers.length > 0)
+      await this.bridge.saveComputers(
+        computers.map((each) => ({
+          id: each.environmentId,
+          name: each.name,
+          url: PIPE_BASE,
+          token: "",
+          deviceId: each.deviceId,
+          peer: { publicKey: each.publicKey, relays: each.relays },
+        })),
+      )
 
     this.waitingForComputers = false
 
-    this.mutate({
-      trusted: { ...this.record.trusted, [peer.phoneId]: updatedPeer },
-      incomingPending: nextPending,
-      incomingTooOld: nextTooOld,
-    })
+    this.changePeer(phoneId, (latest) => ({
+      ...latest,
+      name: name.slice(0, 80),
+      computers: {
+        ...latest.computers,
+        ...Object.fromEntries(
+          computers.map((each) => [each.environmentId, { deviceId: each.senderDeviceId, name: each.name }]),
+        ),
+      },
+      theirPending: pending ?? latest.theirPending,
+      theirTooOld: tooOld ?? latest.theirTooOld,
+    }))
   }
 
-  saveTrustedFromPairing(pairId: string, role: "new" | "existing"): TrustedPeer | null {
-    const pairing = this.record.pairings.find(
-      (each) => each.pairId === pairId && each.role === role && each.stage === "confirm",
-    )
+  async trust(pairId: string): Promise<void> {
+    const pairing = this.record.pairings.find((each) => each.pairId === pairId)
 
     if (
-      pairing === undefined ||
+      pairing?.stage !== "confirm" ||
       pairing.peerLinkKey === undefined ||
       pairing.peerSealKey === undefined ||
       pairing.peerName === undefined
     )
-      return null
+      return
 
     const peer: TrustedPeer = {
       phoneId: pairing.peerPhoneId,
       linkKey: pairing.peerLinkKey,
       sealKey: pairing.peerSealKey,
       name: pairing.peerName,
-      trustedAt: this.driver.now(),
       computers: {},
-      pendingComputers: [],
-      needsUpgradeComputers: [],
+      pending: [],
+      tooOld: [],
+      theirPending: [],
+      theirTooOld: [],
     }
 
-    this.mutate({
-      trusted: { ...this.record.trusted, [peer.phoneId]: peer },
-      pairings: this.record.pairings.filter((each) => each.pairId !== pairId),
-      finishedPairIds: this.markFinished(pairId),
-    })
+    const own = this.bridge.listComputers().filter((computer) => computer.peer !== undefined)
 
-    return peer
-  }
+    this.waitingForComputers = own.length === 0
+    this.mutate({ ...this.finish(pairId), trusted: { ...this.record.trusted, [peer.phoneId]: peer } })
 
-  async allow(pairId: string): Promise<void> {
-    const peer = this.saveTrustedFromPairing(pairId, "existing")
-
-    if (peer === null) return
-
-    this.busy = true
-    this.emit()
-
-    try {
-      await this.admitPeerToComputers(peer.phoneId, this.bridge.listComputers(), true)
-      await this.tryOpenBufferedAuthLetters()
-    } finally {
-      this.busy = false
-      this.emit()
-    }
-  }
-
-  reject(pairId: string): void {
-    this.abortPairing(pairId)
-  }
-
-  async confirmSameNumber(pairId: string): Promise<void> {
-    const peer = this.saveTrustedFromPairing(pairId, "new")
-
-    if (peer === null) return
-
-    this.busy = true
-    this.waitingForComputers = true
-    this.emit()
-
-    try {
-      await this.tryOpenBufferedAuthLetters()
+    await this.whileBusy(async () => {
+      await this.admit(peer.phoneId, own, true)
+      await this.openKeptLetters()
 
       if (this.waitingForComputers) await this.sync()
-    } finally {
-      this.busy = false
-      this.emit()
-    }
+    })
   }
 
-  async admitPeerToComputers(
-    peerPhoneId: string,
-    targets: readonly Computer[],
-    alwaysSendLetter: boolean,
-  ): Promise<void> {
-    const peer = this.record.trusted[peerPhoneId]
+  async admit(phoneId: string, targets: readonly Computer[], tellAnyway = false): Promise<void> {
+    const peer = this.record.trusted[phoneId]
 
     if (peer === undefined) return
 
-    const shareable = targets.filter((computer) => computer.peer !== undefined)
-    const nextComputers = { ...peer.computers }
-    const pending = new Map(peer.pendingComputers.map((each) => [each.id, each.name]))
-    const needsUpgrade = new Map(peer.needsUpgradeComputers.map((each) => [each.id, each.name]))
     const admitted: SharedComputer[] = []
+    const off: Computer[] = []
+    const tooOld: Computer[] = []
 
-    for (const computer of shareable) {
+    for (const computer of targets) {
       if (computer.peer === undefined) continue
 
       if (!this.bridge.isConnected(computer.id)) {
-        pending.set(computer.id, computer.name)
+        off.push(computer)
         continue
       }
 
       try {
-        const added = await this.bridge.addDevice({
+        const { deviceId } = await this.bridge.addDevice({
           environmentId: computer.id,
           computerName: computer.name,
           publicKey: peer.linkKey,
           name: peer.name,
         })
 
-        nextComputers[computer.id] = added.deviceId
-        pending.delete(computer.id)
-        needsUpgrade.delete(computer.id)
         admitted.push({
           environmentId: computer.id,
-          deviceId: added.deviceId,
+          deviceId,
           senderDeviceId: computer.deviceId,
           name: computer.name,
           publicKey: computer.peer.publicKey,
           relays: computer.peer.relays,
         })
       } catch (error) {
-        if (error instanceof Error && Predicate.isTagged(error, "DeviceAddUnsupported")) {
-          pending.delete(computer.id)
-          needsUpgrade.set(computer.id, computer.name)
-        } else {
-          pending.set(computer.id, computer.name)
-        }
+        const unsupported = error instanceof Error && Predicate.isTagged(error, "DeviceAddUnsupported")
+
+        ;(unsupported ? tooOld : off).push(computer)
       }
     }
 
-    const updatedPeer: TrustedPeer = {
-      ...peer,
-      computers: nextComputers,
-      pendingComputers: refsFromMap(pending),
-      needsUpgradeComputers: refsFromMap(needsUpgrade),
-    }
+    const changed = this.changePeer(phoneId, (latest) => ({
+      ...latest,
+      computers: {
+        ...latest.computers,
+        ...Object.fromEntries(admitted.map(({ environmentId, deviceId, name }) => [environmentId, { deviceId, name }])),
+      },
+      pending: [...without(latest.pending, targets), ...off.map(refOf)],
+      tooOld: [...without(latest.tooOld, targets), ...tooOld.map(refOf)],
+    }))
 
-    this.mutate({ trusted: { ...this.record.trusted, [peerPhoneId]: updatedPeer } })
+    if (changed === null || (admitted.length === 0 && !tellAnyway)) return
 
-    if (admitted.length === 0 && !alwaysSendLetter) return
+    if (await this.sendComputers(changed, admitted)) return
 
-    const payloads = packComputersLetters(
-      this.driver.deviceName(),
-      admitted,
-      [...pending.values()],
-      [...needsUpgrade.values()],
-    )
-
-    for (const json of payloads) {
-      const sealed = await this.driver.sealAuthLetter(json, peer.sealKey)
-
-      await this.sendLetter(peer.phoneId, sealed)
-    }
+    this.changePeer(phoneId, (latest) => ({
+      ...latest,
+      pending: [
+        ...without(latest.pending, targets),
+        ...targets.flatMap((each) => (tooOld.includes(each) ? [] : [refOf(each)])),
+      ],
+    }))
   }
 
-  async shareComputer(computer: Computer): Promise<void> {
-    if (this.record.account === null || computer.peer === undefined) return
+  async sendComputers(peer: TrustedPeer, admitted: readonly SharedComputer[]): Promise<boolean> {
+    const letters: OutgoingLetter[] = []
 
-    const trustedPeers = Object.values(this.record.trusted)
+    for (const json of packComputersLetters(
+      this.driver.deviceName(),
+      admitted,
+      namesOf(peer.pending),
+      namesOf(peer.tooOld),
+    ))
+      letters.push({
+        recipientId: peer.phoneId,
+        sealed: await this.driver.native.sealAuthLetter(json, peer.sealKey),
+      })
 
-    if (trustedPeers.length === 0) return
+    return this.sendAll(letters)
+  }
 
-    const ok = await this.sync()
+  shareComputer(computer: Computer): void {
+    if (computer.peer === undefined) return
 
-    if (!ok) {
-      const nextTrusted = { ...this.record.trusted }
-
-      for (const peer of trustedPeers) {
-        const pending = new Map(peer.pendingComputers.map((each) => [each.id, each.name]))
-
-        pending.set(computer.id, computer.name)
-        nextTrusted[peer.phoneId] = { ...peer, pendingComputers: refsFromMap(pending) }
-      }
-
-      this.mutate({ trusted: nextTrusted })
-
-      return
-    }
-
-    const serverIds = new Set(this.serverPhones.map((phone) => phone.id))
-
-    for (const peer of trustedPeers) {
-      if (!serverIds.has(peer.phoneId)) continue
-
-      await this.admitPeerToComputers(peer.phoneId, [computer], false)
-    }
+    for (const phoneId of Object.keys(this.record.trusted))
+      this.changePeer(phoneId, (latest) => ({
+        ...latest,
+        pending: [...without(latest.pending, [computer]), refOf(computer)],
+      }))
   }
 
   async onComputerConnected(environmentId: string): Promise<void> {
-    if (this.record.account === null) return
+    const waits = ({ pending, tooOld }: TrustedPeer): boolean =>
+      [...pending, ...tooOld].some(({ id }) => id === environmentId)
 
-    const computer = this.bridge.listComputers().find((each) => each.id === environmentId && each.peer !== undefined)
+    if (!Object.values(this.record.trusted).some(waits) || !(await this.sync())) return
 
-    if (computer === undefined || !this.bridge.isConnected(environmentId)) return
+    const computer = this.bridge.listComputers().find(({ id }) => id === environmentId)
 
-    const waitingPeers = Object.values(this.record.trusted).filter(
-      (peer) =>
-        peer.pendingComputers.some((each) => each.id === environmentId) ||
-        peer.needsUpgradeComputers.some((each) => each.id === environmentId),
-    )
+    if (computer === undefined) return
 
-    if (waitingPeers.length === 0) return
+    for (const { id } of this.serverPhones) {
+      const peer = this.record.trusted[id]
 
-    const ok = await this.sync()
-
-    if (!ok) return
-
-    const serverIds = new Set(this.serverPhones.map((phone) => phone.id))
-
-    for (const peer of waitingPeers) {
-      if (!serverIds.has(peer.phoneId)) continue
-
-      await this.admitPeerToComputers(peer.phoneId, [computer], true)
+      if (peer !== undefined && waits(peer)) await this.admit(id, [computer])
     }
   }
 
-  async removeDevice(phoneId: string): Promise<RemoveMissed | null> {
-    if (this.record.account === null || this.record.account.phoneId === phoneId || this.busy) return null
+  async removeDevice(phoneId: string): Promise<void> {
+    if (this.record.account === null || this.busy) return
 
-    this.busy = true
     this.removeMissed = null
-    this.serviceError = null
-    this.emit()
 
-    try {
+    await this.whileBusy(async () => {
       const peer = this.record.trusted[phoneId]
-      const deviceName = peer?.name ?? "Device"
-      const computers = this.bridge.listComputers()
-      const missed: string[] = []
-      const remainingComputers: Record<string, string> = {}
+      const left = Object.entries(peer?.computers ?? {})
+      const missed: typeof left = []
 
-      if (peer !== undefined) {
-        for (const [environmentId, deviceId] of Object.entries(peer.computers)) {
-          const name = computers.find((each) => each.id === environmentId)?.name ?? environmentId
+      for (const entry of left) {
+        const [environmentId, { deviceId }] = entry
 
-          if (!this.bridge.isConnected(environmentId)) {
-            missed.push(name)
-            remainingComputers[environmentId] = deviceId
-            continue
-          }
+        const removed =
+          this.bridge.isConnected(environmentId) &&
+          (await this.bridge.removeDevice({ environmentId, deviceId }).then(
+            () => true,
+            () => false,
+          ))
 
-          try {
-            await this.bridge.removeDevice({ environmentId, deviceId })
-          } catch {
-            missed.push(name)
-            remainingComputers[environmentId] = deviceId
-          }
-        }
+        if (!removed) missed.push(entry)
       }
+
+      if (peer !== undefined && missed.length > 0)
+        this.removeMissed = { deviceName: peer.name, computers: missed.map(([, { name }]) => name) }
 
       const result = await signedFetch(this.driver, "DELETE", `/phones/${phoneId}`)
 
       if (!result.ok && result.status !== 404) {
-        if (result.status === 401) {
-          this.clearAccount()
+        this.changePeer(phoneId, (latest) => ({ ...latest, computers: Object.fromEntries(missed) }))
+        this.refused(result.status)
 
-          return null
-        }
-
-        this.serviceError = SERVICE_UNREACHABLE
-        this.removeMissed = missed.length > 0 ? { deviceName, computers: missed } : null
-
-        if (peer !== undefined) {
-          this.mutate({
-            trusted: { ...this.record.trusted, [phoneId]: { ...peer, computers: remainingComputers } },
-          })
-        } else {
-          this.emit()
-        }
-
-        return this.removeMissed
+        return
       }
+
+      const trusted = Object.fromEntries(Object.entries(this.record.trusted).filter(([id]) => id !== phoneId))
 
       this.serverPhones = this.serverPhones.filter((phone) => phone.id !== phoneId)
-      this.removeMissed = missed.length > 0 ? { deviceName, computers: missed } : null
-
-      this.mutate({
-        trusted: dropKey(this.record.trusted, phoneId),
-        pairings: this.record.pairings.filter((each) => each.peerPhoneId !== phoneId),
-        incomingPending: dropKey(this.record.incomingPending, phoneId),
-        incomingTooOld: dropKey(this.record.incomingTooOld, phoneId),
-      })
-
-      return this.removeMissed
-    } finally {
-      this.busy = false
-      this.emit()
-    }
+      this.mutate({ trusted, pairings: this.record.pairings.filter((each) => each.peerPhoneId !== phoneId) })
+    })
   }
 
-  async signOut(): Promise<boolean> {
-    const account = this.record.account
+  async signOut(): Promise<void> {
+    const { account } = this.record
 
-    if (account === null || this.busy) return false
+    if (account === null || this.busy) return
 
-    this.busy = true
-    this.serviceError = null
-    this.emit()
-
-    try {
+    await this.whileBusy(async () => {
       const result = await signedFetch(this.driver, "DELETE", `/phones/${account.phoneId}`)
 
-      if (!result.ok && result.status !== 401 && result.status !== 404) {
-        this.serviceError = SERVICE_UNREACHABLE
-        this.emit()
-
-        return false
-      }
-
-      this.clearAccount()
-
-      return true
-    } finally {
-      this.busy = false
-      this.emit()
-    }
+      if (result.ok || result.status === 404) this.clearAccount()
+      else this.refused(result.status)
+    })
   }
 
-  async deleteAccount(): Promise<boolean> {
-    const account = this.record.account
+  async deleteAccount(): Promise<void> {
+    if (this.record.account === null || this.busy) return
 
-    if (account === null || this.busy) return false
+    await this.whileBusy(async () => {
+      const apple = await this.driver.native.signInWithApple(null, false)
 
-    this.busy = true
-    this.serviceError = null
-    this.emit()
-
-    try {
-      const apple = await this.driver.signInWithApple(null, false)
-
-      if (apple === null) return false
+      if (apple === null) return
 
       const result = await signedFetch(
         this.driver,
@@ -863,35 +616,8 @@ export class DevicesStore {
         JSON.stringify({ authorizationCode: apple.authorizationCode }),
       )
 
-      if (!result.ok && result.status !== 401) {
-        this.serviceError = SERVICE_UNREACHABLE
-        this.emit()
-
-        return false
-      }
-
-      this.clearAccount()
-
-      return true
-    } catch {
-      this.serviceError = SERVICE_UNREACHABLE
-      this.emit()
-
-      return false
-    } finally {
-      this.busy = false
-      this.emit()
-    }
-  }
-
-  async turnOffNews(): Promise<boolean> {
-    return this.renew({ news: false })
-  }
-
-  clearRemoveMissed(): void {
-    if (this.removeMissed === null) return
-
-    this.removeMissed = null
-    this.emit()
+      if (result.ok) this.clearAccount()
+      else this.refused(result.status)
+    }).catch(() => this.fail(APPLE_FAILED))
   }
 }

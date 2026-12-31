@@ -3,8 +3,9 @@ import type { Api } from "@vibest/app-api/api"
 import { AppProvider, newQueryClient } from "@vibest/app-api/context"
 import { DEMO_COMPUTERS, makeDemo } from "@vibest/app-api/demo"
 import { Fleet, type LastSeen } from "@vibest/app-api/fleet"
+import type { Computer } from "@vibest/app-api/pairing"
 import { invalidateFor } from "@vibest/app-api/queries"
-import type { ReactNode } from "react"
+import { type ReactNode, useMemo, useState } from "react"
 import { expect, vi } from "vitest"
 
 import { type Computers, ComputersContext } from "../src/computers.ts"
@@ -27,10 +28,9 @@ export interface MountNotifications {
 }
 
 export interface MountYourDevices {
-  readonly offered?: boolean
   readonly driver?: DevicesDriver
   readonly persistence?: DevicesPersistence
-  readonly saveComputer?: (computer: (typeof DEMO_COMPUTERS)[number]) => Promise<void>
+  readonly computers?: readonly Computer[]
 }
 
 export const mount = (
@@ -52,8 +52,11 @@ export const mount = (
     notify: { done: () => undefined, failed: (title: string) => failures.push(title) },
   }
 
+  const saved = new Map((yourDevices?.computers ?? DEMO_COMPUTERS).map((each) => [each.id, each]))
+  const addComputer = async (computer: Computer) => void saved.set(computer.id, computer)
+
   const computers: Computers = {
-    list: DEMO_COMPUTERS,
+    list: yourDevices?.computers ?? DEMO_COMPUTERS,
     demo: true,
     refresh: nothing,
     wake: () => undefined,
@@ -75,25 +78,32 @@ export const mount = (
   pushed.length = 0
   fleet.start()
 
+  const Phone = ({ children }: { children: ReactNode }) => {
+    const [list, setList] = useState(() => (saved.size === 0 ? computers.list : [...saved.values()]))
+    const shared = useMemo(() => ({ ...computers, list, refresh: async () => setList([...saved.values()]) }), [list])
+
+    return <ComputersContext value={shared}>{children}</ComputersContext>
+  }
+
   const show = (screen: ReactNode) =>
     render(
       <ThemeProvider>
-        <ComputersContext value={computers}>
+        <Phone>
           <AppProvider queryClient={queryClient} services={services}>
             <HomeProvider>
               <NotificationsProvider driver={notifications?.driver} offered={notifications?.offered}>
                 <YourDevicesProvider
+                  addComputer={addComputer}
                   driver={yourDevices?.driver}
-                  offered={yourDevices?.offered}
+                  offered={yourDevices === undefined ? undefined : true}
                   persistence={yourDevices?.persistence}
-                  saveComputer={yourDevices?.saveComputer}
                 >
                   {screen}
                 </YourDevicesProvider>
               </NotificationsProvider>
             </HomeProvider>
           </AppProvider>
-        </ComputersContext>
+        </Phone>
       </ThemeProvider>,
     )
 
@@ -101,7 +111,18 @@ export const mount = (
     for (const { live } of fleet.members) live.attempt.abort()
   }
 
-  return { show, pushed, failures, fleet, api: fleet.api, queryClient, push: demo.push, drop, done: () => fleet.stop() }
+  return {
+    show,
+    saved,
+    pushed,
+    failures,
+    fleet,
+    api: fleet.api,
+    queryClient,
+    push: demo.push,
+    drop,
+    done: () => fleet.stop(),
+  }
 }
 
 const mounted: Array<ReturnType<typeof mount>> = []

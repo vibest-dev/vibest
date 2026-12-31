@@ -3,6 +3,8 @@ import {
   type AccountRecord,
   type ActivePairing,
   type BaseLetterPayload,
+  type PairCommitLetter,
+  type PairRevealLetter,
   type ServerPhone,
   type TrustedPeer,
   RING_PAYLOAD,
@@ -21,13 +23,13 @@ export const signedFetch = async (
   try {
     const payload = body ?? ""
     const timestamp = Math.floor(driver.now() / 1000)
-    const authorization = await driver.signRequest(method, path, timestamp, payload)
+    const authorization = await driver.native.signRequest(await driver.readLinkKey(), method, path, timestamp, payload)
 
     const headers = new Headers({ authorization })
 
     if (body !== undefined) headers.set("content-type", "application/json")
 
-    const response = await driver.fetch(`${driver.serviceUrl}${path}`, {
+    const response = await fetch(`${driver.serviceUrl}${path}`, {
       method,
       headers,
       ...(body !== undefined && { body }),
@@ -73,9 +75,9 @@ export const buildInitialPairings = async (
   const outgoing: OutgoingLetter[] = []
 
   for (const target of targets) {
-    const pairId = await driver.randomHex(16)
-    const ownNonce = await driver.randomHex(32)
-    const ownCommit = await driver.pairCommit(account.linkKey, account.sealKey, ownNonce)
+    const pairId = await driver.native.randomHex(16)
+    const ownNonce = await driver.native.randomHex(32)
+    const ownCommit = await driver.native.pairCommit(account.linkKey, account.sealKey, ownNonce)
 
     added.push({
       pairId,
@@ -83,21 +85,138 @@ export const buildInitialPairings = async (
       peerPhoneId: target.id,
       peerSealKeyFromServer: target.sealKey,
       ownNonce,
-      ownCommit,
       stage: "committed",
     })
 
-    const sealed = await driver.sealBaseLetter(
+    const sealed = await driver.native.sealBaseLetter(
       JSON.stringify({ type: "pair.commit", pairId, from: account.phoneId, commit: ownCommit }),
       target.sealKey,
     )
 
-    const ring = target.canRing ? await driver.sealRing(RING_PAYLOAD, target.sealKey) : undefined
+    const ring = target.canRing ? await driver.native.sealRing(RING_PAYLOAD, target.sealKey) : undefined
 
     outgoing.push({ recipientId: target.id, sealed, ...(ring !== undefined && { ring }) })
   }
 
   return { pairings: [...existingPairings, ...added], outgoing }
+}
+
+const sealReveal = (
+  driver: DevicesDriver,
+  account: AccountRecord,
+  { pairId, ownNonce }: ActivePairing,
+  recipientSealKey: string,
+): Promise<string> =>
+  driver.native.sealBaseLetter(
+    JSON.stringify({
+      type: "pair.reveal",
+      pairId,
+      from: account.phoneId,
+      name: driver.deviceName(),
+      linkKey: account.linkKey,
+      sealKey: account.sealKey,
+      nonce: ownNonce,
+    }),
+    recipientSealKey,
+  )
+
+const receiveCommit = async (
+  driver: DevicesDriver,
+  account: AccountRecord,
+  serverPhones: readonly ServerPhone[],
+  pairings: readonly ActivePairing[],
+  { pairId, from, commit }: PairCommitLetter,
+): Promise<PairingStepResult | null> => {
+  const known = pairings.find((each) => each.pairId === pairId)
+
+  if (known !== undefined) {
+    if (known.role !== "new" || known.stage !== "committed" || known.peerPhoneId !== from) return null
+
+    return {
+      pairings: pairings.map((each) => (each === known ? { ...known, peerCommit: commit, stage: "revealed" } : each)),
+      outgoing: [{ recipientId: from, sealed: await sealReveal(driver, account, known, known.peerSealKeyFromServer) }],
+    }
+  }
+
+  const sender = serverPhones.find((phone) => phone.id === from)
+
+  if (sender === undefined) return null
+
+  const ownNonce = await driver.native.randomHex(32)
+  const ownCommit = await driver.native.pairCommit(account.linkKey, account.sealKey, ownNonce)
+
+  const sealed = await driver.native.sealBaseLetter(
+    JSON.stringify({ type: "pair.commit", pairId, from: account.phoneId, commit: ownCommit }),
+    sender.sealKey,
+  )
+
+  const askedBefore = (each: ActivePairing) => each.role === "existing" && each.peerPhoneId === from
+
+  return {
+    pairings: [
+      ...pairings.filter((each) => !askedBefore(each)),
+      {
+        pairId,
+        role: "existing",
+        peerPhoneId: from,
+        peerSealKeyFromServer: sender.sealKey,
+        ownNonce,
+        peerCommit: commit,
+        stage: "committed",
+      },
+    ],
+    outgoing: [{ recipientId: from, sealed }],
+  }
+}
+
+const isRevealed = async (
+  driver: DevicesDriver,
+  pairing: ActivePairing,
+  reveal: PairRevealLetter,
+): Promise<boolean> => {
+  try {
+    return (
+      (await driver.native.phoneId(reveal.linkKey)) === reveal.from &&
+      (await driver.native.pairCommit(reveal.linkKey, reveal.sealKey, reveal.nonce)) === pairing.peerCommit
+    )
+  } catch {
+    return false
+  }
+}
+
+const receiveReveal = async (
+  driver: DevicesDriver,
+  account: AccountRecord,
+  pairings: readonly ActivePairing[],
+  reveal: PairRevealLetter,
+): Promise<PairingStepResult | null> => {
+  const pairing = pairings.find((each) => each.pairId === reveal.pairId)
+  const answers = pairing?.role === "existing"
+
+  if (pairing?.peerPhoneId !== reveal.from || pairing.stage !== (answers ? "committed" : "revealed")) return null
+
+  if (!(await isRevealed(driver, pairing, reveal)))
+    return { pairings: pairings.filter((each) => each !== pairing), outgoing: [], abortedPairId: pairing.pairId }
+
+  const own = [account.linkKey, account.sealKey, pairing.ownNonce] as const
+  const theirs = [reveal.linkKey, reveal.sealKey, reveal.nonce] as const
+  const code = await (answers ? driver.native.pairCode(...theirs, ...own) : driver.native.pairCode(...own, ...theirs))
+
+  const confirm: ActivePairing = {
+    ...pairing,
+    peerLinkKey: reveal.linkKey,
+    peerSealKey: reveal.sealKey,
+    peerName: reveal.name.slice(0, 80),
+    code,
+    stage: "confirm",
+  }
+
+  return {
+    pairings: pairings.map((each) => (each === pairing ? confirm : each)),
+    outgoing: answers
+      ? [{ recipientId: reveal.from, sealed: await sealReveal(driver, account, pairing, reveal.sealKey) }]
+      : [],
+  }
 }
 
 export const advancePairingLetter = async (
@@ -109,151 +228,7 @@ export const advancePairingLetter = async (
 ): Promise<PairingStepResult | null> => {
   if (payload.from === account.phoneId) return null
 
-  if (payload.type === "pair.commit") {
-    const existing = pairings.find((each) => each.pairId === payload.pairId)
-
-    if (existing !== undefined) {
-      if (existing.role !== "new" || existing.stage !== "committed" || existing.peerPhoneId !== payload.from)
-        return null
-
-      const updated: ActivePairing = { ...existing, peerCommit: payload.commit, stage: "revealed" }
-
-      const sealed = await driver.sealBaseLetter(
-        JSON.stringify({
-          type: "pair.reveal",
-          pairId: payload.pairId,
-          from: account.phoneId,
-          name: driver.deviceName(),
-          linkKey: account.linkKey,
-          sealKey: account.sealKey,
-          nonce: existing.ownNonce,
-        }),
-        existing.peerSealKeyFromServer,
-      )
-
-      return {
-        pairings: pairings.map((each) => (each.pairId === payload.pairId ? updated : each)),
-        outgoing: [{ recipientId: existing.peerPhoneId, sealed }],
-      }
-    }
-
-    const sender = serverPhones.find((phone) => phone.id === payload.from)
-
-    if (sender === undefined) return null
-
-    const ownNonce = await driver.randomHex(32)
-    const ownCommit = await driver.pairCommit(account.linkKey, account.sealKey, ownNonce)
-
-    const incoming: ActivePairing = {
-      pairId: payload.pairId,
-      role: "existing",
-      peerPhoneId: payload.from,
-      peerSealKeyFromServer: sender.sealKey,
-      ownNonce,
-      ownCommit,
-      peerCommit: payload.commit,
-      stage: "committed",
-    }
-
-    const sealed = await driver.sealBaseLetter(
-      JSON.stringify({ type: "pair.commit", pairId: payload.pairId, from: account.phoneId, commit: ownCommit }),
-      sender.sealKey,
-    )
-
-    return {
-      pairings: [...pairings, incoming],
-      outgoing: [{ recipientId: sender.id, sealed }],
-    }
-  }
-
-  const pairing = pairings.find((each) => each.pairId === payload.pairId)
-
-  if (pairing === undefined || pairing.peerPhoneId !== payload.from || pairing.peerCommit === undefined) return null
-
-  let verifiedPhoneId: string
-  let verifiedCommit: string
-
-  try {
-    verifiedPhoneId = await driver.phoneId(payload.linkKey)
-    verifiedCommit = await driver.pairCommit(payload.linkKey, payload.sealKey, payload.nonce)
-  } catch {
-    return {
-      pairings: pairings.filter((each) => each.pairId !== payload.pairId),
-      outgoing: [],
-      abortedPairId: payload.pairId,
-    }
-  }
-
-  if (verifiedPhoneId !== payload.from || verifiedCommit !== pairing.peerCommit) {
-    return {
-      pairings: pairings.filter((each) => each.pairId !== payload.pairId),
-      outgoing: [],
-      abortedPairId: payload.pairId,
-    }
-  }
-
-  if (pairing.role === "existing" && pairing.stage === "committed") {
-    const code = await driver.pairCode(
-      payload.linkKey,
-      payload.sealKey,
-      payload.nonce,
-      account.linkKey,
-      account.sealKey,
-      pairing.ownNonce,
-    )
-
-    const updated: ActivePairing = {
-      ...pairing,
-      peerLinkKey: payload.linkKey,
-      peerSealKey: payload.sealKey,
-      peerName: payload.name.slice(0, 80),
-      code,
-      stage: "confirm",
-    }
-
-    const sealed = await driver.sealBaseLetter(
-      JSON.stringify({
-        type: "pair.reveal",
-        pairId: payload.pairId,
-        from: account.phoneId,
-        name: driver.deviceName(),
-        linkKey: account.linkKey,
-        sealKey: account.sealKey,
-        nonce: pairing.ownNonce,
-      }),
-      payload.sealKey,
-    )
-
-    return {
-      pairings: pairings.map((each) => (each.pairId === payload.pairId ? updated : each)),
-      outgoing: [{ recipientId: pairing.peerPhoneId, sealed }],
-    }
-  }
-
-  if (pairing.role === "new" && pairing.stage === "revealed") {
-    const code = await driver.pairCode(
-      account.linkKey,
-      account.sealKey,
-      pairing.ownNonce,
-      payload.linkKey,
-      payload.sealKey,
-      payload.nonce,
-    )
-
-    const updated: ActivePairing = {
-      ...pairing,
-      peerLinkKey: payload.linkKey,
-      peerSealKey: payload.sealKey,
-      peerName: payload.name.slice(0, 80),
-      code,
-      stage: "confirm",
-    }
-
-    return {
-      pairings: pairings.map((each) => (each.pairId === payload.pairId ? updated : each)),
-      outgoing: [],
-    }
-  }
-
-  return null
+  return payload.type === "pair.commit"
+    ? receiveCommit(driver, account, serverPhones, pairings, payload)
+    : receiveReveal(driver, account, pairings, payload)
 }
