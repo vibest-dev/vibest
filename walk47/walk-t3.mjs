@@ -1,4 +1,4 @@
-// Round 47 · t3code 0.1.18 side-by-side walk (no account): Lines 14, 17, 21.
+// Round 47 Pass 2 · t3code 0.1.18 side-by-side walk (no account): Lines 14, 17, 21.
 import { chromium } from "playwright-core";
 import childProcess from "node:child_process";
 import fs from "node:fs";
@@ -15,13 +15,11 @@ fs.mkdirSync(OUT, { recursive: true });
 fs.mkdirSync(PROFILE, { recursive: true });
 
 const timings = {};
-const notes = [];
 const tStart = performance.now();
 const now = () => Math.round(performance.now() - tStart);
 const note = (...a) => {
   const line = `${now()} ${a.join(" ")}`;
   console.log(line);
-  notes.push(line);
   fs.appendFileSync(path.join(OUT, "steps.txt"), line + "\n");
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -58,10 +56,7 @@ async function probeHealth(port, timeoutMs = 10000) {
   while (Date.now() < deadline) {
     try {
       const r = await fetch(`http://127.0.0.1:${port}/health`);
-      if (r.ok) {
-        const txt = await r.text();
-        return { up: true, status: r.status, body: txt.trim() };
-      }
+      if (r.ok) return { up: true, status: r.status, body: (await r.text()).trim() };
     } catch {}
     await sleep(300);
   }
@@ -69,11 +64,7 @@ async function probeHealth(port, timeoutMs = 10000) {
 }
 
 function getPairUrl(tag) {
-  const pairOut = childProcess.spawnSync("t3", ["pair"], {
-    cwd: SHOP,
-    encoding: "utf8",
-    timeout: 12000,
-  });
+  const pairOut = childProcess.spawnSync("t3", ["pair"], { cwd: SHOP, encoding: "utf8", timeout: 12000 });
   const combined = [
     pairOut.stdout || "",
     pairOut.stderr || "",
@@ -108,7 +99,7 @@ async function clickBtn(page, re, waitMs = 600) {
   const b = page.getByRole("button", { name: re }).first();
   if (!(await b.isVisible().catch(() => false))) return { ok: false, ms: 0 };
   const t0 = performance.now();
-  await b.click({ timeout: 4000 });
+  await b.click({ timeout: 5000 });
   if (waitMs > 0) await sleep(waitMs);
   const ms = Math.round(performance.now() - t0);
   note("click", String(re), `${ms}ms`);
@@ -116,14 +107,16 @@ async function clickBtn(page, re, waitMs = 600) {
 }
 
 async function listVisibleButtons(page, label) {
-  const btns = await page.locator("button:visible, [role=menuitem]:visible, [role=tab]:visible, [role=combobox]:visible").evaluateAll((els) =>
-    els.map((el) => ({
-      role: el.getAttribute("role") || el.tagName.toLowerCase(),
-      text: (el.innerText || "").replace(/\s+/g, " ").trim().slice(0, 80),
-      aria: (el.getAttribute("aria-label") || el.getAttribute("title") || "").slice(0, 80),
-      box: el.getBoundingClientRect().toJSON(),
-    })),
-  );
+  const btns = await page
+    .locator("button:visible, [role=menuitem]:visible, [role=option]:visible, [role=tab]:visible, [role=combobox]:visible")
+    .evaluateAll((els) =>
+      els.map((el) => ({
+        role: el.getAttribute("role") || el.tagName.toLowerCase(),
+        text: (el.innerText || "").replace(/\s+/g, " ").trim().slice(0, 90),
+        aria: (el.getAttribute("aria-label") || el.getAttribute("title") || "").slice(0, 90),
+        box: el.getBoundingClientRect().toJSON(),
+      })),
+    );
   fs.writeFileSync(path.join(OUT, `controls-${label}.json`), JSON.stringify(btns, null, 2));
   note("controls", label, `count=${btns.length}`);
   return btns;
@@ -135,7 +128,6 @@ try {
   note("server-ready", ready);
   await sleep(2000);
   const pairUrl = getPairUrl("run1");
-  note("pair-url", pairUrl ? "present" : "missing");
   if (!pairUrl) throw new Error("No local pairing URL from t3");
 
   const tLaunch = performance.now();
@@ -149,384 +141,358 @@ try {
   await page.goto(pairUrl, { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: /Start without an agent/i }).waitFor({ state: "visible", timeout: 15000 });
   timings.t3_welcome_ms = Math.round(performance.now() - tLaunch);
-  await shot(page, "01-welcome");
-
   await clickBtn(page, /^Start without an agent$/i, 1000);
   await clickBtn(page, /skip|continue without|maybe later|not now|^continue$/i, 600);
   timings.t3_workspace_ms = Math.round(performance.now() - tLaunch);
-  await shot(page, "02-workspace");
-
-  // Open a new thread in shop
   await page.keyboard.press("Control+Shift+n");
   await sleep(1000);
   await shot(page, "03-new-thread");
-  await listVisibleButtons(page, "03-new-thread");
 
   // =========================================================================
-  // LINE 14: See what changed (uncommitted, branch, commits, expand all)
+  // LINE 14: Diff scope menu (Changes vs origin/main, Uncommitted, Commits, Tree, Split)
   // =========================================================================
-  note("section", "LINE 14: diff panel, expand all, branch vs uncommitted vs commits");
-
-  const tDiffOpen = performance.now();
+  note("section", "LINE 14: DiffPanel scope menu, uncommitted, commits, split, tree");
+  const tDiff = performance.now();
   await page.keyboard.press("Control+d");
-  await sleep(1200);
-  timings.diff_open_ms = Math.round(performance.now() - tDiffOpen);
+  await sleep(1100);
+  timings.diff_open_ms = Math.round(performance.now() - tDiff);
   await shot(page, "04-diff-open");
-  const diffCtrls = await listVisibleButtons(page, "04-diff-open");
 
-  // Click Expand all files if present
   const tExp = performance.now();
-  let expRes = await clickBtn(page, /expand all/i, 900);
-  if (!expRes.ok) {
-    // Try icon button with title/aria-label matching expand
-    const expLoc = page.locator("button[title*='Expand' i], button[aria-label*='Expand' i]").first();
-    if (await expLoc.isVisible().catch(() => false)) {
-      await expLoc.click();
-      await sleep(900);
-      expRes = { ok: true, ms: Math.round(performance.now() - tExp) };
-      note("click-expand-icon", `${expRes.ms}ms`);
-    }
-  }
-  timings.diff_expand_all_ms = expRes.ok ? expRes.ms : -1;
+  await page.locator("button[aria-label='Expand all files']").click({ timeout: 5000 });
+  await sleep(800);
+  timings.diff_expand_all_ms = Math.round(performance.now() - tExp);
   await shot(page, "05-diff-expanded");
 
-  // Scroll diff panel down to verify scanning multiple files in one pass
-  await page.mouse.move(960, 420);
-  await page.mouse.wheel(0, 700);
-  await sleep(500);
-  await shot(page, "05b-diff-scrolled");
-  await page.mouse.wheel(0, -700);
-  await sleep(300);
-
-  // Open diff scope selector (Uncommitted / Branch / Commits)
-  const scopeBtn = page
-    .locator("button:visible, [role=combobox]:visible")
-    .filter({ hasText: /uncommitted|working|branch|all changes|changes|commit|main|spring-catalog/i })
-    .filter({ hasNotText: /^commit$/i })
-    .first();
+  // Open Diff scope menu ("Diff scope: Changes")
+  const scopeBtn = page.locator("button[aria-label^='Diff scope:']").first();
   if (await scopeBtn.isVisible().catch(() => false)) {
-    const scopeLabel = (await scopeBtn.innerText()).replace(/\s+/g, " ").trim();
-    note("diff-scope-button", scopeLabel);
     await scopeBtn.click();
-    await sleep(700);
+    await sleep(600);
     await shot(page, "06-diff-scope-menu");
     await listVisibleButtons(page, "06-diff-scope-menu");
 
-    // Pick Branch / All branch changes option if present
-    const branchOpt = page
-      .locator("[role=menuitem]:visible, [role=option]:visible, button:visible")
-      .filter({ hasText: /branch|all changes|vs main|spring-catalog/i })
-      .first();
-    if (await branchOpt.isVisible().catch(() => false)) {
-      const optTxt = (await branchOpt.innerText()).replace(/\s+/g, " ").trim();
-      const tBr = performance.now();
-      await branchOpt.click();
-      await sleep(1000);
-      timings.diff_branch_ms = Math.round(performance.now() - tBr);
-      note("diff-scope-picked-branch", optTxt, `${timings.diff_branch_ms}ms`);
-      await shot(page, "06b-diff-branch");
-      await clickBtn(page, /expand all/i, 800);
-      await shot(page, "06c-diff-branch-expanded");
+    // Pick Uncommitted changes
+    const uncomOpt = page.locator("[role=menuitem]:visible, [role=option]:visible, [role=menuitemradio]:visible").filter({ hasText: /uncommitted/i }).first();
+    if (await uncomOpt.isVisible().catch(() => false)) {
+      const tU = performance.now();
+      await uncomOpt.click();
+      await sleep(900);
+      timings.diff_uncommitted_ms = Math.round(performance.now() - tU);
+      await shot(page, "06b-diff-uncommitted");
     } else {
       await page.keyboard.press("Escape");
       await sleep(300);
     }
 
-    // Re-open scope selector to try selecting an individual commit if listed
-    if (await scopeBtn.isVisible().catch(() => false)) {
-      await scopeBtn.click();
-      await sleep(600);
-      const commitOpt = page
-        .locator("[role=menuitem]:visible, [role=option]:visible, button:visible")
-        .filter({ hasText: /Add spring seed list|Update delivery zones/i })
-        .first();
-      if (await commitOpt.isVisible().catch(() => false)) {
-        const cTxt = (await commitOpt.innerText()).replace(/\s+/g, " ").trim();
-        const tCm = performance.now();
-        await commitOpt.click();
-        await sleep(900);
-        timings.diff_commit_ms = Math.round(performance.now() - tCm);
-        note("diff-scope-picked-commit", cTxt, `${timings.diff_commit_ms}ms`);
-        await shot(page, "06d-diff-commit");
-      } else {
-        await page.keyboard.press("Escape");
-        await sleep(300);
-      }
+    // Reopen Diff scope menu and pick an individual commit (e.g. Add spring seed list)
+    await page.locator("button[aria-label^='Diff scope:']").first().click();
+    await sleep(600);
+    const commitOpt = page.locator("[role=menuitem]:visible, [role=option]:visible, [role=menuitemradio]:visible").filter({ hasText: /Add spring seed list|Update delivery zones|Commits/i }).first();
+    if (await commitOpt.isVisible().catch(() => false)) {
+      const label = (await commitOpt.innerText()).replace(/\s+/g, " ").trim();
+      const tC = performance.now();
+      await commitOpt.click();
+      await sleep(900);
+      timings.diff_commit_ms = Math.round(performance.now() - tC);
+      note("diff-commit-picked", label, `${timings.diff_commit_ms}ms`);
+      await shot(page, "06c-diff-commit");
+    } else {
+      await page.keyboard.press("Escape");
+      await sleep(300);
     }
-  } else {
-    note("diff-scope-button-not-found", JSON.stringify(diffCtrls.filter((c) => c.box.x > 600).map((c) => c.text || c.aria)));
+
+    // Switch back to Changes (whole branch vs origin/main) and check Show file tree + Split view
+    await page.locator("button[aria-label^='Diff scope:']").first().click();
+    await sleep(500);
+    const changesOpt = page.locator("[role=menuitem]:visible, [role=option]:visible, [role=menuitemradio]:visible").filter({ hasText: /^Changes|Branch/i }).first();
+    if (await changesOpt.isVisible().catch(() => false)) {
+      await changesOpt.click();
+      await sleep(700);
+    } else {
+      await page.keyboard.press("Escape");
+    }
   }
 
-  // Close diff panel
+  // Toggle Show file tree and Split diff view
+  const treeBtn = page.locator("button[aria-label='Show file tree']").first();
+  if (await treeBtn.isVisible().catch(() => false)) {
+    await treeBtn.click();
+    await sleep(500);
+    await shot(page, "06d-diff-file-tree");
+    await treeBtn.click();
+    await sleep(300);
+  }
+  const splitBtn = page.locator("button[aria-label='Split diff view']").first();
+  if (await splitBtn.isVisible().catch(() => false)) {
+    await splitBtn.click();
+    await sleep(500);
+    await shot(page, "06e-diff-split");
+  }
+
+  // Close Diff panel so Thread details panel is unobstructed
   await page.keyboard.press("Control+d");
   await sleep(600);
 
   // =========================================================================
-  // LINE 17: Run the project (saved project scripts, terminal drawer, servers)
+  // LINE 17: Add project scripts, run Check catalog, start Preview server & Stop
   // =========================================================================
-  note("section", "LINE 17: Add project scripts, run check & preview server, Stop server");
+  note("section", "LINE 17: Project scripts, terminal drawer, running servers + Stop");
 
-  async function openAddScriptForm(tag) {
-    // Try direct button "Add project script" / "Add script" / "Run" / "Actions"
-    const direct = page
-      .locator("button:visible")
-      .filter({ hasText: /add.*script|add action|run|actions|scripts/i })
-      .first();
-    const ariaAdd = page
-      .locator("button[aria-label*='script' i]:visible, button[title*='script' i]:visible, button[aria-label*='Run' i]:visible, button[title*='Run' i]:visible")
-      .first();
-    let opened = false;
-    if (await ariaAdd.isVisible().catch(() => false)) {
-      await ariaAdd.click();
-      await sleep(700);
-      opened = true;
-    } else if (await direct.isVisible().catch(() => false)) {
-      await direct.click();
-      await sleep(700);
-      opened = true;
-    }
-    if (opened) {
-      // Check if a menu opened with "Add project script" / "Add action"
-      const menuAdd = page
-        .locator("[role=menuitem]:visible, button:visible")
-        .filter({ hasText: /add.*script|add.*action|new script|new action/i })
-        .first();
-      if (await menuAdd.isVisible().catch(() => false)) {
-        await menuAdd.click();
-        await sleep(700);
-      }
-    }
-    await shot(page, tag);
-    return await page.locator("input:visible, textarea:visible").count();
+  // Ensure Thread details panel is open so "Add project script" is visible
+  const addScriptBtn = page.locator("button[aria-label='Add project script']").first();
+  if (!(await addScriptBtn.isVisible().catch(() => false))) {
+    await page.locator("button[aria-label='Toggle thread details panel']").first().click();
+    await sleep(600);
   }
-
-  const formInputs1 = await openAddScriptForm("07-add-script-dialog");
+  await addScriptBtn.click({ timeout: 5000 });
+  await sleep(700);
+  await shot(page, "07-add-script-dialog");
   await listVisibleButtons(page, "07-add-script-dialog");
-  note("script-form-inputs", formInputs1);
 
-  async function fillAndSaveScript(nameVal, cmdVal, shotTag) {
+  async function fillScriptDialog(nameVal, cmdVal, tag) {
     const dialog = page.locator("[role=dialog]:visible").first();
-    const scope = (await dialog.isVisible().catch(() => false)) ? dialog : page;
-    const nameInput = scope
-      .locator("input[placeholder*='name' i]:visible, input[placeholder*='label' i]:visible, input[id*='name' i]:visible, input[type='text']:visible, input:not([type]):visible")
-      .first();
-    const cmdInput = scope
-      .locator("textarea:visible, input[placeholder*='command' i]:visible, input[placeholder*='npm' i]:visible, input[placeholder*='script' i]:visible")
-      .first();
-    if (await nameInput.isVisible().catch(() => false)) {
-      await nameInput.fill(nameVal);
-      await sleep(200);
+    const inputs = dialog.locator("input:visible, textarea:visible");
+    const count = await inputs.count();
+    note("dialog-inputs", tag, count);
+    // Log placeholders/labels
+    const info = await inputs.evaluateAll((els) =>
+      els.map((el) => ({
+        tag: el.tagName.toLowerCase(),
+        type: el.getAttribute("type") || "",
+        ph: el.getAttribute("placeholder") || "",
+        id: el.id || "",
+        val: el.value || "",
+      })),
+    );
+    note("dialog-fields", tag, JSON.stringify(info));
+    if (count >= 1) await inputs.nth(0).fill(nameVal);
+    // Find textarea for command, or second text input
+    const cmdLoc = dialog.locator("textarea:visible").first();
+    if (await cmdLoc.isVisible().catch(() => false)) {
+      await cmdLoc.fill(cmdVal);
+    } else if (count >= 2) {
+      await inputs.nth(1).fill(cmdVal);
     }
-    if (await cmdInput.isVisible().catch(() => false)) {
-      await cmdInput.fill(cmdVal);
-      await sleep(200);
-    }
-    await shot(page, `${shotTag}-filled`);
-    const saveRes = await clickBtn(page, /save action|save script|save|create/i, 900);
-    note("save-script", nameVal, saveRes.ok ? `${saveRes.ms}ms` : "not-found");
-    await shot(page, `${shotTag}-saved`);
-    return saveRes.ok;
-  }
-
-  if (formInputs1 > 0) {
-    await fillAndSaveScript("Check catalog", "sh check.sh", "08-script-check");
-
-    // Click "Check catalog" to run it in the terminal drawer
-    const tRun1 = performance.now();
-    const runCheck = await clickBtn(page, /Check catalog/i, 2200);
-    timings.run_check_script_ms = runCheck.ok ? Math.round(performance.now() - tRun1) : -1;
-    await shot(page, "09-script-check-ran");
-
-    // Add second project script: Preview server
-    const formInputs2 = await openAddScriptForm("10-add-server-dialog");
-    if (formInputs2 > 0) {
-      await fillAndSaveScript("Preview server", "node server.mjs", "10-script-server");
-
-      // Run "Preview server"
-      const tRunSrv = performance.now();
-      let ranSrv = await clickBtn(page, /Preview server/i, 1200);
-      if (!ranSrv.ok) {
-        // Maybe scripts are in a dropdown next to the default script
-        const chev = page.locator("button[aria-label*='script' i]:visible, button[title*='script' i]:visible, button[aria-haspopup='menu']:visible").filter({ hasText: /Check catalog|Run|Actions/i }).first();
-        if (await chev.isVisible().catch(() => false)) {
-          await chev.click();
-          await sleep(500);
-          await shot(page, "10b-script-dropdown");
-          const item = page.locator("[role=menuitem]:visible, button:visible").filter({ hasText: /Preview server/i }).first();
-          if (await item.isVisible().catch(() => false)) {
-            await item.click();
-            await sleep(1200);
-            ranSrv = { ok: true, ms: Math.round(performance.now() - tRunSrv) };
-          }
-        }
-      }
-      const healthUp = await probeHealth(4173, 8000);
-      timings.preview_server_ready_ms = healthUp.up ? Math.round(performance.now() - tRunSrv) : -1;
-      note("preview-server-health-up", JSON.stringify(healthUp));
-      await shot(page, "11-server-running");
-      await listVisibleButtons(page, "11-server-running");
-
-      // Look for Running servers panel / button and click Stop
-      const srvBtn = page
-        .locator("button:visible")
-        .filter({ hasText: /server|4173|running|port/i })
-        .first();
-      const srvAria = page
-        .locator("button[aria-label*='server' i]:visible, button[title*='server' i]:visible")
-        .first();
-      if (await srvAria.isVisible().catch(() => false)) {
-        await srvAria.click();
-        await sleep(700);
-        await shot(page, "12-servers-panel");
-      } else if (await srvBtn.isVisible().catch(() => false)) {
-        await srvBtn.click();
-        await sleep(700);
-        await shot(page, "12-servers-panel");
-      }
-
-      const stopRes = await clickBtn(page, /^stop$/i, 1200);
-      if (!stopRes.ok) {
-        const stopIcon = page.locator("button[aria-label*='stop' i]:visible, button[title*='stop' i]:visible").first();
-        if (await stopIcon.isVisible().catch(() => false)) {
-          await stopIcon.click();
-          await sleep(1200);
-          note("click-stop-server-icon", "ok");
-        }
-      }
-      const healthAfterStop = await probeHealth(4173, 2500);
-      note("preview-server-health-after-stop", JSON.stringify(healthAfterStop));
-      await shot(page, "12b-server-stopped");
-    }
-  } else {
-    // Fallback: toggle terminal drawer with Ctrl+J and inspect
-    await page.keyboard.press("Control+j");
+    await sleep(300);
+    await shot(page, `${tag}-filled`);
+    const saveBtn = dialog.getByRole("button", { name: /save action|save script|save|create/i }).first();
+    const tS = performance.now();
+    await saveBtn.click({ timeout: 5000 });
     await sleep(900);
-    await shot(page, "08-terminal-fallback");
-    await listVisibleButtons(page, "08-terminal-fallback");
+    const ms = Math.round(performance.now() - tS);
+    note("saved-script", nameVal, `${ms}ms`);
+    await shot(page, `${tag}-saved`);
+    return ms;
   }
 
-  // =========================================================================
-  // LINE 21: Put it away, and bring it back (Settle/Archive, Restore, Settings)
-  // =========================================================================
-  note("section", "LINE 21: Settle/Archive thread, view settled, restore, settings");
+  timings.save_check_script_ms = await fillScriptDialog("Check catalog", "sh check.sh", "08-script-check");
+  await listVisibleButtons(page, "08-after-first-script");
 
-  // Type a draft in Thread 1 so we can see its title/draft survival
-  const composer = page.locator("[contenteditable='true']:visible, textarea:visible").last();
-  if (await composer.isVisible().catch(() => false)) {
-    await composer.click();
-    await page.keyboard.type("Double check Sungold tomato packet price before printing", { delay: 15 });
-    await sleep(500);
-  }
-  await shot(page, "14-thread1-draft");
+  // Run "Check catalog"
+  const tRunCheck = performance.now();
+  await clickBtn(page, /Check catalog/i, 2500);
+  timings.run_check_script_ms = Math.round(performance.now() - tRunCheck);
+  await shot(page, "09-script-check-ran");
+  await listVisibleButtons(page, "09-script-check-ran");
 
-  // Create Thread 2
-  await page.keyboard.press("Control+Shift+n");
-  await sleep(900);
-  const composer2 = page.locator("[contenteditable='true']:visible, textarea:visible").last();
-  if (await composer2.isVisible().catch(() => false)) {
-    await composer2.click();
-    await page.keyboard.type("Check Zone B Saturday pickup time", { delay: 15 });
-    await sleep(500);
-  }
-  await shot(page, "14b-two-threads");
-  await listVisibleButtons(page, "14b-two-threads");
-
-  // Inspect sidebar thread rows & hover/right-click Thread 1 to Settle/Archive
-  const sidebarThreads = await page.locator("aside a:visible, aside button:visible, nav a:visible, nav button:visible").evaluateAll((els) =>
-    els.map((el) => ({
-      tag: el.tagName.toLowerCase(),
-      text: (el.innerText || "").replace(/\s+/g, " ").trim().slice(0, 80),
-      aria: (el.getAttribute("aria-label") || el.getAttribute("title") || "").slice(0, 80),
-      box: el.getBoundingClientRect().toJSON(),
-    })),
-  );
-  fs.writeFileSync(path.join(OUT, "sidebar-rows.json"), JSON.stringify(sidebarThreads, null, 2));
-
-  // Find a thread row in sidebar (x < 300, y > 100 and < 680)
-  const threadRow = page
-    .locator("aside [data-thread-id], aside a, aside [role='button'], nav a, nav [role='button']")
-    .filter({ hasText: /New thread|Double check|Sungold|spring-catalog|shop/i })
+  // Add second script: "Preview server" -> "node server.mjs"
+  // Look for script menu dropdown / "+" / "Add action" beside Check catalog
+  const scriptMenuBtn = page
+    .locator("button[aria-label*='script' i]:visible, button[title*='script' i]:visible, button[aria-label*='action' i]:visible")
+    .filter({ hasNotText: /Check catalog/i })
     .first();
-  if (await threadRow.isVisible().catch(() => false)) {
-    const box = await threadRow.boundingBox();
-    if (box) {
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      await sleep(500);
-      await shot(page, "15-thread-hover");
-      // Try right-click menu as well
-      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: "right" });
+  let openedSecond = false;
+  if (await scriptMenuBtn.isVisible().catch(() => false)) {
+    await scriptMenuBtn.click();
+    await sleep(600);
+    await shot(page, "10a-script-menu");
+    const addItem = page.locator("[role=menuitem]:visible, button:visible").filter({ hasText: /add.*action|add.*script|new.*script/i }).first();
+    if (await addItem.isVisible().catch(() => false)) {
+      await addItem.click();
+      await sleep(700);
+      openedSecond = true;
+    } else if (await page.locator("[role=dialog]:visible").isVisible().catch(() => false)) {
+      openedSecond = true;
+    }
+  }
+  if (!openedSecond) {
+    // Try clicking chevron button right after Check catalog
+    const chev = page.locator("button[aria-haspopup='menu']:visible").filter({ hasNotText: /Full access|Changes|spring-catalog|shop|Current checkout/i }).first();
+    if (await chev.isVisible().catch(() => false)) {
+      await chev.click();
       await sleep(600);
-      await shot(page, "15b-thread-context-menu");
+      await shot(page, "10a-script-menu-fallback");
+      const addItem = page.locator("[role=menuitem]:visible, button:visible").filter({ hasText: /add.*action|add.*script|new/i }).first();
+      if (await addItem.isVisible().catch(() => false)) {
+        await addItem.click();
+        await sleep(700);
+        openedSecond = true;
+      }
+    }
+  }
 
-      const settleOpt = page
-        .locator("[role=menuitem]:visible, button:visible")
-        .filter({ hasText: /settle|archive/i })
-        .first();
-      if (await settleOpt.isVisible().catch(() => false)) {
-        const sLabel = (await settleOpt.innerText()).replace(/\s+/g, " ").trim();
+  if (openedSecond && (await page.locator("[role=dialog]:visible").isVisible().catch(() => false))) {
+    timings.save_server_script_ms = await fillScriptDialog("Preview server", "node server.mjs", "10-script-server");
+    await listVisibleButtons(page, "10-after-second-script");
+
+    // Run "Preview server" (direct button or from script menu)
+    const tRunSrv = performance.now();
+    let startedSrv = (await clickBtn(page, /Preview server/i, 1200)).ok;
+    if (!startedSrv && (await scriptMenuBtn.isVisible().catch(() => false))) {
+      await scriptMenuBtn.click();
+      await sleep(500);
+      const item = page.locator("[role=menuitem]:visible, button:visible").filter({ hasText: /Preview server/i }).first();
+      if (await item.isVisible().catch(() => false)) {
+        await item.click();
+        await sleep(1200);
+        startedSrv = true;
+      }
+    }
+    const up = await probeHealth(4173, 10000);
+    timings.preview_server_ready_ms = up.up ? Math.round(performance.now() - tRunSrv) : -1;
+    note("preview-server-up", JSON.stringify(up));
+    await shot(page, "11-server-running");
+    await listVisibleButtons(page, "11-server-running");
+
+    // Inspect Running servers panel and click Stop
+    const srvToggle = page
+      .locator("button:visible")
+      .filter({ hasText: /4173|server|port/i })
+      .first();
+    const srvAria = page
+      .locator("button[aria-label*='server' i]:visible, button[title*='server' i]:visible")
+      .first();
+    if (await srvAria.isVisible().catch(() => false)) {
+      await srvAria.click();
+      await sleep(700);
+      await shot(page, "12-servers-panel");
+      await listVisibleButtons(page, "12-servers-panel");
+    } else if (await srvToggle.isVisible().catch(() => false)) {
+      await srvToggle.click();
+      await sleep(700);
+      await shot(page, "12-servers-panel");
+      await listVisibleButtons(page, "12-servers-panel");
+    }
+
+    const tStop = performance.now();
+    let stopped = (await clickBtn(page, /^stop$/i, 1200)).ok;
+    if (!stopped) {
+      const stopAria = page.locator("button[aria-label*='stop' i]:visible, button[title*='stop' i]:visible").first();
+      if (await stopAria.isVisible().catch(() => false)) {
+        await stopAria.click();
+        await sleep(1200);
+        stopped = true;
+      }
+    }
+    timings.stop_server_ms = stopped ? Math.round(performance.now() - tStop) : -1;
+    const afterStop = await probeHealth(4173, 2500);
+    note("preview-server-after-stop", JSON.stringify(afterStop));
+    await shot(page, "12b-server-stopped");
+  }
+
+  // Close terminal drawer if open
+  await page.locator("button[aria-label='Toggle terminal drawer']").first().click().catch(() => {});
+  await sleep(500);
+
+  // =========================================================================
+  // LINE 21: Put it away, and bring it back (Settle, Settled list, Restore, Snooze, Settings)
+  // =========================================================================
+  note("section", "LINE 21: Settle 1-click, Settled list, Restore, Settings rules");
+
+  // Click Settle button on the active thread row (seen in 04-diff-open: aria-label="Settle thread")
+  const firstThreadRow = page.locator("aside button[aria-label='Settle thread'], button[aria-label='Settle thread']").first();
+  if (await firstThreadRow.isVisible().catch(() => false)) {
+    const tSettle = performance.now();
+    await firstThreadRow.click({ force: true });
+    await sleep(900);
+    timings.settle_ms = Math.round(performance.now() - tSettle);
+    note("settled-1click", `${timings.settle_ms}ms`);
+    await shot(page, "15-after-settle");
+  } else {
+    // Hover over "New thread" in sidebar first so Settle appears
+    const row = page.locator("text=New thread").first();
+    if (await row.isVisible().catch(() => false)) {
+      await row.hover();
+      await sleep(400);
+      await shot(page, "14b-thread-hover");
+      const sb = page.locator("button[aria-label='Settle thread']").first();
+      if (await sb.isVisible().catch(() => false)) {
         const tSettle = performance.now();
-        await settleOpt.click();
+        await sb.click();
         await sleep(900);
         timings.settle_ms = Math.round(performance.now() - tSettle);
-        note("settled-thread", sLabel, `${timings.settle_ms}ms`);
-        await shot(page, "15c-after-settle");
-      } else {
-        await page.keyboard.press("Escape");
-        await sleep(300);
-        // Hover and click inline settle/archive icon button
-        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-        await sleep(400);
-        const inlineSettle = page
-          .locator("button[aria-label*='settle' i]:visible, button[title*='settle' i]:visible, button[aria-label*='archive' i]:visible, button[title*='archive' i]:visible")
-          .first();
-        if (await inlineSettle.isVisible().catch(() => false)) {
-          const tSettle = performance.now();
-          await inlineSettle.click();
-          await sleep(900);
-          timings.settle_ms = Math.round(performance.now() - tSettle);
-          note("settled-thread-inline", `${timings.settle_ms}ms`);
-          await shot(page, "15c-after-settle");
-        }
+        note("settled-hover-1click", `${timings.settle_ms}ms`);
+        await shot(page, "15-after-settle");
       }
     }
   }
 
-  // Look for Settled / Archived view in sidebar
-  const settledToggle = page
-    .locator("button:visible, a:visible")
-    .filter({ hasText: /settled|archived|show settled|show archived/i })
-    .first();
-  if (await settledToggle.isVisible().catch(() => false)) {
-    await settledToggle.click();
-    await sleep(800);
-    await shot(page, "16-settled-list");
-  }
-
-  // Open Settings to check auto-archive (7 days / merge) & worktree cleanup rules
-  const settingsRes = await clickBtn(page, /settings/i, 900);
-  if (!settingsRes.ok) {
-    await page.keyboard.press("Control+,");
+  // Open Settled list at bottom-left ("Settled 1")
+  const settledRow = page.locator("button:visible, a:visible, [role=button]:visible").filter({ hasText: /^Settled/i }).first();
+  if (await settledRow.isVisible().catch(() => false)) {
+    const tOpenSettled = performance.now();
+    await settledRow.click();
     await sleep(900);
-  }
-  await shot(page, "17-settings-top");
-  await listVisibleButtons(page, "17-settings");
-  // Scroll Settings to see archive/settle & worktree rules
-  await page.mouse.move(700, 450);
-  await page.mouse.wheel(0, 700);
-  await sleep(500);
-  await shot(page, "17b-settings-mid");
-  await page.mouse.wheel(0, 700);
-  await sleep(500);
-  await shot(page, "17c-settings-bottom");
+    timings.open_settled_ms = Math.round(performance.now() - tOpenSettled);
+    await shot(page, "16-settled-list");
+    await listVisibleButtons(page, "16-settled-list");
 
-  // Also check General / Threads / Workspaces tabs inside Settings if any
-  for (const tabRe of [/general|threads|sidebar/i, /git|worktree|workspace/i]) {
-    const tabBtn = page.locator("button:visible, a:visible, [role=tab]:visible").filter({ hasText: tabRe }).first();
-    if (await tabBtn.isVisible().catch(() => false)) {
-      const label = (await tabBtn.innerText()).replace(/\s+/g, " ").trim().replace(/[^a-z0-9]+/gi, "-").toLowerCase();
-      await tabBtn.click();
+    // Try restoring / unsettling the settled thread
+    const restoreBtn = page
+      .locator("button:visible")
+      .filter({ hasText: /restore|unsettle|reopen|unarchive/i })
+      .first();
+    const restoreAria = page
+      .locator("button[aria-label*='restore' i]:visible, button[aria-label*='unsettle' i]:visible, button[aria-label*='reopen' i]:visible, button[title*='Restore' i]:visible, button[title*='Unsettle' i]:visible")
+      .first();
+    if (await restoreBtn.isVisible().catch(() => false)) {
+      const tRes = performance.now();
+      await restoreBtn.click();
+      await sleep(900);
+      timings.restore_ms = Math.round(performance.now() - tRes);
+      await shot(page, "16b-after-restore");
+    } else if (await restoreAria.isVisible().catch(() => false)) {
+      const tRes = performance.now();
+      await restoreAria.click();
+      await sleep(900);
+      timings.restore_ms = Math.round(performance.now() - tRes);
+      await shot(page, "16b-after-restore");
+    } else {
+      // Hover or click the settled thread row itself
+      const item = page.locator("text=New thread").first();
+      if (await item.isVisible().catch(() => false)) {
+        await item.hover();
+        await sleep(400);
+        await shot(page, "16a-settled-hover");
+        await item.click();
+        await sleep(700);
+        await shot(page, "16b-settled-clicked");
+      }
+    }
+  } else {
+    note("settled-row-not-found", true);
+  }
+
+  // Open Settings to inspect Auto-settle / Auto-archive (7 days / merge) & Worktree rules
+  await page.locator("button[aria-label='Settings']").first().click({ timeout: 5000 });
+  await sleep(900);
+  await shot(page, "17-settings-general");
+  await listVisibleButtons(page, "17-settings-general");
+
+  // Scroll General settings & inspect tabs
+  await page.mouse.move(760, 460);
+  await page.mouse.wheel(0, 700);
+  await sleep(500);
+  await shot(page, "17b-settings-general-scrolled");
+
+  // Check Threads / Git / Workspaces / Appearance tabs in Settings
+  for (const label of ["Threads", "Git", "Workspaces", "Agents", "Projects"]) {
+    const t = page.locator("button:visible, a:visible, [role=tab]:visible").filter({ hasText: new RegExp(`^${label}$`, "i") }).first();
+    if (await t.isVisible().catch(() => false)) {
+      await t.click();
       await sleep(600);
-      await shot(page, `17d-settings-${label}`);
+      await shot(page, `17c-settings-${label.toLowerCase()}`);
     }
   }
 
