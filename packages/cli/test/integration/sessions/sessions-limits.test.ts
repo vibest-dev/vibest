@@ -19,6 +19,7 @@ import { Subscriptions } from "@vibest/core/harness/subscriptions"
 import { Inbox } from "@vibest/core/inbox"
 import { Session } from "@vibest/core/session"
 import { unwrapped } from "@vibest/core/session/replies"
+import { Sends } from "@vibest/core/session/sends"
 import { SessionStore } from "@vibest/core/session/store"
 import { agy, claude } from "@vibest/plugin-harnesses"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
@@ -479,6 +480,155 @@ describe.concurrent("Session", () => {
       const taken = (yield* inbox.take(id, started.process?.id))!
       assert.include(taken.content, "also check bar")
       assert.include(taken.content, GoOn.PROMPT)
+    }),
+    { harnesses: [PI, { ...PULLING_CLAUDE, executionEnd: claude.executionEnd! }] },
+  )
+
+  test(
+    "Send now (changing a person's waiting message to a steer) delivers before the reset on typed delivery without another send, while keeping blocked menus and agent steers held",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const integration = yield* Integration.Service
+      const automations = yield* AutomationService.Service
+      const sends = yield* Sends.Service
+
+      const {
+        id,
+        row: started,
+        sessions,
+        sessionStore,
+        inboxStore,
+        entryId,
+      } = yield* runWorking(yield* makeRepository, "agy")
+
+      const who = { id, harness: "agy", process: started.process?.id }
+      yield* integration.executionEnd(
+        who,
+        JSON.stringify({
+          hookEventName: "Stop",
+          error: "RESOURCE_EXHAUSTED (code 429): Individual quota reached. Resets in 10m.",
+        }),
+      )
+      yield* herdr.endExecution(id)
+      yield* sessions.check(id)
+      yield* until(automations.list(), (all) => all.length === 1)
+      yield* settled
+      const sendsBefore = (yield* herdr.callsTo("send")).length
+
+      yield* herdr.updateAgent(id, (agent) => ({ ...agent, status: "blocked" }))
+      yield* sessions.check(id)
+
+      yield* sessions.send(
+        id,
+        "agent steer",
+        {
+          type: "session",
+          environmentId: sessionStore.environmentId,
+          sessionId: entryId,
+        },
+        undefined,
+        "steer",
+      )
+      yield* sessions.send(id, "ordinary waiting")
+      yield* sessions.send(id, "I bought credits")
+      yield* settled
+      assert.lengthOf(yield* herdr.callsTo("send"), sendsBefore)
+
+      const pending = yield* inboxStore.pendingInbox(id)
+      const sendNow = pending.find((row) => row.text === "I bought credits")!
+      yield* sends.update(id, sendNow.id, "steer")
+      yield* settled
+      assert.lengthOf(yield* herdr.callsTo("send"), sendsBefore)
+
+      yield* herdr.updateAgent(id, (agent) => ({ ...agent, status: "idle" }))
+      yield* sessions.check(id)
+      const typedAfterUnblock = yield* until(herdr.callsTo("send"), (calls) => calls.length > sendsBefore)
+      assert.strictEqual(typedAfterUnblock.at(-1)!.text, "I bought credits")
+
+      yield* integration.executionEnd(
+        who,
+        JSON.stringify({
+          hookEventName: "Stop",
+          error: "RESOURCE_EXHAUSTED (code 429): Individual quota reached. Resets in 10m.",
+        }),
+      )
+      yield* herdr.endExecution(id)
+      yield* sessions.check(id)
+      yield* settled
+      const sendsBeforeDirect = (yield* herdr.callsTo("send")).length
+
+      yield* sessions.send(id, "try again now")
+      yield* settled
+      assert.lengthOf(yield* herdr.callsTo("send"), sendsBeforeDirect)
+
+      const retryRow = (yield* inboxStore.pendingInbox(id)).find((row) => row.text === "try again now")!
+      yield* sends.update(id, retryRow.id, "steer")
+      const typedDirect = yield* until(herdr.callsTo("send"), (calls) => calls.length > sendsBeforeDirect)
+      assert.strictEqual(typedDirect.at(-1)!.text, "try again now")
+      assert.isFalse(typedDirect.at(-1)!.text!.includes("agent steer"))
+      assert.isFalse(typedDirect.at(-1)!.text!.includes("ordinary waiting"))
+    }),
+    { harnesses: [{ ...AGY, executionEnd: agy(FileSystem.makeNoop({})).executionEnd! }] },
+  )
+
+  test(
+    "Send now (changing a person's waiting message to a steer) wakes a pulling harness and delivers before the reset without another send",
+    Effect.gen(function* () {
+      const integration = yield* Integration.Service
+      const automations = yield* AutomationService.Service
+      const inbox = yield* Inbox.Service
+      const sends = yield* Sends.Service
+
+      const {
+        id,
+        row: started,
+        sessions,
+        sessionStore,
+        inboxStore,
+        entryId,
+      } = yield* runWorking(yield* makeRepository, PULLING_CLAUDE.id)
+
+      const who = { id, harness: PULLING_CLAUDE.id, process: started.process?.id }
+      yield* integration.executionEnd(
+        who,
+        JSON.stringify({
+          type: "execution.end",
+          reply: "",
+          failure: "You've hit your limit · resets 5am (Asia/Shanghai)",
+        }),
+      )
+      yield* until(automations.list(), (all) => all.length === 1)
+
+      yield* sessions.send(
+        id,
+        "agent steer",
+        {
+          type: "session",
+          environmentId: sessionStore.environmentId,
+          sessionId: entryId,
+        },
+        undefined,
+        "steer",
+      )
+      yield* sessions.send(id, "ordinary waiting")
+      yield* sessions.send(id, "I bought credits")
+
+      const waiting = yield* Effect.forkChild(inbox.wait(id, started.process?.id))
+      yield* TestClock.adjust("1 second")
+      assert.isUndefined(waiting.pollUnsafe())
+
+      const sendNow = (yield* inboxStore.pendingInbox(id)).find((row) => row.text === "I bought credits")!
+      yield* sends.update(id, sendNow.id, "steer")
+      assert.strictEqual(yield* Fiber.join(waiting), "ready")
+
+      const taken = (yield* inbox.take(id, started.process?.id))!
+      assert.deepStrictEqual(taken.messageIds, [sendNow.id])
+      assert.strictEqual(taken.content, "I bought credits")
+      assert.isUndefined(yield* inbox.take(id, started.process?.id))
+      assert.deepStrictEqual(
+        (yield* inboxStore.pendingInbox(id)).map((row) => unwrapped(row.text)),
+        ["agent steer", "ordinary waiting"],
+      )
     }),
     { harnesses: [PI, { ...PULLING_CLAUDE, executionEnd: claude.executionEnd! }] },
   )

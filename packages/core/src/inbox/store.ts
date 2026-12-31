@@ -12,7 +12,7 @@ import { type NewInboxRow, pinnedOwner, sameEnvironment, sendingSession } from "
 import { PlatformNode } from "../effect/platform.ts"
 import { Harnesses } from "../harness/registry.ts"
 import * as Reactor from "../reactor.ts"
-import { counted, nextBatch, type Pending } from "../runtime/batch.ts"
+import { counted, fromUser, nextBatch, type Pending } from "../runtime/batch.ts"
 import { commandIn, HarnessStates } from "../session/harness-state.ts"
 import { fromOldProcess, isLiveSession, openExecution, wasTaken } from "../session/sql.ts"
 import {
@@ -110,13 +110,16 @@ export const make = Effect.gen(function* () {
       const left = until - (yield* now)
 
       if (left > 0) {
-        yield* timers.arm(
-          sessionId,
-          Duration.millis(left + Duration.toMillis(AFTER_GO_ON)),
-          publish(InboxDue, { sessionId: Session.Id.make(sessionId) }),
-        )
+        const held = (row: Pending) => !row.handoff && !(fromUser(row) && row.delivery === "steer")
 
-        return pending.map((row) => (row.handoff ? row : { ...row, held: true }))
+        if (pending.some(held))
+          yield* timers.arm(
+            sessionId,
+            Duration.millis(left + Duration.toMillis(AFTER_GO_ON)),
+            publish(InboxDue, { sessionId: Session.Id.make(sessionId) }),
+          )
+
+        return pending.map((row) => (held(row) ? { ...row, held: true } : row))
       }
 
       yield* timers.cancel(sessionId)

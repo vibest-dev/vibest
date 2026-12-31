@@ -88,13 +88,54 @@ describe("while waiting for a usage limit reset", () => {
         assert.isTrue(yield* inbox.inboxReady(AGENT, undefined))
         assert.deepStrictEqual(
           (yield* inbox.nextPending(AGENT)).rows.map(({ text }) => unwrapped(text)),
-          ["from user"],
+          ["urgent"],
         )
 
         yield* TestClock.adjust("10 seconds")
         assert.isEmpty(yield* PubSub.takeUpTo(due, 1))
       }).pipe(Effect.scoped),
     ),
+  )
+
+  it.effect(
+    "a person's waiting message changed to a steer gets through before the reset; an agent's steer still waits",
+    () =>
+      run(
+        Effect.gen(function* () {
+          const { inbox, failAtLimit, send } = yield* setup
+          yield* failAtLimit(10 * MINUTE)
+
+          const fromAgent = (yield* send(from(OTHER), "from agent"))!.row!
+          yield* send(from(OTHER), "agent steer", "steer")
+          const ordinary = (yield* send({ type: "user" }, "ordinary user"))!.row!
+          const sendNow = (yield* send({ type: "user" }, "bought credits"))!.row!
+
+          assert.isUndefined(yield* inbox.takeInbox(AGENT, undefined))
+          assert.deepStrictEqual((yield* inbox.nextPending(AGENT)).rows, [])
+
+          assert.isTrue(yield* inbox.changeDelivery(AGENT, fromAgent.id, "steer"))
+          assert.isFalse(yield* inbox.inboxReady(AGENT, undefined))
+          assert.deepStrictEqual((yield* inbox.nextPending(AGENT)).rows, [])
+
+          assert.isTrue(yield* inbox.changeDelivery(AGENT, sendNow.id, "steer"))
+          assert.isTrue(yield* inbox.inboxReady(AGENT, undefined))
+          assert.deepStrictEqual(
+            (yield* inbox.nextPending(AGENT)).rows.map(({ text }) => unwrapped(text)),
+            ["bought credits"],
+          )
+          const taken = yield* inbox.takeInbox(AGENT, undefined)
+          assert.deepStrictEqual(
+            taken?.rows.map(({ id, text }) => [id, unwrapped(text)]),
+            [[sendNow.id, "bought credits"]],
+          )
+          assert.isUndefined(yield* inbox.takeInbox(AGENT, undefined))
+          assert.deepStrictEqual((yield* inbox.nextPending(AGENT)).rows, [])
+          assert.deepStrictEqual(
+            (yield* inbox.pendingInbox(AGENT)).map(({ id }) => id),
+            [fromAgent.id, fromAgent.id + 1, ordinary.id],
+          )
+        }),
+      ),
   )
 
   it.effect("a waiting message wakes via InboxDue after the fallback grace when no continuation arrives", () =>

@@ -329,11 +329,11 @@ export const typedByPerson = (sql: SqlClient.SqlClient) => sql`e.typed IS NOT NU
 export type Talk = { readonly startedAt: number; readonly endedAt: number | null }
 
 const limitGoesOnAt = (bus: Bus.Interface, sessionId: string, execution: number) =>
-  Effect.map(bus.storedOf(sessionId, [SessionEvent.ExecutionFailed]), (events) => {
-    const failed = events.findLast((event) => event.data.executionId === execution)
-
-    return failed === undefined ? undefined : goesOnAt(failed.data.failure.resetAt, failed.created)
-  })
+  Effect.map(bus.storedOf(sessionId, [SessionEvent.ExecutionFailed], { last: 1 }), ([failed]) =>
+    failed !== undefined && failed.data.executionId === execution
+      ? goesOnAt(failed.data.failure.resetAt, failed.created)
+      : undefined,
+  )
 
 export const limitWait = (sql: SqlClient.SqlClient, bus: Bus.Interface, sessionId: string) =>
   Effect.gen(function* () {
