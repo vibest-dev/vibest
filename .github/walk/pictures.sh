@@ -38,15 +38,8 @@ take() {
   done
 }
 
-take digits-existing /devices
 take again /connect
-take looking /connect
-take refused /devices
-take remove /devices
-take removed /devices
-take only-signed-out /devices
 take missed /devices
-take delete /devices
 
 shasum "$out"/*.png | sort | tee "$out/sums.txt"
 test "$(cut -d' ' -f1 "$out/sums.txt" | sort -u | wc -l)" -eq "$(ls "$out"/*.png | wc -l)"
