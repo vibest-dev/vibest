@@ -181,7 +181,9 @@ fn open_content(
                     .filter(|lookup| lookup.key.0 == *ask && lookup.key.1 == link.target);
                 match lookup.and_then(|lookup| lookup.result.as_ref()) {
                     Some(FoundFile::Ready(..)) => (viewers.view_file)(app, cx, bottom_inset),
-                    Some(FoundFile::Missing(why)) => stage_message(why, p.muted_foreground),
+                    Some(FoundFile::Missing(why) | FoundFile::Folder { why, .. }) => {
+                        stage_message(why, p.muted_foreground)
+                    }
                     Some(FoundFile::Unavailable(why)) => stage_message(why, away_tone()),
                     None => stage_message("Loading file…", p.muted_foreground),
                 }

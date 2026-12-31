@@ -21,7 +21,7 @@ use vibest_state::markdown_files::{
 use vibest_state::panel_tabs::file_name;
 
 use crate::theme::Palette;
-use crate::{messages, prose, tile};
+use crate::{messages, prose, still, tile};
 
 pub use vibest_state::markdown_files::ImageFile;
 
@@ -221,14 +221,16 @@ fn attach_inner(
     };
 
     let link_key = (scope.clone(), tag, heading_slugs.clone());
-    let (scope_menu, slugs_menu) = (scope.clone(), heading_slugs.clone());
-    drawn = drawn
+    let (scope_menu, slugs_menu, of) = (scope.clone(), heading_slugs.clone(), scope.clone());
+    drawn = still::watch(drawn, of.clone(), move |_| of.clone())
         .on_link_key(link_key.clone())
         .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| {
+            still::close(app);
             handle_link(app, link, &scope, tag, &heading_slugs, tx);
         })
         .on_link_secondary_key(link_key)
         .on_link_secondary(move |app: &mut App, link: &str, press: PointerPress, _: &mut Tx| {
+            still::close(app);
             link_menu::open(app, press, link.to_owned(), scope_menu.clone(), tag, slugs_menu.clone());
         });
 

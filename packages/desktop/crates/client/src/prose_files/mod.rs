@@ -423,6 +423,11 @@ impl ProseFiles {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum FoundFile {
     Ready(PanelFile, Option<FileMark>),
+    /// The link names a folder, which does not open as a file does.
+    Folder {
+        file: PanelFile,
+        why: String,
+    },
     Missing(String),
     Unavailable(String),
 }
@@ -473,7 +478,13 @@ pub(crate) async fn confined_file(client: Client, exec: Exec, scope: Scope, link
         return FoundFile::Missing(format!("Cannot find {link}."));
     };
     if kind == "folder" {
-        return FoundFile::Missing(format!("{link} is a folder."));
+        let file = PanelFile {
+            path: path.into(),
+            on,
+            ..PanelFile::default()
+        };
+        let why = format!("{link} is a folder.");
+        return FoundFile::Folder { file, why };
     }
     let lines = number
         .checked_sub(1)

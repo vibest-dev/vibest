@@ -20,10 +20,10 @@ use objc2_foundation::{
     ns_string,
 };
 use objc2_web_kit::{
-    WKContentRuleList, WKContentRuleListStore, WKContentWorld, WKFrameInfo, WKMediaCaptureType, WKNavigation,
-    WKNavigationAction, WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationResponse,
-    WKNavigationResponsePolicy, WKNavigationType, WKOpenPanelParameters, WKPermissionDecision, WKScriptMessage,
-    WKScriptMessageHandler, WKSecurityOrigin, WKUIDelegate, WKURLSchemeHandler, WKURLSchemeTask,
+    WKAudiovisualMediaTypes, WKContentRuleList, WKContentRuleListStore, WKContentWorld, WKFrameInfo,
+    WKMediaCaptureType, WKNavigation, WKNavigationAction, WKNavigationActionPolicy, WKNavigationDelegate,
+    WKNavigationResponse, WKNavigationResponsePolicy, WKNavigationType, WKOpenPanelParameters, WKPermissionDecision,
+    WKScriptMessage, WKScriptMessageHandler, WKSecurityOrigin, WKUIDelegate, WKURLSchemeHandler, WKURLSchemeTask,
     WKUserContentController, WKUserScript, WKUserScriptInjectionTime, WKWebView, WKWebViewConfiguration,
     WKWebsiteDataStore,
 };
@@ -418,15 +418,20 @@ pub struct Page {
 impl Page {
     /// Puts a confined local-file page into the slot, with this script of ours in it.
     pub fn new(slot: &NativeView, script: &str, wake: Waker) -> Option<Self> {
-        Self::create(slot, script, wake, Mode::Local)
+        Self::create(slot, script, wake, Mode::Local, false)
     }
 
     /// Puts a private-window web page into the slot, with this script of ours in an isolated world.
     pub fn new_web(slot: &NativeView, script: &str, wake: Waker) -> Option<Self> {
-        Self::create(slot, script, wake, Mode::Web)
+        Self::create(slot, script, wake, Mode::Web, false)
     }
 
-    fn create(slot: &NativeView, script: &str, wake: Waker, mode: Mode) -> Option<Self> {
+    /// A page that is only looked at: it plays nothing, having no press to start it with.
+    pub fn new_still(slot: &NativeView, wake: Waker, mode: Mode) -> Option<Self> {
+        Self::create(slot, "", wake, mode, true)
+    }
+
+    fn create(slot: &NativeView, script: &str, wake: Waker, mode: Mode, is_still: bool) -> Option<Self> {
         let mtm = MainThreadMarker::new()?;
         let host = host(slot)?;
         let shared = Rc::new(Shared {
@@ -444,6 +449,10 @@ impl Page {
         // SAFETY: the initializer of NSObject.
         let delegate: Retained<Delegate> = unsafe { msg_send![super(delegate), init] };
         let config = configuration(mtm, &delegate, script, mode);
+        if is_still {
+            // SAFETY: a plain setter, on the main thread, before the view exists.
+            unsafe { config.setMediaTypesRequiringUserActionForPlayback(WKAudiovisualMediaTypes::All) };
+        }
         let view = PageView::alloc(mtm).set_ivars(shared.clone());
         let frame: NSRect = host.bounds();
         // SAFETY: the initializer of WKWebView.

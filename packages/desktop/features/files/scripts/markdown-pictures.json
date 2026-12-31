@@ -84,6 +84,8 @@
       "key": "docs/guide.md",
       "wait_s": 2
     },
+    { "t": 2.5, "type": "move", "key": "https://example.com/photo.png", "wait_s": 2 },
+    { "t": 3.2, "type": "move", "x": 5, "y": 5 },
     {
       "t": 3.4,
       "type": "tap",
@@ -94,7 +96,9 @@
   "frames": {
     "3.0": [
       "([.elements[] | select((.key // \"\") | startswith(\"file-room\"))][0].rect[3]) as $pane_h | any(.elements[]; .key == \"file-img-/work/docs/guide.md:../logo.svg\" and .role == \"button\" and (.rect[2] - 80 | fabs) < 2 and (.rect[3] - 60 | fabs) < 2) and any(.elements[]; .key == \"file-img-/work/docs/guide.md:table:badge.svg\" and .role == \"button\" and (.rect[2] - 48 | fabs) < 2 and (.rect[3] - 32 | fabs) < 2) and any(.elements[]; .key == \"file-img-/work/docs/guide.md:chart.svg\" and .role == \"button\" and (.rect[2] - 200 | fabs) < 2 and (.rect[3] - 100 | fabs) < 2) and any(.elements[]; .key == \"file-img-/work/docs/guide.md:tall.svg\" and .role == \"button\" and .rect[3] <= ($pane_h / 2 + 1) and ((.rect[3] / .rect[2]) - 9 | fabs) < 0.5)",
-      "any(.elements[]; .role == \"link\" and .key == \"https://example.com/photo.png\" and .help == \"https://example.com/photo.png\")",
+      "any(.elements[]; .role == \"link\" and .key == \"https://example.com/photo.png\")",
+      "any(.elements[]; .key == \"link-still-address\" and .text == \"example.com/photo.png\")",
+      ".tooltip == null",
       "any(.elements[]; (.text // \"\") | contains(\"Missing diagram\"))",
       "any(.elements[]; (.text // \"\") | contains(\"![In code](badge.svg)\"))",
       "any(.elements[]; (.text // \"\") | contains(\"![Remote photo](https://example.com/photo.png)\"))"

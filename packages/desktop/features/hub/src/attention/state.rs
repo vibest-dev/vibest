@@ -350,24 +350,7 @@ pub(crate) fn resolve_issue_ref(
     project_id: &str,
     link: &AttentionLink,
 ) -> Option<IssueRef> {
-    let snapshot = store.snapshot();
-    let updates = snapshot
-        .state
-        .issues
-        .iter()
-        .filter(|u| u.environment_id == environment_id && u.issue.project_id.as_str() == project_id)
-        .map(|u| &u.issue);
-    let listed = snapshot
-        .issues
-        .get(environment_id)
-        .and_then(|all| all.get(project_id))
-        .into_iter()
-        .flatten();
-    let mut issues = updates.chain(listed);
-    let found = match link.number {
-        Some(number) => issues.find(|issue| issue.number.get() == number),
-        None => issues.find(|issue| issue.issue_id.as_str() == link.target),
-    }?;
+    let found = store.linked_issue(environment_id, project_id, link)?;
     Some(IssueRef::of(environment_id, found))
 }
 

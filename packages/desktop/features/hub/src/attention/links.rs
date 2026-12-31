@@ -1,8 +1,9 @@
 //! Markdown links in Attention: soft chips with an icon chosen from the link address, opening files, web addresses,
 //! pull requests and issues in place (and Command-clicked web addresses in the browser).
 
-use rune::{El, Icon, PillStyle, Tx};
+use rune::{El, PillStyle, Tx};
 use rune_kit::Kit;
+use vibest_client::prose_files::scope_attention;
 use vibest_client::store::{AskKey, STORE};
 use vibest_kernel::App;
 use vibest_state::attention::one_line;
@@ -11,24 +12,16 @@ use vibest_state::attention_links::{
     plain_preview, raw_link_href,
 };
 use vibest_state::focus::Waiting;
-use vibest_ui::icons;
+use vibest_state::markdown_files::Scope;
+pub(crate) use vibest_ui::parts::link_icon as kind_icon;
 use vibest_ui::prose::{self, markdown};
+use vibest_ui::still;
 use vibest_ui::style::{RADIUS_SM, SPACING_0_5, SPACING_1_5, TEXT_XS, markdown_look};
 use vibest_ui::theme::Palette;
 
-use super::state::{OpenTarget, Place, ReturnLink, waiting_key};
+use super::state::{OpenTarget, Place, ReturnLink, context_of, waiting_key};
 use super::{ATTENTION, agent};
 use crate::form::Form;
-
-pub(crate) fn kind_icon(kind: AttentionLinkKind) -> &'static Icon {
-    match kind {
-        AttentionLinkKind::Page | AttentionLinkKind::Web => &icons::GLOBE,
-        AttentionLinkKind::Picture => &icons::IMAGE,
-        AttentionLinkKind::Document => &icons::FILE_TEXT,
-        AttentionLinkKind::Pull => &icons::PULL_REQUEST,
-        AttentionLinkKind::Issue => &icons::CIRCLE_CHECK,
-    }
-}
 
 /// Renders Markdown for an Attention question (or a small muted caption when `caption` is true), styling links as soft
 /// chips with an icon for what opens.
@@ -56,7 +49,8 @@ pub(crate) fn attention_markdown(
         drawn = drawn.style(style);
     }
     let md_key = name.to_owned();
-    drawn
+    let asked = ask.clone();
+    still::watch(drawn, ask.clone(), move |app| still_scope(app, &asked))
         .link_pill(move |url| {
             let link = attention_link(url)?;
             let style = PillStyle::new()
@@ -69,8 +63,21 @@ pub(crate) fn attention_markdown(
             Some((style, None))
         })
         .link_pill_key(k.dark)
-        .on_link_tx(move |app, url, tx| open_href(app, &place, &ask, &md_key, url, tx))
+        .on_link_tx(move |app, url, tx| {
+            still::close(app);
+            open_href(app, &place, &ask, &md_key, url, tx);
+        })
         .build(k)
+}
+
+/// Where the links of a question's words lead, for their stills.
+fn still_scope(app: &App, ask: &AskKey) -> Scope {
+    let store = &app[&STORE];
+    let waiting = store.waiting().into_iter().find(|waiting| waiting_key(waiting) == *ask);
+    waiting.map_or_else(Scope::default, |waiting| {
+        let (environment, project, session) = context_of(&waiting);
+        scope_attention(store, environment, project, session)
+    })
 }
 
 fn open_href(app: &mut App, place: &Place, ask: &AskKey, md_key: &str, url: &str, tx: &mut Tx) {

@@ -136,9 +136,10 @@
   ],
   "frames": {
     "3.6": [
-      ".tooltip != null and .tooltip.text == \"https://example.com/docs\"",
-      "any(.elements[]; .role == \"link\" and .key == \"src/main.rs:4\" and .help == \"src/main.rs:4\")",
-      "any(.elements[]; .role == \"link\" and .key == \"docs/plan.md\" and .help == \"docs/plan.md\")",
+      "any(.elements[]; .key == \"link-still-address\" and .text == \"example.com/docs\")",
+      ".tooltip == null",
+      "any(.elements[]; .role == \"link\" and .key == \"src/main.rs:4\")",
+      "any(.elements[]; .role == \"link\" and .key == \"docs/plan.md\")",
       "all(.elements[]; .role != \"link\" or .key != \"src/ghost.rs\")",
       "all(.elements[]; .role != \"link\" or .key != \"src/nope.rs\")",
       "any(.elements[]; .text == \"The End\" and .rect[1] > 650)"

@@ -123,7 +123,9 @@ impl Store {
                 store.open_file(file, mark);
                 store.events.push(Event::LinkOpened);
             }
-            FoundFile::Missing(why) | FoundFile::Unavailable(why) => store.fail("Couldn't open the page", why),
+            FoundFile::Missing(why) | FoundFile::Folder { why, .. } | FoundFile::Unavailable(why) => {
+                store.fail("Couldn't open the page", why)
+            }
         })
         .detach();
     }

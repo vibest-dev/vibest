@@ -15,6 +15,10 @@ impl Page {
         None
     }
 
+    pub fn new_still(_: &NativeView, _: Waker, _: crate::Mode) -> Option<Self> {
+        None
+    }
+
     pub fn open(&self, _: &str) {}
 
     pub fn open_url(&self, _: &str) {}
