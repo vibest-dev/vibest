@@ -179,12 +179,12 @@ pub fn take_navigated(app: &mut App) -> Option<StandaloneNavigated> {
     app[&SLOT].navigated.take()
 }
 
-pub(crate) fn poll(app: &mut App, tx: &mut Tx) -> bool {
+pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     if !app[&SLOT].is_open() {
         return false;
     }
     if app[&SLOT].wanted.is_none() {
-        return comments::poll_target(app, preview::Target::Slot, tx);
+        return comments::poll_target(app, preview::Target::Slot, now, tx);
     }
     let mut changed = false;
     if app[&SLOT].preview.has_news() {
@@ -213,7 +213,7 @@ pub(crate) fn poll(app: &mut App, tx: &mut Tx) -> bool {
     }
     changed |= decode(app);
     changed |= preview::poll_target(app, preview::Target::Slot, tx);
-    changed | comments::poll_target(app, preview::Target::Slot, tx)
+    changed | comments::poll_target(app, preview::Target::Slot, now, tx)
 }
 
 fn decode(app: &mut App) -> bool {

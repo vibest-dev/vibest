@@ -363,3 +363,131 @@ fn idle_poll_leaves_store_version_and_agent_cache_untouched() {
     assert!(!CommentBox::poll_in(&mut app, &TEST_STORE, key, |a| &a[&TEST_BOX], |a| &mut a[&TEST_BOX]).any());
     assert_eq!(app.version(&TEST_STORE), after_edit);
 }
+
+#[test]
+fn throttled_poll_matches_draft_cadence_and_flushes_immediately_on_switch() {
+    static TEST_STORE: Slot<FakeStore> = Slot::new();
+    static TEST_BOX: Slot<CommentBox> = Slot::new();
+
+    let key_a = "doc\0\0/a.html";
+    let key_b = "doc\0\0/b.html";
+    let mut app = App::new(&[|builder| {
+        builder.slot(&TEST_STORE).slot(&TEST_BOX);
+    }]);
+    app[&TEST_STORE].start_writing(key_a, "");
+    app[&TEST_STORE].start_writing(key_b, "");
+
+    let mut tx = Tx::default();
+    let never = |_: &App, _: Duration| -> Box<dyn Fn() -> bool> { Box::new(|| false) };
+
+    // Initial load attaches to key_a cleanly.
+    let init = CommentBox::poll_throttled_in(
+        &mut app,
+        &TEST_STORE,
+        key_a,
+        1.0,
+        &mut tx,
+        never,
+        |a| &a[&TEST_BOX],
+        |a| &mut a[&TEST_BOX],
+    );
+    assert!(init.structure_changed);
+    assert!(app[&TEST_BOX].is_settled(&app[&TEST_STORE]));
+
+    // Typing does not touch Store before SAVE_DELAY (0.6 s).
+    let version = app.version(&TEST_STORE);
+    app[&TEST_BOX].words.replace_text("Short");
+    let first = CommentBox::poll_throttled_in(
+        &mut app,
+        &TEST_STORE,
+        key_a,
+        1.0,
+        &mut tx,
+        never,
+        |a| &a[&TEST_BOX],
+        |a| &mut a[&TEST_BOX],
+    );
+    assert!(!first.any());
+    assert_eq!(app.version(&TEST_STORE), version);
+    assert!(!app[&TEST_BOX].is_settled(&app[&TEST_STORE]));
+    assert_eq!(
+        app[&TEST_STORE].review(key_a).unwrap().writing.as_ref().unwrap().text,
+        ""
+    );
+
+    // More typing before 1.6 s still leaves Store untouched.
+    app[&TEST_BOX].words.replace_text("Shorter headline.");
+    let mid = CommentBox::poll_throttled_in(
+        &mut app,
+        &TEST_STORE,
+        key_a,
+        1.5,
+        &mut tx,
+        never,
+        |a| &a[&TEST_BOX],
+        |a| &mut a[&TEST_BOX],
+    );
+    assert!(!mid.any());
+    assert_eq!(app.version(&TEST_STORE), version);
+
+    // At t = 1.6 s (SAVE_DELAY reached), words flush once.
+    let flushed = CommentBox::poll_throttled_in(
+        &mut app,
+        &TEST_STORE,
+        key_a,
+        1.6,
+        &mut tx,
+        never,
+        |a| &a[&TEST_BOX],
+        |a| &mut a[&TEST_BOX],
+    );
+    assert!(flushed.typed);
+    assert!(app[&TEST_BOX].is_settled(&app[&TEST_STORE]));
+    assert_eq!(
+        app[&TEST_STORE].review(key_a).unwrap().writing.as_ref().unwrap().text,
+        "Shorter headline."
+    );
+
+    // Next edit waits for SAVE_INTERVAL (1.0 s since last flush at 1.6 -> due 2.6 s, not 2.3 s).
+    let after_first_flush = app.version(&TEST_STORE);
+    app[&TEST_BOX].words.replace_text("Shorter headline!");
+    CommentBox::poll_throttled_in(
+        &mut app,
+        &TEST_STORE,
+        key_a,
+        1.7,
+        &mut tx,
+        never,
+        |a| &a[&TEST_BOX],
+        |a| &mut a[&TEST_BOX],
+    );
+    CommentBox::poll_throttled_in(
+        &mut app,
+        &TEST_STORE,
+        key_a,
+        2.3,
+        &mut tx,
+        never,
+        |a| &a[&TEST_BOX],
+        |a| &mut a[&TEST_BOX],
+    );
+    assert_eq!(app.version(&TEST_STORE), after_first_flush);
+
+    // Switching to key_b flushes key_a immediately without waiting for 2.6 s.
+    let switched = CommentBox::poll_throttled_in(
+        &mut app,
+        &TEST_STORE,
+        key_b,
+        2.4,
+        &mut tx,
+        never,
+        |a| &a[&TEST_BOX],
+        |a| &mut a[&TEST_BOX],
+    );
+    assert!(switched.structure_changed);
+    assert_eq!(
+        app[&TEST_STORE].review(key_a).unwrap().writing.as_ref().unwrap().text,
+        "Shorter headline!"
+    );
+    assert!(app[&TEST_BOX].is_settled(&app[&TEST_STORE]));
+}

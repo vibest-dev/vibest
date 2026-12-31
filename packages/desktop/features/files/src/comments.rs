@@ -178,19 +178,31 @@ pub(crate) fn sync_target(app: &mut App, target: Target) {
 }
 
 /// Polls shared field ownership and recomputes places only on structure changes (never on every typed letter).
-pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
-    poll_target(app, Target::Page(id), tx)
+pub fn poll(app: &mut App, id: PageId, now: f64, tx: &mut Tx) -> bool {
+    poll_target(app, Target::Page(id), now, tx)
 }
 
-pub(crate) fn poll_target(app: &mut App, target: Target, tx: &mut Tx) -> bool {
+pub(crate) fn poll_target(app: &mut App, target: Target, now: f64, tx: &mut Tx) -> bool {
     let key = target.review_key(app).unwrap_or_default();
-    let outcome = CommentBox::poll_in(
-        app,
-        &STORE,
-        &key,
-        move |app| target.comments(app),
-        move |app| target.comments_mut(app),
-    );
+    let outcome = match target {
+        Target::Page(_) => CommentBox::poll_throttled_in(
+            app,
+            &STORE,
+            &key,
+            now,
+            tx,
+            |app, delay| app[&STORE].work().after_ready(delay),
+            move |app| target.comments(app),
+            move |app| target.comments_mut(app),
+        ),
+        Target::Slot => CommentBox::poll_in(
+            app,
+            &STORE,
+            &key,
+            move |app| target.comments(app),
+            move |app| target.comments_mut(app),
+        ),
+    };
     if outcome.structure_changed {
         sync_places_target(app, target);
     }
@@ -234,7 +246,11 @@ pub(crate) fn on_selection(app: &mut App, target: Target, md_key: &str, change: 
     };
     flush_target(app, target);
     let key = target.review_key_for(app, &file);
+    let session = (target != Target::Slot)
+        .then(|| target.agent(app).map(Session::key))
+        .flatten();
     app[&STORE].write_comment(&key, comment);
+    app[&STORE].note_comment_session(&key, session);
     target.doc_mut(app).selection = Some(SavedSelection {
         key,
         copy_text: selected.copy_text,
@@ -265,7 +281,11 @@ fn write_on_lines(app: &mut App, target: Target, lines: RangeInclusive<usize>, t
     target.shown_mut(app).code.set_caret(caret);
     target.shown_mut(app).unfold_lines(&lines);
     let key = target.review_key_for(app, &file);
+    let session = (target != Target::Slot)
+        .then(|| target.agent(app).map(Session::key))
+        .flatten();
     app[&STORE].write_comment(&key, comment);
+    app[&STORE].note_comment_session(&key, session);
     sync_target(app, target);
     tx.scroll_into_view(EDITOR);
     tx.focus_when_shown(WORDS, false);

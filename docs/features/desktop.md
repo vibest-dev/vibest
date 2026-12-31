@@ -316,9 +316,10 @@ list, Send, "Sending…", and a four-second "Sent to …" notice; numbers follow
 first, then source lines; removing one closes the gap). A screenshot of the visible page is captured when marking or
 widening and gets its outline or drawn shape and final number composited at send time, with the message naming `element`,
 `box around`, `arrow to`, or `free line at` (omitted if capture failed, refused above 25 MB, and parts gone after a
-reload stay in the list as "This part is gone" without a badge). Unsent
-live-page comments stay while switching files, tabs, or Source, leave the page once sent unless edited meanwhile, and go
-when the app ends. Outside Attention, after sending on a session whose turn can be tracked, the marks stay on the page
+reload stay in the list as "This part is gone" without a badge). Unsent live-page comments outlive a restart with their drawn shapes and mark pictures — as do unsent comments on text
+files, Markdown documents, changes, and pull requests — and stay while switching files, tabs, or Source until removed,
+sent, or their session or project is archived; marks of already-sent messages leave once sent unless edited meanwhile
+and do not outlive a restart. Outside Attention, after sending on a session whose turn can be tracked, the marks stay on the page
 with working indicators while the bar says `<Agent> is working · N comments`; a part whose markup, size, font, or
 colours change lights up green once, and when the turn that took this message completes, each mark becomes a green check
 (parts removed on reload keep their check where they stood), hover shows the comment with "Changed" or "Not changed",

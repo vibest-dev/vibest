@@ -12,6 +12,10 @@ mod feedback_view;
 mod field;
 mod marks;
 mod page;
+#[cfg(test)]
+#[cfg(all(not(target_os = "macos"), feature = "tooling"))]
+mod persist_tests;
+mod pictures;
 mod protocol;
 mod remote;
 mod sending;
@@ -129,16 +133,6 @@ pub(crate) fn reveal_slot_comment(app: &mut App, review_key: &str, comment_id: u
     true
 }
 
-/// Flushes locally typed edits on live HTML pages before `Pages::sync_tabs` can remove a closed tab's view.
-pub(crate) fn flush_live(app: &mut App) {
-    let ids: Vec<Target> = app[&WEB].live.keys().copied().collect();
-    for id in ids {
-        if id.exists(app) {
-            crate::comments::flush_target(app, id);
-        }
-    }
-}
-
 /// Reveals and flashes the HTML element matching `selector` on `path` (called when clicking a line in Chat).
 pub(crate) fn peek_selector(app: &mut App, id: Target, path: String, selector: String) {
     feedback_view::peek_selector(app, id, path, selector);
@@ -152,12 +146,19 @@ pub(crate) fn on_switch_to_source(app: &mut App, id: Target) {
     }
 }
 
+/// Whether any live page is still waiting on a viewport screenshot or a restored screenshot read from disk.
+pub(crate) fn has_pending_pictures(app: &App) -> bool {
+    let webs = &app[&WEB];
+    !webs.marks.loading_pictures.is_empty() || webs.live.values().any(|live| !live.pictured.is_empty())
+}
+
 /// Follows drawn HTML targets, pauses file reading/watching when off-screen, reconciles marks with `ReviewStore`, and
 /// handles page, file, and snapshot events.
 pub(crate) fn poll(app: &mut App, ids: &[Target], now: f64, tx: &mut Tx) -> bool {
     let mut changed = feedback::poll(app, now, tx);
     changed |= bar::poll(app, now, tx);
     changed |= page::poll(app, ids, now, tx);
+    changed |= pictures::poll_loading(app);
     for id in ids.iter().copied() {
         changed |= marks::reconcile(app, id);
     }

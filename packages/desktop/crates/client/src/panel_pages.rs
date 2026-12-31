@@ -248,6 +248,30 @@ impl<T: Default + 'static, S: Default + 'static> Pages<T, S> {
         self.entries.contains_key(&id)
     }
 
+    /// Page ids whose tabs are no longer open in `store` and will be dropped on the next sync.
+    pub fn closing(&self, store: &Store, store_version: u64) -> Vec<PageId> {
+        if self.version == Some(store_version) {
+            return vec![];
+        }
+        let group = store.group().map(|group| &group.key);
+        let panel = store.panel();
+        self.entries
+            .iter()
+            .filter_map(|(&id, page)| {
+                let kept = if group != Some(&page.project) {
+                    store.group_of(&page.project).is_some()
+                } else {
+                    panel.layout.place_of(&page.item).is_some()
+                };
+                (!kept).then_some(id)
+            })
+            .collect()
+    }
+
+    pub fn ids(&self) -> impl Iterator<Item = PageId> + '_ {
+        self.entries.keys().copied()
+    }
+
     pub fn id(&self, item: &PanelItem) -> Option<PageId> {
         self.entries
             .iter()

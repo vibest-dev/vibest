@@ -257,6 +257,7 @@ fn open(parts: Parts, configure: impl FnOnce(&mut Store, &mut Files)) -> Started
     store.follow_news(news);
     store.follow_asks(asks);
     configure(&mut store, &mut files);
+    store.set_pictures_dir(state.as_deref().map(saved::pictures_dir));
     store.restore(saved);
     Started {
         store,

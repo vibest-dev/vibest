@@ -316,8 +316,23 @@ impl Store {
             .map(|entry| (project.clone(), entry.key()))
             .collect();
         let row_ids: Vec<RowId> = rows.iter().map(|(_, row)| row.clone()).collect();
+        let (dirs, project_ids) = self.group_of(project).map_or((vec![], vec![]), |group| {
+            let mut dirs: Vec<String> = group
+                .members
+                .iter()
+                .map(|member| member.project.project.directory.clone())
+                .collect();
+            dirs.extend(group.sessions.iter().map(|session| session.session.directory.clone()));
+            let ids: Vec<String> = group
+                .members
+                .iter()
+                .map(|member| member.project.id().to_owned())
+                .collect();
+            (dirs, ids)
+        });
         self.leave(rows, Leave::Remove);
         self.drop_project_drafts(project, &row_ids);
+        self.drop_project_reviews(&row_ids, &dirs, &project_ids);
         let retired = Page::Project(project.clone());
         if self.last_work.as_ref() == Some(&retired) {
             self.last_work = Some(Page::Home);

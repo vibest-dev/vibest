@@ -3,8 +3,8 @@
 //! state.json: the window as it was when the app was closed. It holds one value for each name, so that a value nobody can
 //! read any more takes nothing else with it.
 
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::collections::{BTreeMap, HashSet};
+use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 use serde::de::DeserializeOwned;
@@ -33,8 +33,70 @@ pub(crate) fn folder() -> Option<PathBuf> {
     Some(vibest_api::home()?.join("desktop"))
 }
 
+/// Folder beside `state.json` holding saved bare mark screenshots (unique per state file so parallel plays stay isolated).
+pub fn pictures_dir(state_file: &Path) -> PathBuf {
+    if state_file.file_name().and_then(|name| name.to_str()) == Some("state.json") {
+        state_file.parent().unwrap_or(Path::new(".")).join("comment-pictures")
+    } else {
+        state_file.with_extension("pictures")
+    }
+}
+
+fn picture_path(dir: &Path, file: &str) -> Option<PathBuf> {
+    let mut parts = Path::new(file).components();
+    match (parts.next(), parts.next()) {
+        (Some(Component::Normal(name)), None) => Some(dir.join(name)),
+        _ => None,
+    }
+}
+
+pub(crate) fn read_picture(dir: &Path, file: &str) -> Option<Vec<u8>> {
+    std::fs::read(picture_path(dir, file)?).ok()
+}
+
+fn write_picture(dir: &Path, file: &str, bytes: &[u8]) -> std::io::Result<()> {
+    let Some(path) = picture_path(dir, file) else {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "invalid picture filename",
+        ));
+    };
+    std::fs::create_dir_all(dir)?;
+    let new = path.with_extension("png.new");
+    std::fs::write(&new, bytes)?;
+    std::fs::rename(new, path)
+}
+
+fn remove_picture(dir: &Path, file: &str) {
+    if let Some(path) = picture_path(dir, file) {
+        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_dir(dir);
+    }
+}
+
+fn page_picture_files(saved: &Saved) -> HashSet<String> {
+    let Some(Value::Object(reviews)) = saved.get("pageReviews") else {
+        return HashSet::new();
+    };
+    let mut files = HashSet::new();
+    for review in reviews.values() {
+        let comments = review.get("comments").and_then(Value::as_array).into_iter().flatten();
+        let writing = review.get("writing").into_iter();
+        for comment in comments.chain(writing) {
+            if let Some(file) = comment
+                .get("picture")
+                .and_then(|pic| pic.get("file"))
+                .and_then(Value::as_str)
+            {
+                files.insert(file.to_owned());
+            }
+        }
+    }
+    files
+}
+
 /// Nothing when there is no file yet.
-pub(crate) fn read(file: &Path) -> Saved {
+pub fn read(file: &Path) -> Saved {
     let text = std::fs::read(file).unwrap_or_default();
     serde_json::from_slice(&text).unwrap_or_default()
 }
@@ -171,15 +233,18 @@ pub struct Keeper {
     file: PathBuf,
     back_up: bool,
     written: Saved,
+    known_pictures: HashSet<String>,
     waiting: Option<Job<()>>,
 }
 
 impl Keeper {
-    pub(crate) fn new(file: PathBuf, back_up: bool) -> Self {
+    pub fn new(file: PathBuf, back_up: bool) -> Self {
+        let known_pictures = page_picture_files(&read(&file));
         Self {
             back_up,
             file,
             written: Saved::new(),
+            known_pictures,
             waiting: None,
         }
     }
@@ -203,10 +268,30 @@ impl Keeper {
         self.waiting = None;
         let mut saved = store.saved();
         saved.insert(WINDOW.into(), json!(place));
+        let wanted = page_picture_files(&saved);
+        let dir = pictures_dir(&self.file);
+        for file in &wanted {
+            if !self.known_pictures.contains(file)
+                && let Some(bytes) = store.page_picture_bytes(file)
+                && write_picture(&dir, file, &bytes).is_ok()
+            {
+                self.known_pictures.insert(file.clone());
+            }
+        }
         // The next change tries again when it fails.
         if saved != self.written && write(&self.file, &saved, self.back_up).is_ok() {
             self.back_up = false;
             self.written = saved;
+            let stale: Vec<String> = self
+                .known_pictures
+                .iter()
+                .filter(|file| !wanted.contains(*file))
+                .cloned()
+                .collect();
+            for file in stale {
+                remove_picture(&dir, &file);
+                self.known_pictures.remove(&file);
+            }
         }
     }
 }

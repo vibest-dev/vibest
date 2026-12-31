@@ -200,6 +200,9 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         })
         .on_quit(|app, _| {
             vibest_feature_chat::keep_unsent(app);
+            vibest_feature_files::keep_unsent(app);
+            vibest_feature_changes::keep_unsent(app);
+            vibest_feature_pulls::keep_unsent(app);
             if let Some(mut keeper) = app[&FRAME].keeper.take() {
                 keeper.write(&app[&STORE], &app[&FRAME].place);
             }
@@ -227,6 +230,9 @@ pub fn on_focus(app: &mut App, on: bool, tx: &mut Tx) {
         (app[&FRAME].check_harnesses)();
     } else {
         vibest_feature_chat::keep_unsent(app);
+        vibest_feature_files::keep_unsent(app);
+        vibest_feature_changes::keep_unsent(app);
+        vibest_feature_pulls::keep_unsent(app);
     }
 }
 

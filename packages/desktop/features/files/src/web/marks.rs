@@ -2,17 +2,14 @@
 //! active/kept outlines, name tags, corner number badges, and per-mark screenshot capture.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use rune::{Cx, El, Tx, WheelEvent};
 use rune_kit::{Kit, MenuState};
 use vibest_client::store::STORE;
 use vibest_client::work::{Watch, Watcher};
 use vibest_kernel::App;
-use vibest_state::comments::{
-    Comment, FieldPlace, GONE_PART, PageElement, PagePoint, PageRect, PageShape, Place, Review,
-};
+use vibest_state::comments::{Comment, FieldPlace, GONE_PART, PagePoint, PageRect, PageShape, Place, Review};
+use vibest_state::model::Session;
 use vibest_ui::comments::WORDS;
 use vibest_ui::marks::{
     self, FIELD_MIN_HEIGHT, FIELD_OPEN_HEIGHT, Layer, Mark, MarkShape, Placement, StepKey, active_preview, field_width,
@@ -23,51 +20,12 @@ use super::WEB;
 use super::feedback;
 use super::feedback_view;
 use super::field::{escape_layer, field_key, focus_layer, remove_open, widen_open};
-use super::page::{Live, Worn};
+use super::page::Live;
+use super::pictures::{self, LoadingPicture};
 use super::protocol::{ElementSnap, MarkSnapshot, keep_shape_args, keep_shape_script, shape_kind};
 use crate::preview::Target;
 
-static NEXT_MARK_ID: AtomicU64 = AtomicU64::new(1);
-
-fn next_mark_id() -> u64 {
-    NEXT_MARK_ID.fetch_add(1, Ordering::Relaxed)
-}
-
-/// Bare page screenshot captured at mark or widen/narrow time, paired with the part's viewport rectangle, drawn
-/// shape, scroll position at capture time, and theme so outline/shape and final sequential number are drawn when
-/// sending and the clean capture can be laid over the page for "Before".
-#[derive(Clone, Debug)]
-pub(super) struct BarePicture {
-    pub(super) bytes: Arc<[u8]>,
-    pub(super) rect: [f32; 4],
-    pub(super) shape: MarkShape,
-    pub(super) scroll: [f32; 2],
-    pub(super) worn: Option<Worn>,
-}
-
-/// Snapshot lifecycle for one page comment mark.
-#[derive(Clone, Debug)]
-pub(super) enum PictureState {
-    Pending,
-    Ready(Arc<BarePicture>),
-    Failed,
-}
-
-/// Latest element details and screenshot state shared between `marks` and an in-flight `Send`.
-#[derive(Clone, Debug)]
-pub(super) struct PictureSnapshot {
-    pub(super) about: Option<PageElement>,
-    pub(super) picture: PictureState,
-}
-
-/// Metadata queued when `page.picture()` is requested, so `Event::Pictured` stores the bare screenshot with the part's
-/// viewport rectangle and scroll position at capture time.
-pub(super) struct PendingPicture {
-    pub(super) mark_id: u64,
-    pub(super) rect: [f32; 4],
-    pub(super) shape: MarkShape,
-    pub(super) scroll: [f32; 2],
-}
+pub(super) use super::pictures::{BarePicture, PendingPicture, PictureSnapshot, PictureState, on_pictured};
 
 /// Runtime mark geometry, field placements, hover state, element snapshots, and screenshots across all open pages,
 /// keyed by immutable `PageAnchor::mark_id`.
@@ -95,6 +53,8 @@ pub(super) struct PageMarks {
     pub(super) exit_sent: HashMap<Target, bool>,
     /// Per-mark screenshot channel, kept across tab/file switches until the comment (and any feedback batch) finishes.
     pub(super) pictures: HashMap<u64, Watch<PictureSnapshot>>,
+    /// In-flight disk reads hydrating saved mark screenshots after a restart.
+    pub(super) loading_pictures: HashMap<u64, LoadingPicture>,
 }
 
 pub(super) fn layer_key(id: Target) -> String {
@@ -164,6 +124,9 @@ pub(super) fn update_placed(
     let next = rect.map(PageRect::from_array);
     let prev_rect = marks.rects.insert(mark_id, next);
     let prev_widen = marks.can_widen.insert(mark_id, can_widen);
+    if let Some(elem_snap) = &snap {
+        marks.baseline_snaps.entry(mark_id).or_insert_with(|| elem_snap.clone());
+    }
     let prev_snap = marks.current_snaps.insert(mark_id, snap.clone());
     prev_rect != Some(next) || prev_widen != Some(can_widen) || prev_snap != Some(snap)
 }
@@ -197,8 +160,9 @@ pub(super) fn fail_pending_pictures(marks: &mut PageMarks, live: &mut Live) {
 }
 
 /// Re-registers every existing page comment (saved, being written, and active post-send feedback marks) with
-/// `page.js` after load or reload.
+/// `page.js` after load or reload, hydrating any persisted drawings and screenshots from disk.
 pub(super) fn find_on_load(app: &mut App, id: Target, review_key: &str) {
+    pictures::hydrate_restored(app, id, review_key);
     let mut to_find = feedback::marks_to_find(app, review_key);
     let mut to_keep = vec![];
     if let Some(review) = app[&STORE].review(review_key) {
@@ -280,19 +244,23 @@ pub(super) fn on_mark_snapshot(app: &mut App, id: Target, review_key: &str, snap
         return;
     };
     let rel = PagePoint::new(click_at[0] - rect[0], click_at[1] - rect[1]);
-    app[&STORE].set_page_anchor(&key, mark_id, rel, about.clone());
-    let webs = &mut app[&WEB];
-    let viewport_shape = if let Some(raw) = webs.marks.pending_shapes.remove(&mark_id) {
-        let shifted = raw.translated([-shift[0], -shift[1]]);
-        webs.marks
-            .shapes
-            .insert(mark_id, shifted.translated([-rect[0], -rect[1]]));
-        shifted
-    } else if let Some(rel_shape) = webs.marks.shapes.get(&mark_id) {
-        rel_shape.translated([rect[0], rect[1]])
-    } else {
-        MarkShape::Point
+    let rel_drawing = {
+        let webs = &mut app[&WEB];
+        if let Some(raw) = webs.marks.pending_shapes.remove(&mark_id) {
+            let shifted = raw.translated([-shift[0], -shift[1]]);
+            let rel_shape = shifted.translated([-rect[0], -rect[1]]);
+            let drawing = rel_shape.to_page_drawing();
+            webs.marks.shapes.insert(mark_id, rel_shape);
+            (shifted, drawing)
+        } else if let Some(rel_shape) = webs.marks.shapes.get(&mark_id) {
+            (rel_shape.translated([rect[0], rect[1]]), rel_shape.to_page_drawing())
+        } else {
+            (MarkShape::Point, None)
+        }
     };
+    let (viewport_shape, drawing) = rel_drawing;
+    app[&STORE].set_page_anchor(&key, mark_id, rel, about.clone(), drawing);
+    let webs = &mut app[&WEB];
     webs.marks.rects.insert(mark_id, Some(PageRect::from_array(rect)));
     webs.marks.places.insert(mark_id, place);
     webs.marks.can_widen.insert(mark_id, can_widen);
@@ -359,30 +327,6 @@ pub(super) fn on_missed(app: &mut App, id: Target, review_key: &str, mark_id: u6
     focus_layer(app, id, tx);
 }
 
-/// Handles `Event::Pictured`: stores the bare screenshot alongside the part's viewport rectangle and active theme so
-/// outline and final sequential number are drawn when sending.
-pub(super) fn on_pictured(marks: &mut PageMarks, live: &mut Live, bytes: Option<Vec<u8>>) {
-    let Some(pending) = live.pictured.pop_front() else {
-        return;
-    };
-    if live.pictured.iter().any(|later| later.mark_id == pending.mark_id) {
-        return;
-    }
-    let state = match bytes {
-        Some(raw) => PictureState::Ready(Arc::new(BarePicture {
-            bytes: Arc::from(raw),
-            rect: pending.rect,
-            shape: pending.shape,
-            scroll: pending.scroll,
-            worn: live.worn.borrow().clone(),
-        })),
-        None => PictureState::Failed,
-    };
-    if let Some(tx) = marks.pictures.get(&pending.mark_id) {
-        tx.update(|snap| snap.picture = state);
-    }
-}
-
 /// Removes JS marks for any page comment that was cancelled, deleted, or dropped as empty.
 pub(crate) fn reconcile(app: &mut App, id: Target) -> bool {
     let Some(key) = app[&WEB].live.get(&id).map(|live| live.review_key.clone()) else {
@@ -428,6 +372,7 @@ pub(super) fn gc_unused(app: &mut App) {
         && marks.can_widen.is_empty()
         && marks.can_narrow.is_empty()
         && marks.pictures.is_empty()
+        && marks.loading_pictures.is_empty()
     {
         return;
     }
@@ -449,6 +394,7 @@ pub(super) fn gc_unused(app: &mut App) {
     marks.baseline_snaps.retain(|id, _| live_ids.contains(id));
     marks.current_snaps.retain(|id, _| live_ids.contains(id));
     marks.pictures.retain(|id, _| live_ids.contains(id));
+    marks.loading_pictures.retain(|id, _| live_ids.contains(id));
 }
 
 pub(super) fn part_name(comment: &Comment, is_gone_part: bool) -> String {
@@ -510,7 +456,8 @@ fn begin_mark(app: &mut App, id: Target, shape: PageShape, at: [f32; 2]) -> Opti
     super::bar::clear_sent(app, &key);
     feedback::turn_off_before(app, &key);
     feedback::finish_answered(app, &key);
-    let mark_id = next_mark_id();
+    let mark_id = app[&STORE].next_mark_id();
+    let session = (id != Target::Slot).then(|| id.agent(app).map(Session::key)).flatten();
     let comment = Comment::on_page_shape(label, mark_id, shape, at);
     if id != Target::Slot {
         app[&WEB].marks.pictures.insert(
@@ -523,6 +470,7 @@ fn begin_mark(app: &mut App, id: Target, shape: PageShape, at: [f32; 2]) -> Opti
     }
     app[&WEB].marks.hovered_badge.remove(&id);
     app[&STORE].write_comment(&key, comment);
+    app[&STORE].note_comment_session(&key, session);
     reconcile(app, id);
     Some(mark_id)
 }

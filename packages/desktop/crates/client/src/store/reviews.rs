@@ -1,15 +1,17 @@
-//! Comments written on changed lines, pull requests and Markdown documents, kept in state.json under `"reviews"` and
-//! sent to an agent as one ordinary message.
+//! Comments written on changed lines, pull requests, documents, and live HTML pages, kept in state.json under
+//! `"reviews"` (non-page) and `"pageReviews"` (live pages) and sent to an agent as one ordinary message.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
-use serde_json::json;
 use vibest_api::Target as At;
 use vibest_api::types::{SessionSendInput, SessionSendInputFilesItem};
 use vibest_state::chat::new_request;
 use vibest_state::comments::{
-    Comment, PageElement, PagePoint, PageShape, Review, TurnStage, chosen_agent, document_agent, pull_agent,
+    Comment, PageDrawing, PageElement, PagePoint, PageShape, Review, TurnStage, chosen_agent, document_agent,
+    pull_agent,
 };
 use vibest_state::composer::Letter;
 use vibest_state::groups::{ProjectGroup, ProjectMember};
@@ -21,7 +23,9 @@ use vibest_state::worktrees::holding;
 use vibest_ui::comments::ReviewStore;
 
 use super::{AskKey, Store, project};
-use crate::saved::{self, Saved};
+
+pub(super) const REVIEWS: &str = "reviews";
+pub(super) const PAGE_REVIEWS: &str = "pageReviews";
 
 /// Canonical key in `state.json` `"reviews"` for a pull request, using its repository and number so links with
 /// `/files` or `#discussion_r...` share one review with the pull request list.
@@ -77,33 +81,10 @@ pub(super) struct Reviews {
     /// Incremented whenever review structure or recipient changes (not on individual typed letters).
     pub(super) structure_turn: u64,
     pub(super) sent_turn: u64,
-}
-
-impl Reviews {
-    pub(super) fn restore(&mut self, saved: &mut Saved) {
-        if let Some(by_key) = saved::take(saved, "reviews") {
-            self.by_key = by_key;
-            self.turn += 1;
-            self.structure_turn += 1;
-        }
-    }
-
-    pub(super) fn save(&self, saved: &mut Saved) {
-        let persisted: BTreeMap<&String, Review> = self
-            .by_key
-            .iter()
-            .filter_map(|(key, review)| {
-                if key.starts_with("att\0") {
-                    return None;
-                }
-                let kept = review.without_page_comments();
-                (!kept.is_empty()).then_some((key, kept))
-            })
-            .collect();
-        if !persisted.is_empty() {
-            saved.insert("reviews".into(), json!(persisted));
-        }
-    }
+    pub(super) next_mark_id: u64,
+    pub(super) next_picture_seq: u64,
+    pub(super) pictures_dir: Option<PathBuf>,
+    pub(super) picture_bytes: HashMap<String, Arc<[u8]>>,
 }
 
 fn is_unsent_writing(comment: &Comment) -> bool {
@@ -280,7 +261,13 @@ impl Store {
             return;
         }
         change(self.reviews.by_key.entry(key.into()).or_default());
-        self.reviews.by_key.retain(|_, review| !review.is_empty());
+        self.reviews.by_key.retain(|_, review| {
+            if review.comments.is_empty() && review.writing.is_none() && review.seen.is_empty() {
+                review.session = None;
+            }
+            !review.is_empty()
+        });
+        self.reviews.prune_picture_bytes();
     }
 
     /// Keeps any in-progress comment, then opens the editor on `comment`. Returns the new id of the kept comment if any.
@@ -351,13 +338,23 @@ impl Store {
     }
 
     pub fn choose_comment_agent(&mut self, key: &str, agent: RowId) {
-        self.change_review(key, |review| review.agent = Some(agent));
+        self.change_review(key, |review| {
+            review.agent = Some(agent.clone());
+            review.session = Some(agent);
+        });
         self.reviews.structure_turn += 1;
     }
 
-    /// Fills in a page comment's element details and element-relative offset once the page script answers `kept`,
-    /// without bumping `turn` so any words already typed in the editor stay untouched.
-    pub fn set_page_anchor(&mut self, key: &str, mark_id: u64, offset: PagePoint, about: PageElement) -> bool {
+    /// Fills in a page comment's element details, element-relative offset, and optional drawn shape once the page
+    /// script answers `kept`, without bumping `turn` so any words already typed in the editor stay untouched.
+    pub fn set_page_anchor(
+        &mut self,
+        key: &str,
+        mark_id: u64,
+        offset: PagePoint,
+        about: PageElement,
+        drawing: Option<PageDrawing>,
+    ) -> bool {
         let has_mark = self.review(key).is_some_and(|review| {
             review
                 .all()
@@ -371,6 +368,9 @@ impl Store {
                 if let Some(page) = comment.page_mut().filter(|page| page.mark_id == mark_id) {
                     page.offset = offset;
                     page.about = Some(about.clone());
+                    if let Some(drawing) = &drawing {
+                        page.drawing = Some(drawing.clone());
+                    }
                 }
             }
         });

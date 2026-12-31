@@ -99,12 +99,15 @@ pub fn sync(app: &mut App, id: PageId) {
 }
 
 /// Polls shared field ownership and syncs diff places only on structure changes (never on every typed letter).
-pub fn poll(app: &mut App, id: PageId, tx: &mut Tx) -> bool {
+pub fn poll(app: &mut App, id: PageId, now: f64, tx: &mut Tx) -> bool {
     let key = app[&PULLS][id].page.review_key().unwrap_or_default();
-    let outcome = CommentBox::poll_in(
+    let outcome = CommentBox::poll_throttled_in(
         app,
         &STORE,
         &key,
+        now,
+        tx,
+        |app, delay| app[&STORE].work().after_ready(delay),
         move |app| &app[&PULLS][id].comments,
         move |app| &mut app[&PULLS][id].comments,
     );
@@ -135,7 +138,9 @@ fn write_on(app: &mut App, id: PageId, range: LineRange, tx: &mut Tx) {
     let Some(comment) = Comment::on_diff(path, lines, &section) else {
         return;
     };
+    let session = app[&PULLS][id].page.agent(&app[&STORE]).map(Session::key);
     app[&STORE].write_comment(&key, comment);
+    app[&STORE].note_comment_session(&key, session);
     sync(app, id);
     let (pulls, store) = (&app[&PULLS][id], &app[&STORE]);
     let end = store

@@ -166,9 +166,26 @@ fn decode(app: &mut App, id: PageId) -> bool {
     arriving.is_ready()
 }
 
+/// Flushes any locally typed comment edits on open files and live pages into `Store` (on focus loss or quit).
+pub fn keep_unsent(app: &mut App) {
+    let ids: Vec<PageId> = app[&PAGE].ids().collect();
+    for id in ids {
+        comments::flush_target(app, Target::Page(id));
+    }
+}
+
+/// Whether all open file comment editors have flushed typed edits and no live-page screenshots are pending.
+pub fn ready(app: &App) -> bool {
+    let store = &app[&STORE];
+    let comments_settled = app[&PAGE].ids().all(|id| app[&PAGE][id].comments.is_settled(store));
+    comments_settled && !web::has_pending_pictures(app)
+}
+
 fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
-    web::flush_live(app);
+    for id in app[&PAGE].closing(&app[&STORE], app.version(&STORE)) {
+        comments::flush_target(app, Target::Page(id));
+    }
     let ids = Pages::sync_tabs(app, &PAGE, &[PanelTab::Files, PanelTab::Library]);
     for id in ids.iter().copied() {
         let item = app[&PAGE].shown(id);
@@ -207,10 +224,10 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
             }
         }
         changed |= preview::poll(app, id, tx);
-        changed |= comments::poll(app, id, tx);
+        changed |= comments::poll(app, id, now, tx);
         changed |= tree::sync_reviews(app, id);
     }
-    changed |= standalone::poll(app, tx);
+    changed |= standalone::poll(app, now, tx);
     let targets: Vec<Target> = ids
         .into_iter()
         .map(Target::Page)
