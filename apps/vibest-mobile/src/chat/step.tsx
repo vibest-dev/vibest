@@ -71,6 +71,7 @@ export function Fold({
       accessibilityRole="button"
       accessibilityState={open === null ? {} : { expanded: open }}
       android_ripple={{ color: theme.pressed }}
+      aria-expanded={open ?? undefined}
       onPress={() => {
         tap()
         onPress()
