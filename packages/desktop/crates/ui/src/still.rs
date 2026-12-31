@@ -7,7 +7,7 @@ use std::hash::Hash;
 use rune::{Tx, WakeKey};
 use rune_kit::Markdown;
 use vibest_kernel::{App, Slot};
-use vibest_state::attention_links::{AttentionLinkKind, agent_link_targets, attention_link};
+use vibest_state::attention_links::{AttentionLinkKind, attention_link};
 use vibest_state::markdown_files::Scope;
 
 const OPEN: f64 = 0.3;
@@ -15,7 +15,6 @@ const CLOSE: f64 = 0.15;
 const WAKE: WakeKey = WakeKey::new(0x7669_6265_7374_696c);
 
 pub static STILL: Slot<Still> = Slot::new();
-pub static KNOWN_SESSION: Slot<Option<fn(&App, &str) -> bool>> = Slot::new();
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shown {
@@ -62,13 +61,15 @@ pub fn watch(
     mut drawn: Markdown,
     key: impl Hash,
     scope: impl Fn(&App) -> Scope + 'static,
+    is_known_session: impl Fn(&str) -> bool,
 ) -> Markdown {
-    if words.contains("ses_")
-        && let Some(is_known) = app[&KNOWN_SESSION]
-    {
-        let unknown: HashSet<String> = agent_link_targets(words)
-            .into_iter()
-            .filter(|id| !is_known(app, id))
+    if words.contains("ses_") {
+        let (_, indexed) = crate::markdown_files::cached_index(app, words);
+        let unknown: HashSet<String> = indexed
+            .agent_links
+            .iter()
+            .filter(|id| !is_known_session(id))
+            .cloned()
             .collect();
         if !unknown.is_empty() {
             drawn = drawn.link_targets(move |url| match attention_link(url) {
