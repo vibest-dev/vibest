@@ -40,6 +40,7 @@ pub fn register(app: &mut Builder) {
     field::register(app);
     model::register(app);
     request::register(app);
+    waiting::register(app);
     conversation::register(app);
 }
 

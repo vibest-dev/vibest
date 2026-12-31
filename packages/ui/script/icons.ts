@@ -40,7 +40,10 @@ export const DESKTOP_PROGRAMS_RS = "packages/desktop/crates/ui/src/apps/programs
 export const HERDR_ICONS_TS = "apps/vibest-herdr-app-layout/src/shared/icons.ts"
 export const MOBILE_ICONS_TS = "apps/vibest-mobile/src/icons.ts"
 export const UI_ICONS_TS = "packages/ui/src/icons.ts"
+export const WEBSITE_ICONS_TS = "apps/website/src/icons.ts"
 export const LICENSES_MD = `${ICONS_DIR}/LICENSES.md`
+
+const WEBSITE_ACTIONS = ["arrow-up", "chevron-down", "pause", "play"] as const
 
 const GENERATED_RUST =
   "//! Generated from packages/ui/icons/icons.yaml; `pnpm --filter @vibest/ui design` writes it again."
@@ -280,6 +283,16 @@ const collapseSvg = (raw: string) =>
     .replace(/\s+\/>/g, "/>")
     .trim()
 
+const innerSvg = (raw: string): string => {
+  const compact = collapseSvg(raw)
+  const openEnd = compact.indexOf(">")
+  const closeStart = compact.lastIndexOf("</svg>")
+
+  if (openEnd < 0 || closeStart <= openEnd) throw new Error(`Invalid SVG: ${compact}`)
+
+  return compact.slice(openEnd + 1, closeStart)
+}
+
 const normalizeThingSvg = (raw: string) => {
   const compact = collapseSvg(raw)
 
@@ -307,10 +320,10 @@ const normalizeThingSvg = (raw: string) => {
   return `${withFill}${cleanedBody}`
 }
 
-export const thingSvgPath = (thing: ThingEntry): string =>
-  thing.mark.startsWith("program:")
-    ? `${ICONS_DIR}/programs/${thing.mark.slice("program:".length)}.svg`
-    : `${ICONS_DIR}/marks/${thing.name}.svg`
+export const thingMarkPath = (thing: ThingEntry): string =>
+  thing.mark.startsWith("program:") ? `programs/${thing.mark.slice("program:".length)}.svg` : `marks/${thing.name}.svg`
+
+export const thingSvgPath = (thing: ThingEntry): string => `${ICONS_DIR}/${thingMarkPath(thing)}`
 
 const formatTs = (root: string, file: string, source: string): string =>
   childProcess.execFileSync(path.join(root, "node_modules/.bin/oxfmt"), [`--stdin-filepath=${file}`], {
@@ -461,19 +474,15 @@ const renderTsThings = (
   svgs?: ReadonlyMap<string, string>,
 ): string => {
   const entries = index.things.map((thing) => {
-    const props = [
-      `label: ${JSON.stringify(thing.label)}`,
-      `tile: ${JSON.stringify(thing.tile)}`,
-      `ink: ${JSON.stringify(thing.ink)}`,
-    ]
+    const props = [`label: ${JSON.stringify(thing.label)}`]
+
+    if (svgs === undefined) props.push(`mark: ${JSON.stringify(thingMarkPath(thing))}`)
+
+    props.push(`tile: ${JSON.stringify(thing.tile)}`, `ink: ${JSON.stringify(thing.ink)}`)
 
     if (thing.full) props.push("full: true")
 
     if (thing.commands.length > 0) props.push(`commands: ${JSON.stringify(thing.commands)}`)
-
-    if (thing.names.length > 0) props.push(`names: ${JSON.stringify(thing.names)}`)
-
-    if (thing.extensions.length > 0) props.push(`extensions: ${JSON.stringify(thing.extensions)}`)
 
     const svg = svgs?.get(thing.name)
 
@@ -490,16 +499,24 @@ const renderTsThings = (
     thing.extensions.map((ext) => `[${JSON.stringify(ext.toLowerCase())}, ${JSON.stringify(thing.name)}],`),
   )
 
+  const markField = svgs === undefined ? "readonly mark: string\n" : ""
   const svgField = svgs === undefined ? "" : "readonly svg: string\n"
+
+  const harnesses = `export const HARNESSES: readonly ThingId[] = [${index.things
+    .flatMap((thing) => (thing.harness ? [JSON.stringify(thing.name)] : []))
+    .join(", ")}]`
+
+  const herdrExtras =
+    svgs === undefined
+      ? `\n\nexport const markPath = (id: ThingId): string => \`mods/vibest-sidebar/\${THINGS[id].mark}\``
+      : ""
 
   return `export interface ${interfaceName} {
   readonly label: string
-  readonly tile: \`#\${string}\`
+  ${markField}readonly tile: \`#\${string}\`
   readonly ink: \`#\${string}\`
   readonly full?: true
   readonly commands?: readonly string[]
-  readonly names?: readonly string[]
-  readonly extensions?: readonly string[]
   ${svgField}
 }
 
@@ -508,6 +525,8 @@ export const THINGS = {
 } as const satisfies Record<string, ${interfaceName}>
 
 export type ThingId = keyof typeof THINGS
+
+${harnesses}${herdrExtras}
 
 const FILE_NAMES = new Map<string, ThingId>([
   ${namePairs.join("\n")}
@@ -653,9 +672,7 @@ export const renderIcons = (root: string) => {
     ]),
   )
 
-  const herdrHeader = `export const ACTION_ICONS = [${index.actions.map((action) => JSON.stringify(action.name)).join(", ")}] as const
-
-export type ActionIcon = (typeof ACTION_ICONS)[number]`
+  const herdrHeader = `export type ActionIcon = ${index.actions.map((action) => JSON.stringify(action.name)).join(" | ")}`
 
   const mobileActions = index.actions.flatMap((action) =>
     action.ios !== undefined && action.android !== undefined
@@ -675,17 +692,42 @@ export const ACTION_ICONS = {
 
 export type ActionIcon = keyof typeof ACTION_ICONS`
 
-  const uiActions = index.actions.map((action) => {
-    const raw = fs.readFileSync(path.join(root, ICONS_DIR, "lines", `${action.name}.svg`), "utf8")
+  const uiActions = new Map(
+    index.actions.map((action) => {
+      const raw = fs.readFileSync(path.join(root, ICONS_DIR, "lines", `${action.name}.svg`), "utf8")
 
-    return `${JSON.stringify(action.name)}: ${JSON.stringify(collapseSvg(raw))},`
-  })
+      return [action.name, innerSvg(raw)] as const
+    }),
+  )
+
+  const uiActionEntries = [...uiActions.entries()].map(
+    ([name, svg]) => `${JSON.stringify(name)}: ${JSON.stringify(svg)},`,
+  )
 
   const uiHeader = `export const ACTION_ICONS = {
-  ${uiActions.join("\n")}
+  ${uiActionEntries.join("\n")}
 } as const
 
 export type ActionIcon = keyof typeof ACTION_ICONS`
+
+  const websiteActionEntries = WEBSITE_ACTIONS.map((name) => {
+    const svg = uiActions.get(name)
+
+    if (svg === undefined) throw new Error(`Missing website action icon ${name} in ${ICONS_INDEX}`)
+
+    return `${JSON.stringify(name)}: ${JSON.stringify(svg)},`
+  })
+
+  const websiteSource = formatTs(
+    root,
+    WEBSITE_ICONS_TS,
+    `export const ACTION_ICONS = {
+  ${websiteActionEntries.join("\n")}
+} as const
+
+export type ActionIcon = keyof typeof ACTION_ICONS
+`,
+  )
 
   return [
     [DESKTOP_ICONS_RS, renderRustIcons(index)],
@@ -693,6 +735,7 @@ export type ActionIcon = keyof typeof ACTION_ICONS`
     [HERDR_ICONS_TS, renderTsIcons(root, HERDR_ICONS_TS, herdrHeader, index, "ThingTile")],
     [MOBILE_ICONS_TS, renderTsIcons(root, MOBILE_ICONS_TS, mobileHeader, index, "ThingIcon", thingSvgs)],
     [UI_ICONS_TS, renderTsIcons(root, UI_ICONS_TS, uiHeader, index, "ThingIcon", thingSvgs)],
+    [WEBSITE_ICONS_TS, websiteSource],
     [LICENSES_MD, renderLicenses(root, index)],
   ] as const
 }

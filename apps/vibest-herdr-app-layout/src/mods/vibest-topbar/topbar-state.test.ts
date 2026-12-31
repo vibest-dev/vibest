@@ -49,7 +49,7 @@ describe("topbarState", () => {
     expect(topbarState(input()).title).toEqual({
       text: "Main thread",
       controlName: "Pi · Main thread",
-      harness: { icon: "icons/pi.svg", label: "Pi", tint: true },
+      harness: { icon: "pi", label: "Pi" },
       closable: false,
       machine: null,
     })
@@ -104,7 +104,7 @@ describe("topbarState", () => {
       ).title,
     ).toMatchObject({
       text: "Terminal 2",
-      harness: { icon: "icons/shell.svg" },
+      harness: { icon: "shell" },
       machine: "mac-mini",
     })
   })

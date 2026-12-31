@@ -5,13 +5,14 @@ import { h_flex, Popover, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 import { exec } from "herdr"
 
+import { iconPlace } from "./card.ts"
 import { button } from "./controls.ts"
-import { fileGlyph } from "./file-badge.ts"
 import { icon, INLINE_ICON } from "./icon-button.ts"
 import { showPanelFile } from "./panel-tabs.ts"
 import { BODY, META } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { INLINE_GAP_TIGHT, RADIUS, ROW_HEIGHT } from "./tokens.ts"
+import { fileTile, thingTile, TILE_SM } from "./tool-tile.ts"
 
 const LIST =
   'n=0; for p in "$1"/* "$1"/.[!.]* "$1"/..?*; do [ -e "$p" ] || [ -L "$p" ] || continue; name=${p##*/}; [ "$name" = .git ] && continue; if [ -d "$p" ]; then kind=d; else kind=f; fi; printf "%s\\0%s\\0" "$kind" "$name"; n=$((n+1)); [ "$n" -gt 500 ] && break; done; test -d "$1"'
@@ -69,7 +70,7 @@ export class Breadcrumbs {
       .when(path !== root, (el) =>
         el.child(
           button("crumb-up", "Up one folder")
-            .gap(6)
+            .gap(8)
             .items_center()
             .h(28)
             .px(8)
@@ -77,7 +78,7 @@ export class Breadcrumbs {
             .cursor_pointer()
             .hover((s) => s.bg(t.hover))
             .on_click((_e, cx) => this.browse(file, trigger, path.slice(0, path.lastIndexOf("/")) || "/", cx))
-            .child(svg(icon("chevron-left")).size(INLINE_ICON))
+            .child(iconPlace(svg(icon("chevron-left")).size(INLINE_ICON)))
             .child(fileName(path)),
         ),
       )
@@ -103,7 +104,7 @@ export class Breadcrumbs {
               openFile({ ...file, path: full })
               cx.notify()
             })
-            .child(entry.dir ? svg(icon("folder")).size(INLINE_ICON).text_color(t.muted) : fileGlyph(t, entry.name))
+            .child(iconPlace(entry.dir ? thingTile("folder", TILE_SM) : fileTile(entry.name, TILE_SM)))
             .child(div().flex_1().min_w(0).truncate().child(entry.name))
         }),
       )

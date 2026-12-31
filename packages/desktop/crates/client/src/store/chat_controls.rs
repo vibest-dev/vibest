@@ -31,6 +31,20 @@ pub(super) struct Running {
     reads_commands: Fresh,
 }
 
+/// The models known for one harness on a machine, kept on screen while a newer list is read.
+pub(super) struct Models {
+    pub(super) list: Vec<HarnessModel>,
+    fresh: Fresh,
+}
+
+impl Default for Models {
+    fn default() -> Self {
+        let mut fresh = Fresh::default();
+        fresh.changed();
+        Self { list: vec![], fresh }
+    }
+}
+
 /// The model of an agent, those of its harness, and what a change from outside changes there.
 type Has<'a> = (Option<SessionModel>, &'a [HarnessModel], Option<HarnessSwitchModel>);
 
@@ -64,7 +78,11 @@ impl Store {
         let chosen = chosen.filter(|(was, _)| *was == now).map(|(_, to)| to.clone());
         let models = self.models.get(&self.models_key(pane)?);
         let switches = self.harness_in(pane).and_then(|harness| harness.switch_model);
-        Some((chosen.or(now), models.map_or(&[], Vec::as_slice), switches))
+        Some((
+            chosen.or(now),
+            models.map_or(&[], |known| known.list.as_slice()),
+            switches,
+        ))
     }
 
     /// The harness of the agent in a pane, as its machine lists it.
@@ -169,10 +187,15 @@ impl Store {
         self.read_commands(pane);
     }
 
-    /// Drops cached models and start choices for a reconnected machine, and re-reads them for open conversations.
+    /// Marks cached models and start choices stale for a machine, and re-reads them for open conversations.
+    /// Keeps the old list on screen until the new one arrives.
     pub(super) fn reload_models(&mut self, environment_id: Option<&str>) {
         let matches = |on: &str| environment_id.is_none_or(|id| id == on);
-        self.models.retain(|(on, _, _), _| !matches(on));
+        for ((on, _, _), known) in &mut self.models {
+            if matches(on) {
+                known.fresh.changed();
+            }
+        }
         self.choices_read.retain(|(on, _)| !matches(on));
         for (pane, reading) in &mut self.chats {
             if matches(pane.environment_id()) {
@@ -225,19 +248,25 @@ impl Store {
         );
     }
 
-    /// Reads once which models a harness has.
+    /// Reads which models a harness has when none were read yet or they were marked stale.
     pub(super) fn read_models(&mut self, key: ModelsOf) {
-        if self.models.contains_key(&key) {
+        if !self.models.entry(key.clone()).or_default().fresh.begin() {
             return;
         }
-        self.models.insert(key.clone(), vec![]);
         let (on, harness, provider) = key.clone();
         let (client, target) = (self.client.clone(), Target::environment(&on));
         let answer = async move { client.harness_models(&target, &harness, provider.as_deref()).await };
-        let take = move |store: &mut Self, answer: Result<HarnessModelPage, Error>| match answer {
-            Ok(page) => drop(store.models.insert(key, page.data)),
-            // The model goes by its id until the next look.
-            Err(_) => drop(store.models.remove(&key)),
+        let take = move |store: &mut Self, answer: Result<HarnessModelPage, Error>| {
+            let Some(known) = store.models.get_mut(&key) else {
+                return;
+            };
+            if !known.fresh.end() {
+                return store.read_models(key);
+            }
+            match answer {
+                Ok(page) => known.list = page.data,
+                Err(_) => known.fresh.changed(),
+            }
         };
         self.after(answer, take).detach();
     }
@@ -271,6 +300,7 @@ impl Store {
             Ok(letter) => store.give_back(&pane, letter),
             Err(Error::Api { tag, .. }) if tag == "InboxItemNotWaiting" => {
                 if let Some(chat) = store.reading_mut(&pane).and_then(|reading| reading.chat.as_mut()) {
+                    chat.mark_delivered(message_id);
                     chat.show_if_waiting(message_id);
                 }
                 store.refresh_chat(&pane);
@@ -300,10 +330,16 @@ impl Store {
         };
         let pane = pane.clone();
         let take = move |store: &mut Self, answer: Result<(), Error>| {
-            match answer {
-                Err(Error::Api { tag, .. }) if tag == "InboxItemNotWaiting" => {}
-                Err(error) => store.fail("Couldn't send the message now", error.message()),
-                Ok(()) => {}
+            if let Err(error) = answer {
+                let is_handed = matches!(&error, Error::Api { tag, .. } if tag == "InboxItemNotWaiting");
+                if !is_handed {
+                    store.fail("Couldn't send the message now", error.message());
+                    store.refresh_chat(&pane);
+                    return;
+                }
+            }
+            if let Some(chat) = store.reading_mut(&pane).and_then(|reading| reading.chat.as_mut()) {
+                chat.mark_delivered(message_id);
             }
             store.refresh_chat(&pane);
         };

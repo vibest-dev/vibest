@@ -4,7 +4,6 @@ import {
   breadcrumbMenus,
   dirtyFolderMarks,
   fileBreadcrumb,
-  fileVisual,
   filterRepoFiles,
   isImageFile,
   isMutedTreeEntry,
@@ -12,27 +11,7 @@ import {
   treeRoot,
 } from "../src/file-meta.ts"
 
-describe("fileVisual and isImageFile", () => {
-  it("classifies code, config, shell, markup, and image files with semantic colors", () => {
-    expect(fileVisual("src/index.ts")).toEqual({ kind: "badge", badge: "TS", color: "ansi4" })
-    expect(fileVisual("App.tsx")).toEqual({ kind: "badge", badge: "TS", color: "ansi4" })
-    expect(fileVisual("main.js")).toEqual({ kind: "badge", badge: "JS", color: "ansi3" })
-    expect(fileVisual("script.py")).toEqual({ kind: "badge", badge: "PY", color: "ansi4" })
-    expect(fileVisual("lib.rs")).toEqual({ kind: "badge", badge: "RS", color: "ansi1" })
-    expect(fileVisual("server.go")).toEqual({ kind: "badge", badge: "GO", color: "ansi6" })
-    expect(fileVisual("tsconfig.jsonc")).toEqual({ kind: "badge", badge: "{}", color: "ansi3" })
-    expect(fileVisual("README.md")).toEqual({ kind: "badge", badge: "MD", color: "ansi5" })
-    expect(fileVisual(".zshrc")).toEqual({ kind: "badge", badge: "$_", color: "ansi2" })
-    expect(fileVisual(".zprofile")).toEqual({ kind: "badge", badge: "$_", color: "ansi2" })
-    expect(fileVisual("deploy.sh")).toEqual({ kind: "badge", badge: "$_", color: "ansi2" })
-    expect(fileVisual("Cargo.toml")).toEqual({ kind: "badge", badge: "CFG", color: "ansi6" })
-    expect(fileVisual("ci.yml")).toEqual({ kind: "badge", badge: "CFG", color: "ansi6" })
-    expect(fileVisual("styles.scss")).toEqual({ kind: "badge", badge: "UI", color: "ansi5" })
-    expect(fileVisual("logo.svg")).toEqual({ kind: "image", badge: null, color: "ansi5" })
-    expect(fileVisual("shot.PNG")).toEqual({ kind: "image", badge: null, color: "ansi5" })
-    expect(fileVisual("LICENSE")).toEqual({ kind: "file", badge: null, color: "muted" })
-  })
-
+describe("isImageFile", () => {
   it("identifies image extensions case-insensitively", () => {
     expect(isImageFile("/tmp/a.png")).toBe(true)
     expect(isImageFile("/tmp/a.JPG")).toBe(true)

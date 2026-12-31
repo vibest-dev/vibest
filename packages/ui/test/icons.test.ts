@@ -25,30 +25,6 @@ const HEX6 = /^#[\da-f]{6}$/
 const RESERVED_ACTION_SOURCES = new Set(["ours"])
 const RESERVED_THING_SOURCES = new Set(["ours", "brand", "lucide", "simple-icons", "octicons"])
 
-const KNOWN_LUCIDE_FILES = [
-  "apps/vibest-web/src/views/agent.tsx",
-  "apps/vibest-web/src/views/attention.tsx",
-  "apps/vibest-web/src/views/automation.tsx",
-  "apps/vibest-web/src/views/common.tsx",
-  "apps/vibest-web/src/views/home.tsx",
-  "apps/vibest-web/src/views/project.tsx",
-  "apps/vibest-web/src/views/shell.tsx",
-  "packages/ui/gallery/gallery.tsx",
-  "packages/ui/src/components/breadcrumb.tsx",
-  "packages/ui/src/components/dialog.tsx",
-  "packages/ui/src/components/menu.tsx",
-  "packages/ui/src/components/select.tsx",
-  "packages/ui/src/components/sheet.tsx",
-  "packages/ui/src/components/sidebar.tsx",
-  "packages/ui/src/components/spinner.tsx",
-  "packages/ui/src/components/toast.tsx",
-  "packages/ui/src/vibest/chat.tsx",
-  "packages/ui/src/vibest/composer.tsx",
-  "packages/ui/src/vibest/list.tsx",
-  "packages/ui/src/vibest/theme-toggle.tsx",
-  "packages/ui/test/list.test.tsx",
-]
-
 const SKIP_DIRS = new Set(["node_modules", "dist", "target", "vendor", ".turbo", ".git", ".cache"])
 
 const walk = (relDir: string, extensions: readonly string[]): string[] => {
@@ -230,7 +206,7 @@ it("has valid entries and no duplicate pictures or file rules within a list", ()
   }
 })
 
-it("blocks new lucide-react imports across apps and packages", () => {
+it("forbids lucide-react imports and dependencies across apps and packages", () => {
   const candidates = [
     ...walk("apps", [".ts", ".tsx", ".js", ".jsx"]),
     ...walk("packages", [".ts", ".tsx", ".js", ".jsx"]),
@@ -240,18 +216,33 @@ it("blocks new lucide-react imports across apps and packages", () => {
 
   const found = candidates.flatMap((file) => (lucidePattern.test(read(file)) ? [file] : [])).toSorted()
 
-  expect(found).toStrictEqual(KNOWN_LUCIDE_FILES)
+  expect(found).toStrictEqual([])
+
+  const manifests = [...walk("apps", ["package.json"]), ...walk("packages", ["package.json"])]
+  const declared = manifests.flatMap((file) => (/"lucide-react"\s*:/.test(read(file)) ? [file] : [])).toSorted()
+
+  expect(declared).toStrictEqual([])
 })
 
 it("keeps mobile system symbol names inside the icon index modules", () => {
-  const allowed = new Set([MOBILE_ICONS_TS, "apps/vibest-mobile/src/icon.tsx"])
+  const allowedImports = new Set([MOBILE_ICONS_TS, "apps/vibest-mobile/src/icon.tsx"])
+  const allowedLiterals = new Set([MOBILE_ICONS_TS])
 
   const files = [...walk("apps/vibest-mobile/app", [".ts", ".tsx"]), ...walk("apps/vibest-mobile/src", [".ts", ".tsx"])]
 
   const symbolPattern = /\bexpo-symbols\b|\bSymbolView\b/
 
+  const literalPattern =
+    /\b(?:ios|android)\s*:\s*["']|\b(?:sf|md)\s*=\s*(?:["']|\{\{[^}]*\b(?:default|selected)\s*:\s*["'])/
+
   const violations = files
-    .flatMap((file) => (!allowed.has(file) && symbolPattern.test(read(file)) ? [file] : []))
+    .flatMap((file) => {
+      const text = read(file)
+      const badImport = !allowedImports.has(file) && symbolPattern.test(text)
+      const badLiteral = !allowedLiterals.has(file) && literalPattern.test(text)
+
+      return badImport || badLiteral ? [file] : []
+    })
     .toSorted()
 
   expect(violations).toStrictEqual([])

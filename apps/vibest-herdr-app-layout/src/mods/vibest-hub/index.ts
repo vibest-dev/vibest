@@ -30,6 +30,7 @@ import { BAR_HEIGHT, BAR_PAD, barInset, showSidebarButton } from "../../shared/s
 import { BODY, TITLE } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { CARD_INSET_X, DIALOG_WIDTH, INLINE_GAP, SECTION_GAP } from "../../shared/tokens.ts"
+import { TILE_SM, TILE_XS } from "../../shared/tool-tile.ts"
 import {
   type AutomationStep,
   linkedSession,
@@ -43,8 +44,11 @@ import { automationRow, automationSection } from "./automation-list.ts"
 
 const PAGE_X = 16
 const LIST_WIDTH = 320
-const PROJECT_TILE = 22
+const PROJECT_SLOT = 22
 const READ_MAX = 760
+
+const projectSlot = (tile: Element): Element =>
+  h_flex().w(PROJECT_SLOT).flex_none().items_center().justify_center().child(tile)
 
 const autoKey = (automation: HubAutomation): string => `${automation.environmentId}:${automation.automationId}`
 
@@ -330,7 +334,9 @@ export default class Hub extends View {
                           automation: item,
                           group,
                           tile:
-                            group === null ? null : this.tiles.tile(group, null, t.background, undefined, PROJECT_TILE),
+                            group === null
+                              ? null
+                              : projectSlot(this.tiles.tile(group, null, t.background, undefined, TILE_SM)),
                           on,
                           now,
                           targetArchived: this.activeTargetArchived(state, item),
@@ -364,7 +370,7 @@ export default class Hub extends View {
                     autoDetail(t, state, {
                       automation: chosen!,
                       group: chosenGroup,
-                      tile: chosenGroup && this.tiles.tile(chosenGroup, null, t.background, undefined, PROJECT_TILE),
+                      tile: chosenGroup && this.tiles.tile(chosenGroup, null, t.background, undefined, TILE_XS),
                       busy: this.busy.has(autoKey(chosen!)),
                       resolve: (ref) => this.resolveSession(state, ref),
                       step: (step, cx) => this.step(step, chosen!, cx),

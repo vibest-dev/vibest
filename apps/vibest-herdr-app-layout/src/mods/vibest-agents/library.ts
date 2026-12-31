@@ -22,7 +22,6 @@ import { chevron, iconPlace } from "../../shared/card.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button } from "../../shared/controls.ts"
 import { type DocCommentContext, DocViewer } from "../../shared/doc-viewer.ts"
-import { fileBadge, fileGlyph } from "../../shared/file-badge.ts"
 import { isMarkdown } from "../../shared/file-editor.ts"
 import { iconButton } from "../../shared/icon-button.ts"
 import { listBackPanel, panelOpen, toggleListPanel, updatePanel } from "../../shared/panel-tabs.ts"
@@ -30,6 +29,7 @@ import { RowList } from "../../shared/row-list.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, RADIUS, raisedSurface } from "../../shared/tokens.ts"
+import { fileTile, TILE_LG, TILE_SM } from "../../shared/tool-tile.ts"
 import { LibraryFiles, type Location } from "./library-files.ts"
 import { noProject, paneText } from "./panel-parts.ts"
 
@@ -219,7 +219,7 @@ export class Library {
                 .child(preview ?? ""),
             ),
           )
-          .when(!preview, (el) => el.justify_center().items_center().child(fileBadge(t, name))),
+          .when(!preview, (el) => el.justify_center().items_center().child(fileTile(name, TILE_LG))),
       )
       .child(div().w_full().truncate().text_size(BODY).text_color(t.foreground).child(name))
       .child(
@@ -249,7 +249,7 @@ export class Library {
       .cursor_pointer()
       .tooltip(entry.path)
       .when(entry.dir, (row) => row.child(iconPlace(chevron(expanded).text_color(t.muted))))
-      .when(!entry.dir, (row) => row.child(fileGlyph(t, entry.path)))
+      .when(!entry.dir, (row) => row.child(iconPlace(fileTile(entry.path, TILE_SM))))
       .child(div().flex_1().min_w(0).truncate().child(fileName(entry.path)))
       .child(metadata(t, withSize ? (entry.dir ? "" : fileSize(entry.size)) : null, modifiedDate(entry.modified)))
   }

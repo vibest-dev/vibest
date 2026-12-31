@@ -309,7 +309,7 @@ export default class VibestNewMenu extends View {
   }
 
   terminalRow(t: Theme, open: () => void): Element {
-    return this.row(t, "new-menu-terminal", harnessRowIcon("icons/shell.svg", true), "Terminal", open, "T")
+    return this.row(t, "new-menu-terminal", harnessRowIcon("shell", true), "Terminal", open, "T")
   }
 
   machineBar(t: Theme, places: readonly StartPlace[]): Element {
@@ -410,7 +410,7 @@ export default class VibestNewMenu extends View {
               this.row(
                 t,
                 `new-menu-agent-${row.key}`,
-                harnessRowIcon(row.icon, row.enabled),
+                harnessRowIcon(row.icon, row.enabled, row.picture),
                 row.label,
                 () => this.startSpaceAgent(spaceId, row.label, row.argv),
                 row.hint,
@@ -547,7 +547,7 @@ export default class VibestNewMenu extends View {
               this.row(
                 t,
                 `new-menu-harness-${row.harness}`,
-                harnessRowIcon(row.icon, row.enabled),
+                harnessRowIcon(row.icon, row.enabled, row.picture),
                 row.label,
                 () => this.startAgent(row.harness),
                 row.hint,

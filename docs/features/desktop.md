@@ -209,17 +209,21 @@ words; what stood in it before stays a message, as does one that is taken back. 
 they take the place of its one choice. Words that did not get through are still in the field. The card goes away when it
 was answered in the terminal first. A question that only its terminal can take says "Grok waits for you in its terminal".
 
-While agents that a main agent started work or need you, or one of its to-dos is open, a quiet line above the field
-says so: "3 agents · 2 working · 1 needs you", "Run the tests · 2 of 5". Where it is narrow, the agents are cut first
-and the name of the to-do next; the place in the list stays. A click opens Agents, or the step that has the list. A
-question of the agent itself stands there first.
+While agents that a main agent started work or need you, one of its to-dos is open, or messages from others wait for it,
+one row of pills stands above the field: "3 agents · 2 working · 1 needs you", "Run the tests · 2 of 5", and "18
+messages waiting". Only what there is to say has a pill. Where it is too narrow for all of them, the name of the to-do
+is cut first, then the agents say only their number, and then the messages only theirs; the icons, the numbers and the
+place in the list stay, with the whole words in the tooltip. A click on agents opens Agents, a click on the to-do opens
+the step that has the list, and a click on waiting messages opens them as a floating list of up to five rows above the
+pill without moving the conversation; Escape or a press elsewhere closes it. A question of the agent itself takes the
+place of agents and the to-do.
 
 The field takes words, and files and pictures from its button, a drop anywhere on the conversation or a paste, 25 MB for
 one message. A picture in it is there whole, and a click shows it over the window. Its button and Escape stop the agent;
 while you write a message, Stop stays on the Working line. What you wrote and it has not taken yet goes back into the field first. A message of yours that the agent has not taken
 yet stands over the field: it is sent now, or taken back into the field with its files, as is one that was not delivered.
-The last three stand there; older ones and what agents and Vibest sent are one quiet line above them, "18 messages
-waiting", which opens to a scrolling list where messages from others wrap to show their full text. One sent now waits for the next step of the turn, so for the end of a long answer; Grok Build
+The last three stand there, between the pills and the field; older ones and what agents and Vibest sent are in the "18
+messages waiting" pill above them, whose floating scrolling list wraps messages from others to show their full text. One sent now waits for the next step of the turn, so for the end of a long answer; Grok Build
 stops its answer for it. A menu in the field changes the model and the effort, and says when the harness keeps that for
 later sessions. The ring under it says how full the context is, from the first message on. What a harness does not say or
 cannot change is not there for it. Words that were not sent and attached files whose path still exists are there again
@@ -316,9 +320,10 @@ list, Send, "Sending…", and a four-second "Sent to …" notice; numbers follow
 first, then source lines; removing one closes the gap). A screenshot of the visible page is captured when marking or
 widening and gets its outline or drawn shape and final number composited at send time, with the message naming `element`,
 `box around`, `arrow to`, or `free line at` (omitted if capture failed, refused above 25 MB, and parts gone after a
-reload stay in the list as "This part is gone" without a badge). Unsent
-live-page comments stay while switching files, tabs, or Source, leave the page once sent unless edited meanwhile, and go
-when the app ends. Outside Attention, after sending on a session whose turn can be tracked, the marks stay on the page
+reload stay in the list as "This part is gone" without a badge). Unsent live-page comments outlive a restart with their drawn shapes and mark pictures — as do unsent comments on text
+files, Markdown documents, changes, and pull requests — and stay while switching files, tabs, or Source until removed,
+sent, or their session or project is archived; marks of already-sent messages leave once sent unless edited meanwhile
+and do not outlive a restart. Outside Attention, after sending on a session whose turn can be tracked, the marks stay on the page
 with working indicators while the bar says `<Agent> is working · N comments`; a part whose markup, size, font, or
 colours change lights up green once, and when the turn that took this message completes, each mark becomes a green check
 (parts removed on reload keep their check where they stood), hover shows the comment with "Changed" or "Not changed",
@@ -400,9 +405,11 @@ comments on it with Enter — with no separate Send in the comment field or mark
 Comments on a web page belong to its address without its `#fragment` and reappear when navigating to another page and
 back. The floating answer card shows the total count ("2 comments") beside its first words, both folded and unfolded;
 pressing it lists all kept comments across every page opened for that question, pressing one jumps to its page and
-place, and its cross removes it. Pressing any answer button sends all kept comments once below the button's own message
-as text (file and line for project files, or the web address for web pages, with element, quoted words and remark,
-without pictures), and Dismiss asks once before dropping kept comments.
+place, and its cross removes it. Pressing any answer button sends all kept comments once below the button's own message as text (file and line for
+project files, or the web address for web pages, with element, quoted words and remark, without pictures), and Dismiss
+asks once before dropping kept comments. Comments on pages opened from a question outlive a restart too — including
+words still being written — and go when the question is answered, dismissed, or no longer open once its computer
+answers.
 
 An agent you started waits when it asks you something and when it failed, one that an agent started only while it asks. One
 that has an open item and asks a question too stands there with both. The number beside Attention in the sidebar stands on

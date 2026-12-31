@@ -20,6 +20,7 @@ async fn a_refused_take_back_stays_when_vibestd_lists_the_message_again_and_can_
         ["Then open a pull request."],
         "the queue still has it after the turn was interrupted"
     );
+    assert!(store.chat(&pane).unwrap().is_delivered(9));
     assert!(!store.has_returned());
 
     // Once back in the queue, taking it back returns it to the field.
@@ -100,4 +101,41 @@ async fn a_delivered_event_marks_a_chat_that_is_not_shown_without_reading_it() {
     tell(&vibestd, &store, delivered).await;
     shows(&mut store, &woken, |store| store.chat(&pane).unwrap().is_delivered(9)).await;
     assert_eq!(reads(), [1, 1], "a hidden chat is not read in the background");
+}
+
+#[tokio::test]
+async fn send_now_marks_the_message_handed_over_without_waiting_for_delivered() {
+    let (vibestd, mut store, woken, pane) = store_over(&fixture()).await;
+    let now = format!("PATCH {CHAT}/inbox/9");
+    let mut steered = waits(9, "Then open a pull request.");
+    steered["delivery"] = json!("steer");
+    {
+        let mut data = vibestd.data();
+        data.answers.insert(now.clone(), json!(""));
+        data.after.insert(
+            now,
+            vec![json!({ "answers": { format!("GET {CHAT}/inbox"): { "data": [steered], "cursor": {} } } })],
+        );
+    }
+    store.take_events();
+    let reads = store.chat_reads(&pane);
+    store.send_now(&pane, 9);
+    shows(&mut store, &woken, |store| store.chat_reads(&pane) > reads).await;
+    assert!(store.take_events().is_empty());
+    assert_eq!(waiting(&store, &pane), ["Then open a pull request."]);
+    assert!(store.chat(&pane).unwrap().is_delivered(9));
+}
+
+#[tokio::test]
+async fn send_now_treats_not_waiting_as_handed_over_without_an_error() {
+    let (vibestd, mut store, woken, pane) = store_over(&fixture()).await;
+    let now = format!("PATCH {CHAT}/inbox/9");
+    let refusal = json!({ "_tag": "InboxItemNotWaiting", "message": "message 9 is being delivered" });
+    vibestd.data().answers.insert(now, refusal);
+    store.take_events();
+    let reads = store.chat_reads(&pane);
+    store.send_now(&pane, 9);
+    shows(&mut store, &woken, |store| store.chat_reads(&pane) > reads).await;
+    assert!(store.take_events().is_empty());
+    assert!(store.chat(&pane).unwrap().is_delivered(9));
 }

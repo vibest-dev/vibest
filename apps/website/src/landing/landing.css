@@ -36,6 +36,7 @@
 
 .control {
   margin-left: -12px;
+  padding-left: 8px;
   gap: 6px;
 }
 
@@ -44,8 +45,8 @@
 }
 
 .control svg {
-  width: 10px;
-  height: 10px;
+  width: 14px;
+  height: 14px;
 }
 
 .v {
@@ -586,12 +587,14 @@ i.mail {
 .letters {
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
+  margin: 1px;
   border-radius: 28%;
-  background: linear-gradient(#ffffff40, #fff0 62%) #44ad6b;
+  background: linear-gradient(rgb(255 255 255 / 14%), transparent) #44ad6b;
   color: #fff;
-  font-size: 8.5px;
+  box-shadow: inset 0 0 0 1px light-dark(#00000026, #ffffff33);
+  font-size: 8.3px;
   font-weight: 600;
 }
 

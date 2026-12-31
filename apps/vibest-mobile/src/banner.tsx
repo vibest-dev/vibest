@@ -7,7 +7,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { warn } from "./haptics.ts"
 import type { AgentLine } from "./home.ts"
-import { ICONS } from "./icon.tsx"
 import { HarnessIcon } from "./marks.tsx"
 import { agentHref } from "./routes.ts"
 import { motion, radius, READABLE_WIDTH, space, useTheme } from "./theme.ts"
@@ -108,7 +107,7 @@ function Shown({ line, onDone }: { line: AgentLine; onDone: () => void }) {
             </Txt>
           </View>
         </Pressable>
-        <IconButton color={theme.mutedForeground} label="Close" name={ICONS.close} onPress={onDone} />
+        <IconButton color={theme.mutedForeground} label="Close" name="x" onPress={onDone} />
       </View>
     </Animated.View>
   )

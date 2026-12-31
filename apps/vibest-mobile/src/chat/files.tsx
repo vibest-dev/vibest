@@ -3,7 +3,7 @@ import { useApp } from "@vibest/app-api/context"
 import { type Attached, isPicture, type Place } from "@vibest/app-api/turns"
 import { Pressable, StyleSheet, View } from "react-native"
 
-import { Icon, ICONS } from "../icon.tsx"
+import { FileTile, TILE_SM } from "../marks.tsx"
 import { IOS } from "../platform.ts"
 import { space, useTheme } from "../theme.ts"
 import { useToast } from "../toast.tsx"
@@ -42,7 +42,7 @@ function FileChip({ file: { name, place } }: { file: Attached }) {
       }}
       style={({ pressed }) => [styles.file, { backgroundColor: pressed && IOS ? theme.pressed : theme.fill }]}
     >
-      {open.isPending ? <Spinner /> : <Icon color={theme.mutedForeground} name={ICONS.file} size={18} />}
+      {open.isPending ? <Spinner /> : <FileTile path={name} size={TILE_SM} />}
       <Txt numberOfLines={1} style={styles.name}>
         {name}
       </Txt>

@@ -1,15 +1,17 @@
-//! Comments written on changed lines, pull requests and Markdown documents, kept in state.json under `"reviews"` and
-//! sent to an agent as one ordinary message.
+//! Comments written on changed lines, pull requests, documents, and live HTML pages, kept in state.json under
+//! `"reviews"` (non-page) and `"pageReviews"` (live pages) and sent to an agent as one ordinary message.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
-use serde_json::json;
 use vibest_api::Target as At;
 use vibest_api::types::{SessionSendInput, SessionSendInputFilesItem};
 use vibest_state::chat::new_request;
 use vibest_state::comments::{
-    Comment, PageElement, PagePoint, PageShape, Review, TurnStage, chosen_agent, document_agent, pull_agent,
+    Comment, PageDrawing, PageElement, PagePoint, PageShape, Review, TurnStage, chosen_agent, document_agent,
+    pull_agent,
 };
 use vibest_state::composer::Letter;
 use vibest_state::groups::{ProjectGroup, ProjectMember};
@@ -21,7 +23,9 @@ use vibest_state::worktrees::holding;
 use vibest_ui::comments::ReviewStore;
 
 use super::{AskKey, Store, project};
-use crate::saved::{self, Saved};
+
+pub(super) const REVIEWS: &str = "reviews";
+pub(super) const PAGE_REVIEWS: &str = "pageReviews";
 
 /// Canonical key in `state.json` `"reviews"` for a pull request, using its repository and number so links with
 /// `/files` or `#discussion_r...` share one review with the pull request list.
@@ -77,33 +81,13 @@ pub(super) struct Reviews {
     /// Incremented whenever review structure or recipient changes (not on individual typed letters).
     pub(super) structure_turn: u64,
     pub(super) sent_turn: u64,
-}
-
-impl Reviews {
-    pub(super) fn restore(&mut self, saved: &mut Saved) {
-        if let Some(by_key) = saved::take(saved, "reviews") {
-            self.by_key = by_key;
-            self.turn += 1;
-            self.structure_turn += 1;
-        }
-    }
-
-    pub(super) fn save(&self, saved: &mut Saved) {
-        let persisted: BTreeMap<&String, Review> = self
-            .by_key
-            .iter()
-            .filter_map(|(key, review)| {
-                if key.starts_with("att\0") {
-                    return None;
-                }
-                let kept = review.without_page_comments();
-                (!kept.is_empty()).then_some((key, kept))
-            })
-            .collect();
-        if !persisted.is_empty() {
-            saved.insert("reviews".into(), json!(persisted));
-        }
-    }
+    /// Incremented only when `keep_comment_words` updates active editor text.
+    pub(super) words_turn: u64,
+    pub(super) next_mark_id: u64,
+    pub(super) next_picture_seq: u64,
+    pub(super) pictures_dir: Option<PathBuf>,
+    pub(super) picture_bytes: HashMap<String, Arc<[u8]>>,
+    pub(super) restored_attention: HashSet<AskKey>,
 }
 
 fn is_unsent_writing(comment: &Comment) -> bool {
@@ -112,6 +96,18 @@ fn is_unsent_writing(comment: &Comment) -> bool {
         || comment
             .page()
             .is_some_and(|page| page.shape != PageShape::Point && comment.sent.is_none())
+}
+
+pub(super) fn path_project_id(path: &str) -> Option<&str> {
+    if let Some((before, _)) = path.rsplit_once("/artifacts/")
+        && let Some(id) = before.trim_end_matches('/').rsplit('/').next()
+        && !id.is_empty()
+    {
+        return Some(id);
+    }
+    path.rsplit_once("/projects/")
+        .and_then(|(_, after)| after.split('/').next())
+        .filter(|id| !id.is_empty())
 }
 
 fn file_project_id(file: &PanelFile) -> Option<&str> {
@@ -123,10 +119,7 @@ fn file_project_id(file: &PanelFile) -> Option<&str> {
             .next()
             .filter(|id| !id.is_empty());
     }
-    file.path
-        .rsplit_once("/artifacts/")
-        .and_then(|(before, _)| before.trim_end_matches('/').rsplit('/').next())
-        .filter(|id| !id.is_empty())
+    path_project_id(&file.path)
 }
 
 impl Store {
@@ -233,6 +226,7 @@ impl Store {
 
     /// Drops all Attention page comments kept for `ask` (on dismiss or after leaving a question closed elsewhere).
     pub fn clear_attention_comments(&mut self, ask: &AskKey) {
+        self.reviews.restored_attention.remove(ask);
         let prefix = format!("att\0{}\0{}\0", ask.0, ask.1);
         let keys: Vec<String> = self
             .reviews
@@ -266,6 +260,11 @@ impl Store {
         self.reviews.sent_turn
     }
 
+    /// Another number each time active comment editor words change while typing.
+    pub fn review_words_turn(&self) -> u64 {
+        self.reviews.words_turn
+    }
+
     pub fn is_sending_comments(&self, key: &str) -> bool {
         self.reviews.sending.contains(key)
     }
@@ -280,7 +279,14 @@ impl Store {
             return;
         }
         change(self.reviews.by_key.entry(key.into()).or_default());
-        self.reviews.by_key.retain(|_, review| !review.is_empty());
+        self.reviews.by_key.retain(|_, review| {
+            if review.comments.is_empty() && review.writing.is_none() && review.seen.is_empty() {
+                review.session = None;
+                review.project = None;
+            }
+            !review.is_empty()
+        });
+        self.reviews.prune_picture_bytes();
     }
 
     /// Keeps any in-progress comment, then opens the editor on `comment`. Returns the new id of the kept comment if any.
@@ -305,16 +311,15 @@ impl Store {
 
     /// Updates the in-progress text of the comment in the editor without bumping `structure_turn`.
     pub fn keep_comment_words(&mut self, key: &str, words: &str) {
-        let differs = self
-            .review(key)
-            .and_then(|review| review.writing.as_ref())
-            .is_some_and(|comment| comment.text != words);
-        if differs {
-            self.change_review(key, |review| {
-                if let Some(comment) = &mut review.writing {
-                    comment.text = words.into();
-                }
-            });
+        if let Some(comment) = self
+            .reviews
+            .by_key
+            .get_mut(key)
+            .and_then(|review| review.writing.as_mut())
+            && comment.text != words
+        {
+            comment.text = words.into();
+            self.reviews.words_turn += 1;
         }
     }
 
@@ -351,13 +356,23 @@ impl Store {
     }
 
     pub fn choose_comment_agent(&mut self, key: &str, agent: RowId) {
-        self.change_review(key, |review| review.agent = Some(agent));
+        self.change_review(key, |review| {
+            review.agent = Some(agent.clone());
+            review.session = Some(agent);
+        });
         self.reviews.structure_turn += 1;
     }
 
-    /// Fills in a page comment's element details and element-relative offset once the page script answers `kept`,
-    /// without bumping `turn` so any words already typed in the editor stay untouched.
-    pub fn set_page_anchor(&mut self, key: &str, mark_id: u64, offset: PagePoint, about: PageElement) -> bool {
+    /// Fills in a page comment's element details, element-relative offset, and optional drawn shape once the page
+    /// script answers `kept`, without bumping `turn` so any words already typed in the editor stay untouched.
+    pub fn set_page_anchor(
+        &mut self,
+        key: &str,
+        mark_id: u64,
+        offset: PagePoint,
+        about: PageElement,
+        drawing: Option<PageDrawing>,
+    ) -> bool {
         let has_mark = self.review(key).is_some_and(|review| {
             review
                 .all()
@@ -371,6 +386,9 @@ impl Store {
                 if let Some(page) = comment.page_mut().filter(|page| page.mark_id == mark_id) {
                     page.offset = offset;
                     page.about = Some(about.clone());
+                    if let Some(drawing) = &drawing {
+                        page.drawing = Some(drawing.clone());
+                    }
                 }
             }
         });
@@ -440,26 +458,31 @@ impl Store {
         }
     }
 
-    /// Finds the `(ProjectGroup, Option<ProjectMember>)` that owns `file` on `env`.
-    fn document_owner<'a>(
+    /// Finds the `(ProjectGroup, ProjectMember)` that owns `path` (or `project_id`) on `env` by longest containing
+    /// project or session worktree directory. When `require_env` is true, an unknown environment matches nothing.
+    pub(super) fn find_owner_on<'a>(
         &'a self,
-        file: &PanelFile,
+        path: &str,
+        project_id: Option<&str>,
         env: Option<&str>,
-    ) -> Option<(&'a ProjectGroup, Option<&'a ProjectMember>)> {
+        require_env: bool,
+    ) -> Option<(&'a ProjectGroup, &'a ProjectMember)> {
+        if require_env && env.is_none() {
+            return None;
+        }
         let on_env = |member: &ProjectMember| env.is_none_or(|id| member.place.environment_id == id);
         let groups = || self.group().into_iter().chain(self.groups.iter());
-        if let Some(project_id) = file_project_id(file) {
+        if let Some(project_id) = project_id {
             for group in groups() {
                 if let Some(member) = group
                     .members
                     .iter()
                     .find(|member| on_env(member) && member.project.id() == project_id)
                 {
-                    return Some((group, Some(member)));
+                    return Some((group, member));
                 }
             }
         }
-        // Match by longest containing project directory or session worktree directory on `env`.
         let mut best: Option<(usize, &'a ProjectGroup, &'a ProjectMember)> = None;
         for group in groups() {
             for member in group.members.iter().filter(|member| on_env(member)) {
@@ -471,29 +494,46 @@ impl Store {
                         dirs.push(session.session.directory.as_str());
                     }
                 }
-                if let Some(dir) = holding(dirs, &file.path)
+                if let Some(dir) = holding(dirs, path)
                     && best.is_none_or(|(len, ..)| dir.len() > len)
                 {
                     best = Some((dir.len(), group, member));
                 }
             }
         }
-        if let Some((_, group, member)) = best {
+        best.map(|(_, group, member)| (group, member))
+    }
+
+    /// Finds the `(ProjectGroup, Option<ProjectMember>)` that owns `file` on `env`.
+    fn document_owner<'a>(
+        &'a self,
+        file: &PanelFile,
+        env: Option<&str>,
+    ) -> Option<(&'a ProjectGroup, Option<&'a ProjectMember>)> {
+        if let Some((group, member)) = self.find_owner_on(&file.path, file_project_id(file), env, false) {
             return Some((group, Some(member)));
         }
         Some((self.group()?, None))
     }
 
-    fn environment_for(&self, machine: Option<&str>) -> Option<&str> {
+    pub(super) fn environment_for(&self, machine: Option<&str>) -> Option<&str> {
         match machine {
             None => self.snapshot.state.local_environment_id.as_deref(),
             Some(machine) => self
-                .group()
-                .into_iter()
-                .chain(self.groups.iter())
-                .flat_map(|group| &group.members)
-                .find(|member| member.place.machine.as_deref() == Some(machine))
-                .map(|member| member.place.environment_id.as_str()),
+                .snapshot
+                .state
+                .environments
+                .iter()
+                .find(|env| vibest_state::model::hc_machine(env).as_deref() == Some(machine))
+                .map(|env| env.environment_id.as_str())
+                .or_else(|| {
+                    self.group()
+                        .into_iter()
+                        .chain(self.groups.iter())
+                        .flat_map(|group| &group.members)
+                        .find(|member| member.place.machine.as_deref() == Some(machine))
+                        .map(|member| member.place.environment_id.as_str())
+                }),
         }
     }
 

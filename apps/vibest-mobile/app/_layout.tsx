@@ -9,7 +9,6 @@ import { Banner } from "../src/banner.tsx"
 import { Connection } from "../src/connection.tsx"
 import { deviceStore } from "../src/credentials"
 import { useYourDevices } from "../src/devices/context.tsx"
-import { ICONS } from "../src/icon.tsx"
 import { ListPane } from "../src/list-pane.tsx"
 import { NotificationOpener } from "../src/notifications.tsx"
 import { applyAppearance } from "../src/preferences.ts"
@@ -38,7 +37,7 @@ function Pages() {
     headerBackVisible: false,
     headerLeft:
       wide?.shown === false
-        ? () => <IconButton label="Show the list" name={ICONS.showList} onPress={wide.toggle} />
+        ? () => <IconButton label="Show the list" name="panel-left" onPress={wide.toggle} />
         : undefined,
   }
 

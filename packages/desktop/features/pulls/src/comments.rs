@@ -135,7 +135,9 @@ fn write_on(app: &mut App, id: PageId, range: LineRange, tx: &mut Tx) {
     let Some(comment) = Comment::on_diff(path, lines, &section) else {
         return;
     };
+    let session = app[&PULLS][id].page.agent(&app[&STORE]).map(Session::key);
     app[&STORE].write_comment(&key, comment);
+    app[&STORE].note_comment_session(&key, session);
     sync(app, id);
     let (pulls, store) = (&app[&PULLS][id], &app[&STORE]);
     let end = store

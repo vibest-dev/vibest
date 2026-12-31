@@ -12,10 +12,10 @@ use vibest_state::identity::ProjectKey;
 use vibest_state::model::{EnvironmentPlace, HERE};
 use vibest_state::split_layout::Side;
 use vibest_state::start::harness_rows;
-use vibest_ui::apps::{harness_label, row_of, tile};
+use vibest_ui::apps::{harness_label, row_of};
 use vibest_ui::choose::{Choice, Choices, choose};
 use vibest_ui::icons;
-use vibest_ui::parts::{machine_icon, menu_note};
+use vibest_ui::parts::{machine_icon, menu_note, thing_in_icon_place};
 use vibest_ui::style::{SIZE_ICON, TEXT_XS};
 use vibest_ui::theme::Palette;
 
@@ -57,7 +57,7 @@ pub fn harnesses(
         let id = harness.id.clone();
         let item = MenuItem::new(harness_label(&id))
             .key(format!("harness-{id}"))
-            .lead(tile(row_of(&id), SIZE_ICON, None, k));
+            .lead(thing_in_icon_place(row_of(&id), k));
         let item = match picked {
             Some(picked) => item.checked(picked == id),
             None => item,
@@ -185,7 +185,7 @@ pub fn split_with(app: &mut App, side: Side) {
                 let project = to.project.clone();
                 launch(app, &project, &on, &harness, Some(to));
             });
-            with_machine(choice.lead(move |_, k| tile(row_of(&row.harness), SIZE_ICON, None, k)))
+            with_machine(choice.lead(move |_, k| thing_in_icon_place(row_of(&row.harness), k)))
         });
         let (on, to) = (place.environment_id.clone(), to.clone());
         let id = format!("{on}-terminal");

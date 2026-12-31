@@ -19,13 +19,15 @@ use vibest_state::panel_tabs::{IssueRef, PanelTab, file_name};
 use vibest_state::pulls::PullRow;
 use vibest_state::review::{ReadyAgent, ReadyChild, ReadyToReview, ReviewDocument, agent_pull};
 use vibest_ui::changed::line_counts;
-use vibest_ui::parts::{chevron, file_glyph, inline_icon_button, ringed, section_label, status_icon};
+use vibest_ui::parts::{
+    chevron, file_tile, icon_place, inline_icon_button, ringed, section_label, status_icon, thing_in_icon_place,
+};
 use vibest_ui::style::{
     BUTTON_ICON_XS_SIZE, BUTTON_XS_HEIGHT, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_ROUNDED, RADIUS_SM, SIZE_ICON,
     SIZE_ICON_SM, SIZE_TILE_SM, SPACING_0_5, SPACING_1, SPACING_1_5, SPACING_2, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
-use vibest_ui::{apps, icons, motion};
+use vibest_ui::{apps, icons, motion, things};
 
 use crate::agents::can_open;
 use crate::issue_card::{open_link, pull_mark};
@@ -145,7 +147,7 @@ pub(crate) fn section(app: &App, k: &Kit, p: &Palette) -> Option<El> {
     let issues = ready
         .issues
         .iter()
-        .map(|issue| issue_row(environment_id, issue, known_pulls, p));
+        .map(|issue| issue_row(environment_id, issue, known_pulls, k, p));
     let rows: Vec<El> = agents.chain(issues).collect();
     Some(
         col()
@@ -231,13 +233,14 @@ fn agent_row(app: &App, environment_id: &str, agent: &ReadyAgent, known_pulls: &
         known_pulls,
     );
     if let Some(pull) = pull {
-        parts.push(pull_part(format!("ready-pull-{}", s.widget()), &pull, p));
+        parts.push(pull_part(format!("ready-pull-{}", s.widget()), &pull, k, p));
     }
     for doc in &agent.documents {
         parts.push(doc_part(
             format!("ready-doc-{}-{}", s.widget(), doc.path),
             environment_id,
             doc,
+            k,
             p,
         ));
     }
@@ -247,6 +250,7 @@ fn agent_row(app: &App, environment_id: &str, agent: &ReadyAgent, known_pulls: &
             environment_id,
             issue,
             true,
+            k,
             p,
         ));
     }
@@ -339,7 +343,7 @@ fn child_row(app: &App, child: &ReadyChild, k: &Kit, p: &Palette) -> El {
         .gap(INLINE_GAP)
         .center_y()
         .hover_fill(p.selected)
-        .child(apps::tile(apps::row_of(&s.session.harness), SIZE_ICON, None, k))
+        .child(thing_in_icon_place(apps::row_of(&s.session.harness), k))
         .child(title)
         .children(reply)
         .children(files);
@@ -359,7 +363,7 @@ fn child_row(app: &App, child: &ReadyChild, k: &Kit, p: &Palette) -> El {
         .on_press(move |app: &mut App, tx: &mut Tx| open_agent(app, &env, &id, tx))
 }
 
-fn issue_row(environment_id: &str, issue: &IssueInfo, known_pulls: &[PullRow], p: &Palette) -> El {
+fn issue_row(environment_id: &str, issue: &IssueInfo, known_pulls: &[PullRow], k: &Kit, p: &Palette) -> El {
     let at = IssueRef::of(environment_id, issue);
     let lead = row()
         .w(SIZE_TILE_SM)
@@ -394,12 +398,14 @@ fn issue_row(environment_id: &str, issue: &IssueInfo, known_pulls: &[PullRow], p
         environment_id,
         issue,
         false,
+        k,
         p,
     )];
     for pull in issue_pulls(issue, known_pulls) {
         parts.push(pull_part(
             format!("ready-issue-pull-{}-{}", issue.issue_id.as_str(), pull.number),
             &pull,
+            k,
             p,
         ));
     }
@@ -431,21 +437,21 @@ fn changes_part(key: String, session: &Session, totals: ChangeTotals, p: &Palett
         .on_press(move |app: &mut App| app[&STORE].show_changes_of(&session))
 }
 
-fn doc_part(key: String, environment_id: &str, doc: &ReviewDocument, p: &Palette) -> El {
+fn doc_part(key: String, environment_id: &str, doc: &ReviewDocument, k: &Kit, p: &Palette) -> El {
     let name = file_name(doc.path);
     let at = IssueRef::of(environment_id, doc.issue);
     let path = doc.path.to_string();
     part(key, name, p)
         .help(doc.path)
-        .child(file_glyph(doc.path, p))
+        .child(icon_place(file_tile(doc.path, SIZE_ICON_SM, k)))
         .child(part_text(name, p))
         .on_press(move |app: &mut App| app[&STORE].open_artifact(&at, &path))
 }
 
-fn issue_part(key: String, environment_id: &str, issue: &IssueInfo, with_icon: bool, p: &Palette) -> El {
+fn issue_part(key: String, environment_id: &str, issue: &IssueInfo, with_icon: bool, k: &Kit, p: &Palette) -> El {
     let name = format!("I-{}", issue.number);
     let at = IssueRef::of(environment_id, issue);
-    let mark = with_icon.then(|| status_icon(issue.status, SIZE_ICON_SM, p));
+    let mark = with_icon.then(|| apps::mark(&things::ISSUE, SIZE_ICON_SM, k));
     part(key, name.as_str(), p)
         .help(issue.title.as_str())
         .children(mark)
@@ -453,7 +459,7 @@ fn issue_part(key: String, environment_id: &str, issue: &IssueInfo, with_icon: b
         .on_press(move |app: &mut App| app[&STORE].show_issue(&at))
 }
 
-fn pull_part(key: String, pull: &IssuePull, p: &Palette) -> El {
+fn pull_part(key: String, pull: &IssuePull, k: &Kit, p: &Palette) -> El {
     let name = match pull.state() {
         Some(state) => format!("#{} {}", pull.number, state.label()),
         None => format!("#{}", pull.number),
@@ -462,7 +468,7 @@ fn pull_part(key: String, pull: &IssuePull, p: &Palette) -> El {
     let url = pull.url.to_string();
     part(key, name.as_str(), p)
         .help(title)
-        .child(pull_mark(pull, p))
+        .child(pull_mark(pull, SIZE_ICON_SM, k))
         .child(part_text(name, p))
         .on_press(move |app: &mut App, tx: &mut Tx| open_link(app, &url, tx))
 }

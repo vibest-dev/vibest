@@ -2,18 +2,18 @@ import { contentOf, type StepContent, type Todo } from "@vibest/app-api/step-con
 import type { Step } from "@vibest/app-api/turns"
 import { StyleSheet, View } from "react-native"
 
-import { Icon, type IconName, ICONS } from "../icon.tsx"
+import { type ActionIcon, Icon } from "../icon.tsx"
 import { space, useTheme } from "../theme.ts"
 import { Button, Txt } from "../ui.tsx"
 import { Markdown } from "./markdown.tsx"
 import { usePart } from "./part.ts"
 import { Spinner } from "./spinner.tsx"
 
-export const TODO_ICONS: Readonly<Record<Todo["state"], IconName>> = {
-  done: ICONS.answered,
-  current: ICONS.play,
-  open: ICONS.open,
-  canceled: ICONS.close,
+export const TODO_ICONS: Readonly<Record<Todo["state"], ActionIcon>> = {
+  done: "circle-check",
+  current: "play",
+  open: "status-todo",
+  canceled: "x",
 }
 
 function Plan({ step }: { step: Step }) {

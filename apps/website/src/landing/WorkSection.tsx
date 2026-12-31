@@ -1,7 +1,7 @@
 import { useCallback, useRef } from "react"
 
 import { launchMail, triggerHop, useScene, type SceneEvent } from "./scene"
-import { HarnessTile, MakerMark, SceneControl, SendIcon, WorkingStatus, type HarnessId } from "./Sprite"
+import { ActionIconSvg, HarnessTile, MakerMark, SceneControl, SendIcon, WorkingStatus, type HarnessId } from "./Sprite"
 
 const emptyCells = [
   "1/1",
@@ -263,9 +263,7 @@ export const WorkSection = () => {
             <li className="row project">
               <span className="letters">SP</span>
               <b>shop</b>
-              <svg className="icon" aria-hidden="true">
-                <use href="#open" />
-              </svg>
+              <ActionIconSvg name="chevron-down" />
             </li>
             <li className="row" data-new="">
               <HarnessTile who="claude" />

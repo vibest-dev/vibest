@@ -8,7 +8,6 @@ import { INBOX_TONE } from "../agent-row.tsx"
 import { useDemoExit } from "../demo-mark.tsx"
 import { HeaderActions } from "../header-actions"
 import { type Home, inboxOfAgent, needYou } from "../home.ts"
-import { ICONS } from "../icon.tsx"
 import { useListPlace, useRowLink } from "../list-place.ts"
 import { ProjectMark, StatusPill } from "../marks.tsx"
 import { ProjectAgents } from "../project-agents.tsx"
@@ -96,10 +95,10 @@ export function ProjectsScreen() {
       <HeaderActions demo={useDemoExit()} />
       <StaleBanner />
       {groups.length === 0 && state.note === "" ? (
-        <EmptyState icon={ICONS.projects} text={ADD_PROJECT} title="No projects yet" />
+        <EmptyState icon="folder" text={ADD_PROJECT} title="No projects yet" />
       ) : null}
       {groups.length > 0 && shown.length === 0 ? (
-        <EmptyState icon={ICONS.projects} title={`No project named “${query}”`} />
+        <EmptyState icon="folder" title={`No project named “${query}”`} />
       ) : null}
       {beside ? (
         shown.map(({ group, counts }) => (

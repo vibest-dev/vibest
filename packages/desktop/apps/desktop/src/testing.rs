@@ -129,6 +129,16 @@ impl Client {
             .map(|request| request.body)
             .collect()
     }
+
+    /// Replaces the answer returned for a route on subsequent calls.
+    pub fn set_answer(&self, route: &str, value: Value) {
+        self.vibestd.data().answers.insert(route.into(), value);
+    }
+
+    /// Emits events onto the open event stream.
+    pub fn say(&self, events: &[Value]) {
+        self.vibestd.say(events);
+    }
 }
 
 fn read_json(relative: &str) -> Value {

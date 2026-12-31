@@ -10,8 +10,8 @@ use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::composer::Attached;
 use vibest_state::panel_tabs::PanelFile;
-use vibest_ui::parts::{file_glyph, icon_button, inline_icon_button};
-use vibest_ui::style::{BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, TEXT_SM};
+use vibest_ui::parts::{file_tile, icon_button, inline_icon_button};
+use vibest_ui::style::{BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_TILE_SM, TEXT_SM};
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, messages, tile};
 
@@ -124,7 +124,7 @@ fn chip(app: &App, pane: &Field, at: usize, file: &Attached, k: &Kit, p: &Palett
             let key = format!("chat-attached-{pane}-{at}");
             thumbnail(key, &file.name, Some(&picture), p)
         }
-        None => file_glyph(&file.name, p),
+        None => file_tile(&file.name, SIZE_TILE_SM, k),
     };
     let from = pane.clone();
     let remove = inline_icon_button(&icons::X, &format!("Remove {}", file.name), false).on_press(

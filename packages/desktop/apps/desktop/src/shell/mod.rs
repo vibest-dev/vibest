@@ -47,6 +47,7 @@ struct Frame {
     is_first: bool,
     /// The versions of the store and of the person's files that the window last followed.
     store: u64,
+    review_words: u64,
     files: Option<u64>,
     /// The number on the icon in the Dock.
     badge: usize,
@@ -113,6 +114,7 @@ pub(crate) fn build(started: Started) -> App {
             place: place.unwrap_or_else(place::first),
             has_moved: false,
             store: app.version(&STORE),
+            review_words: app[&STORE].review_words_turn(),
             files: None,
             badge: 0,
         },
@@ -194,12 +196,15 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         .on_placement(place::moved)
         .on_visibility(on_visibility)
         // Closing the window hides the app; what runs in it goes on. Cmd-Q quits.
-        .on_close_request(|_, tx| {
+        .on_close_request(|app, tx| {
+            vibest_feature_chat::keep_unsent(app);
+            flush_keeper(app);
             tx.hide_app();
             CloseResponse::Defer
         })
         .on_quit(|app, _| {
             vibest_feature_chat::keep_unsent(app);
+            vibest_feature_files::flush_standalone_comments(app);
             if let Some(mut keeper) = app[&FRAME].keeper.take() {
                 keeper.write(&app[&STORE], &app[&FRAME].place);
             }
@@ -227,6 +232,7 @@ pub fn on_focus(app: &mut App, on: bool, tx: &mut Tx) {
         (app[&FRAME].check_harnesses)();
     } else {
         vibest_feature_chat::keep_unsent(app);
+        flush_keeper(app);
     }
 }
 
@@ -359,11 +365,34 @@ fn count_in_dock(app: &mut App) {
 /// Has state.json follow the store and the window's place.
 fn keep(app: &mut App) {
     let version = app.version(&STORE);
+    let words_turn = app[&STORE].review_words_turn();
     let frame = &mut app[&FRAME];
-    let has_changed = std::mem::replace(&mut frame.store, version) != version;
+    let prev_version = std::mem::replace(&mut frame.store, version);
+    let prev_words = std::mem::replace(&mut frame.review_words, words_turn);
+    let has_changed = prev_version != version;
     let has_moved = std::mem::take(&mut frame.has_moved);
+    let typing_only =
+        has_changed && !has_moved && words_turn != prev_words && (version - prev_version) == (words_turn - prev_words);
     if let Some(mut keeper) = frame.keeper.take() {
-        keeper.tick(has_changed || has_moved, &app[&STORE], &app[&FRAME].place);
+        keeper.tick(has_changed || has_moved, typing_only, &app[&STORE], &app[&FRAME].place);
+        app[&FRAME].keeper = Some(keeper);
+    }
+}
+
+/// Flushes any pending or unsaved `state.json` write immediately when closing or leaving the window.
+fn flush_keeper(app: &mut App) {
+    let version = app.version(&STORE);
+    let words_turn = app[&STORE].review_words_turn();
+    let frame = &mut app[&FRAME];
+    let pending = frame.keeper.as_ref().is_some_and(|keeper| !keeper.is_settled());
+    if !(pending || frame.store != version || frame.has_moved) {
+        return;
+    }
+    frame.store = version;
+    frame.review_words = words_turn;
+    frame.has_moved = false;
+    if let Some(mut keeper) = frame.keeper.take() {
+        keeper.write(&app[&STORE], &app[&FRAME].place);
         app[&FRAME].keeper = Some(keeper);
     }
 }
@@ -475,6 +504,7 @@ mod tests {
                 has_moved: false,
                 is_first: false,
                 store: app.version(&STORE),
+                review_words: 0,
                 files: None,
                 badge: 0,
             },

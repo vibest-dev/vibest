@@ -12,7 +12,6 @@ import { BringOver, hasBrought, isBringingOver } from "./devices/bring-over.tsx"
 import { ServiceProblem } from "./devices/cards.tsx"
 import { useWatchDevices, useYourDevices } from "./devices/context.tsx"
 import { phonesToAsk } from "./devices/store.ts"
-import { ICONS } from "./icon.tsx"
 import { phone } from "./iroh.ts"
 import { phoneName } from "./phone-name.ts"
 import { DEVICES } from "./routes.ts"
@@ -148,7 +147,7 @@ export function Connect({
               ? { label: "Open Settings", onPress: () => void Linking.openSettings() }
               : undefined
           }
-          icon={ICONS.error}
+          icon="warning"
           title={problem}
           tone="error"
         />
@@ -163,7 +162,7 @@ export function Connect({
       ) : null}
       {store.demoOnly ? null : (
         <>
-          <Button busy={busy} disabled={busy} icon={ICONS.camera} onPress={scanning ? () => setScanning(false) : scan}>
+          <Button busy={busy} disabled={busy} icon="camera" onPress={scanning ? () => setScanning(false) : scan}>
             {scanning ? "Stop scanning" : "Scan the code"}
           </Button>
           <Section

@@ -4,7 +4,7 @@ import Animated, { FadeInDown, FadeOutDown } from "react-native-reanimated"
 import { useSafeAreaInsets } from "react-native-safe-area-context"
 
 import { success, warn } from "./haptics.ts"
-import { Icon, ICONS } from "./icon.tsx"
+import { Icon } from "./icon.tsx"
 import { motion, radius, READABLE_WIDTH, space, useTheme } from "./theme.ts"
 import { Txt } from "./ui.tsx"
 
@@ -32,7 +32,7 @@ function Shown({ toast }: { toast: ToastMessage }) {
       exiting={FadeOutDown.duration(motion.exit)}
       style={[styles.toast, { backgroundColor: theme.foreground }]}
     >
-      <Icon color={theme.background} name={toast.failed ? ICONS.error : ICONS.check} size={18} />
+      <Icon color={theme.background} name={toast.failed ? "warning" : "check"} size={18} />
       <Txt accessibilityRole="alert" color={theme.background} numberOfLines={3} style={styles.text}>
         {toast.text}
       </Txt>

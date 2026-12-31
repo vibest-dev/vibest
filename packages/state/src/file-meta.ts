@@ -26,63 +26,7 @@ export const treeRoot = (file: PanelFile | null, repo: () => TreeRoot): TreeRoot
       }
     : repo()
 
-export type FileVisualKind = "badge" | "image" | "file"
-
-export type FileColorKey = "ansi1" | "ansi2" | "ansi3" | "ansi4" | "ansi5" | "ansi6" | "muted"
-
-export interface FileVisual {
-  readonly kind: FileVisualKind
-  readonly badge: string | null
-  readonly color: FileColorKey
-}
-
 const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg"])
-
-const SHELL_NAMES = new Set([".zshrc", ".zprofile", ".zshenv", ".bashrc", ".bash_profile", ".profile"])
-
-const CONFIG_NAMES = new Set(["dockerfile", "makefile", ".env"])
-
-const EXT_VISUALS = new Map<string, FileVisual>([
-  ["ts", { kind: "badge", badge: "TS", color: "ansi4" }],
-  ["tsx", { kind: "badge", badge: "TS", color: "ansi4" }],
-  ["mts", { kind: "badge", badge: "TS", color: "ansi4" }],
-  ["cts", { kind: "badge", badge: "TS", color: "ansi4" }],
-  ["js", { kind: "badge", badge: "JS", color: "ansi3" }],
-  ["jsx", { kind: "badge", badge: "JS", color: "ansi3" }],
-  ["mjs", { kind: "badge", badge: "JS", color: "ansi3" }],
-  ["cjs", { kind: "badge", badge: "JS", color: "ansi3" }],
-  ["py", { kind: "badge", badge: "PY", color: "ansi4" }],
-  ["pyi", { kind: "badge", badge: "PY", color: "ansi4" }],
-  ["rs", { kind: "badge", badge: "RS", color: "ansi1" }],
-  ["go", { kind: "badge", badge: "GO", color: "ansi6" }],
-  ["json", { kind: "badge", badge: "{}", color: "ansi3" }],
-  ["jsonc", { kind: "badge", badge: "{}", color: "ansi3" }],
-  ["json5", { kind: "badge", badge: "{}", color: "ansi3" }],
-  ["md", { kind: "badge", badge: "MD", color: "ansi5" }],
-  ["markdown", { kind: "badge", badge: "MD", color: "ansi5" }],
-  ["mdx", { kind: "badge", badge: "MD", color: "ansi5" }],
-  ["sh", { kind: "badge", badge: "$_", color: "ansi2" }],
-  ["zsh", { kind: "badge", badge: "$_", color: "ansi2" }],
-  ["bash", { kind: "badge", badge: "$_", color: "ansi2" }],
-  ["fish", { kind: "badge", badge: "$_", color: "ansi2" }],
-  ["toml", { kind: "badge", badge: "CFG", color: "ansi6" }],
-  ["yaml", { kind: "badge", badge: "CFG", color: "ansi6" }],
-  ["yml", { kind: "badge", badge: "CFG", color: "ansi6" }],
-  ["ini", { kind: "badge", badge: "CFG", color: "ansi6" }],
-  ["conf", { kind: "badge", badge: "CFG", color: "ansi6" }],
-  ["env", { kind: "badge", badge: "CFG", color: "ansi6" }],
-  ["css", { kind: "badge", badge: "UI", color: "ansi5" }],
-  ["scss", { kind: "badge", badge: "UI", color: "ansi5" }],
-  ["sass", { kind: "badge", badge: "UI", color: "ansi5" }],
-  ["less", { kind: "badge", badge: "UI", color: "ansi5" }],
-  ["html", { kind: "badge", badge: "UI", color: "ansi5" }],
-  ["htm", { kind: "badge", badge: "UI", color: "ansi5" }],
-  ["vue", { kind: "badge", badge: "UI", color: "ansi5" }],
-  ["svelte", { kind: "badge", badge: "UI", color: "ansi5" }],
-])
-
-const IMAGE_VISUAL: FileVisual = { kind: "image", badge: null, color: "ansi5" }
-const FALLBACK_VISUAL: FileVisual = { kind: "file", badge: null, color: "muted" }
 
 const extensionOf = (nameOrPath: string): string => {
   const base = (nameOrPath.split("/").pop() ?? nameOrPath).toLowerCase()
@@ -92,20 +36,6 @@ const extensionOf = (nameOrPath: string): string => {
 }
 
 export const isImageFile = (path: string): boolean => IMAGE_EXTS.has(extensionOf(path))
-
-export const fileVisual = (nameOrPath: string): FileVisual => {
-  const base = (nameOrPath.split("/").pop() ?? nameOrPath).toLowerCase()
-
-  if (SHELL_NAMES.has(base)) return { kind: "badge", badge: "$_", color: "ansi2" }
-
-  if (CONFIG_NAMES.has(base) || base.startsWith(".env.")) return { kind: "badge", badge: "CFG", color: "ansi6" }
-
-  const ext = extensionOf(base)
-
-  if (IMAGE_EXTS.has(ext)) return IMAGE_VISUAL
-
-  return EXT_VISUALS.get(ext) ?? FALLBACK_VISUAL
-}
 
 export interface BreadcrumbSegment {
   readonly label: string
