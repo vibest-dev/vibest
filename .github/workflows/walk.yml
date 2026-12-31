@@ -18,9 +18,13 @@ defaults:
 
 jobs:
   pictures:
-    name: Pictures in the simulator · ses_d373a99bfffeE4Ln76xyK6OM3K
-    runs-on: macos-15
+    name: Pictures in the simulator, ${{ matrix.runner }} · ses_d373a99bfffeE4Ln76xyK6OM3K
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-26-intel]
     env:
       LANG: en_US.UTF-8
     steps:
@@ -28,9 +32,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - name: Take the newest Xcode
+      - name: Xcode and simulators
         run: |
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
           xcodebuild -version
           xcrun simctl list runtimes
       - name: Let a launch argument choose the page and its state (only on this branch)
@@ -54,7 +57,7 @@ jobs:
           tar -czf "$RUNNER_TEMP/app/Vibest.app.tar.gz" -C "$RUNNER_TEMP/derived/Build/Products/Release-iphonesimulator" Vibest.app
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: simulator-app
+          name: simulator-app-${{ matrix.runner }}
           path: ${{ runner.temp }}/app/
           retention-days: 3
       - name: Take the pictures, light and dark
@@ -62,7 +65,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: pictures
+          name: pictures-${{ matrix.runner }}
           path: walk-out/
           if-no-files-found: ignore
           retention-days: 7
