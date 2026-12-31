@@ -8,20 +8,22 @@ import {
   test,
   limited,
 } from "@vibest/cli/fakes/sessions-helpers"
+import { GoOn } from "@vibest/core/automation"
 import { AutomationService } from "@vibest/core/automation/service"
 import { harnessIdOf, exitedAt, executionStateOf, terminalOf } from "@vibest/core/database/rows"
-import { CLAUDE, PI, PULLING_PI } from "@vibest/core/fakes/harnesses"
+import { AGY, CLAUDE, PI, PULLING_CLAUDE, PULLING_PI } from "@vibest/core/fakes/harnesses"
 import { processEnds, settled, until, untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { Integration } from "@vibest/core/harness/integration"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
+import { Inbox } from "@vibest/core/inbox"
 import { Session } from "@vibest/core/session"
 import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
-import { claude } from "@vibest/plugin-harnesses"
+import { agy, claude } from "@vibest/plugin-harnesses"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import type { SessionId } from "@vibest/schema/id"
-import { Effect, HashMap, Ref } from "effect"
+import { Effect, Fiber, FileSystem, HashMap, Ref } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -315,5 +317,206 @@ describe.concurrent("Session", () => {
         ["pi", "pi", "pi"],
       )
     }),
+  )
+
+  test(
+    "after a usage limit with a known reset, nothing is typed, the failed-turn notice is skipped, and waiting messages go in with the continuation",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const integration = yield* Integration.Service
+      const automations = yield* AutomationService.Service
+
+      const {
+        id,
+        row: started,
+        sessions,
+        sessionStore,
+        inboxStore,
+        entryId,
+      } = yield* runWorking(yield* makeRepository, "agy")
+
+      const who = { id, harness: "agy", process: started.process?.id }
+      yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
+      yield* herdr.endExecution(id)
+      yield* sessions.check(id)
+      yield* settled
+
+      yield* sessions.send(id, "check CI run", {
+        type: "session",
+        environmentId: sessionStore.environmentId,
+        sessionId: id,
+      })
+      yield* until(herdr.callsTo("send"), (calls) => calls.some((call) => call.text?.includes("check CI run")))
+      yield* settled
+      const sendsBeforeLimit = (yield* herdr.callsTo("send")).length
+
+      yield* integration.executionEnd(
+        who,
+        JSON.stringify({
+          hookEventName: "Stop",
+          error: "RESOURCE_EXHAUSTED (code 429): Individual quota reached. Resets in 10m.",
+        }),
+      )
+      yield* herdr.endExecution(id)
+      yield* sessions.check(id)
+      yield* until(automations.list(), (all) => all.length === 1)
+      yield* settled
+
+      assert.lengthOf(yield* herdr.callsTo("send"), sendsBeforeLimit)
+      assert.deepStrictEqual(yield* noticesWith("before replying"), [])
+      assert.include((yield* sqlNotices(id)).at(-1), "It goes on by itself then.")
+
+      yield* sessions.send(id, "also check foo", {
+        type: "session",
+        environmentId: sessionStore.environmentId,
+        sessionId: entryId,
+      })
+      yield* TestClock.adjust("5 minutes")
+      yield* sessions.check(id)
+      yield* settled
+      assert.lengthOf(yield* herdr.callsTo("send"), sendsBeforeLimit)
+      assert.deepStrictEqual(
+        (yield* inboxStore.pendingInbox(id)).map((row) => unwrapped(row.text)),
+        ["also check foo"],
+      )
+
+      yield* TestClock.adjust("6 minutes")
+      const afterReset = yield* until(herdr.callsTo("send"), (calls) => calls.length > sendsBeforeLimit)
+      assert.lengthOf(afterReset, sendsBeforeLimit + 1)
+      assert.include(afterReset.at(-1)!.text!, "also check foo")
+      assert.include(afterReset.at(-1)!.text!, GoOn.PROMPT)
+    }),
+    { harnesses: [{ ...AGY, executionEnd: agy(FileSystem.makeNoop({})).executionEnd! }] },
+  )
+
+  test(
+    "a person writing in the terminal during a usage-limit wait starts their turn right away, drops the continuation, and releases waiting messages afterwards",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const integration = yield* Integration.Service
+      const automations = yield* AutomationService.Service
+      const { id, row: started, sessions, sessionStore, entryId } = yield* runWorking(yield* makeRepository, "agy")
+      const who = { id, harness: "agy", process: started.process?.id }
+      yield* integration.executionEnd(
+        who,
+        JSON.stringify({
+          hookEventName: "Stop",
+          error: "RESOURCE_EXHAUSTED (code 429): Individual quota reached. Resets in 10m.",
+        }),
+      )
+      yield* herdr.endExecution(id)
+      yield* sessions.check(id)
+      yield* until(automations.list(), (all) => all.length === 1)
+      yield* settled
+      const sendsBefore = (yield* herdr.callsTo("send")).length
+
+      yield* sessions.send(id, "waiting report", {
+        type: "session",
+        environmentId: sessionStore.environmentId,
+        sessionId: entryId,
+      })
+      yield* settled
+      assert.lengthOf(yield* herdr.callsTo("send"), sendsBefore)
+
+      const startedByPerson = yield* integration.prompt(
+        who,
+        JSON.stringify({ hookEventName: "PreInvocation", invocationNum: 0 }),
+      )
+
+      assert.isDefined(startedByPerson?.executionId)
+      yield* until(automations.list(), (all) => all.length === 0)
+
+      yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
+      yield* herdr.endExecution(id)
+      yield* sessions.check(id)
+      const after = yield* until(herdr.callsTo("send"), (calls) => calls.length > sendsBefore)
+      assert.include(after.at(-1)!.text!, "waiting report")
+    }),
+    { harnesses: [{ ...AGY, executionEnd: agy(FileSystem.makeNoop({})).executionEnd! }] },
+  )
+
+  test(
+    "a pulling harness also holds messages during a usage-limit wait and takes them together with the continuation at the reset",
+    Effect.gen(function* () {
+      const integration = yield* Integration.Service
+      const automations = yield* AutomationService.Service
+      const inbox = yield* Inbox.Service
+
+      const {
+        id,
+        row: started,
+        sessions,
+        sessionStore,
+        entryId,
+      } = yield* runWorking(yield* makeRepository, PULLING_CLAUDE.id)
+
+      const who = { id, harness: PULLING_CLAUDE.id, process: started.process?.id }
+      yield* integration.executionEnd(
+        who,
+        JSON.stringify({
+          type: "execution.end",
+          reply: "",
+          failure: "You've hit your limit · resets 5am (Asia/Shanghai)",
+        }),
+      )
+      yield* until(automations.list(), (all) => all.length === 1)
+
+      yield* sessions.send(id, "also check bar", {
+        type: "session",
+        environmentId: sessionStore.environmentId,
+        sessionId: entryId,
+      })
+      const waiting = yield* Effect.forkChild(inbox.wait(id, started.process?.id))
+      yield* TestClock.adjust("1 second")
+      assert.isUndefined(waiting.pollUnsafe())
+      yield* Fiber.interrupt(waiting)
+      assert.isUndefined(yield* inbox.take(id, started.process?.id))
+
+      const waitAt = (yield* automations.list())[0]!.nextDueAt!
+      yield* TestClock.adjust(`${waitAt - 1000} millis`)
+      yield* until(automations.list(), (all) => all[0]?.status === "done")
+      assert.strictEqual(yield* inbox.wait(id, started.process?.id), "ready")
+      const taken = (yield* inbox.take(id, started.process?.id))!
+      assert.include(taken.content, "also check bar")
+      assert.include(taken.content, GoOn.PROMPT)
+    }),
+    { harnesses: [PI, { ...PULLING_CLAUDE, executionEnd: claude.executionEnd! }] },
+  )
+
+  test(
+    "when no reset time is known on a usage limit, the failed-turn notice and immediate delivery stay as before",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const integration = yield* Integration.Service
+      const { id, row: started, sessions, sessionStore } = yield* runWorking(yield* makeRepository, "agy")
+      const who = { id, harness: "agy", process: started.process?.id }
+      yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
+      yield* herdr.endExecution(id)
+      yield* sessions.check(id)
+      yield* settled
+
+      yield* sessions.send(id, "self work", {
+        type: "session",
+        environmentId: sessionStore.environmentId,
+        sessionId: id,
+      })
+      yield* until(herdr.callsTo("send"), (calls) => calls.some((call) => call.text?.includes("self work")))
+      yield* settled
+
+      yield* integration.executionEnd(
+        who,
+        JSON.stringify({
+          hookEventName: "Stop",
+          error: "RESOURCE_EXHAUSTED (code 429): Individual quota reached.",
+        }),
+      )
+      yield* herdr.endExecution(id)
+      yield* sessions.check(id)
+
+      const notices = yield* until(noticesWith("before replying"), (rows) => rows.length === 1)
+      assert.strictEqual(notices[0]!.recipient, id)
+      yield* until(herdr.callsTo("send"), (calls) => calls.some((call) => call.text?.includes("before replying")))
+    }),
+    { harnesses: [{ ...AGY, executionEnd: agy(FileSystem.makeNoop({})).executionEnd! }] },
   )
 })

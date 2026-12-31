@@ -63,6 +63,9 @@ export const make = Effect.gen(function* () {
 
     if (task === undefined && hand === undefined && inbox.pulls(harnessIdOf(session))) return
 
+    if (task === undefined && hand === undefined && (yield* inboxStore.nextPending(session.id)).rows.length === 0)
+      return
+
     const into: Into<E | RuntimeError> =
       hand ??
       (yield* terminal === undefined

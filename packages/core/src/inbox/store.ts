@@ -25,6 +25,7 @@ import {
   inboxWhere,
   insertInboxRow,
   lastTalk,
+  limitWait,
   linkedDuring,
   linkTask,
   moveInbox,
@@ -49,6 +50,8 @@ import {
 export * as InboxStore from "./store.ts"
 
 const QUIET = Duration.minutes(5)
+
+const AFTER_GO_ON = Duration.seconds(5)
 
 export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
@@ -99,6 +102,26 @@ export const make = Effect.gen(function* () {
     sessionId: string,
     pending: ReadonlyArray<Pending & { readonly enqueuedAt: number }>,
   ) {
+    if (pending.length === 0) return pending
+
+    const until = yield* limitWait(sql, bus, sessionId)
+
+    if (until !== undefined) {
+      const left = until - (yield* now)
+
+      if (left > 0) {
+        yield* timers.arm(
+          sessionId,
+          Duration.millis(left + Duration.toMillis(AFTER_GO_ON)),
+          publish(InboxDue, { sessionId: Session.Id.make(sessionId) }),
+        )
+
+        return pending.map((row) => (row.handoff ? row : { ...row, held: true }))
+      }
+
+      yield* timers.cancel(sessionId)
+    }
+
     if (!pending.some(counted)) return pending
 
     const silentPrompts = harnesses.all
