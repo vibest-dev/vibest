@@ -18,7 +18,6 @@ import { type Context, div, type Element, svg } from "gpui-kit"
 import { chevron, sectionLabel } from "../../shared/card.ts"
 import { lineCounts } from "../../shared/changed-file.ts"
 import { button } from "../../shared/controls.ts"
-import { fileGlyph } from "../../shared/file-badge.ts"
 import type { ReviewWorkSummary } from "../../shared/git-read.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { CHROME_ICON, icon, INLINE_HIT_BOX, INLINE_ICON, inlineIconButton } from "../../shared/icon-button.ts"
@@ -37,7 +36,7 @@ import {
   HEADING_HEIGHT,
   MENU_ITEM_RADIUS,
 } from "../../shared/tokens.ts"
-import { toolTile } from "../../shared/tool-tile.ts"
+import { fileTile, TILE_XS, toolTile } from "../../shared/tool-tile.ts"
 import { statusIcon } from "./panel-parts.ts"
 
 const LEAD_TILE = 18
@@ -123,7 +122,7 @@ const docPart = (t: Theme, id: string, doc: ReviewDocument, ui: ReadyUi): Elemen
       cx.stop_propagation()
       ui.openArtifact(doc.path)
     })
-    .child(fileGlyph(t, doc.path))
+    .child(fileTile(doc.path, TILE_XS))
     .child(name)
 }
 

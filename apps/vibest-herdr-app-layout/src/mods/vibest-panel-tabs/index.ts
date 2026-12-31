@@ -20,7 +20,6 @@ import { checking, run, settings } from "herdr"
 import { openPanelTabContextMenu } from "../../shared/context-menu.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable, tabItem } from "../../shared/controls.ts"
-import { fileBadge } from "../../shared/file-badge.ts"
 import { BADGE_ICON, CHROME_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
 import { findNode, panelMode } from "../../shared/layout-tree.ts"
 import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
@@ -28,7 +27,7 @@ import { openMenu } from "../../shared/menu-overlay.ts"
 import { EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
 import { pressedBelow } from "../../shared/panel-focus-state.ts"
 import { clearPanelFocus, markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
-import { PANEL_ICONS, PULL_ICONS } from "../../shared/panel-icons.ts"
+import { PANEL_ICONS } from "../../shared/panel-icons.ts"
 import {
   clickPanelTab,
   closeActivePanelTab,
@@ -44,7 +43,7 @@ import { memberKeyOf, panelProject } from "../../shared/project-selection.ts"
 import { showOverviewAttention } from "../../shared/session-ui.ts"
 import { BAR_PAD } from "../../shared/sidebar-toggle.ts"
 import { BODY, META } from "../../shared/text-size.ts"
-import { pullToneColor, type Theme, themeColors } from "../../shared/theme-colors.ts"
+import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import {
   cardTab,
   INLINE_GAP_TIGHT,
@@ -55,6 +54,7 @@ import {
   TAB_CLOSE_SIZE,
   TAB_HEIGHT,
 } from "../../shared/tokens.ts"
+import { fileTile, pullTile, thingTile, TILE_SM } from "../../shared/tool-tile.ts"
 import { viewState } from "../../shared/view-state.ts"
 
 const TAB_MAX_WIDTH = 200
@@ -245,10 +245,10 @@ export default class PanelTabs extends View {
         builtIn
           ? svg(icon(PANEL_ICONS[item])).size(CHROME_ICON).flex_none()
           : pull
-            ? svg(icon(PULL_ICONS[pull.state])).size(CHROME_ICON).flex_none().text_color(pullToneColor(t, pull.state))
+            ? pullTile(pull.state, TILE_SM)
             : issue
-              ? svg(icon(PANEL_ICONS.issues)).size(CHROME_ICON).flex_none()
-              : fileBadge(t, item.path, true),
+              ? thingTile("issue", TILE_SM)
+              : fileTile(item.path, TILE_SM),
       )
       .child(
         h_flex()

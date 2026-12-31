@@ -44,7 +44,7 @@ export const spaceAgentRows = (known: readonly KnownAgent[], failed: boolean): M
   const rows = agentRows(known, failed).map(({ agent, enabled, hint }) => ({
     key: agent.key,
     label: agent.name,
-    icon: agent.icon || harnessVisual(agent.key, []).icon,
+    icon: harnessVisual(agent.key, [agent]).icon,
     enabled,
     hint,
     argv: agent.run,

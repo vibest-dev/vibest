@@ -11,11 +11,12 @@ use vibest_state::file_meta::Breadcrumb;
 use vibest_state::panel_tabs::{PanelFile, file_name};
 use vibest_ui::icons;
 use vibest_ui::look::for_menu;
-use vibest_ui::parts::{file_glyph, icon_place, menu_note};
+use vibest_ui::parts::{file_in_icon_place, icon_place, menu_note, thing_in_icon_place};
 use vibest_ui::style::{
     BUTTON_XS_HEIGHT, BUTTON_XS_ROUNDED, INLINE_GAP_TIGHT, SIZE_ICON_SM, SIZE_POPOVER, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
+use vibest_ui::things;
 
 use crate::{PAGE, PageId, open_file, with_page};
 
@@ -171,8 +172,8 @@ pub(crate) fn menu(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .key(format!("file-path-{path}"))
             .selected(path == listed.part);
         let item = match is_folder {
-            true => item.lead(sign(&icons::FOLDER)),
-            false => item.lead(file_glyph(&entry.name, &p)),
+            true => item.lead(thing_in_icon_place(&things::FOLDER, &k)),
+            false => item.lead(file_in_icon_place(&entry.name, &k)),
         };
         menu = menu.item(item.on_select(move |app: &mut App| choose(app, id, &path, is_folder)));
     }

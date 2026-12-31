@@ -15,7 +15,6 @@ import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
 import { chevron } from "./card.ts"
 import { button } from "./controls.ts"
-import { fileGlyph } from "./file-badge.ts"
 import { harnessVisual } from "./harness-visual.ts"
 import { CHROME_ICON, icon, INLINE_ICON } from "./icon-button.ts"
 import type { ActionIcon } from "./icons.ts"
@@ -24,7 +23,7 @@ import { peekSession } from "./session-ui.ts"
 import { BODY, BODY_LINE, BODY_LINE_PX, META } from "./text-size.ts"
 import { agentStatusColor, pullToneColor, type Theme } from "./theme-colors.ts"
 import { CONTROL_INSET_X, HEADING_HEIGHT, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS } from "./tokens.ts"
-import { toolTile } from "./tool-tile.ts"
+import { fileTile, TILE_SM, toolTile } from "./tool-tile.ts"
 
 const LEAD_TILE = 18
 const AGE_MIN = 32
@@ -168,7 +167,7 @@ const fileRow = (t: Theme, prefix: string, file: IssueFile, onOpenFile: (rel: st
   lineRow(
     t,
     `${prefix}-file-${file.path}`,
-    fileGlyph(t, file.path),
+    fileTile(file.path, TILE_SM),
     file.title,
     `artifacts/${file.path}`,
     t.foreground,

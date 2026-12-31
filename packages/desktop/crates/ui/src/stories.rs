@@ -9,6 +9,7 @@ use rune_kit::{
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::{App, Slot};
 use vibest_state::model::AgentStatus;
+use vibest_state::pulls::PullState;
 use vibest_state::split_layout::Side;
 
 use crate::apps::{self, Badge, PROGRAMS, ROWS, row_of};
@@ -17,16 +18,16 @@ use crate::feedback::copy_button;
 use crate::look::for_list;
 use crate::messages::{self, Kind, MESSAGES, Message};
 use crate::parts::{
-    card, chevron, danger, empty_state, file_badge, file_glyph, icon_button, issue_badge, machine_icon, menu_note,
-    pane, pill, section_label, segmented, solid, status_icon, status_word,
+    card, chevron, danger, empty_state, file_in_icon_place, file_tile, icon_button, issue_badge, machine_icon,
+    menu_note, pane, pill, pull_tile, section_label, segmented, solid, status_icon, status_word, thing_tile,
 };
 use crate::split::shade;
 use crate::style::{
-    INLINE_GAP, INPUT_HEIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, SIZE_ICON, SIZE_ICON_SM, SPACING_6,
-    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO, TEXT_SM_PROSE, TEXT_XS, TEXT_XS_MEDIUM,
+    INLINE_GAP, INPUT_HEIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, SIZE_ICON, SIZE_ICON_SM, SIZE_TILE_LG, SIZE_TILE_SM,
+    SPACING_6, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO, TEXT_SM_PROSE, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use crate::theme::Palette;
-use crate::{dialog, icons};
+use crate::{dialog, icons, things};
 
 /// A page of a story. What it opens over the page, such as a menu, goes to the list.
 pub type Page = fn(&App, &mut Cx<App>, &mut Vec<El>) -> El;
@@ -380,9 +381,26 @@ fn marks(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
         EnvironmentInfoKind::MacStudio,
     ];
     let files = ["main.rs", "index.ts", "README.md", "logo.png", "Cargo.toml", "LICENSE"];
-    // The widest letters reach out of their place, into the edge of a row.
-    let glyphs = files.map(|path| file_glyph(path, &p));
+    let glyphs = files.map(|path| file_in_icon_place(path, &k));
     let glyphs = row().px(LIST_ROW_PADDING).gap(INLINE_GAP).center_y().children(glyphs);
+    let own = [
+        &things::ISSUE,
+        &things::AUTOMATION,
+        &things::PICTURE,
+        &things::FOLDER,
+        &things::FILE,
+    ]
+    .into_iter()
+    .map(|thing| thing_tile(thing, SIZE_TILE_SM, &k));
+    let pulls = [PullState::Open, PullState::Draft, PullState::Merged, PullState::Closed]
+        .into_iter()
+        .map(|state| pull_tile(state, SIZE_TILE_SM, &k));
+    let sizes = vec![
+        file_tile("index.ts", SIZE_ICON_SM, &k),
+        file_tile("index.ts", SIZE_TILE_SM, &k),
+        file_tile("index.ts", SIZE_TILE_LG, &k),
+        file_tile("README.md", SIZE_TILE_LG, &k),
+    ];
     let machine = |kind| icon(machine_icon(kind), SIZE_ICON).color(p.muted_foreground);
     let statuses = statuses.into_iter().filter_map(|status| status_word(status, &p));
     page(vec![
@@ -395,7 +413,8 @@ fn marks(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
         group("Issues", &k, issues.map(|status| issue_badge(status, &k)).into()),
         group("Machines", &k, machines.map(machine).into()),
         group("Files", &k, vec![glyphs]),
-        group("Changed files", &k, files.map(|path| file_badge(path, &k)).into()),
+        group("Things", &k, own.chain(pulls).collect()),
+        group("Tile sizes", &k, sizes),
         group("Folds", &k, vec![chevron(false, &p), chevron(true, &p)]),
         group("Waiting", &k, vec![Loader::new().build(&k)]),
     ])

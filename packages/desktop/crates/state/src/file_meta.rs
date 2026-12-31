@@ -6,7 +6,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::changes::FileStatus;
-use crate::model::{ThemeColor, locale_compare};
+use crate::model::locale_compare;
 use crate::panel_tabs::{FileProject, PanelFile, file_name};
 use crate::worktrees::trimmed;
 
@@ -49,59 +49,15 @@ pub fn tree_root(file: Option<&PanelFile>, repository: impl FnOnce() -> TreeRoot
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum FileVisualKind {
-    Badge,
-    Image,
-    File,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub struct FileVisual {
-    pub kind: FileVisualKind,
-    pub badge: Option<&'static str>,
-    pub color: ThemeColor,
-}
-
-/// The badge and colour of a file follow from its name.
-pub fn file_visual(path: &str) -> FileVisual {
-    let name = file_name(path).to_lowercase();
-    let extension = name.rsplit_once('.').filter(|(stem, _)| !stem.is_empty());
-    let (badge, color) = match (name.as_str(), extension.map_or("", |(_, extension)| extension)) {
-        (".zshrc" | ".zprofile" | ".zshenv" | ".bashrc" | ".bash_profile" | ".profile", _) => ("$_", ThemeColor::Ansi2),
-        ("dockerfile" | "makefile" | ".env", _) => ("CFG", ThemeColor::Ansi6),
-        (name, _) if name.starts_with(".env.") => ("CFG", ThemeColor::Ansi6),
-        (_, "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg") => {
-            return FileVisual {
-                kind: FileVisualKind::Image,
-                badge: None,
-                color: ThemeColor::Ansi5,
-            };
-        }
-        (_, "ts" | "tsx" | "mts" | "cts") => ("TS", ThemeColor::Ansi4),
-        (_, "js" | "jsx" | "mjs" | "cjs") => ("JS", ThemeColor::Ansi3),
-        (_, "py" | "pyi") => ("PY", ThemeColor::Ansi4),
-        (_, "rs") => ("RS", ThemeColor::Ansi1),
-        (_, "go") => ("GO", ThemeColor::Ansi6),
-        (_, "json" | "jsonc" | "json5") => ("{}", ThemeColor::Ansi3),
-        (_, "md" | "markdown" | "mdx") => ("MD", ThemeColor::Ansi5),
-        (_, "sh" | "zsh" | "bash" | "fish") => ("$_", ThemeColor::Ansi2),
-        (_, "toml" | "yaml" | "yml" | "ini" | "conf" | "env") => ("CFG", ThemeColor::Ansi6),
-        (_, "css" | "scss" | "sass" | "less" | "html" | "htm" | "vue" | "svelte") => ("UI", ThemeColor::Ansi5),
-        _ => {
-            return FileVisual {
-                kind: FileVisualKind::File,
-                badge: None,
-                color: ThemeColor::Muted,
-            };
-        }
+/// Whether a file path names a picture by its extension.
+pub fn is_image_file(path: &str) -> bool {
+    let name = file_name(path);
+    let Some((_, ext)) = name.rsplit_once('.').filter(|(stem, _)| !stem.is_empty()) else {
+        return false;
     };
-    FileVisual {
-        kind: FileVisualKind::Badge,
-        badge: Some(badge),
-        color,
-    }
+    ["png", "jpg", "jpeg", "gif", "webp", "svg"]
+        .iter()
+        .any(|known| known.eq_ignore_ascii_case(ext))
 }
 
 /// The folders tools fill.

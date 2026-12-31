@@ -15,7 +15,7 @@ use crate::style::{SPACING_3, TEXT_SM};
 use crate::theme::Palette;
 
 /// The corner of a card, and the size of its letters, in sizes of the card.
-pub(crate) const CORNER: f32 = 0.3;
+pub(crate) const CORNER: f32 = 0.28;
 const LETTERS: f32 = 0.46;
 /// Pixels of a picture for each point: as many as the finest screen has.
 const SCALE: f32 = 2.0;

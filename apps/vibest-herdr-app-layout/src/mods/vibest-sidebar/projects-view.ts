@@ -21,7 +21,7 @@ import { button } from "../../shared/controls.ts"
 import { harnessTitle, harnessVisual } from "../../shared/harness-visual.ts"
 import type { HubPage } from "../../shared/hub-data.ts"
 import { CHROME_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
-import type { ActionIcon } from "../../shared/icons.ts"
+import { type ActionIcon, markPath } from "../../shared/icons.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { SIDEBAR_TILE } from "../../shared/mark-tile.ts"
 import type { ProjectTiles } from "../../shared/project-tile.ts"
@@ -180,7 +180,7 @@ export class ProjectsView {
 
   tile(row: MemberRow): Element {
     return toolTile(
-      row.kind === "terminal" ? "icons/shell.svg" : harnessVisual(row.harness ?? "", []).icon,
+      row.kind === "terminal" ? markPath("shell") : harnessVisual(row.harness ?? "", []).icon,
       SIDEBAR_TILE,
     )
   }

@@ -9,6 +9,7 @@ import { executeContextAction } from "../../shared/context-menu.ts"
 import { environmentName } from "../../shared/control-name.ts"
 import { projectGroups } from "../../shared/hc-tabs.ts"
 import { harnessRowIcon, icon, INLINE_ICON } from "../../shared/icon-button.ts"
+import { markPath } from "../../shared/icons.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { replacedMenu } from "../../shared/menu-overlay.ts"
 import { menuHeading, menuHint, menuLabel, menuRow, menuSeparator, menuSurface } from "../../shared/menu.ts"
@@ -309,7 +310,7 @@ export default class VibestNewMenu extends View {
   }
 
   terminalRow(t: Theme, open: () => void): Element {
-    return this.row(t, "new-menu-terminal", harnessRowIcon("icons/shell.svg", true), "Terminal", open, "T")
+    return this.row(t, "new-menu-terminal", harnessRowIcon(markPath("shell"), true), "Terminal", open, "T")
   }
 
   machineBar(t: Theme, places: readonly StartPlace[]): Element {

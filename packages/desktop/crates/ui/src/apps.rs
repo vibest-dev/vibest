@@ -169,6 +169,11 @@ pub fn stack(cards: &[Card], size: f32, badge: Option<Badge>, k: &Kit) -> El {
     el().w(size * width).h(size).a11y_hidden().child(tile)
 }
 
+/// A static tile for a thing, without stack motion or badge.
+pub fn mark(app: &'static Row, size: f32, k: &Kit) -> El {
+    app_card(app, size, k).a11y_hidden()
+}
+
 /// An app's card with the badge of its state.
 pub fn tile(app: &'static Row, size: f32, badge: Option<Badge>, k: &Kit) -> El {
     stack(&[(String::new(), app)], size, badge, k)
