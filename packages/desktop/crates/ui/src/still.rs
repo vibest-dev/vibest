@@ -15,7 +15,6 @@ const CLOSE: f64 = 0.15;
 const WAKE: WakeKey = WakeKey::new(0x7669_6265_7374_696c);
 
 pub static STILL: Slot<Still> = Slot::new();
-pub static KNOWN_SESSION: Slot<Option<fn(&App, &str) -> bool>> = Slot::new();
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shown {
@@ -57,18 +56,16 @@ pub fn forget(app: &mut App) {
 /// asked only when the pointer comes to a link; `key` is all it depends on. An agent link (`ses_...`) whose session is
 /// not known here stays plain text.
 pub fn watch(
-    app: &App,
     words: &str,
     mut drawn: Markdown,
     key: impl Hash,
     scope: impl Fn(&App) -> Scope + 'static,
+    is_known_session: impl Fn(&str) -> bool,
 ) -> Markdown {
-    if words.contains("ses_")
-        && let Some(is_known) = app[&KNOWN_SESSION]
-    {
+    if words.contains("ses_") {
         let unknown: HashSet<String> = agent_link_targets(words)
             .into_iter()
-            .filter(|id| !is_known(app, id))
+            .filter(|id| !is_known_session(id))
             .collect();
         if !unknown.is_empty() {
             drawn = drawn.link_targets(move |url| match attention_link(url) {

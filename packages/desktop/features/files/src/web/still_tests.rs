@@ -34,7 +34,7 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
     vibest_ui::look::wear(app, cx, |cx| {
         let k = cx.kit();
         let words = markdown(app, "words", WORDS, &k).windowed(false);
-        let words = still::watch(app, WORDS, words, "words", |_| Scope::default()).build(&k);
+        let words = still::watch(WORDS, words, "words", |_| Scope::default(), |_| true).build(&k);
         let page = col()
             .size(800.0, 600.0)
             .child(col().key("words").child(words))
@@ -49,12 +49,18 @@ fn agent_view(app: &App, cx: &mut Cx<App>) -> El {
     vibest_ui::look::wear(app, cx, |cx| {
         let k = cx.kit();
         let words = markdown(app, "agent-words", AGENT_WORDS, &k).windowed(false);
-        let words = still::watch(app, AGENT_WORDS, words, "agent-words", |_| Scope::default())
-            .on_link(|app: &mut App, url: &str| {
-                still::close(app);
-                app[&STORE].open_linked_session(None, url);
-            })
-            .build(&k);
+        let words = still::watch(
+            AGENT_WORDS,
+            words,
+            "agent-words",
+            |_| Scope::default(),
+            |id| app[&STORE].linked_session(None, id).is_some(),
+        )
+        .on_link(|app: &mut App, url: &str| {
+            still::close(app);
+            app[&STORE].open_linked_session(None, url);
+        })
+        .build(&k);
         let page = col().size(800.0, 600.0).child(col().key("agent-words").child(words));
         let mut over = vec![];
         draw(app, cx, &mut over);
@@ -259,7 +265,7 @@ async fn agent_link_shows_still_opens_conversation_and_hides_unknown_sessions() 
     );
     let expected_machine = format!("on {HERE_WITHIN}");
     assert!(
-        texts.iter().any(|t| t == &expected_machine),
+        texts.iter().any(|t| t.as_str() == expected_machine),
         "agent still missing computer {expected_machine}: {texts:?}"
     );
     assert!(

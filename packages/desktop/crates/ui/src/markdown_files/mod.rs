@@ -44,6 +44,7 @@ pub struct Hooks {
     pub open_picture: fn(&mut App, &Scope, &str),
     pub open_file_link: fn(&mut App, &Scope, &str),
     pub open_pull: fn(&mut App, &str) -> bool,
+    pub known_session: fn(&App, &str) -> bool,
     pub open_session: fn(&mut App, &Scope, &str),
 }
 
@@ -224,19 +225,26 @@ fn attach_inner(
         (slugs, state)
     };
 
+    let hooks = app[&HOOKS];
     let link_key = (scope.clone(), tag, heading_slugs.clone());
     let (scope_menu, slugs_menu, of) = (scope.clone(), heading_slugs.clone(), scope.clone());
-    drawn = still::watch(app, words, drawn, of.clone(), move |_| of.clone())
-        .on_link_key(link_key.clone())
-        .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| {
-            still::close(app);
-            handle_link(app, link, &scope, tag, &heading_slugs, tx);
-        })
-        .on_link_secondary_key(link_key)
-        .on_link_secondary(move |app: &mut App, link: &str, press: PointerPress, _: &mut Tx| {
-            still::close(app);
-            link_menu::open(app, press, link.to_owned(), scope_menu.clone(), tag, slugs_menu.clone());
-        });
+    drawn = still::watch(
+        words,
+        drawn,
+        of.clone(),
+        move |_| of.clone(),
+        |id| hooks.is_none_or(|hooks| (hooks.known_session)(app, id)),
+    )
+    .on_link_key(link_key.clone())
+    .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| {
+        still::close(app);
+        handle_link(app, link, &scope, tag, &heading_slugs, tx);
+    })
+    .on_link_secondary_key(link_key)
+    .on_link_secondary(move |app: &mut App, link: &str, press: PointerPress, _: &mut Tx| {
+        still::close(app);
+        link_menu::open(app, press, link.to_owned(), scope_menu.clone(), tag, slugs_menu.clone());
+    });
 
     if let Some(search) = search {
         let SearchState {
