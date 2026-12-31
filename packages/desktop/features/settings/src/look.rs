@@ -58,7 +58,8 @@ pub fn page(app: &App, _: &Kit) -> Vec<Group> {
             fonts,
             |s| s.interface_font.clone(),
             |s, font| s.interface_font = font.into(),
-        ),
+        )
+        .searched(),
     ];
     let text = vec![
         named(
@@ -67,7 +68,8 @@ pub fn page(app: &App, _: &Kit) -> Vec<Group> {
             fonts,
             |s| s.terminal_font.clone(),
             |s, font| s.terminal_font = font.into(),
-        ),
+        )
+        .searched(),
         number(
             app,
             "Size",

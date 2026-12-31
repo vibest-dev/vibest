@@ -16,7 +16,7 @@ mod rows;
 use std::collections::BTreeMap;
 
 use rune::{Cx, El, ScrollSpec, col, row, text};
-use rune_kit::{Callout, Kit, KitCx as _, NumberFieldState};
+use rune_kit::{Callout, ComboboxState, Kit, KitCx as _, NumberFieldState};
 use vibest_client::settings::files::FILES;
 use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Command, Layer, Slot};
@@ -69,6 +69,8 @@ pub(crate) struct Open {
     page: usize,
     /// The row whose list of values is open.
     list: Option<String>,
+    /// What is typed into that list, when it has a field, and whether it is still open.
+    search: ComboboxState,
     /// What is typed into the rows with a number.
     numbers: BTreeMap<String, NumberFieldState>,
 }
