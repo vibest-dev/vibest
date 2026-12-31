@@ -12,7 +12,7 @@ use vibest_client::pulls_page::Pull;
 use vibest_client::store::{AskKey, Page, STORE, Store, ask_key};
 use vibest_client::work::Job;
 use vibest_kernel::App;
-use vibest_state::attention_links::{AttentionLink, AttentionLinkKind};
+use vibest_state::attention_links::{AttentionLink, AttentionLinkKind, canonical_web_url, web_host};
 use vibest_state::file_links::meanings;
 use vibest_state::focus::{self, OpenAsk, Waiting};
 use vibest_state::identity::{ProjectKey, RowId};
@@ -20,9 +20,10 @@ use vibest_state::panel_tabs::{FilePull, IssueRef, PanelFile, PanelTab, file_nam
 use vibest_state::pulls::PullState;
 use vibest_state::watch::{List, reading};
 
+use super::comments::OpenedSource;
 use super::{ATTENTION, agent};
-use crate::Viewers;
 use crate::form::Form;
+use crate::{StandaloneNavigated, StandaloneTarget, Viewers};
 
 pub(crate) const REST: f64 = 0.15;
 pub(crate) const GRACE: f64 = 0.30;
@@ -99,14 +100,19 @@ impl Flyout {
 pub(crate) enum OpenTarget {
     Link(AttentionLink),
     File(PanelFile),
+    Web(String),
     Issue(IssueRef),
 }
 
 impl OpenTarget {
     pub fn name(&self) -> String {
         match self {
+            Self::Link(link) if link.kind == AttentionLinkKind::Web => {
+                web_host(&link.target).unwrap_or_else(|| link.name.clone())
+            }
             Self::Link(link) => link.name.clone(),
             Self::File(file) => file_name(&file.path).to_owned(),
+            Self::Web(url) => web_host(url).unwrap_or_else(|| url.clone()),
             Self::Issue(at) => format!("I-{}", at.number),
         }
     }
@@ -400,13 +406,15 @@ pub(crate) fn known_roots(app: &App, ask: &AskKey, waiting: Option<&Waiting>) ->
     }
     if let Some(pages) = app[&ATTENTION].opened_pages.get(ask) {
         for page in pages {
+            let OpenedSource::File(file) = &page.source else {
+                continue;
+            };
             let Some(link) = &page.link else { continue };
             let clean = clean_link_target(&link.target);
             if clean.is_empty() || clean.starts_with('/') {
                 continue;
             }
-            if let Some(prefix) = page
-                .file
+            if let Some(prefix) = file
                 .path
                 .strip_suffix(clean.as_str())
                 .and_then(|before| before.strip_suffix('/'))
@@ -451,46 +459,98 @@ fn matching_question_link(links: &[AttentionLink], roots: &[String], file: &Pane
         .cloned()
 }
 
-/// Keeps the standalone file, pull request, and issue viewers in step with whatever Attention has open on screen.
+fn matching_question_web_link(links: &[AttentionLink], url: &str) -> Option<AttentionLink> {
+    let target = canonical_web_url(url);
+    links
+        .iter()
+        .find(|link| link.kind == AttentionLinkKind::Web && canonical_web_url(&link.target) == target)
+        .cloned()
+}
+
+/// Keeps the standalone file, web page, pull request, and issue viewers in step with whatever Attention has open on
+/// screen.
 pub(crate) fn sync_viewers(app: &mut App) -> bool {
     let Some(viewers) = app[&ATTENTION].viewers else {
         return false;
     };
     let mut changed = false;
-    if let Some((nav_ask, nav_file)) = (viewers.take_navigated_file)(app) {
-        let mut matched_link = super::comments::record_navigated_page(app, &nav_ask, &nav_file);
-        let active_place = app[&ATTENTION].active_place(&app[&STORE]);
-        if matched_link.is_none()
-            && let Some(place) = active_place.as_ref()
-            && let (_, Some(waiting)) = app[&ATTENTION].listed(place, &app[&STORE])
-            && waiting_key(&waiting) == nav_ask
-        {
-            let roots = known_roots(app, &nav_ask, Some(&waiting));
-            let links = super::links::in_place_links(app, &waiting);
-            if let Some(found) = matching_question_link(&links, &roots, &nav_file) {
-                super::comments::record_opened_page(app, &nav_ask, &nav_file, &found);
-                matched_link = Some(found);
-            }
-        }
-        if let Some(place) = active_place
-            && app[&ATTENTION]
-                .scopes
-                .get(&place)
-                .is_some_and(|scope| scope.selected.as_ref() == Some(&nav_ask) && scope.open.is_some())
-        {
-            app[&ATTENTION].file_lookup = None;
-            if let Some(open) = app[&ATTENTION]
-                .scopes
-                .get_mut(&place)
-                .and_then(|scope| scope.open.as_mut())
+    match (viewers.take_navigated_file)(app) {
+        Some(StandaloneNavigated::File {
+            ask: nav_ask,
+            file: nav_file,
+        }) => {
+            let mut matched_link = super::comments::record_navigated_page(app, &nav_ask, &nav_file);
+            let active_place = app[&ATTENTION].active_place(&app[&STORE]);
+            if matched_link.is_none()
+                && let Some(place) = active_place.as_ref()
+                && let (_, Some(waiting)) = app[&ATTENTION].listed(place, &app[&STORE])
+                && waiting_key(&waiting) == nav_ask
             {
-                open.target = OpenTarget::File(nav_file);
-                if let Some(link) = matched_link {
-                    open.among_link = Some(link);
+                let roots = known_roots(app, &nav_ask, Some(&waiting));
+                let links = super::links::in_place_links(app, &waiting);
+                if let Some(found) = matching_question_link(&links, &roots, &nav_file) {
+                    super::comments::record_opened_page(app, &nav_ask, &nav_file, &found);
+                    matched_link = Some(found);
                 }
             }
-            changed = true;
+            if let Some(place) = active_place
+                && app[&ATTENTION]
+                    .scopes
+                    .get(&place)
+                    .is_some_and(|scope| scope.selected.as_ref() == Some(&nav_ask) && scope.open.is_some())
+            {
+                app[&ATTENTION].file_lookup = None;
+                if let Some(open) = app[&ATTENTION]
+                    .scopes
+                    .get_mut(&place)
+                    .and_then(|scope| scope.open.as_mut())
+                {
+                    open.target = OpenTarget::File(nav_file);
+                    if let Some(link) = matched_link {
+                        open.among_link = Some(link);
+                    }
+                }
+                changed = true;
+            }
         }
+        Some(StandaloneNavigated::Web {
+            ask: nav_ask,
+            url: nav_url,
+        }) => {
+            let mut matched_link = super::comments::record_navigated_web_page(app, &nav_ask, &nav_url);
+            let active_place = app[&ATTENTION].active_place(&app[&STORE]);
+            if matched_link.is_none()
+                && let Some(place) = active_place.as_ref()
+                && let (_, Some(waiting)) = app[&ATTENTION].listed(place, &app[&STORE])
+                && waiting_key(&waiting) == nav_ask
+            {
+                let links = super::links::in_place_links(app, &waiting);
+                if let Some(found) = matching_question_web_link(&links, &nav_url) {
+                    super::comments::record_opened_web_page(app, &nav_ask, &nav_url, &found);
+                    matched_link = Some(found);
+                }
+            }
+            if let Some(place) = active_place
+                && app[&ATTENTION]
+                    .scopes
+                    .get(&place)
+                    .is_some_and(|scope| scope.selected.as_ref() == Some(&nav_ask) && scope.open.is_some())
+            {
+                app[&ATTENTION].file_lookup = None;
+                if let Some(open) = app[&ATTENTION]
+                    .scopes
+                    .get_mut(&place)
+                    .and_then(|scope| scope.open.as_mut())
+                {
+                    open.target = OpenTarget::Web(nav_url);
+                    if let Some(link) = matched_link {
+                        open.among_link = Some(link);
+                    }
+                }
+                changed = true;
+            }
+        }
+        None => {}
     }
     let active = {
         let store = &app[&STORE];
@@ -529,7 +589,14 @@ pub(crate) fn sync_viewers(app: &mut App) -> bool {
             changed |= (viewers.sync_pull)(app, None);
             (viewers.sync_issue)(app, None);
             super::comments::record_navigated_page(app, &ask, &file);
-            changed |= (viewers.sync_file)(app, Some((ask, file, None)));
+            changed |= (viewers.sync_file)(app, Some(StandaloneTarget::File { ask, file, mark: None }));
+        }
+        OpenTarget::Web(url) => {
+            app[&ATTENTION].file_lookup = None;
+            changed |= (viewers.sync_pull)(app, None);
+            (viewers.sync_issue)(app, None);
+            super::comments::record_navigated_web_page(app, &ask, &url);
+            changed |= (viewers.sync_file)(app, Some(StandaloneTarget::Web { ask, url }));
         }
         OpenTarget::Link(link) => match link.kind {
             AttentionLinkKind::Page | AttentionLinkKind::Picture | AttentionLinkKind::Document => {
@@ -555,7 +622,7 @@ pub(crate) fn sync_viewers(app: &mut App) -> bool {
                     .cloned()
                 {
                     super::comments::record_opened_page(app, &ask, &file, &link);
-                    changed |= (viewers.sync_file)(app, Some((ask, file, mark)));
+                    changed |= (viewers.sync_file)(app, Some(StandaloneTarget::File { ask, file, mark }));
                 } else {
                     changed |= (viewers.sync_file)(app, None);
                 }
@@ -596,7 +663,10 @@ pub(crate) fn sync_viewers(app: &mut App) -> bool {
             }
             AttentionLinkKind::Web => {
                 app[&ATTENTION].file_lookup = None;
-                changed |= clear_viewers(app, viewers);
+                changed |= (viewers.sync_pull)(app, None);
+                (viewers.sync_issue)(app, None);
+                super::comments::record_opened_web_page(app, &ask, &link.target, &link);
+                changed |= (viewers.sync_file)(app, Some(StandaloneTarget::Web { ask, url: link.target }));
             }
         },
     }

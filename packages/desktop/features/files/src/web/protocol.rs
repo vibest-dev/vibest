@@ -22,6 +22,10 @@ pub(super) enum Said {
     Link {
         href: String,
     },
+    Meta {
+        url: String,
+        title: Option<String>,
+    },
 }
 
 /// Element details, bounding box, and field placement reported by `kept` or `changed`.
@@ -165,6 +169,16 @@ pub(super) fn parse_said(words: &str) -> Option<Said> {
         "link" => Some(Said::Link {
             href: value.get("href")?.as_str()?.to_owned(),
         }),
+        "meta" => {
+            let url = value.get("url")?.as_str()?.to_owned();
+            let title = value
+                .get("title")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|t| !t.is_empty())
+                .map(str::to_owned);
+            Some(Said::Meta { url, title })
+        }
         _ => None,
     }
 }

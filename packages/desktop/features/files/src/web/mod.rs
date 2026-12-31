@@ -7,6 +7,7 @@ mod field;
 mod marks;
 mod page;
 mod protocol;
+mod remote;
 mod sending;
 #[cfg(test)]
 #[cfg(all(not(target_os = "macos"), feature = "tooling"))]
@@ -24,8 +25,10 @@ use vibest_ui::marks::is_drawing;
 pub(crate) use self::field::{button, captures_keys, on_key};
 pub(crate) use self::marks::{is_gone as is_mark_gone, place_of, reconcile, reveal_mark};
 pub(crate) use self::page::view;
+pub(crate) use self::remote::unavailable_view;
 pub(crate) use self::sending::send_comments;
 use crate::preview::Target;
+use crate::standalone;
 
 /// Machine and file path identifying one open HTML file across tabs and reloads.
 pub(super) type Key = (Option<String>, String);
@@ -51,10 +54,13 @@ pub(super) fn key(file: &PanelFile) -> Key {
     (file.on.clone(), file.path.clone())
 }
 
-/// Whether the file on screen has a live page view beside its source.
+/// Whether the file or web page on screen has a live page view.
 pub(crate) fn has_page(app: &App, id: Target) -> bool {
     if !vibest_page::is_available() {
         return false;
+    }
+    if id == Target::Slot && standalone::is_web(app) {
+        return true;
     }
     let preview = id.preview(app);
     let is_html = preview.file().is_some_and(|file| is_html(&file.path));
@@ -62,7 +68,7 @@ pub(crate) fn has_page(app: &App, id: Target) -> bool {
 }
 
 pub(crate) fn is_shown(app: &App, id: Target) -> bool {
-    shown(app, id).is_some()
+    shown(app, id).is_some() || (id == Target::Slot && vibest_page::is_available() && standalone::is_web(app))
 }
 
 /// The file whose live page should be shown here.
@@ -130,7 +136,7 @@ pub(crate) fn flush_live(app: &mut App) {
 /// handles page, file, and snapshot events.
 pub(crate) fn poll(app: &mut App, ids: &[Target], now: f64, tx: &mut Tx) -> bool {
     let mut changed = bar::poll(app, now, tx);
-    changed |= page::poll(app, ids, tx);
+    changed |= page::poll(app, ids, now, tx);
     for id in ids.iter().copied() {
         changed |= marks::reconcile(app, id);
     }
@@ -210,7 +216,14 @@ mod slot_tests {
             path: "/work/v1.html".into(),
             ..PanelFile::default()
         };
-        standalone::sync(&mut app, Some((ask_a.clone(), file, None)));
+        standalone::sync(
+            &mut app,
+            Some(standalone::StandaloneTarget::File {
+                ask: ask_a.clone(),
+                file,
+                mark: None,
+            }),
+        );
 
         fn test_view(app: &App, cx: &mut Cx<App>) -> El {
             vibest_ui::look::wear(app, cx, |cx| standalone::view(app, cx, 0.0))
@@ -274,5 +287,206 @@ mod slot_tests {
         // Reconciling ask_a itself clears its active stroke.
         standalone::reconcile_comments(&mut rt.state, &ask_a);
         assert_eq!(standalone::drawing_ask(&rt.state), None);
+    }
+
+    #[tokio::test]
+    async fn web_slot_navigates_restores_marks_times_out_after_ten_seconds_and_retries() {
+        let raw = include_str!("../../../../../state/fixtures/focus.json");
+        let fixture: Value = serde_json::from_str(raw).expect("parse focus fixture");
+        let vibestd = FakeVibestd::from_state_fixture(&fixture);
+        vibestd
+            .data()
+            .answers
+            .insert(format!("GET /api/session/status {ENV}"), json!({}));
+
+        let pricing_url = "http://100.64.0.10:8765/pricing";
+        let about_url = "http://100.64.0.10:8765/about";
+        let slow_url = "http://100.64.0.10:8765/slow";
+        let pricing_html = r#"<!doctype html><html><head><title>Pricing</title></head><body><h2 id="team" data-rect="20,20,240,60">Team plan</h2><a href="/about">About</a></body></html>"#;
+        let about_html = r#"<!doctype html><html><head><title>About</title></head><body><h1 id="about" data-rect="20,20,240,60">About us</h1><a href="/pricing#team">Back</a></body></html>"#;
+        let slow_html = r#"<!doctype html><html><head><title>Recovered</title></head><body><p id="ok" data-rect="20,20,240,60">Back online</p></body></html>"#;
+
+        let woken = Arc::new(Notify::new());
+        let wake = woken.clone();
+        let waker: rune::Waker = Arc::new(move || wake.notify_one());
+        let work = Work::new(Handle::current(), waker.clone());
+        let (live_client, snapshots) = LiveClient::new(vibestd.client(), Duration::from_secs(3600), Arc::default());
+        tokio::spawn(live_client.run());
+        let files_settings = FileSettings::new(None, &work);
+        let exec = Exec::played(&json!([
+            { "words": ["web-page", pricing_url], "stdout": pricing_html },
+            { "words": ["web-page", about_url], "stdout": about_html },
+            { "words": ["web-page", slow_url], "stdout": "__VIBEST_PENDING__", "once": true },
+            { "words": ["web-page", slow_url], "stdout": slow_html }
+        ]));
+        let mut store = Store::new(snapshots, vibestd.client(), Cores::new(|_| None), exec, work);
+        store.set_visible(true);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        while {
+            if store.has_news() {
+                store.poll();
+            }
+            store.groups().is_empty()
+        } {
+            tokio::time::timeout_at(deadline, woken.notified())
+                .await
+                .expect("store groups loaded");
+        }
+        store.open(StorePage::Attention);
+
+        let mut app = App::new(&[vibest_ui::register, crate::register]);
+        app.put(&STORE, store);
+        app.put(&FILES, files_settings);
+        app.start(waker);
+
+        let ask = (ENV.to_owned(), "att_000000000001FixtureFixture".to_owned());
+        standalone::sync(
+            &mut app,
+            Some(standalone::StandaloneTarget::Web {
+                ask: ask.clone(),
+                url: pricing_url.into(),
+            }),
+        );
+
+        fn test_view(app: &App, cx: &mut Cx<App>) -> El {
+            vibest_ui::look::wear(app, cx, |cx| standalone::view(app, cx, 0.0))
+        }
+        fn tick(app: &mut App, now: f64, tx: &mut Tx) -> bool {
+            let mut changed = false;
+            if app[&STORE].has_news() {
+                app[&STORE].poll();
+                changed = true;
+            }
+            changed | crate::poll(app, now, tx)
+        }
+
+        let mut rt = Runtime::new(app, test_view, (800.0, 600.0), Env::new(false, 1.0));
+        rt.core_mut().reduced_motion = true;
+        rt.poll = Some(tick);
+
+        async fn wait_settled(rt: &mut Runtime<App>, woken: &Notify) {
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+            loop {
+                rt.frame(1.0 / 60.0);
+                if rt.state[&WEB]
+                    .live
+                    .get(&Target::Slot)
+                    .is_some_and(|live| live.is_settled)
+                {
+                    break;
+                }
+                tokio::time::timeout_at(deadline, woken.notified())
+                    .await
+                    .expect("web slot settled");
+            }
+        }
+
+        wait_settled(&mut rt, &woken).await;
+        assert_eq!(
+            standalone::web_meta(&rt.state),
+            Some((pricing_url.into(), Some("Pricing".into())))
+        );
+
+        // Add a kept comment on /pricing.
+        let pricing_key = vibest_client::store::attention_web_review_key(&ask, pricing_url);
+        let mut c = vibest_state::comments::Comment::on_page(pricing_url.into(), 42, [30.0, 30.0]);
+        c.text = "Clarify seats".into();
+        c.page_mut().unwrap().about = Some(vibest_state::comments::PageElement {
+            kind: "Heading".into(),
+            tag: "h2".into(),
+            path: "#team".into(),
+            text: "Team plan".into(),
+            nth: 0,
+            count: 1,
+            ..Default::default()
+        });
+        rt.state[&STORE].write_comment(&pricing_key, c);
+        rt.state[&STORE].keep_writing_comment(&pricing_key);
+
+        // Walk on to /about via in-page link.
+        rt.state[&WEB].live[&Target::Slot].page.click_web_link(about_url, false);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            rt.frame(1.0 / 60.0);
+            if standalone::web_meta(&rt.state) == Some((about_url.into(), Some("About".into())))
+                && rt.state[&WEB].live[&Target::Slot].is_settled
+            {
+                break;
+            }
+            tokio::time::timeout_at(deadline, woken.notified())
+                .await
+                .expect("about settled");
+        }
+        assert_eq!(
+            standalone::take_navigated(&mut rt.state),
+            Some(standalone::StandaloneNavigated::Web {
+                ask: ask.clone(),
+                url: about_url.into(),
+            })
+        );
+        assert!(rt.state[&WEB].live[&Target::Slot].tracked.is_empty());
+
+        // Walk back to /pricing#team -> mark 42 is restored on #team!
+        rt.state[&WEB]
+            .live
+            .get(&Target::Slot)
+            .unwrap()
+            .page
+            .click_web_link("http://100.64.0.10:8765/pricing#team", false);
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            rt.frame(1.0 / 60.0);
+            if rt.state[&WEB].live[&Target::Slot].tracked.contains(&42)
+                && rt.state[&WEB].marks.rects.get(&42).and_then(|r| *r).is_some()
+            {
+                break;
+            }
+            tokio::time::timeout_at(deadline, woken.notified())
+                .await
+                .expect("mark restored on walk back");
+        }
+
+        // Open a hanging URL -> times out after 10 seconds and shows Try again + Open in browser.
+        standalone::sync(
+            &mut rt.state,
+            Some(standalone::StandaloneTarget::Web {
+                ask: ask.clone(),
+                url: slow_url.into(),
+            }),
+        );
+        rt.frame(1.0 / 60.0);
+        rt.frame(10.5);
+        rt.settle_all();
+        assert!(
+            rt.elements()
+                .iter()
+                .any(|el| el.key.as_deref() == Some("web-error-message")
+                    && el.text.as_deref() == Some("This page did not open."))
+        );
+        assert!(
+            rt.elements()
+                .iter()
+                .any(|el| el.key.as_deref() == Some("web-try-again"))
+        );
+        assert!(
+            rt.elements()
+                .iter()
+                .any(|el| el.key.as_deref() == Some("web-open-browser"))
+        );
+
+        // Press Try again -> second attempt answers and loads cleanly.
+        let retry_rect = rt
+            .elements()
+            .into_iter()
+            .find(|el| el.key.as_deref() == Some("web-try-again"))
+            .unwrap()
+            .rect;
+        rt.pointer_down(retry_rect[0] + retry_rect[2] / 2.0, retry_rect[1] + retry_rect[3] / 2.0);
+        rt.pointer_up(retry_rect[0] + retry_rect[2] / 2.0, retry_rect[1] + retry_rect[3] / 2.0);
+        wait_settled(&mut rt, &woken).await;
+        assert_eq!(
+            standalone::web_meta(&rt.state),
+            Some((slow_url.into(), Some("Recovered".into())))
+        );
     }
 }

@@ -50,11 +50,14 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             packages/desktop/target
-          key: desktop-app-${{ runner.os }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/Cargo.toml', 'packages/desktop/rust-toolchain.toml', 'packages/desktop/scripts/bundle.sh') }}
+          key: desktop-app-${{ runner.os }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/Cargo.toml', 'packages/desktop/rust-toolchain.toml', 'packages/desktop/scripts/bundle.sh', 'packages/desktop/scripts/patch-info-plist.sh') }}
           restore-keys: desktop-app-${{ runner.os }}-
       - run: bash scripts/bundle.sh aarch64-apple-darwin
       - run: |
           plutil -p target/bundle/Vibest.app/Contents/Info.plist
+          test "$(/usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity:NSAllowsArbitraryLoadsInWebContent' target/bundle/Vibest.app/Contents/Info.plist)" = "true"
+          ! /usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity:NSAllowsArbitraryLoads' target/bundle/Vibest.app/Contents/Info.plist >/dev/null 2>&1
+          codesign --verify --deep --strict target/bundle/Vibest.app
           codesign -dv target/bundle/Vibest.app
           file target/bundle/Vibest.app/Contents/MacOS/*
       # Before the upload, so that a fault there does not lose what was compiled. Without the workspace's own crates, as in ci.yml.

@@ -195,8 +195,15 @@ async fn in_page_navigation_keeps_thumbnails_takes_linked_place_and_low_window_f
     // thumbnails stay visible, thumb 1 (b.html) becomes selected, and Left steps back to a.html.
     {
         let mut s = stub.lock().unwrap();
-        s.synced = Some((key.clone(), file_b.clone(), None));
-        s.navigated = Some((key.clone(), file_b.clone()));
+        s.synced = Some(crate::StandaloneTarget::File {
+            ask: key.clone(),
+            file: file_b.clone(),
+            mark: None,
+        });
+        s.navigated = Some(crate::StandaloneNavigated::File {
+            ask: key.clone(),
+            file: file_b.clone(),
+        });
     }
     step_frames(&mut rt, 2);
     assert!(has_el(&rt, "attention-switch"));
@@ -213,8 +220,15 @@ async fn in_page_navigation_keeps_thumbnails_takes_linked_place_and_low_window_f
     // Following an unlinked subpage detail.html keeps thumbnails visible at b.html's place.
     {
         let mut s = stub.lock().unwrap();
-        s.synced = Some((key.clone(), file_c.clone(), None));
-        s.navigated = Some((key.clone(), file_c));
+        s.synced = Some(crate::StandaloneTarget::File {
+            ask: key.clone(),
+            file: file_c.clone(),
+            mark: None,
+        });
+        s.navigated = Some(crate::StandaloneNavigated::File {
+            ask: key.clone(),
+            file: file_c,
+        });
     }
     step_frames(&mut rt, 2);
     assert!(has_el(&rt, "attention-switch"));
@@ -355,8 +369,15 @@ async fn same_name_subpage_reopens_exact_file_disambiguates_answer_and_issue_but
     step_frames(&mut rt, 2);
     {
         let mut s = stub.lock().unwrap();
-        s.synced = Some((key.clone(), demo_plan.clone(), None));
-        s.navigated = Some((key.clone(), demo_plan.clone()));
+        s.synced = Some(crate::StandaloneTarget::File {
+            ask: key.clone(),
+            file: demo_plan.clone(),
+            mark: None,
+        });
+        s.navigated = Some(crate::StandaloneNavigated::File {
+            ask: key.clone(),
+            file: demo_plan.clone(),
+        });
     }
     step_frames(&mut rt, 2);
     // Must NOT suffix-match plan.md: thumbnail stays on artifacts/demo/index.html.
@@ -389,10 +410,7 @@ async fn same_name_subpage_reopens_exact_file_disambiguates_answer_and_issue_but
     tap(&mut rt, "attention-card-comments");
     tap(&mut rt, "attention-comment-open-1");
     step_frames(&mut rt, 2);
-    assert_eq!(
-        stub.lock().unwrap().synced.as_ref().map(|(_, f, _)| f),
-        Some(&demo_plan)
-    );
+    assert_eq!(stub.lock().unwrap().synced_file(), Some(&demo_plan));
     assert!(stub.lock().unwrap().revealed.contains(&(key_demo, c_demo)));
 
     // Sending answer names both files by relative path because plan.md and server/index.ts share those basenames.

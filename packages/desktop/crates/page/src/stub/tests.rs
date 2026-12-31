@@ -318,3 +318,81 @@ fn stand_in_reveal_with_shape_bounds_scrolls_to_drawing_on_tall_part() {
         "expected body drawing in view, top_in_view={body_top_in_view}"
     );
 }
+
+#[test]
+fn web_stand_in_opens_navigates_opens_external_and_fails() {
+    let slot = NativeView::new();
+    let page = Page::new_web(&slot, "", Arc::new(|| {})).expect("stand-in available");
+    page.open_url("http://100.64.0.10:8765/pricing");
+    assert_eq!(
+        page.take_events(),
+        [
+            Event::Started(Some("http://100.64.0.10:8765/pricing".into())),
+            Event::Asked {
+                id: 0,
+                path: "http://100.64.0.10:8765/pricing".into(),
+            },
+        ]
+    );
+    page.answer(
+        0,
+        Some((
+            "http://100.64.0.10:8765/pricing",
+            br#"<html><head><title>Pricing</title></head><body><h2 id="team" data-rect="20,40,200,40">Team</h2><a href="/about">About</a><a href="https://example.com/docs" target="_blank">Docs</a><a href="mailto:hi@example.com">Mail</a><a href="file:///etc/passwd">Secret</a></body></html>"#,
+        )),
+    );
+    assert_eq!(
+        page.take_events(),
+        [
+            Event::Navigated {
+                url: "http://100.64.0.10:8765/pricing".into(),
+                title: Some("Pricing".into()),
+            },
+            Event::Loaded,
+        ]
+    );
+    let snap = page.stand_in();
+    assert_eq!(snap.mode, Mode::Web);
+    assert_eq!(snap.title.as_deref(), Some("Pricing"));
+    assert_eq!(
+        snap.web_links,
+        [
+            ("About".into(), "http://100.64.0.10:8765/about".into(), false),
+            ("Docs".into(), "https://example.com/docs".into(), true),
+            ("Mail".into(), "mailto:hi@example.com".into(), false),
+            ("Secret".into(), "file:///etc/passwd".into(), false),
+        ]
+    );
+
+    // New-window link and mailto open externally; file:// is cancelled.
+    page.click_web_link("https://example.com/docs", true);
+    assert_eq!(page.take_events(), [Event::External("https://example.com/docs".into())]);
+    page.click_web_link("mailto:hi@example.com", false);
+    assert_eq!(page.take_events(), [Event::External("mailto:hi@example.com".into())]);
+    page.click_web_link("file:///etc/passwd", false);
+    assert!(page.take_events().is_empty());
+
+    // Same-window link navigates in place.
+    page.click_web_link("http://100.64.0.10:8765/about", false);
+    assert_eq!(
+        page.take_events(),
+        [
+            Event::Started(Some("http://100.64.0.10:8765/about".into())),
+            Event::Asked {
+                id: 1,
+                path: "http://100.64.0.10:8765/about".into(),
+            },
+        ]
+    );
+    // Answering None in web mode reports failure rather than empty load.
+    page.answer(1, None);
+    assert_eq!(page.take_events(), [Event::Failed("This page did not open.".into())]);
+    assert!(!page.stand_in().loaded);
+
+    // Stop drops pending answers so a late response cannot overwrite timeout failure.
+    page.open_url("http://100.64.0.10:8765/slow");
+    let _ = page.take_events();
+    page.stop();
+    page.answer(2, Some(("http://100.64.0.10:8765/slow", b"<title>Late</title>")));
+    assert!(page.take_events().is_empty());
+}

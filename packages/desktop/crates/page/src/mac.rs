@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use block2::{DynBlock, RcBlock};
 use objc2::rc::Retained;
-use objc2::runtime::{NSObjectProtocol, ProtocolObject};
+use objc2::runtime::{Bool, NSObjectProtocol, ProtocolObject};
 use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua, NSApplication,
@@ -16,19 +16,21 @@ use objc2_app_kit::{
     NSUserInterfaceItemIdentification, NSView,
 };
 use objc2_foundation::{
-    NSData, NSDictionary, NSError, NSHTTPURLResponse, NSObject, NSRect, NSSet, NSString, NSURL, NSURLRequest, ns_string,
+    NSArray, NSData, NSDictionary, NSError, NSHTTPURLResponse, NSObject, NSRect, NSSet, NSString, NSURL, NSURLRequest,
+    ns_string,
 };
 use objc2_web_kit::{
     WKContentRuleList, WKContentRuleListStore, WKContentWorld, WKFrameInfo, WKMediaCaptureType, WKNavigation,
-    WKNavigationAction, WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationType, WKPermissionDecision,
-    WKScriptMessage, WKScriptMessageHandler, WKSecurityOrigin, WKUIDelegate, WKURLSchemeHandler, WKURLSchemeTask,
+    WKNavigationAction, WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationResponse,
+    WKNavigationResponsePolicy, WKNavigationType, WKOpenPanelParameters, WKPermissionDecision, WKScriptMessage,
+    WKScriptMessageHandler, WKSecurityOrigin, WKUIDelegate, WKURLSchemeHandler, WKURLSchemeTask,
     WKUserContentController, WKUserScript, WKUserScriptInjectionTime, WKWebView, WKWebViewConfiguration,
-    WKWebsiteDataStore,
+    WKWebsiteDataStore, WKWindowFeatures,
 };
 use rune::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use rune::{NativeView, Waker};
 
-use crate::{Event, HOME, address, kind};
+use crate::{Event, HOME, Mode, NavigationDecision, address, decide_web_navigation, is_http_url, kind};
 
 /// The name our script posts to, in the world only it runs in.
 const OURS: &str = "vibest";
@@ -45,19 +47,29 @@ const RULES: &str = r#"[
 ]"#;
 /// No rule holds for WebRTC, which would reach the network past both.
 const NO_CALLS: &str = "for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection']) delete window[name];";
+const NO_PERMISSIONS: &str = "(()=>{const d=(_,e)=>{if(typeof e==='function')e({code:1,PERMISSION_DENIED:1,message:'Permission denied'});};\
+try{const g=navigator.geolocation&&Object.getPrototypeOf(navigator.geolocation);\
+if(g){Object.defineProperty(g,'getCurrentPosition',{value:d,configurable:false});\
+Object.defineProperty(g,'watchPosition',{value:(o,e)=>{d(o,e);return 0;},configurable:false});}}catch{}\
+try{if(typeof Notification!=='undefined'){Object.defineProperty(Notification,'permission',{value:'denied',configurable:false});\
+Object.defineProperty(Notification,'requestPermission',{value:()=>Promise.resolve('denied'),configurable:false});}}catch{}})();";
+const LOAD_FAILED: &str = "This page did not open.";
 
 type Task = Retained<ProtocolObject<dyn WKURLSchemeTask>>;
 
 struct Shared {
+    mode: Mode,
     events: RefCell<Vec<Event>>,
     wake: Waker,
     /// The files the page waits for.
     tasks: RefCell<HashMap<u64, Task>>,
     next: Cell<u64>,
-    /// The one address the page may have.
+    /// The current address shown or being loaded.
     showing: RefCell<String>,
     /// The rules are in place. Nothing loads before.
     is_ready: Cell<bool>,
+    /// Whether the current web load has finished at least once.
+    web_loaded: Cell<bool>,
     /// The page has been dropped; late async WebKit callbacks do nothing.
     is_gone: Cell<bool>,
 }
@@ -68,8 +80,18 @@ impl Shared {
         (self.wake)();
     }
 
-    /// Whether the page may go there. Every other navigation is cancelled; real link clicks come from our script.
-    fn may_go(&self, action: &WKNavigationAction) -> bool {
+    fn decide_action(&self, action: &WKNavigationAction) -> WKNavigationActionPolicy {
+        match self.mode {
+            Mode::Local => match self.may_go_local(action) {
+                true => WKNavigationActionPolicy::Allow,
+                false => WKNavigationActionPolicy::Cancel,
+            },
+            Mode::Web => self.decide_web_action(action),
+        }
+    }
+
+    /// Whether a local page may go there. Every other navigation is cancelled; real link clicks come from our script.
+    fn may_go_local(&self, action: &WKNavigationAction) -> bool {
         // SAFETY: plain getters of a live object, on the main thread.
         let (target, kind, request) = unsafe { (action.targetFrame(), action.navigationType(), action.request()) };
         let url = request.URL().and_then(|url| url.absoluteString());
@@ -82,6 +104,68 @@ impl Shared {
                 .any(|start| url.starts_with(start));
         }
         is_page && without_place(&url) == *self.showing.borrow() && kind != WKNavigationType::FormSubmitted
+    }
+
+    fn decide_web_action(&self, action: &WKNavigationAction) -> WKNavigationActionPolicy {
+        // SAFETY: plain getters of a live object, on the main thread.
+        let (target, kind, request, is_download, mods) = unsafe {
+            (
+                action.targetFrame(),
+                action.navigationType(),
+                action.request(),
+                action.shouldPerformDownload(),
+                action.modifierFlags(),
+            )
+        };
+        let url = request
+            .URL()
+            .and_then(|url| url.absoluteString())
+            .map(|url| url.to_string())
+            .unwrap_or_default();
+        // SAFETY: plain getter of a live object, on the main thread.
+        let is_main = target.as_ref().is_none_or(|frame| unsafe { frame.isMainFrame() });
+        let is_link = kind == WKNavigationType::LinkActivated;
+        let cmd_held = mods.contains(NSEventModifierFlags::Command);
+        let new_window = target.is_none() || (is_link && cmd_held);
+        let user_initiated = matches!(
+            kind,
+            WKNavigationType::LinkActivated | WKNavigationType::FormSubmitted | WKNavigationType::FormResubmitted
+        );
+        match decide_web_navigation(&url, is_main, new_window, is_download, user_initiated) {
+            NavigationDecision::Allow => {
+                if is_main && is_http_url(&url) {
+                    self.showing.borrow_mut().clone_from(&url);
+                }
+                WKNavigationActionPolicy::Allow
+            }
+            NavigationDecision::OpenExternal => {
+                self.tell(Event::External(url));
+                WKNavigationActionPolicy::Cancel
+            }
+            NavigationDecision::Cancel => WKNavigationActionPolicy::Cancel,
+        }
+    }
+
+    fn emit_web_navigated(&self, view: &WKWebView) {
+        // SAFETY: plain getters of a live object, on the main thread.
+        let url = unsafe { view.URL() }
+            .and_then(|url| url.absoluteString())
+            .map(|url| url.to_string())
+            .filter(|url| is_http_url(url));
+        let Some(url) = url else { return };
+        // SAFETY: plain getter of a live object, on the main thread.
+        let title = unsafe { view.title() }
+            .map(|title| title.to_string())
+            .map(|title| title.trim().to_owned())
+            .filter(|title| !title.is_empty());
+        self.showing.borrow_mut().clone_from(&url);
+        self.tell(Event::Navigated { url, title });
+    }
+
+    fn fail_if_web(&self, error: &NSError) {
+        if self.mode == Mode::Web && !is_ignored_load_error(error) {
+            self.tell(Event::Failed(LOAD_FAILED.into()));
+        }
     }
 }
 
@@ -133,24 +217,149 @@ define_class!(
             action: &WKNavigationAction,
             decide: &DynBlock<dyn Fn(WKNavigationActionPolicy)>,
         ) {
-            decide.call((match self.ivars().may_go(action) {
-                true => WKNavigationActionPolicy::Allow,
-                false => WKNavigationActionPolicy::Cancel,
-            },));
+            decide.call((self.ivars().decide_action(action),));
+        }
+
+        #[unsafe(method(webView:decidePolicyForNavigationResponse:decisionHandler:))]
+        fn decide_response(
+            &self,
+            _: &WKWebView,
+            response: &WKNavigationResponse,
+            decide: &DynBlock<dyn Fn(WKNavigationResponsePolicy)>,
+        ) {
+            let shared = self.ivars();
+            if shared.mode != Mode::Web {
+                decide.call((WKNavigationResponsePolicy::Allow,));
+                return;
+            }
+            // SAFETY: plain getters of a live object, on the main thread.
+            let (can_show, is_main, raw_response) =
+                unsafe { (response.canShowMIMEType(), response.isForMainFrame(), response.response()) };
+            if !can_show || is_attachment_response(&raw_response) {
+                decide.call((WKNavigationResponsePolicy::Cancel,));
+                if is_main && !shared.web_loaded.get() {
+                    shared.tell(Event::Failed(LOAD_FAILED.into()));
+                }
+                return;
+            }
+            decide.call((WKNavigationResponsePolicy::Allow,));
+        }
+
+        #[unsafe(method(webView:didStartProvisionalNavigation:))]
+        fn started(&self, view: &WKWebView, _: Option<&WKNavigation>) {
+            let shared = self.ivars();
+            if shared.mode != Mode::Web {
+                return;
+            }
+            // SAFETY: plain getter of a live object, on the main thread.
+            let url = unsafe { view.URL() }
+                .and_then(|url| url.absoluteString())
+                .map(|url| url.to_string())
+                .filter(|url| is_http_url(url))
+                .or_else(|| {
+                    let showing = shared.showing.borrow();
+                    is_http_url(&showing).then(|| showing.clone())
+                });
+            shared.tell(Event::Started(url));
+        }
+
+        #[unsafe(method(webView:didCommitNavigation:))]
+        fn committed(&self, view: &WKWebView, _: Option<&WKNavigation>) {
+            let shared = self.ivars();
+            if shared.mode == Mode::Web {
+                shared.emit_web_navigated(view);
+            }
         }
 
         #[unsafe(method(webView:didFinishNavigation:))]
-        fn finished(&self, _: &WKWebView, _: Option<&WKNavigation>) {
-            self.ivars().tell(Event::Loaded);
+        fn finished(&self, view: &WKWebView, _: Option<&WKNavigation>) {
+            let shared = self.ivars();
+            if shared.mode == Mode::Web {
+                shared.web_loaded.set(true);
+                shared.emit_web_navigated(view);
+            }
+            shared.tell(Event::Loaded);
+        }
+
+        #[unsafe(method(webView:didFailProvisionalNavigation:withError:))]
+        fn failed_provisional(&self, _: &WKWebView, _: Option<&WKNavigation>, error: &NSError) {
+            self.ivars().fail_if_web(error);
+        }
+
+        #[unsafe(method(webView:didFailNavigation:withError:))]
+        fn failed(&self, _: &WKWebView, _: Option<&WKNavigation>, error: &NSError) {
+            self.ivars().fail_if_web(error);
         }
 
         #[unsafe(method(webViewWebContentProcessDidTerminate:))]
         fn died(&self, _: &WKWebView) {
-            self.ivars().tell(Event::Failed("The page stopped working. Open it again.".into()));
+            let shared = self.ivars();
+            let reason = match shared.mode {
+                Mode::Local => "The page stopped working. Open it again.",
+                Mode::Web => LOAD_FAILED,
+            };
+            shared.tell(Event::Failed(reason.into()));
         }
     }
 
     unsafe impl WKUIDelegate for Delegate {
+        #[unsafe(method_id(webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:))]
+        fn new_window(
+            &self,
+            _: &WKWebView,
+            _: &WKWebViewConfiguration,
+            action: &WKNavigationAction,
+            _: &WKWindowFeatures,
+        ) -> Option<Retained<WKWebView>> {
+            let shared = self.ivars();
+            if shared.mode == Mode::Web {
+                // SAFETY: plain getters of a live object, on the main thread.
+                let (request, is_download) = unsafe { (action.request(), action.shouldPerformDownload()) };
+                let url = request
+                    .URL()
+                    .and_then(|url| url.absoluteString())
+                    .map(|url| url.to_string())
+                    .unwrap_or_default();
+                if decide_web_navigation(&url, true, true, is_download, true) == NavigationDecision::OpenExternal {
+                    shared.tell(Event::External(url));
+                }
+            }
+            None
+        }
+
+        #[unsafe(method(webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:))]
+        fn alert(&self, _: &WKWebView, _: &NSString, _: &WKFrameInfo, done: &DynBlock<dyn Fn()>) {
+            done.call(());
+        }
+
+        #[unsafe(method(webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:))]
+        fn confirm(&self, _: &WKWebView, _: &NSString, _: &WKFrameInfo, done: &DynBlock<dyn Fn(Bool)>) {
+            done.call((Bool::NO,));
+        }
+
+        #[unsafe(method(webView:runJavaScriptTextInputPanelWithPrompt:defaultText:initiatedByFrame:completionHandler:))]
+        fn prompt(
+            &self,
+            _: &WKWebView,
+            _: &NSString,
+            _: Option<&NSString>,
+            _: &WKFrameInfo,
+            done: &DynBlock<dyn Fn(*mut NSString)>,
+        ) {
+            done.call((std::ptr::null_mut(),));
+        }
+
+        #[unsafe(method(webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:))]
+        fn open_panel(
+            &self,
+            _: &WKWebView,
+            _: &WKOpenPanelParameters,
+            _: &WKFrameInfo,
+            done: &DynBlock<dyn Fn(*mut NSArray<NSURL>)>,
+        ) {
+            done.call((std::ptr::null_mut(),));
+        }
+
         #[unsafe(method(webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:))]
         fn wants_camera(
             &self,
@@ -158,6 +367,17 @@ define_class!(
             _: &WKSecurityOrigin,
             _: &WKFrameInfo,
             _: WKMediaCaptureType,
+            decide: &DynBlock<dyn Fn(WKPermissionDecision)>,
+        ) {
+            decide.call((WKPermissionDecision::Deny,));
+        }
+
+        #[unsafe(method(webView:requestDeviceOrientationAndMotionPermissionForOrigin:initiatedByFrame:decisionHandler:))]
+        fn wants_motion(
+            &self,
+            _: &WKWebView,
+            _: &WKSecurityOrigin,
+            _: &WKFrameInfo,
             decide: &DynBlock<dyn Fn(WKPermissionDecision)>,
         ) {
             decide.call((WKPermissionDecision::Deny,));
@@ -187,14 +407,18 @@ define_class!(
             is_taken || unsafe { msg_send![super(self), performKeyEquivalent: event] }
         }
 
-        /// The page has nowhere else to go, so its menu does not offer it.
+        /// Strips context-menu actions that do not belong in the current mode.
         #[unsafe(method(willOpenMenu:withEvent:))]
         fn will_open_menu(&self, menu: &NSMenu, event: &NSEvent) {
             // SAFETY: the method that is overridden.
             let _: () = unsafe { msg_send![super(self), willOpenMenu: menu, withEvent: event] };
+            let blocked: &[&str] = match self.ivars().mode {
+                Mode::Local => &LEAVES,
+                Mode::Web => &WEB_LEAVES,
+            };
             for item in menu.itemArray().to_vec() {
                 let name = item.identifier().map(|name| name.to_string());
-                if name.is_some_and(|name| LEAVES.contains(&name.as_str())) {
+                if name.is_some_and(|name| blocked.contains(&name.as_str())) {
                     menu.removeItem(&item);
                 }
             }
@@ -214,6 +438,14 @@ const LEAVES: [&str; 9] = [
     "WKMenuItemIdentifierDownloadImage",
 ];
 
+const WEB_LEAVES: [&str; 5] = [
+    "WKMenuItemIdentifierOpenLinkInNewWindow",
+    "WKMenuItemIdentifierOpenImageInNewWindow",
+    "WKMenuItemIdentifierOpenFrameInNewWindow",
+    "WKMenuItemIdentifierDownloadLinkedFile",
+    "WKMenuItemIdentifierDownloadImage",
+];
+
 pub struct Page {
     view: Retained<PageView>,
     /// The view holds it weakly.
@@ -222,23 +454,34 @@ pub struct Page {
 }
 
 impl Page {
-    /// Puts a page into the slot, with this script of ours in it. The waker is called when it has events.
+    /// Puts a confined local-file page into the slot, with this script of ours in it.
     pub fn new(slot: &NativeView, script: &str, wake: Waker) -> Option<Self> {
+        Self::create(slot, script, wake, Mode::Local)
+    }
+
+    /// Puts a private-window web page into the slot, with this script of ours in an isolated world.
+    pub fn new_web(slot: &NativeView, script: &str, wake: Waker) -> Option<Self> {
+        Self::create(slot, script, wake, Mode::Web)
+    }
+
+    fn create(slot: &NativeView, script: &str, wake: Waker, mode: Mode) -> Option<Self> {
         let mtm = MainThreadMarker::new()?;
         let host = host(slot)?;
         let shared = Rc::new(Shared {
+            mode,
             events: RefCell::default(),
             wake,
             tasks: RefCell::default(),
             next: Cell::new(0),
             showing: RefCell::default(),
-            is_ready: Cell::new(false),
+            is_ready: Cell::new(mode == Mode::Web),
+            web_loaded: Cell::new(false),
             is_gone: Cell::new(false),
         });
         let delegate = Delegate::alloc(mtm).set_ivars(shared.clone());
         // SAFETY: the initializer of NSObject.
         let delegate: Retained<Delegate> = unsafe { msg_send![super(delegate), init] };
-        let config = configuration(mtm, &delegate, script);
+        let config = configuration(mtm, &delegate, script, mode);
         let view = PageView::alloc(mtm).set_ivars(shared.clone());
         let frame: NSRect = host.bounds();
         // SAFETY: the initializer of WKWebView.
@@ -255,7 +498,9 @@ impl Page {
             _delegate: delegate,
             shared,
         };
-        page.set_rules(mtm);
+        if mode == Mode::Local {
+            page.set_rules(mtm);
+        }
         Some(page)
     }
 
@@ -297,6 +542,25 @@ impl Page {
         if self.shared.is_ready.get() {
             load(&self.view, &url);
         }
+    }
+
+    /// Navigates a web page to an `http://` or `https://` address.
+    pub fn open_url(&self, url: &str) {
+        if !is_http_url(url) {
+            self.shared.tell(Event::Failed(LOAD_FAILED.into()));
+            return;
+        }
+        url.clone_into(&mut self.shared.showing.borrow_mut());
+        self.shared.web_loaded.set(false);
+        if !load(&self.view, url) {
+            self.shared.tell(Event::Failed(LOAD_FAILED.into()));
+        }
+    }
+
+    /// Stops any in-flight load.
+    pub fn stop(&self) {
+        // SAFETY: a plain call on a live object, on the main thread.
+        unsafe { self.view.stopLoading() };
     }
 
     /// Loads the page again, and stays where it is scrolled to.
@@ -422,18 +686,26 @@ fn host(slot: &NativeView) -> Option<&NSView> {
     Some(unsafe { handle.ns_view.cast().as_ref() })
 }
 
-fn configuration(mtm: MainThreadMarker, delegate: &Delegate, script: &str) -> Retained<WKWebViewConfiguration> {
+fn configuration(
+    mtm: MainThreadMarker,
+    delegate: &Delegate,
+    script: &str,
+    mode: Mode,
+) -> Retained<WKWebViewConfiguration> {
     // SAFETY: plain setters, on the main thread, before the view exists.
     unsafe {
         let config = WKWebViewConfiguration::new(mtm);
         config.setWebsiteDataStore(&WKWebsiteDataStore::nonPersistentDataStore(mtm));
-        // Close WebKit preconnect and http/ws loads in Page::allowsLoadFromURL while keeping custom schemes.
-        if config.respondsToSelector(sel!(_setAllowedNetworkHosts:)) {
-            let none = NSSet::<NSString>::new();
-            let _: () = msg_send![&*config, _setAllowedNetworkHosts: &*none];
-        }
         config.preferences().setJavaScriptCanOpenWindowsAutomatically(false);
-        config.setURLSchemeHandler_forURLScheme(Some(ProtocolObject::from_ref(delegate)), ns_string!("vibest-page"));
+        if mode == Mode::Local {
+            // Close WebKit preconnect and http/ws loads in Page::allowsLoadFromURL while keeping custom schemes.
+            if config.respondsToSelector(sel!(_setAllowedNetworkHosts:)) {
+                let none = NSSet::<NSString>::new();
+                let _: () = msg_send![&*config, _setAllowedNetworkHosts: &*none];
+            }
+            config
+                .setURLSchemeHandler_forURLScheme(Some(ProtocolObject::from_ref(delegate)), ns_string!("vibest-page"));
+        }
         let scripts = config.userContentController();
         let ours = world(mtm);
         scripts.addScriptMessageHandler_contentWorld_name(
@@ -444,7 +716,11 @@ fn configuration(mtm: MainThreadMarker, delegate: &Delegate, script: &str) -> Re
         let start = WKUserScriptInjectionTime::AtDocumentStart;
         let end = WKUserScriptInjectionTime::AtDocumentEnd;
         let of_page = WKContentWorld::pageWorld(mtm);
-        for (source, when, only_top, world) in [(NO_CALLS, start, false, &of_page), (script, end, true, &ours)] {
+        let guard = match mode {
+            Mode::Local => NO_CALLS,
+            Mode::Web => NO_PERMISSIONS,
+        };
+        for (source, when, only_top, world) in [(guard, start, false, &of_page), (script, end, true, &ours)] {
             scripts.addUserScript(
                 &WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(
                     WKUserScript::alloc(mtm),
@@ -471,11 +747,31 @@ fn world(mtm: MainThreadMarker) -> Retained<WKContentWorld> {
     })
 }
 
-fn load(view: &WKWebView, url: &str) {
-    if let Some(url) = NSURL::URLWithString(&NSString::from_str(url)) {
-        // SAFETY: a plain call on a live object, on the main thread.
-        unsafe { view.loadRequest(&NSURLRequest::requestWithURL(&url)) };
-    }
+fn load(view: &WKWebView, url: &str) -> bool {
+    let Some(url) = NSURL::URLWithString(&NSString::from_str(url)) else {
+        return false;
+    };
+    // SAFETY: a plain call on a live object, on the main thread.
+    unsafe { view.loadRequest(&NSURLRequest::requestWithURL(&url)) };
+    true
+}
+
+fn is_attachment_response(response: &objc2_foundation::NSURLResponse) -> bool {
+    let Ok(http) = response.retain().downcast::<NSHTTPURLResponse>() else {
+        return false;
+    };
+    let Some(header) = http.valueForHTTPHeaderField(ns_string!("Content-Disposition")) else {
+        return false;
+    };
+    let value = header.to_string();
+    let disposition = value.split(';').next().unwrap_or_default().trim();
+    disposition.eq_ignore_ascii_case("attachment")
+}
+
+fn is_ignored_load_error(error: &NSError) -> bool {
+    let code = error.code();
+    let domain = error.domain().to_string();
+    (domain == "NSURLErrorDomain" && code == -999) || (domain == "WebKitErrorDomain" && code == 102)
 }
 
 /// An address without the place in the page it goes to.

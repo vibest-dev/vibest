@@ -359,11 +359,16 @@ computer, its issue number (if any) and age, and then its text and form whole in
 same controls as in chat.
 
 Markdown links inside a question's text appear as soft chips with an icon chosen from their target (page, picture,
-document, pull request, issue or web address). Pressing a file, pull request or issue link — or the issue number in the
-agent line — opens it in place across the area below the agent line, with its icon, name and a close button at the right of
-the agent line; files use the readers of the Files panel (Markdown, code, pictures, live HTML pages) searched in the
-project folder and then the session's worktree on the item's computer, and missing files say so in the same area. Web
-addresses open in the browser. While something is open, the question's text and form float over its foot as a card (at most
+document, pull request, issue or web address). Pressing a file, web address, pull request or issue link — or the issue
+number in the agent line — opens it in place across the area below the agent line, with its icon, name and a close
+button at the right of the agent line; files use the readers of the Files panel (Markdown, code, pictures, live HTML
+pages) searched in the project folder and then the session's worktree on the item's computer, and missing files say so
+in the same area. Web addresses (`http://` and `https://`, including plain HTTP on a local network) open in place in an
+ephemeral private web view with the page's title (or host while loading), **Comment**, **Open in browser**, and close;
+holding Command opens the address in the browser directly. Same-window links inside the page navigate in place, while
+new-window links and other schemes (`mailto:`, etc.) open in the browser; downloads, camera, microphone, location,
+blocking dialogs, and local file access are refused. When a page fails to load or does not answer within ten seconds,
+the area says so with **Try again** and **Open in browser**. While something is open, the question's text and form float over its foot as a card (at most
 640 wide, 16 from foot and sides, radius 16) folded to one line showing the agent's icon, the first words, **Draft** when
 something is written or chosen, and an arrow; pressing the bar or pressing Enter unfolds the card upwards (up to four
 fifths of the area), and pressing a link inside it folds it again. When a question links two or more in-place things,
@@ -373,12 +378,14 @@ the open thing (and then returns to Overview in a project); Left and Right step 
 with Up and Down) step between questions when no field has the keyboard. Answering or dismissing moves on to the next
 question, and what was written or chosen stays across opening, folding, switching questions, tabs and places.
 
-On a live HTML page opened from a question, **Comment** (or `C`) lets you mark parts of the page and keep comments on it
-with Enter — with no separate Send in the comment field or marking bar (only the count and close button). The floating
-answer card shows the total count ("2 comments") beside its first words, both folded and unfolded; pressing it lists all
-kept comments across every page opened for that question, pressing one jumps to its page and place, and its cross removes
-it. Pressing any answer button sends all kept comments once below the button's own message as text (file, line, element,
-quoted words and remark, without pictures), and Dismiss asks once before dropping kept comments.
+On a live HTML or web page opened from a question, **Comment** (or `C`) lets you mark parts of the page and keep
+comments on it with Enter — with no separate Send in the comment field or marking bar (only the count and close button).
+Comments on a web page belong to its address without its `#fragment` and reappear when navigating to another page and
+back. The floating answer card shows the total count ("2 comments") beside its first words, both folded and unfolded;
+pressing it lists all kept comments across every page opened for that question, pressing one jumps to its page and
+place, and its cross removes it. Pressing any answer button sends all kept comments once below the button's own message
+as text (file and line for project files, or the web address for web pages, with element, quoted words and remark,
+without pictures), and Dismiss asks once before dropping kept comments.
 
 An agent you started waits when it asks you something and when it failed, one that an agent started only while it asks. One
 that has an open item and asks a question too stands there with both. The number beside Attention in the sidebar stands on
