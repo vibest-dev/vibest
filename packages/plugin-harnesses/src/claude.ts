@@ -84,7 +84,7 @@ export const claudeModels = (lines: ReadonlyArray<string>): ReadonlyArray<Harnes
         model: m.value,
         name: m.displayName,
         description: m.description,
-        default: applied !== undefined && (m.resolvedModel ?? m.value) === applied,
+        default: applied !== undefined && (m.value === applied || m.resolvedModel === applied),
         resolved: m.resolvedModel,
         efforts: m.supportedEffortLevels,
       })),

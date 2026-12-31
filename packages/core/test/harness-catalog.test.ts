@@ -1,9 +1,13 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Bus, HarnessChanged } from "@vibest/core/bus"
-import { pathsLayer } from "@vibest/core/fakes/files"
+import { PlatformNode } from "@vibest/core/effect/platform"
+import { session, testIdentityLayer } from "@vibest/core/fakes/db"
+import { projectOf } from "@vibest/core/fakes/directory"
+import { fileInfo, pathsLayer } from "@vibest/core/fakes/files"
 import { harnessesLayer } from "@vibest/core/fakes/harnesses"
+import { fakeRandom } from "@vibest/core/fakes/secure-random"
 import * as FakeSpawner from "@vibest/core/fakes/spawner"
-import { memoryBus } from "@vibest/core/fakes/sqlite"
+import { memoryBus, memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import {
   FAILED_MODELS_TTL,
   Harness,
@@ -14,9 +18,18 @@ import {
   preflight,
 } from "@vibest/core/harness"
 import { MODELS_TIMEOUT } from "@vibest/core/harness/models"
+import { Harnesses } from "@vibest/core/harness/registry"
+import { Identity } from "@vibest/core/identity"
+import { Inbox } from "@vibest/core/inbox"
+import { ProjectStore } from "@vibest/core/project/store"
+import { SessionChat } from "@vibest/core/session/chat"
+import { SessionStore } from "@vibest/core/session/store"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/builtin"
 import { EmbeddedAssets, Layout } from "@vibest/schema/layout"
-import { ConfigProvider, Effect, Fiber, Layer, Path, Predicate, PubSub, Stream } from "effect"
+import { Session } from "@vibest/schema/session"
+import type { SessionModel } from "@vibest/schema/session-model"
+import { LayerNode } from "@vibest/util/layer-node"
+import { ConfigProvider, Effect, Fiber, FileSystem, Layer, Path, Predicate, PubSub, Queue, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
 const fake = (id: string): HarnessPlugin.HarnessDefinition => ({
@@ -309,5 +322,164 @@ describe("harness availability and models", () => {
         )
       }).pipe(Effect.provide(w.layer))
     },
+  )
+
+  it.effect(
+    "switching a harness whose switchModel is default reads its model list again on the next call, while a session-only switch keeps the cache",
+    () =>
+      Effect.gen(function* () {
+        let currentDefault = "opus"
+        let claudeProbes = 0
+        let piProbes = 0
+
+        const files = new Map<string, number>([
+          ["/bin/claude", 1],
+          ["/bin/pi", 1],
+        ])
+
+        const spawner = FakeSpawner.make((call) => {
+          if (call.command === "/bin/sh") return { stdout: "" }
+
+          if (call.command === "claude") {
+            claudeProbes += 1
+
+            return { stdout: `opus\nsonnet\ndefault:${currentDefault}\n` }
+          }
+
+          if (call.command === "pi") {
+            piProbes += 1
+
+            return { stdout: "alpha\nbeta\ndefault:alpha\n" }
+          }
+
+          return { exitCode: 127 }
+        })
+
+        const parseModels = (lines: ReadonlyArray<string>) => {
+          const picked = lines.find((line) => line.startsWith("default:"))?.slice("default:".length)
+
+          return lines.flatMap((model) =>
+            model === "" || model.startsWith("default:") ? [] : [{ model, name: model, default: model === picked }],
+          )
+        }
+
+        const defs: ReadonlyArray<HarnessPlugin.HarnessDefinition> = [
+          { ...fake("claude"), switchModel: "default", models: { args: () => [], answer: parseModels } },
+          { ...fake("pi"), switchModel: "session", models: { args: () => [], answer: parseModels } },
+        ]
+
+        const handed = yield* Queue.unbounded<SessionModel.Switch>()
+
+        const env = LayerNode.compile(
+          LayerNode.group([SessionChat.node, Harness.node, SessionStore.node, ProjectStore.node, Bus.node]),
+          {
+            replacements: [
+              Identity.node.replace(testIdentityLayer),
+              PlatformNode.sqlClientLayer.replace(
+                Layer.succeed(PlatformNode.SqlClientLayer, Layer.fresh(memorySqlOnly)),
+              ),
+              PlatformNode.secureRandom.replace(fakeRandom),
+              Harnesses.node.replace(harnessesLayer(defs)),
+              PlatformNode.childProcessSpawner.replace(spawner.layer),
+              PlatformNode.fileSystem.replace(
+                FileSystem.layerNoop({
+                  exists: (p) => Effect.sync(() => files.has(p)),
+                  realPath: (p) => Effect.succeed(p),
+                  stat: (p) => Effect.succeed(fileInfo(files.get(p) ?? 0)),
+                }),
+              ),
+              PlatformNode.fileExecutable.replace(
+                Layer.succeed(PlatformNode.FileExecutable, (p) => Effect.sync(() => files.has(p))),
+              ),
+              PlatformNode.path.replace(Path.layer),
+              Inbox.node.replace(
+                Layer.mock(Inbox.Service, {
+                  hand: (_sessionId, _process, switchModel) => Queue.offer(handed, switchModel),
+                }),
+              ),
+            ],
+          },
+        ).pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/home", PATH: "/bin" }))))
+
+        const CLAUDE_ID = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
+        const PI_ID = Session.Id.make("ses_bbbbbbbbbbbb0000000000000B")
+
+        yield* Effect.gen(function* () {
+          const harness = yield* Harness.Service
+          const chat = yield* SessionChat.Service
+          const sessions = yield* SessionStore.Service
+          const bus = yield* Bus.Service
+          const project = yield* projectOf("/shop")
+
+          yield* sessions.insertSession(session(CLAUDE_ID, { harnessId: "claude" }), project)
+          yield* sessions.insertSession(session(PI_ID, { harnessId: "pi" }), project)
+          const claudeProcess = (yield* sessions.currentProcessId(CLAUDE_ID))!
+          const piProcess = (yield* sessions.currentProcessId(PI_ID))!
+
+          yield* chat.report(CLAUDE_ID, claudeProcess, "claude", {
+            model: { providerId: null, id: "opus", variant: "high" },
+          })
+          yield* chat.report(PI_ID, piProcess, "pi", {
+            model: { providerId: null, id: "alpha", variant: null },
+          })
+
+          const defaultOf = (id: string) =>
+            Effect.map(harness.models(id, null), ({ models }) => models.find((m) => m.default)?.model)
+
+          assert.strictEqual(yield* defaultOf("claude"), "opus")
+          assert.strictEqual(claudeProbes, 1)
+
+          currentDefault = "sonnet"
+          assert.strictEqual(yield* defaultOf("claude"), "opus")
+          assert.strictEqual(claudeProbes, 1)
+
+          const switchAndConfirm = (
+            id: Session.Id,
+            harnessId: string,
+            processId: number,
+            to: string,
+            variant?: string,
+          ) =>
+            Effect.gen(function* () {
+              const switching = yield* Effect.forkChild(
+                chat.switchModel(id, {
+                  model: { providerId: null, id: to, ...(variant !== undefined && { variant }) },
+                }),
+              )
+
+              const taken = yield* Queue.take(handed)
+
+              yield* chat.report(id, processId, harnessId, {
+                model: { providerId: null, id: to, variant: variant ?? null },
+                switched: { switchId: taken.switchId, failure: null },
+              })
+              yield* Fiber.join(switching)
+            })
+
+          const changes = yield* bus.subscribe([HarnessChanged])
+
+          yield* switchAndConfirm(CLAUDE_ID, "claude", claudeProcess, "opus", "low")
+          assert.strictEqual(yield* defaultOf("claude"), "opus")
+          assert.strictEqual(claudeProbes, 1)
+          assert.deepStrictEqual(
+            (yield* PubSub.takeAll(changes)).map((event) => event.data),
+            [],
+          )
+
+          yield* switchAndConfirm(CLAUDE_ID, "claude", claudeProcess, "sonnet")
+          assert.deepStrictEqual(
+            (yield* PubSub.takeAll(changes)).map((event) => event.data),
+            [{ harness: "claude" }],
+          )
+          assert.strictEqual(yield* defaultOf("claude"), "sonnet")
+          assert.strictEqual(claudeProbes, 2)
+
+          assert.strictEqual(yield* defaultOf("pi"), "alpha")
+          assert.strictEqual(piProbes, 1)
+          yield* switchAndConfirm(PI_ID, "pi", piProcess, "beta")
+          assert.strictEqual(yield* defaultOf("pi"), "alpha")
+          assert.strictEqual(piProbes, 1)
+        }).pipe(Effect.provide(env), Effect.scoped)
+      }),
   )
 })
