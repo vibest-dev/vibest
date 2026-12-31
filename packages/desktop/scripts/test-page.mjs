@@ -1,186 +1,8 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict"
-import childProcess from "node:child_process"
-import fs from "node:fs"
-import os from "node:os"
-import path from "node:path"
-import url from "node:url"
+import http from "node:http"
 
-const HERE = path.dirname(url.fileURLToPath(import.meta.url))
-const PAGE_JS = fs.readFileSync(path.resolve(HERE, "../features/files/src/web/page.js"), "utf8")
-
-function findBrowser() {
-  const candidates = [
-    process.env.CHROME_BIN,
-    "/usr/bin/google-chrome",
-    "/usr/bin/google-chrome-stable",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  ].filter(Boolean)
-
-  for (const bin of candidates) {
-    if (fs.existsSync(bin)) return bin
-  }
-
-  throw new Error(`No Chrome/Chromium binary found (checked: ${candidates.join(", ")})`)
-}
-
-async function startBrowser() {
-  const bin = findBrowser()
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-page-test-"))
-
-  const proc = childProcess.spawn(
-    bin,
-    [
-      "--headless=new",
-      "--no-sandbox",
-      "--disable-gpu",
-      "--disable-dev-shm-usage",
-      "--disable-extensions",
-      "--remote-debugging-port=0",
-      `--user-data-dir=${profile}`,
-      "about:blank",
-    ],
-    { stdio: ["ignore", "ignore", "pipe"] },
-  )
-
-  const wsUrl = await new Promise((resolveUrl, rejectUrl) => {
-    let stderr = ""
-    const timer = setTimeout(() => rejectUrl(new Error(`Browser startup timed out:\n${stderr}`)), 15_000)
-
-    proc.stderr.on("data", (chunk) => {
-      stderr += chunk.toString("utf8")
-
-      const match = stderr.match(/DevTools listening on (ws:\/\/[^\s]+)/)
-
-      if (match) {
-        clearTimeout(timer)
-        resolveUrl(match[1])
-      }
-    })
-    proc.once("exit", (code) => {
-      clearTimeout(timer)
-      rejectUrl(new Error(`Browser exited early (${code}):\n${stderr}`))
-    })
-  })
-
-  const ws = new WebSocket(wsUrl)
-
-  await new Promise((resolveOpen, rejectOpen) => {
-    ws.addEventListener("open", resolveOpen, { once: true })
-    ws.addEventListener("error", (ev) => rejectOpen(new Error(`CDP WebSocket error: ${ev.message || "unknown"}`)), {
-      once: true,
-    })
-  })
-
-  let nextId = 1
-  const pending = new Map()
-
-  ws.addEventListener("message", (ev) => {
-    const msg = JSON.parse(String(ev.data))
-
-    if (msg.id && pending.has(msg.id)) {
-      const { resolve: ok, reject: fail } = pending.get(msg.id)
-
-      pending.delete(msg.id)
-
-      if (msg.error) fail(new Error(`CDP error ${msg.error.code}: ${msg.error.message}`))
-      else ok(msg.result)
-    }
-  })
-
-  const send = (method, params = {}, sessionId = undefined) =>
-    new Promise((ok, fail) => {
-      const id = nextId++
-
-      pending.set(id, { resolve: ok, reject: fail })
-
-      const payload = sessionId ? { id, method, params, sessionId } : { id, method, params }
-
-      ws.send(JSON.stringify(payload))
-    })
-
-  const close = async () => {
-    try {
-      ws.close()
-    } catch {}
-
-    try {
-      proc.kill("SIGTERM")
-    } catch {}
-
-    await new Promise((done) => {
-      const t = setTimeout(() => {
-        try {
-          proc.kill("SIGKILL")
-        } catch {}
-
-        done()
-      }, 2000)
-
-      proc.once("exit", () => {
-        clearTimeout(t)
-        done()
-      })
-    })
-    fs.rmSync(profile, { recursive: true, force: true })
-  }
-
-  return { send, close }
-}
-
-async function openFixture(browser, html, width = 800, height = 600) {
-  const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" })
-  const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true })
-
-  await browser.send("Page.enable", {}, sessionId)
-  await browser.send(
-    "Emulation.setDeviceMetricsOverride",
-    { width, height, deviceScaleFactor: 1, mobile: false },
-    sessionId,
-  )
-
-  const { frameTree } = await browser.send("Page.getFrameTree", {}, sessionId)
-
-  await browser.send("Page.setDocumentContent", { frameId: frameTree.frame.id, html }, sessionId)
-
-  const evalJs = async (expression) => {
-    const res = await browser.send(
-      "Runtime.evaluate",
-      { expression, awaitPromise: true, returnByValue: true },
-      sessionId,
-    )
-
-    if (res.exceptionDetails) {
-      throw new Error(`JS error: ${res.exceptionDetails.text} ${JSON.stringify(res.exceptionDetails.exception)}`)
-    }
-
-    return res.result?.value
-  }
-
-  await evalJs(`(() => {
-    window.__msgs = [];
-    window.webkit = {
-      messageHandlers: {
-        vibest: { postMessage(raw) { window.__msgs.push(JSON.parse(raw)); } },
-      },
-    };
-  })()`)
-  await evalJs(PAGE_JS)
-
-  const takeMessages = () => evalJs("window.__msgs.splice(0)")
-
-  const centerOf = (selector) =>
-    evalJs(`(() => {
-      const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
-      return [r.x + r.width / 2, r.y + r.height / 2];
-    })()`)
-
-  const close = () => browser.send("Target.closeTarget", { targetId })
-
-  return { evalJs, takeMessages, centerOf, close }
-}
+import { openFixture, startBrowser } from "./page-browser.mjs"
 
 const browser = await startBrowser()
 
@@ -995,6 +817,78 @@ try {
   }
 
   console.log("page.js tests passed (10 suites)")
+
+  const server = http.createServer((_, response) => {
+    response.setHeader("Content-Type", "text/html")
+    response.end(`<!doctype html>
+      <body style="margin: 0; font: 14px/20px sans-serif">
+        <main id="app"><h1 id="first">First page</h1></main>
+        <a id="plain" href="/about">Plain</a>
+        <a id="blank" href="/docs" target="_blank">New window</a>
+        <a id="mail" href="mailto:team@example.com">Mail</a>
+        <a id="local" href="vibest-page://page/secret.html" target="_blank">Project file</a>
+        <a id="save" href="/report.zip" target="_blank" download>Save</a>
+        <form action="mailto:team@example.com"><button id="send">Send</button></form>
+        <button id="script" type="button">Script</button>
+        <script>
+          document.getElementById("script").onclick = () => {
+            document.getElementById("blank").click()
+            document.getElementById("mail").click()
+          }
+          window.prevented = []
+          addEventListener("click", (event) => {
+            prevented.push(event.defaultPrevented)
+            event.preventDefault()
+          })
+        </script>
+      </body>`)
+  })
+
+  await new Promise((done) => server.listen(0, "127.0.0.1", done))
+
+  const origin = `http://127.0.0.1:${server.address().port}`
+  const page = await openFixture(browser, "", 800, 600, `${origin}/`)
+
+  try {
+    const pressed = async (selector, modifiers) => {
+      await page.takeMessages()
+      await page.press(selector, modifiers)
+
+      return (await page.takeMessages()).filter((m) => m.t === "link").map((m) => m.href)
+    }
+
+    assert.deepEqual(await pressed("#plain"), [])
+    assert.equal(await page.evalJs("prevented.at(-1)"), false, "a plain link goes on in place")
+    assert.deepEqual(await pressed("#plain", 4), [`${origin}/about`])
+    assert.deepEqual(await pressed("#blank"), [`${origin}/docs`])
+    assert.deepEqual(await pressed("#mail"), ["mailto:team@example.com"])
+    assert.deepEqual(await pressed("#local"), [])
+    assert.deepEqual(await pressed("#save"), [])
+    assert.deepEqual(await pressed("#save", 4), [])
+    assert.deepEqual(await pressed("#send"), [])
+    assert.deepEqual(await pressed("#script"), [], "a click made by script hands nothing over")
+
+    const frames = () => page.evalJs("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+    const marks = async () => (await page.takeMessages()).filter((m) => m.t === "places").at(-1)?.marks
+
+    await page.evalJs(`vibest.find([{ number: 1, path: "#first" }])`)
+    await frames()
+    assert.ok((await marks())[0].rect)
+
+    await page.evalJs(
+      `history.pushState({}, "", "/second"); document.getElementById("app").innerHTML = "<p>Second</p>"`,
+    )
+    await frames()
+    assert.deepEqual(await marks(), [], "no mark of the page left behind")
+    await page.evalJs(`history.pushState({}, "", "/"); vibest.find([{ number: 1, path: "#first" }])`)
+    await frames()
+    await page.evalJs(`document.getElementById("app").innerHTML = '<h1 id="first">First page</h1>'`)
+    await frames()
+    assert.ok((await marks())[0].rect, "the mark is found once its part is drawn")
+  } finally {
+    await page.close()
+    server.close()
+  }
 } finally {
   await browser.close()
 }

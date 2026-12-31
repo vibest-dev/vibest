@@ -454,7 +454,7 @@ The steps of `spacing`, and nothing between them.
 - There is one gap in the window, `pane.gap`, `1.5`: around it, between panes, and on both sides of the rows and cards of the
   sidebar. The resize handle spans `2` across the gap. While the sidebar floats it has an edge of its own, and its rows stand
   `1.5` inside that too. What stands in a pane begins `2` from its edge; words, and all of a page to read, begin `4`.
-- The program never splits a pane by itself; only the person does. A question in Attention opens as a page beside its list (or behind a button below 860 points); anything linked in it opens in place below the agent line while the question floats as a card (at most 640 wide, 16 from foot and sides, radius `2xl`) folded to one line over its foot, with small thumbnails (56 by 40) above it when a question links two or more things. Other items open as a tab or in place with a back button.
+- A question in Attention opens as a page beside its list (or behind a button below 860 points); anything linked in it opens in place below the agent line while the question floats as a card (at most 640 wide, 16 from foot and sides, radius `2xl`) folded to one line over its foot, with small thumbnails (56 by 40) above it when a question links two or more things. Other items open as a tab or in place with a back button.
 - `1` between icon buttons, tabs, rows with a fill, and cards one under the other; `2` between buttons with words, between an
   icon or a box and its words, and between cards side by side; `4` between parts, `6` between groups of a page. Buttons with
   words that have no room go to the next line whole.
@@ -474,6 +474,24 @@ The steps of `spacing`, and nothing between them.
   chosen tab alike, as in coss ui. The ground of a row is around its words, `2` outside that edge. A thing that has a ground only
   under the pointer hangs out by its padding, so that its word or icon is on the edge.
 - A list beside its content has no line, its edge is dragged, and both begin at the same height.
+
+## Behaviour
+
+What a page does when it is used. Each of these was decided after it had been built another way.
+
+- **A press changes only what it is about.** List, head, title and tabs keep their place, and nothing disappears because of
+  it: people lose where they were. Not: opening a file hides the list.
+- **The program never splits a pane; only the person does.** A pane it adds squeezes theirs.
+- **The question is the page.** What there is to look at opens in place, and the question stays one press away. Not: the
+  preview first and the question in another tab.
+- **What an agent wrote is shown whole and in its order.** No field is pinned, nothing is collected out of the words.
+- **One control for one thing.** Not: a plus on every row, or two buttons that do the same.
+- **What is alone is no group.** One agent in a project has no frame, count or arrow around it.
+- **Where something can be done, there is the button.** A newer version or a stopped program is no error. Not: a red line
+  with a command to copy.
+- **Nothing is called "Unknown".** What the program does not know it leaves out.
+- **What is wider than its place scrolls by itself**, such as a table or code. It is never cut.
+- **The same thing has the same icon and the same word everywhere.** One place in the code gives both.
 
 ## Elevation & Depth
 

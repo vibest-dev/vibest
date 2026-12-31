@@ -22,10 +22,9 @@ use crate::preview::Target;
 
 /// Queues or immediately runs `vibest.peek(selector)` on `id` for `path` (from clicking a comment row in Chat).
 pub(super) fn peek_selector(app: &mut App, id: Target, path: String, selector: String) {
-    let ready = app[&WEB]
-        .live
-        .get(&id)
-        .is_some_and(|live| live.file.path == path && live.is_settled && !matches!(live.phase, Phase::Failed(_)));
+    let ready = app[&WEB].live.get(&id).is_some_and(|live| {
+        live.file().is_some_and(|file| file.path == path) && live.is_settled && !matches!(live.phase, Phase::Failed(_))
+    });
     if ready {
         run_peek(app, id, &selector);
     } else {
@@ -35,7 +34,7 @@ pub(super) fn peek_selector(app: &mut App, id: Target, path: String, selector: S
 
 /// Dispatches any pending `vibest.peek` selector once `id`'s live page has finished loading.
 pub(super) fn flush_pending_peek(app: &mut App, id: Target) {
-    let Some(current_path) = app[&WEB].live.get(&id).map(|live| live.file.path.clone()) else {
+    let Some(current_path) = app[&WEB].live.get(&id).and_then(|live| Some(live.file()?.path.clone())) else {
         return;
     };
     let matches = app[&WEB]
@@ -83,7 +82,7 @@ pub(super) fn toggle_before(app: &mut App, id: Target, tx: &mut Tx) {
 }
 
 fn lay_before(app: &mut App, id: Target, review_key: &str) {
-    let Some(file) = app[&WEB].live.get(&id).map(|live| super::key(&live.file)) else {
+    let Some(file) = app[&WEB].live.get(&id).map(Live::scroll_key) else {
         return;
     };
     let back = app[&WEB].scroll.get(&file).copied().unwrap_or([0.0, 0.0]);
@@ -216,11 +215,7 @@ pub(super) fn before_overlay(app: &App, live: &Live) -> Option<BeforeOverlay> {
         .image
         .clone()
         .filter(|image| image.is_ready() && image.error().is_none())?;
-    let current_scroll = app[&WEB]
-        .scroll
-        .get(&super::key(&live.file))
-        .copied()
-        .unwrap_or([0.0, 0.0]);
+    let current_scroll = app[&WEB].scroll.get(&live.scroll_key()).copied().unwrap_or([0.0, 0.0]);
     let bare = &before.picture;
     let size = bare
         .worn
@@ -236,11 +231,7 @@ pub(super) fn before_overlay(app: &App, live: &Live) -> Option<BeforeOverlay> {
 
 /// Appends rendered `Mark` entries for every active post-send batch on `live.review_key`.
 pub(super) fn append_marks(app: &App, live: &Live, out: &mut Vec<Mark>) {
-    let scroll = app[&WEB]
-        .scroll
-        .get(&super::key(&live.file))
-        .copied()
-        .unwrap_or([0.0, 0.0]);
+    let scroll = app[&WEB].scroll.get(&live.scroll_key()).copied().unwrap_or([0.0, 0.0]);
     let latest_seq = app[&WEB]
         .feedback
         .batches
@@ -315,11 +306,7 @@ pub(super) fn append_marks(app: &App, live: &Live, out: &mut Vec<Mark>) {
 
 /// Returns active green flash overlays for `id`.
 pub(super) fn flashes_for(app: &App, id: Target, live: &Live) -> Vec<FlashOverlay> {
-    let scroll = app[&WEB]
-        .scroll
-        .get(&super::key(&live.file))
-        .copied()
-        .unwrap_or([0.0, 0.0]);
+    let scroll = app[&WEB].scroll.get(&live.scroll_key()).copied().unwrap_or([0.0, 0.0]);
     app[&WEB]
         .feedback
         .flashes

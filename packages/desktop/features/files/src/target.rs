@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use rune_kit::line_selection::LineSelection;
 use vibest_client::preview::{Content, Preview};
-use vibest_client::store::{STORE, doc_review_key};
+use vibest_client::store::{STORE, attention_web_review_key, doc_review_key};
 use vibest_kernel::App;
 use vibest_state::comments::Place;
 use vibest_state::model::Session;
@@ -76,6 +76,11 @@ impl Target {
     }
 
     pub(crate) fn review_key(self, app: &App) -> Option<String> {
+        if self == Self::Slot
+            && let Some((ask, url)) = standalone::web_target(app)
+        {
+            return Some(attention_web_review_key(&ask, &url));
+        }
         self.file(app).map(|file| self.review_key_for(app, file))
     }
 

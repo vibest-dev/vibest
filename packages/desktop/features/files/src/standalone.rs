@@ -8,10 +8,13 @@ use rune::{Cx, El, KeyEvent, Tx, col};
 use rune_kit::line_selection::LineSelection;
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::preview::{Content, Preview};
-use vibest_client::store::{AskKey, STORE, attention_review_key, doc_review_key};
+use vibest_client::store::{
+    AskKey, STORE, StandaloneNavigated, StandaloneTarget, attention_review_key, doc_review_key,
+};
 use vibest_kernel::{App, Slot};
+use vibest_state::attention_links::canonical_web_url;
 use vibest_state::comments::Place;
-use vibest_state::panel_tabs::{FileMark, PanelFile};
+use vibest_state::panel_tabs::PanelFile;
 use vibest_ui::comments::CommentBox;
 use vibest_ui::motion::at_once;
 use vibest_ui::theme::Palette;
@@ -22,12 +25,14 @@ use crate::{comments, preview, web};
 
 #[derive(Default)]
 pub(crate) struct Standalone {
-    /// The question and file currently synced into this slot so periodic sync does not reload the same file.
-    synced: Option<(AskKey, PanelFile, Option<FileMark>)>,
+    /// The question and target currently synced into this slot so periodic sync does not reload the same view.
+    synced: Option<StandaloneTarget>,
     pub ask: Option<AskKey>,
     wanted: Option<PanelFile>,
-    /// Set when in-viewer link navigation moves to another file so Attention records it and updates its open target.
-    navigated: bool,
+    pub web_url: Option<String>,
+    pub web_title: Option<String>,
+    /// Set when in-viewer link navigation moves to another file or web page so Attention records it.
+    navigated: Option<StandaloneNavigated>,
     pub preview: Preview,
     pub shown: preview::Shown,
     arriving: Option<Arriving>,
@@ -39,11 +44,24 @@ pub(crate) struct Standalone {
 
 impl Standalone {
     pub(crate) fn is_open(&self) -> bool {
-        self.wanted.is_some()
+        self.wanted.is_some() || self.web_url.is_some()
     }
 }
 
 pub(crate) static SLOT: Slot<Standalone> = Slot::new();
+
+pub(crate) fn is_web(app: &App) -> bool {
+    app[&SLOT].web_url.is_some()
+}
+
+pub(crate) fn web_target(app: &App) -> Option<(AskKey, String)> {
+    Some((app[&SLOT].ask.clone()?, app[&SLOT].web_url.clone()?))
+}
+
+/// Current URL and `<title>` (if loaded) of a web page open in Attention's standalone viewer.
+pub fn web_meta(app: &App) -> Option<(String, Option<String>)> {
+    Some((app[&SLOT].web_url.clone()?, app[&SLOT].web_title.clone()))
+}
 
 fn settle_leave_slot(app: &mut App) {
     let target = preview::Target::Slot;
@@ -56,30 +74,50 @@ fn settle_leave_slot(app: &mut App) {
     }
 }
 
-/// Points Attention's standalone file viewer at `(ask, file, mark)`, or clears it on `None` so reopening reads fresh.
-pub fn sync(app: &mut App, file: Option<(AskKey, PanelFile, Option<FileMark>)>) -> bool {
-    if app[&SLOT].synced == file {
+/// Points Attention's standalone viewer at a file or web address, or clears it on `None` so reopening loads fresh.
+pub fn sync(app: &mut App, target: Option<StandaloneTarget>) -> bool {
+    if app[&SLOT].synced == target {
         return false;
     }
     settle_leave_slot(app);
-    let Some((ask, file, mark)) = file else {
+    let Some(target) = target else {
         app[&SLOT] = Standalone::default();
         return true;
     };
-    let mut entry = Standalone {
-        synced: Some((ask.clone(), file.clone(), mark.clone())),
-        ask: Some(ask),
-        wanted: Some(file.clone()),
-        data_version: 1,
-        ..Standalone::default()
-    };
-    entry.preview.show(&app[&STORE], Some(&file));
-    entry.preview.turn();
-    entry.shown.follow_preview(&entry.preview, None);
-    if let Some(mark) = mark {
-        entry.shown.mark(mark);
+    match target {
+        StandaloneTarget::File { ask, file, mark } => {
+            let mut entry = Standalone {
+                synced: Some(StandaloneTarget::File {
+                    ask: ask.clone(),
+                    file: file.clone(),
+                    mark: mark.clone(),
+                }),
+                ask: Some(ask),
+                wanted: Some(file.clone()),
+                data_version: 1,
+                ..Standalone::default()
+            };
+            entry.preview.show(&app[&STORE], Some(&file));
+            entry.preview.turn();
+            entry.shown.follow_preview(&entry.preview, None);
+            if let Some(mark) = mark {
+                entry.shown.mark(mark);
+            }
+            app[&SLOT] = entry;
+        }
+        StandaloneTarget::Web { ask, url } => {
+            app[&SLOT] = Standalone {
+                synced: Some(StandaloneTarget::Web {
+                    ask: ask.clone(),
+                    url: url.clone(),
+                }),
+                ask: Some(ask),
+                web_url: Some(url),
+                data_version: 1,
+                ..Standalone::default()
+            };
+        }
     }
-    app[&SLOT] = entry;
     comments::sync_target(app, preview::Target::Slot);
     true
 }
@@ -91,10 +129,17 @@ pub(crate) fn navigate(app: &mut App, file: PanelFile) {
     };
     settle_leave_slot(app);
     let mut entry = Standalone {
-        synced: Some((ask.clone(), file.clone(), None)),
-        ask: Some(ask),
+        synced: Some(StandaloneTarget::File {
+            ask: ask.clone(),
+            file: file.clone(),
+            mark: None,
+        }),
+        ask: Some(ask.clone()),
         wanted: Some(file.clone()),
-        navigated: true,
+        navigated: Some(StandaloneNavigated::File {
+            ask,
+            file: file.clone(),
+        }),
         data_version: 1,
         ..Standalone::default()
     };
@@ -105,18 +150,41 @@ pub(crate) fn navigate(app: &mut App, file: PanelFile) {
     comments::sync_target(app, preview::Target::Slot);
 }
 
-/// Takes the file navigated to inside Attention's standalone viewer since the last check.
-pub fn take_navigated(app: &mut App) -> Option<(AskKey, PanelFile)> {
-    if !app[&SLOT].navigated {
-        return None;
+/// Updates the current web URL and title reported by the live web view; notifies Attention of every change of the
+/// address, a move of the fragment alone included.
+pub(crate) fn update_web(app: &mut App, url: String, title: Option<String>) {
+    let slot = &mut app[&SLOT];
+    let Some(previous) = slot.web_url.clone() else {
+        return;
+    };
+    slot.web_url = Some(url.clone());
+    if title.is_some() {
+        slot.web_title = title;
+    } else if canonical_web_url(&previous) != canonical_web_url(&url) {
+        slot.web_title = None;
     }
-    app[&SLOT].navigated = false;
-    Some((app[&SLOT].ask.clone()?, app[&SLOT].wanted.clone()?))
+    if previous != url
+        && let Some(ask) = slot.ask.clone()
+    {
+        slot.synced = Some(StandaloneTarget::Web {
+            ask: ask.clone(),
+            url: url.clone(),
+        });
+        slot.navigated = Some(StandaloneNavigated::Web { ask, url });
+    }
+}
+
+/// Takes the file or web page navigated to inside Attention's standalone viewer since the last check.
+pub fn take_navigated(app: &mut App) -> Option<StandaloneNavigated> {
+    app[&SLOT].navigated.take()
 }
 
 pub(crate) fn poll(app: &mut App, tx: &mut Tx) -> bool {
-    if app[&SLOT].wanted.is_none() {
+    if !app[&SLOT].is_open() {
         return false;
+    }
+    if app[&SLOT].wanted.is_none() {
+        return comments::poll_target(app, preview::Target::Slot, tx);
     }
     let mut changed = false;
     if app[&SLOT].preview.has_news() {
@@ -176,13 +244,17 @@ fn decode(app: &mut App) -> bool {
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>, bottom_inset: f32) -> El {
-    if app[&SLOT].wanted.is_none() {
+    if !app[&SLOT].is_open() {
         return col();
     }
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let target = preview::Target::Slot;
-    let body = preview::view_target(app, target, true, cx, bottom_inset, &k, &p);
+    let body = if let Some(url) = app[&SLOT].web_url.clone() {
+        web::view(app, target, true, bottom_inset, cx, &k, &p).unwrap_or_else(|| web::unavailable_view(url, &k, &p))
+    } else {
+        preview::view_target(app, target, true, cx, bottom_inset, &k, &p)
+    };
     at_once(
         col()
             .key("attention-file-view")

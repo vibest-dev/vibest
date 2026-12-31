@@ -3,6 +3,9 @@
 
 use std::collections::HashMap;
 
+use rune::encode_png_rgba8;
+
+use super::parse::json_escape;
 use crate::address;
 
 #[derive(Clone, Debug)]
@@ -18,21 +21,22 @@ pub(super) struct FixtureElement {
 }
 
 pub(super) fn title_of(html: &str) -> Option<String> {
+    tag_text_of(html, "title").or_else(|| tag_text_of(html, "h1"))
+}
+
+pub(super) fn html_title_of(html: &str) -> Option<String> {
+    tag_text_of(html, "title")
+}
+
+fn tag_text_of(html: &str, tag: &str) -> Option<String> {
     let lower = html.to_ascii_lowercase();
-    for tag in ["title", "h1"] {
-        let open = format!("<{tag}");
-        let close = format!("</{tag}>");
-        if let Some(start) = lower.find(&open)
-            && let Some(gt) = lower[start..].find('>')
-            && let Some(end) = lower[start + gt + 1..].find(&close)
-        {
-            let text = html[start + gt + 1..start + gt + 1 + end].trim();
-            if !text.is_empty() {
-                return Some(text.to_owned());
-            }
-        }
-    }
-    None
+    let open = format!("<{tag}");
+    let close = format!("</{tag}>");
+    let start = lower.find(&open)?;
+    let gt = lower[start..].find('>')?;
+    let end = lower[start + gt + 1..].find(&close)?;
+    let text = html[start + gt + 1..start + gt + 1 + end].trim();
+    (!text.is_empty()).then(|| text.to_owned())
 }
 
 /// Optional fixture marker `<meta name="vibest-test-fail" content="reason">` so play scripts can exercise `Event::Failed`.
@@ -176,6 +180,94 @@ pub(super) fn links_of(entry: &str, html: &str) -> Vec<(String, String)> {
     out
 }
 
+/// Extracts `<a href="...">label</a>` links resolved against an `http://` or `https://` page URL,
+/// recording whether the link requests a new window (`target="_blank"`, etc.).
+pub(super) fn web_links_of(base_url: &str, html: &str) -> Vec<(String, String, bool)> {
+    let lower = html.to_ascii_lowercase();
+    let mut out = Vec::new();
+    let mut offset = 0;
+    while let Some(found) = lower[offset..].find("<a") {
+        let start = offset + found;
+        let next = html.as_bytes().get(start + 2).copied().unwrap_or(b' ');
+        if !next.is_ascii_whitespace() {
+            offset = start + 2;
+            continue;
+        }
+        let Some(gt) = html[start..].find('>') else { break };
+        let tag = &html[start + 1..start + gt];
+        let body_start = start + gt + 1;
+        let Some(close) = lower[body_start..].find("</a>") else {
+            break;
+        };
+        let label = html[body_start..body_start + close].trim();
+        offset = body_start + close + 4;
+        let Some(raw) = attr_value(tag, "href") else { continue };
+        let raw = raw.trim();
+        if raw.is_empty() {
+            continue;
+        }
+        let Some(href) = resolve_web_href(base_url, raw) else {
+            continue;
+        };
+        let new_window = attr_value(tag, "target").map(str::trim).is_some_and(|t| {
+            !t.is_empty()
+                && !t.eq_ignore_ascii_case("_self")
+                && !t.eq_ignore_ascii_case("_top")
+                && !t.eq_ignore_ascii_case("_parent")
+        });
+        let label = if label.is_empty() { raw } else { label };
+        out.push((label.to_owned(), href, new_window));
+    }
+    out
+}
+
+fn resolve_web_href(base_url: &str, raw: &str) -> Option<String> {
+    if raw.starts_with('#') {
+        let base = base_url.split('#').next().unwrap_or(base_url);
+        return Some(format!("{base}{raw}"));
+    }
+    if let Some((head, _)) = raw.split_once(':')
+        && !head.is_empty()
+        && head.as_bytes()[0].is_ascii_alphabetic()
+        && head
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
+    {
+        return Some(raw.to_owned());
+    }
+    let (scheme, after) = base_url.split_once("://")?;
+    let path_at = after.find(['/', '?', '#']).unwrap_or(after.len());
+    let (authority, rest) = after.split_at(path_at);
+    if raw.starts_with("//") {
+        return Some(format!("{scheme}:{raw}"));
+    }
+    let origin = format!("{scheme}://{authority}");
+    if raw.starts_with('/') {
+        return Some(format!("{origin}{raw}"));
+    }
+    let (raw_path, suffix) = match raw.find(['?', '#']) {
+        Some(idx) => (&raw[..idx], &raw[idx..]),
+        None => (raw, ""),
+    };
+    let base_path = rest.split(['?', '#']).next().unwrap_or("/");
+    let dir = match base_path.rsplit_once('/') {
+        Some((d, _)) => d,
+        None => "",
+    };
+    let mut parts: Vec<&str> = dir.split('/').filter(|p| !p.is_empty()).collect();
+    for part in raw_path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            part => parts.push(part),
+        }
+    }
+    let joined = parts.join("/");
+    Some(format!("{origin}/{joined}{suffix}"))
+}
+
 /// Finds local subresource paths referenced by `<link href>`, `<script src>`, and `<img src>`.
 pub(super) fn local_assets(entry: &str, html: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -261,4 +353,28 @@ fn resolve_relative(entry: &str, raw: &str) -> Option<String> {
         }
     }
     (!parts.is_empty()).then(|| parts.join("/"))
+}
+
+/// What `page.js` says of a marked part's look, which the stand-in takes from its source.
+pub(super) fn snap_json(elem: &FixtureElement, viewport_width: f32) -> String {
+    let markup = json_escape(&format!("{}|{}|{}", elem.tag, elem.attrs, elem.text));
+    let style = json_escape(&elem.attrs);
+    let w = elem.rect[2].round() as i32;
+    let h = elem.rect[3].round() as i32;
+    let vw = viewport_width.round() as i32;
+    format!(r#"{{"markup":"{markup}","style":"{style}","size":[{w},{h}],"vw":{vw}}}"#)
+}
+
+pub(super) fn stand_in_png(viewport: [f32; 2]) -> Option<Vec<u8>> {
+    let w = (viewport[0].round() as u32).clamp(16, 1600);
+    let h = (viewport[1].round() as u32).clamp(16, 1600);
+    let pixels = vec![248u8; (w as usize) * (h as usize) * 4];
+    encode_png_rgba8(w, h, &pixels).ok()
+}
+
+pub(super) fn encloses_rect(outer: [f32; 4], inner: [f32; 4]) -> bool {
+    outer[0] <= inner[0] + 0.5
+        && outer[1] <= inner[1] + 0.5
+        && outer[0] + outer[2] >= inner[0] + inner[2] - 0.5
+        && outer[1] + outer[3] >= inner[1] + inner[3] - 0.5
 }

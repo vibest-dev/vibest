@@ -122,7 +122,7 @@ pub(super) fn begin_batch(
     let scroll = app[&WEB]
         .live
         .get(&id)
-        .and_then(|live| app[&WEB].scroll.get(&super::key(&live.file)).copied())
+        .and_then(|live| app[&WEB].scroll.get(&live.scroll_key()).copied())
         .unwrap_or([0.0, 0.0]);
     let mut sent_marks = Vec::new();
     for (idx, comment) in went.iter().enumerate() {

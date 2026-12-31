@@ -297,6 +297,9 @@ impl Panes {
     }
 }
 
+/// Maximum width of the Role menu on New session so long descriptions wrap inside the pane.
+const ROLE_MENU_MAX_WIDTH: f32 = 360.0;
+
 /// A menu and the button that opens it have the same name, in each of the projects on screen.
 fn menu(project: &ProjectKey, of: &MenuOf) -> Menu {
     let named = |name: &str| Menu::new(format!("{name}-menu-{project}"));
@@ -305,7 +308,7 @@ fn menu(project: &ProjectKey, of: &MenuOf) -> Menu {
         MenuOf::Tab(_, _, x, y) | MenuOf::StartTab(x, y) => Menu::new("tab-menu").at(*x, *y),
         MenuOf::Agent(_, x, y) => Menu::new("agent-menu").at(*x, *y),
         MenuOf::Harness => named("start-harness"),
-        MenuOf::Role => named("start-role"),
+        MenuOf::Role => named("start-role").max_width(ROLE_MENU_MAX_WIDTH),
         MenuOf::Machine => named("start-place"),
     }
 }

@@ -91,7 +91,7 @@ pub(crate) fn open_target(
                     .into_iter()
                     .find(|link| link.kind == AttentionLinkKind::Issue && link.number == Some(at.number))
             }),
-        OpenTarget::File(_) => app[&ATTENTION]
+        OpenTarget::File(_) | OpenTarget::Web(_) => app[&ATTENTION]
             .scopes
             .get(place)
             .and_then(|scope| scope.open.as_ref())
@@ -109,6 +109,11 @@ pub(crate) fn open_file(
     among_link: Option<AttentionLink>,
 ) {
     open_with_link(app, place, ask, OpenTarget::File(file), among_link, None);
+}
+
+/// Opens a saved web address (for jumping to a kept comment) while keeping `among_link` solely for thumbnail place.
+pub(crate) fn open_web(app: &mut App, place: &Place, ask: &AskKey, url: String, among_link: Option<AttentionLink>) {
+    open_with_link(app, place, ask, OpenTarget::Web(url), among_link, None);
 }
 
 fn open_with_link(
@@ -181,7 +186,7 @@ pub(crate) fn close_open(app: &mut App, place: &Place, tx: &mut Tx) -> bool {
                 .map(|waiting| fallback_return_link(app, &waiting, &open.target, open.among_link.as_ref()))
                 .unwrap_or_else(|| match &open.target {
                     OpenTarget::Issue(_) => ReturnLink::key("attention-question", "attention-issue-link"),
-                    OpenTarget::File(_) => match &open.among_link {
+                    OpenTarget::File(_) | OpenTarget::Web(_) => match &open.among_link {
                         Some(link) => ReturnLink::key("attention-question", link.target.clone()),
                         None => ReturnLink::key("attention-question", "attention-card-comments"),
                     },

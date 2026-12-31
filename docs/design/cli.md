@@ -27,7 +27,7 @@ A yes or no question ends in `[Y/n]` and Enter means yes, unless yes can overwri
 `vibest --help` is the map, not the manual; `vibest <command> --help` is the manual. `go/cli/cobra.go` turns the
 command tree into [cobra](https://github.com/spf13/cobra) commands with [pflag](https://github.com/spf13/pflag) flags:
 help, usage errors, command suggestions and the bash, zsh and fish completion scripts are cobra's own, with its
-layout and wording. A switch is turned on by its name and off with `--<switch>=false`; a repeated flag that takes one
+layout and wording, except that the output's types are printed last, after the usage and flags. A switch is turned on by its name and off with `--<switch>=false`; a repeated flag that takes one
 value keeps the last; a positional that starts with `-` goes after `--`. A usage error exits 2 with cobra's error and
 the command's usage on stderr; a local `vibest mcp` or `vibest automation` check that rejects the command before calling vibestd exits 2 as well, and a failure from vibestd still exits 1. Control characters in a usage error are escaped, so a crafted argument cannot write an escape
 sequence to the terminal. `-h`/`--help` works on every command and `help <command>` prints the same page;

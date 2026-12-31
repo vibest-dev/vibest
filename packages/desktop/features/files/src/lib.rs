@@ -52,7 +52,7 @@ pub use self::standalone::{
     loaded_text as standalone_loaded_text, on_key as standalone_on_key,
     reconcile_comments as reconcile_standalone_comments, reveal_comment as reveal_standalone_comment,
     sync as sync_standalone, sync_comment_words as sync_standalone_comment_words,
-    take_navigated as standalone_take_navigated, view as view_standalone,
+    take_navigated as standalone_take_navigated, view as view_standalone, web_meta as standalone_web_meta,
 };
 
 /// Whether live HTML page previews are available in this build (macOS web view, or Linux developer-tools stand-in).
