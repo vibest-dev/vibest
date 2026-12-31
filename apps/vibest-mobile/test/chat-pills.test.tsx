@@ -60,7 +60,7 @@ describe("the row of pills over the chat field", () => {
       ],
     })
 
-    const agents = await button("2 helpers · 1 working")
+    const agents = await button("2 agents · 1 working")
     const todo = await button("Read each change before it goes in · 3 of 5")
     const waiting = await button("2 messages waiting")
     const own = await screen.findByText("Then tag the release.")
@@ -104,9 +104,9 @@ describe("the row of pills over the chat field", () => {
     await user.click(await button("1 message waiting"))
     expect(await screen.findByTestId("waiting-popover")).toBeTruthy()
 
-    await user.click(await button("2 helpers · 1 working"))
+    await user.click(await button("2 agents · 1 working"))
     await waitFor(() => expect(screen.queryByTestId("waiting-popover")).toBeNull())
-    expect(await screen.findByText("Its helpers")).toBeTruthy()
+    expect(await screen.findByText("Its agents")).toBeTruthy()
     await user.click(await button("Close"))
 
     await user.click(await button("1 message waiting"))
@@ -173,7 +173,7 @@ describe("the row of pills over the chat field", () => {
     showAgent(DEMO.release)
     await user.click(await button("Read each change before it goes in · 3 of 5"))
     expect(await screen.findByText("Write the notes")).toBeTruthy()
-    expect(screen.getByText("Its helpers")).toBeTruthy()
+    expect(screen.getByText("Its agents")).toBeTruthy()
   })
 
   it("renders no pill row when there is nothing to show", async () => {

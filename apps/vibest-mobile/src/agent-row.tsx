@@ -95,7 +95,7 @@ export function LineRow({
   )
 }
 
-const helpersText = (count: number): string => (count === 1 ? "1 helper working" : `${count} helpers working`)
+const helpersText = (count: number): string => (count === 1 ? "1 agent working" : `${count} agents working`)
 
 export function AgentRow({
   line,
