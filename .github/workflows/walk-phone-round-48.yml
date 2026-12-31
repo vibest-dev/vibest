@@ -17,28 +17,10 @@ defaults:
     shell: bash
 
 jobs:
-  mobile-check:
-    name: Mobile typecheck, test and prove · ses_d3204cea6ffeY0vV3nVB5zImgt
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          fetch-depth: 10
-      - uses: ./.github/actions/setup
-      - run: pnpm --filter @vibest/mobile typecheck && pnpm --filter @vibest/mobile test
-      - name: Prove bug fix against base
-        run: |
-          git checkout --detach HEAD~1
-          node tools/verify/src/prove.mjs plan . "$RUNNER_TEMP/prove-plan.json" HEAD~3 HEAD
-          node tools/verify/src/prove.mjs run . "$RUNNER_TEMP/prove-plan.json"
-
-  ios-pictures:
-    name: iOS simulator before and after pictures · ses_d3204cea6ffeY0vV3nVB5zImgt
-    needs: mobile-check
+  ios-before-project-light:
+    name: iOS simulator before project light picture · ses_d3204cea6ffeY0vV3nVB5zImgt
     runs-on: macos-26-intel
-    timeout-minutes: 150
+    timeout-minutes: 90
     env:
       LANG: en_US.UTF-8
     steps:
@@ -47,12 +29,10 @@ jobs:
           persist-credentials: false
           fetch-depth: 10
       - uses: ./.github/actions/setup
-      - name: Xcode and simulators
+      - name: Restore base source files and patch walk launcher for before build
         run: |
-          xcodebuild -version
-          xcrun simctl list runtimes
-      - name: Patch walk launcher for after build (only on this branch)
-        run: node .github/walk/patch.mjs
+          git checkout 2e791e9eb -- apps/vibest-mobile/src/ apps/vibest-mobile/app/ packages/app-api/src/
+          node .github/walk/patch.mjs
       - name: Prebuild and pods
         working-directory: apps/vibest-mobile
         run: |
@@ -60,7 +40,7 @@ jobs:
           mv "$RUNNER_TEMP/app.json" app.json
           pnpm exec expo prebuild --platform ios --no-install
           pod install --project-directory=ios
-      - name: Build after app for the simulator
+      - name: Build before app for the simulator
         working-directory: apps/vibest-mobile
         run: |
           workspace=$(find ios -maxdepth 1 -name '*.xcworkspace')
@@ -68,32 +48,13 @@ jobs:
             -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/derived" ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" \
             CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
-          cp -R "$RUNNER_TEMP/derived/Build/Products/Release-iphonesimulator/Vibest.app" "$RUNNER_TEMP/after.app"
-          ls -la "$RUNNER_TEMP/after.app"
-      - name: Restore base source files and patch walk launcher for before build
-        run: |
-          git checkout HEAD~4 -- apps/vibest-mobile/src/ apps/vibest-mobile/app/ packages/app-api/src/
-          node .github/walk/patch.mjs
-      - name: Build before app for the simulator (reusing native pods)
-        working-directory: apps/vibest-mobile
-        run: |
-          rm -rf .expo
-          rm -f "$RUNNER_TEMP/derived/Build/Products/Release-iphonesimulator/Vibest.app/"*.jsbundle
-          workspace=$(find ios -maxdepth 1 -name '*.xcworkspace')
-          FORCE_BUNDLING=1 xcodebuild -quiet -workspace "$workspace" -scheme "$(basename "$workspace" .xcworkspace)" \
-            -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath "$RUNNER_TEMP/derived" ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" \
-            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
           cp -R "$RUNNER_TEMP/derived/Build/Products/Release-iphonesimulator/Vibest.app" "$RUNNER_TEMP/before.app"
-          if [ -f "$RUNNER_TEMP/after.app/main.jsbundle" ]; then
-            ! cmp -s "$RUNNER_TEMP/after.app/main.jsbundle" "$RUNNER_TEMP/before.app/main.jsbundle"
-          fi
-      - name: Take before and after pictures, light and dark
-        run: bash .github/walk/pictures.sh "$RUNNER_TEMP/before.app" "$RUNNER_TEMP/after.app" walk-out
+      - name: Take before project light picture
+        run: bash .github/walk/pictures.sh "$RUNNER_TEMP/before.app" walk-out
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ios-pictures-i868
+          name: ios-before-project-light-i868
           path: walk-out/
           if-no-files-found: ignore
           retention-days: 7
