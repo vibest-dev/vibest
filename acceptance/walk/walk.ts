@@ -230,7 +230,7 @@ await fs.writeFile(path.join(shop, "report.pdf"), new Uint8Array(1_200_000))
 
 await fs.writeFile(
   path.join(shop, "mock.html"),
-  `<!doctype html><meta charset="utf-8"><title>Mock</title><style>body{font-family:-apple-system;margin:0;background:#2563eb;color:#fff;padding:60px}h1{font-size:96px}</style><h1>Checkout mock</h1><p style="font-size:40px">Laid out 1280 wide.</p>`,
+  `<!doctype html><meta charset="utf-8"><title>Mock</title><style>body{font-family:-apple-system;margin:0;background:#2563eb;color:#fff;padding:60px}h1{font-size:96px}</style><h1>Checkout mock</h1><p style="font-size:40px">Laid out 1280 wide.</p>${Array.from({ length: 40 }, (_, i) => `<p style="font-size:32px;margin:0;padding:24px;background:${i % 2 ? "#1e40af" : "#3b82f6"}">Line ${i + 1} of the basket</p>`).join("")}`,
 )
 
 await fs.writeFile(

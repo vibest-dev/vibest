@@ -142,7 +142,16 @@ const go = async (theme: string, size: string): Promise<number> => {
   }
 
   const step = async (name: string, what: () => Promise<string>) => {
-    if (!["question", "web page", "pointer rests on a page still", "press in a still does nothing"].includes(name))
+    if (
+      ![
+        "question",
+        "web page",
+        "pointer rests on a page still",
+        "press in a still does nothing",
+        "card folded over a page",
+        "card unfolded over a page",
+      ].includes(name)
+    )
       return
 
     try {
@@ -334,6 +343,24 @@ root = Column([
       if (/About our team/i.test(said) || !/Team plan/i.test(said)) throw new Error("the press did something: " + said)
 
       return said
+    })
+
+    await step("card folded over a page", async () => {
+      await away()
+      await press(await byKey("mock.html"))
+      await byKey("attention-card-handle", 20)
+      await away()
+      await Bun.sleep(3000)
+
+      return "open, card folded"
+    })
+
+    await step("card unfolded over a page", async () => {
+      await press(await byKey("attention-card-handle"))
+      await away()
+      await Bun.sleep(1500)
+
+      return "card unfolded"
     })
 
     await step("press on the link opens it", async () => {
