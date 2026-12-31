@@ -360,7 +360,7 @@ export const layer = Layer.effect(
 
     const dropQueue = Effect.fn("Inbox.dropQueue")((session: SessionRow, reason: string) =>
       Effect.gen(function* () {
-        const pending = yield* inboxStore.pendingInbox(session.id)
+        const pending = (yield* inboxStore.pendingInbox(session.id)).filter((row) => !row.handoff)
         const task = yield* inboxStore.unhandedTask(session.id)
 
         if (pending.length > 0) yield* undelivered(session, pending, reason)

@@ -32,7 +32,8 @@ export const make = Effect.gen(function* () {
   const announceExit = (h: Runtime, session: SessionRow, execution: number | undefined) =>
     Effect.gen(function* () {
       const failed = yield* lastScreen(h, session, execution)
-      const lost = yield* inbox.lost(session, yield* inboxStore.pendingInbox(session.id), "it exited")
+      const pending = (yield* inboxStore.pendingInbox(session.id)).filter((row) => !row.handoff)
+      const lost = yield* inbox.lost(session, pending, "it exited")
 
       const text = (how: string) =>
         `${sessionLabel(session)} (${harnessIdOf(session)}) exited${failed.how}${how}${failed.output}${lost}`

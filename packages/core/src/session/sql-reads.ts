@@ -9,7 +9,7 @@ import { decodeRoutingJson, type RunBefore, sameEnvironment, SessionRow } from "
 import { handoffNotice, typedByPerson } from "../inbox/sql.ts"
 import { caseFoldedWorktrees } from "../paths.ts"
 import { ofRemote, type RemoteStart, type RemoteScope } from "../remote/sql.ts"
-import { creatorOf, nearestAlive } from "./sql.ts"
+import { creatorOf, executionStarted, nearestAlive } from "./sql.ts"
 
 export type RecordEntry =
   | {
@@ -346,6 +346,64 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
         LEFT JOIN process p ON p.session_id = a.id AND p.id = a.process_id
         WHERE a.id = ${id}`.pipe(
       Effect.map(([row]) => decodeIdentity(row)),
+      Effect.orDie,
+    ),
+  ),
+
+  canResumeConversation: (sessionId: string, harnessSessionId: string) =>
+    sql<{ ok: number }>`SELECT EXISTS (
+      SELECT 1 FROM execution t JOIN process p ON p.session_id = t.session_id AND p.id = t.process_id
+      WHERE t.session_id = ${sessionId} AND ${executionStarted(sql, "t")}
+        AND p.harness_session_id = ${harnessSessionId}
+    ) AS ok`.pipe(
+      Effect.map((rows) => rows[0]?.ok === 1),
+      Effect.orDie,
+    ),
+
+  hasStartedOnHarness: (sessionId: string, harness: string, provider: string | null) =>
+    sql<{ ok: number }>`SELECT EXISTS (
+      SELECT 1 FROM execution t JOIN process p ON p.session_id = t.session_id AND p.id = t.process_id
+      WHERE t.session_id = ${sessionId} AND p.harness = ${harness} AND p.provider IS ${provider}
+        AND ${executionStarted(sql, "t")}
+    ) AS ok`.pipe(
+      Effect.map((rows) => rows[0]?.ok === 1),
+      Effect.orDie,
+    ),
+
+  launchExecution: Effect.fn("SessionStore.launchExecution")((id: string, process: number) =>
+    sql<{ id: number }>`SELECT e.id FROM execution e
+      WHERE e.session_id = ${id} AND e.owner = 1 AND e.started_at IS NULL AND e.typed IS NULL
+        AND e.process_id = ${process}
+        AND NOT EXISTS (SELECT 1 FROM execution x WHERE x.session_id = ${id} AND x.process_id = ${process} AND x.id < e.id)`.pipe(
+      Effect.map((rows) => rows[0]?.id),
+      Effect.orDie,
+    ),
+  ),
+
+  executionWasAccepted: Effect.fn("SessionStore.executionWasAccepted")((id: string, execution: number) =>
+    sql<{ ok: number }>`SELECT 1 AS ok FROM execution e
+      WHERE e.session_id = ${id} AND e.id = ${execution} AND ${executionStarted(sql, "e")}`.pipe(
+      Effect.map((rows) => rows.length > 0),
+      Effect.orDie,
+    ),
+  ),
+
+  conversationOf: Effect.fn("SessionStore.conversationOf")((id: string, harness: string, provider: string | null) =>
+    sql<{ conversation: string; lastExecution: number }>`SELECT p.harness_session_id AS conversation,
+        (SELECT coalesce(max(e.id), 0) FROM execution e
+          JOIN process c ON c.session_id = e.session_id AND c.id = e.process_id
+          WHERE e.session_id = p.session_id AND c.harness = p.harness
+            AND c.harness_session_id = p.harness_session_id AND ${executionStarted(sql, "e")}) AS last_execution
+      FROM process p WHERE p.session_id = ${id} AND p.harness = ${harness} AND p.provider IS ${provider}
+        AND p.harness_session_id IS NOT NULL
+        AND EXISTS (
+          SELECT 1 FROM execution e
+          JOIN process c ON c.session_id = e.session_id AND c.id = e.process_id
+          WHERE e.session_id = p.session_id AND c.harness = p.harness
+            AND c.harness_session_id = p.harness_session_id AND ${executionStarted(sql, "e")}
+        )
+      ORDER BY p.id DESC LIMIT 1`.pipe(
+      Effect.map((rows) => rows[0]),
       Effect.orDie,
     ),
   ),

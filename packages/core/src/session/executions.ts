@@ -171,6 +171,15 @@ export const make = Effect.gen(function* () {
       return (yield* sessionStore.openExecution(session.id)) !== execution
     })
 
+    const settledLaunch = Effect.gen(function* () {
+      if (yield* taken)
+        return (yield* sessionStore.executionWasAccepted(session.id, execution)) ? Pickup.Taken() : Pickup.Unproved()
+
+      if (pulls(adapter) && (yield* sessionStore.readyAt(session.id, process)) !== undefined) return Pickup.Unproved()
+
+      return undefined
+    })
+
     const seenRunning = yield* Ref.make(false)
 
     const running = Effect.tap(alive(h, terminal), (up) => (up ? Ref.set(seenRunning, true) : Effect.void))
@@ -183,7 +192,9 @@ export const make = Effect.gen(function* () {
 
       if (!started) return Option.none<Pickup>()
 
-      return Option.some((yield* taken) ? Pickup.Taken() : Pickup.Exited())
+      const accepted = (yield* taken) && (yield* sessionStore.executionWasAccepted(session.id, execution))
+
+      return Option.some(accepted ? Pickup.Taken() : Pickup.Exited())
     })
 
     const exitedHere = (event: BusEvent) =>
@@ -203,11 +214,12 @@ export const make = Effect.gen(function* () {
       ),
     ).pipe(Effect.tap(() => signalExit))
 
-    const took = yield* taken.pipe(
-      Effect.tap((done) => (done ? Effect.void : Effect.all([answer, typeFirst, running], { discard: true }))),
-      Effect.repeat({ until: (done) => done, schedule: STARTUP_DIALOG_POLL }),
-      Effect.timeoutOrElse({ duration: READY_TIMEOUT, orElse: () => Effect.succeed(false) }),
-      Effect.map((done) => (done ? Pickup.Taken() : undefined)),
+    const took = yield* settledLaunch.pipe(
+      Effect.tap((done) =>
+        done !== undefined ? Effect.void : Effect.all([answer, typeFirst, running], { discard: true }),
+      ),
+      Effect.repeat({ until: (done) => done !== undefined, schedule: STARTUP_DIALOG_POLL }),
+      Effect.timeoutOrElse({ duration: READY_TIMEOUT, orElse: () => Effect.succeed(undefined) }),
       Effect.raceFirst(exited),
     )
 

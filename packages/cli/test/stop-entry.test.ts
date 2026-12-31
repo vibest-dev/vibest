@@ -62,6 +62,8 @@ const workingRoot = (harness: "pi" | "grok", pid: number | undefined) =>
     })
 
     yield* sessionStore.noteConversation(started.sessionId, "conversation-1")
+    const { execution } = yield* sessionStore.startExecution(started.sessionId, 1)
+    yield* sessionStore.acceptExecution(started.sessionId, execution)
     const projectId = yield* projectOf(repo)
     const root = (yield* sessionStore.lastOpenedRoot(projectId))!
     const origin = { runtime: runtimeOf(root), target: terminalOf(root)!.target }

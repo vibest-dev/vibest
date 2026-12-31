@@ -48,9 +48,21 @@ describe("Db", () => {
         const db = yield* stores
 
         const reopen = (id: Session.Id) => ({ ...ENTRY, targetSessionId: id })
+
+        const startTurn = (id: Session.Id) =>
+          Effect.gen(function* () {
+            const { execution } = yield* db.session.startExecution(id, 1)
+            yield* db.session.acceptExecution(id, execution)
+          })
+
         const first = yield* db.session.startRoot(yield* projectOf("r"), "pi", place, ENTRY)
         assert.isNull(first.harnessSessionId)
         yield* db.session.noteConversation(first.sessionId, "s1")
+        assert.isNull(
+          (yield* db.session.startRoot(yield* projectOf("r"), "pi", place, reopen(first.sessionId))).harnessSessionId,
+        )
+        yield* db.session.noteConversation(first.sessionId, "s1")
+        yield* startTurn(first.sessionId)
         const again = yield* db.session.startRoot(yield* projectOf("r"), "pi", place, reopen(first.sessionId))
         assert.strictEqual(again.sessionId, first.sessionId)
         assert.strictEqual(again.harnessSessionId, "s1")
@@ -63,6 +75,7 @@ describe("Db", () => {
         assert.notStrictEqual(renewed.sessionId, first.sessionId)
         assert.isNull(renewed.harnessSessionId)
         yield* db.session.noteConversation(renewed.sessionId, "s4")
+        yield* startTurn(renewed.sessionId)
         assert.isNull(
           (yield* db.session.startRoot(yield* projectOf("r"), "claude", place, reopen(renewed.sessionId)))
             .harnessSessionId,
@@ -77,6 +90,7 @@ describe("Db", () => {
         )
         yield* db.session.noteConversation(renewed.sessionId, "s6")
         yield* db.session.noteConversation(renewed.sessionId, "s7")
+        yield* startTurn(renewed.sessionId)
         assert.strictEqual(
           (yield* db.session.startRoot(yield* projectOf("r"), "pi", place, reopen(renewed.sessionId))).harnessSessionId,
           "s7",
@@ -647,7 +661,7 @@ describe("Db", () => {
   )
 
   it.effect(
-    "a subagent resumes once the harness has taken an input or an execution of it has ended; the root session resumes a conversation the harness reported",
+    "a session resumes a conversation only once a turn actually began on it, not on not_started, unstarted failure, or a reported id alone",
     () =>
       memory(
         Effect.gen(function* () {
@@ -663,6 +677,31 @@ describe("Db", () => {
           assert.isFalse(yield* db.session.canResumeConversation(id, "pre"))
           yield* db.session.acceptExecution(id, execution)
           assert.isTrue(yield* db.session.canResumeConversation(id, "pre"))
+
+          const notStarted = Session.Id.make("ses_bbbbbbbbbbbb0000000000000B")
+          yield* db.session.insertSession(
+            session(notStarted, { harnessId: "claude", harnessSessionId: "ns" }),
+            project,
+            {
+              parentSessionId: entry.sessionId,
+            },
+          )
+          const { execution: ns } = yield* db.session.startExecution(notStarted, 1)
+          yield* db.session.closeExecution(notStarted, ns, "not_started")
+          assert.isFalse(yield* db.session.canResumeConversation(notStarted, "ns"))
+          assert.isUndefined(yield* db.session.conversationOf(notStarted, "claude", null))
+
+          const unstartedFailed = Session.Id.make("ses_dddddddddddd0000000000000D")
+          yield* db.session.insertSession(
+            session(unstartedFailed, { harnessId: "claude", harnessSessionId: "uf" }),
+            project,
+            { parentSessionId: entry.sessionId },
+          )
+          const { execution: uf } = yield* db.session.startExecution(unstartedFailed, 1)
+          yield* db.session.closeExecution(unstartedFailed, uf, "failed", { failure: { message: "never began" } })
+          assert.isFalse(yield* db.session.canResumeConversation(unstartedFailed, "uf"))
+          assert.isUndefined(yield* db.session.conversationOf(unstartedFailed, "claude", null))
+
           const ended = "ses_cccccccccccc0000000000000C"
           yield* db.session.insertSession(session(ended, { harnessId: "claude", harnessSessionId: "old" }), project, {
             parentSessionId: entry.sessionId,
@@ -670,8 +709,17 @@ describe("Db", () => {
           yield* db.session.startExecution(ended, 1)
           yield* complete(db, ended)
           assert.isTrue(yield* db.session.canResumeConversation(ended, "old"))
+
           assert.isFalse(yield* db.session.canResumeConversation(entry.sessionId, "c1"))
           yield* db.session.noteConversation(entry.sessionId, "c1")
+          assert.isFalse(yield* db.session.canResumeConversation(entry.sessionId, "c1"))
+          assert.isNull(
+            (yield* db.session.startRoot(project, "claude", place, { ...ENTRY, targetSessionId: entry.sessionId }))
+              .harnessSessionId,
+          )
+          yield* db.session.noteConversation(entry.sessionId, "c1")
+          const { execution: rootTurn } = yield* db.session.startExecution(entry.sessionId, 1)
+          yield* db.session.acceptExecution(entry.sessionId, rootTurn)
           assert.isTrue(yield* db.session.canResumeConversation(entry.sessionId, "c1"))
           assert.strictEqual(
             (yield* db.session.startRoot(project, "claude", place, { ...ENTRY, targetSessionId: entry.sessionId }))

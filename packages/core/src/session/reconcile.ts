@@ -48,6 +48,8 @@ export * as Reconcile from "./reconcile.ts"
 
 export const START_TIMEOUT = Duration.seconds(120)
 
+const PULL_LAUNCH_TIMEOUT = Duration.seconds(65)
+
 const REQUEST_GRACE = Duration.seconds(3)
 
 const NO_EXECUTION = 0
@@ -107,13 +109,20 @@ export const make = Effect.gen(function* () {
   const live = (session: SessionRow) => runtimes.route(runtimeOf(session))
 
   const confirmTimeout = (session: SessionRow | undefined) => {
-    const adapter = session === undefined ? undefined : harnesses.find(harnessIdOf(session))
+    if (session === undefined || session.process === null) return Effect.succeed(CONFIRM_TIMEOUT)
+    const adapter = harnesses.find(harnessIdOf(session))
 
-    return session !== undefined && adapter?.takesFirstMessage !== undefined && session.process !== null
-      ? Effect.map(sessionStore.launchExecution(session.id, session.process.id), (first) =>
-          first === undefined ? CONFIRM_TIMEOUT : READY_TIMEOUT,
+    const firstTimeout = pulls(adapter)
+      ? PULL_LAUNCH_TIMEOUT
+      : adapter?.takesFirstMessage !== undefined
+        ? READY_TIMEOUT
+        : undefined
+
+    return firstTimeout === undefined
+      ? Effect.succeed(CONFIRM_TIMEOUT)
+      : Effect.map(sessionStore.launchExecution(session.id, session.process.id), (first) =>
+          first === undefined ? CONFIRM_TIMEOUT : firstTimeout,
         )
-      : Effect.succeed(CONFIRM_TIMEOUT)
   }
 
   const forgetIfDone = (id: SessionId) =>
@@ -437,6 +446,18 @@ export const make = Effect.gen(function* () {
       }),
   )
   yield* reactor.on([SessionEvent.ExecutionFailed], (event) => checkFailed(SessionId.make(event.data.sessionId)))
+  yield* reactor.on([ProcessEvent.Ready], (event) =>
+    Effect.gen(function* () {
+      const id = SessionId.make(event.data.sessionId)
+      const session = yield* sessionStore.getSession(id)
+
+      if (session === undefined || !pulls(harnesses.find(harnessIdOf(session)))) return
+      const launch = yield* sessionStore.launchExecution(id, event.data.processId)
+
+      if (launch === undefined) return
+      yield* reactor.arm(`miss:${id}`, PULL_LAUNCH_TIMEOUT, checkSession(id))
+    }),
+  )
   yield* reactor.on([SessionEvent.InboxDelivered], (event) =>
     Effect.gen(function* () {
       const id = SessionId.make(event.data.sessionId)
@@ -455,7 +476,8 @@ export const make = Effect.gen(function* () {
       if (!(yield* inboxStore.hasPendingSend(id))) return
 
       const wait = yield* confirmTimeout(session)
-      const left = confirmLeft(executionStartedAt(session), yield* Clock.currentTimeMillis, wait)
+      const since = Math.max(executionStartedAt(session), session.process?.readyAt ?? 0)
+      const left = confirmLeft(since, yield* Clock.currentTimeMillis, wait)
       yield* reactor.arm(`miss:${id}`, Duration.millis(Math.max(left, 0)), checkSession(id))
     }),
   )

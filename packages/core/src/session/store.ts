@@ -31,6 +31,7 @@ import {
   acceptableIds,
   claimedIds,
   confirmBatch,
+  confirmExecution,
   confirmTask,
   dropUnsent,
   HANDOFF_REQUEST,
@@ -43,6 +44,7 @@ import {
   queueSend,
   type Said,
   textOf,
+  untakenTask,
 } from "../inbox/sql.ts"
 import { unarchive } from "../project/sql.ts"
 import { Projectors } from "../reactor.ts"
@@ -129,7 +131,6 @@ export const make = Effect.gen(function* () {
     setStatus,
     liveSessionsAt,
     fromCurrentHarness,
-    canResumeConversation,
   } = session
 
   const roomFor = (max: number | undefined) =>
@@ -150,7 +151,7 @@ export const make = Effect.gen(function* () {
   const pendingInput = sql`EXISTS (SELECT 1 FROM inbox m WHERE m.recipient_session_id = s.id AND m.status = 'pending'
     AND NOT ${handoffNotice(sql)}
     AND m.enqueued_at > coalesce((SELECT max(p.ended_at) FROM process p
-      WHERE p.session_id = s.id AND p.end_reason = 'stopped'), -1))`
+      WHERE p.session_id = s.id AND p.end_reason IN ('stopped', 'exited')), -1))`
 
   const turnBegan = (id: string, input: Omit<Extract<Input, { type: "typed" }>, "type">) =>
     Effect.gen(function* () {
@@ -472,7 +473,14 @@ export const make = Effect.gen(function* () {
                 )
 
               if (current !== undefined && current.ended === null)
-                yield* endProcess(targetId, movingHere ? "handoff" : "exited", at)
+                yield* endProcess(
+                  targetId,
+                  movingHere ? "handoff" : "exited",
+                  at,
+                  undefined,
+                  undefined,
+                  start.handoff === undefined,
+                )
 
               const harnessSessionId = current?.harnessSessionId ?? null
 
@@ -484,7 +492,7 @@ export const make = Effect.gen(function* () {
                   : !creating &&
                       current?.start.harness === harness &&
                       harnessSessionId !== null &&
-                      (yield* canResumeConversation(targetId, harnessSessionId))
+                      (yield* queries.canResumeConversation(targetId, harnessSessionId))
                     ? harnessSessionId
                     : undefined
 
@@ -494,8 +502,13 @@ export const make = Effect.gen(function* () {
                 request: `${HANDOFF_REQUEST}${at}`,
               }
 
+              const task =
+                !creating && handoff === undefined && resume === undefined
+                  ? yield* untakenTask(sql, targetId)
+                  : undefined
+
               const atLaunch = handoff === undefined ? resume === undefined : handoff.atLaunch
-              const firstInput = atLaunch ? (handoff?.text ?? start.firstInput) : undefined
+              const firstInput = atLaunch ? (handoff?.text ?? task?.text ?? start.firstInput) : undefined
 
               const processStart = {
                 harness,
@@ -523,10 +536,12 @@ export const make = Effect.gen(function* () {
                 execution = yield* allocateExecution(sql, publish, targetId, at)
 
                 if (first === undefined) {
-                  first = yield* queueFirst(firstInput, handedOff)
+                  first = task ?? (yield* queueFirst(firstInput, handedOff))
 
-                  const own = sql`recipient_session_id = ${targetId} AND id = ${first.id}`
-                  yield* moveInbox(sql, bus, own, "delivering", { execution })
+                  if (task === undefined) {
+                    const own = sql`recipient_session_id = ${targetId} AND id = ${first.id}`
+                    yield* moveInbox(sql, bus, own, "delivering", { execution })
+                  }
                 }
 
                 yield* linkTask(sql, publish, targetId, execution, at)
@@ -702,8 +717,6 @@ export const make = Effect.gen(function* () {
       Effect.sync(() => moving.has(sessionId)),
     ),
 
-    canResumeConversation,
-
     openExecution: Effect.fn("SessionStore.openExecution")((id: string) => openExecution(sql, id).pipe(Effect.orDie)),
     unattended: Effect.fn("SessionStore.unattended")((id: string) => unattended(sql, id).pipe(Effect.orDie)),
     workingExecutions: Effect.fn("SessionStore.workingExecutions")(() => workingExecutions.pipe(Effect.orDie)),
@@ -737,7 +750,7 @@ export const make = Effect.gen(function* () {
         Effect.gen(function* () {
           const accepted = yield* accept(id, execution)
 
-          if (accepted) yield* confirmTask(sql, bus, id, execution)
+          if (accepted) yield* confirmExecution(sql, bus, id, execution)
 
           return accepted
         }),
@@ -760,24 +773,6 @@ export const make = Effect.gen(function* () {
       ).pipe(Effect.orDie),
     ),
 
-    launchExecution: Effect.fn("SessionStore.launchExecution")((id: string, process: number) =>
-      sql<{ id: number }>`SELECT e.id FROM execution e
-        WHERE e.session_id = ${id} AND e.owner = 1 AND e.started_at IS NULL AND e.typed IS NULL
-          AND e.process_id = ${process}
-          AND NOT EXISTS (SELECT 1 FROM execution x WHERE x.session_id = ${id} AND x.process_id = ${process} AND x.id < e.id)`.pipe(
-        Effect.map((rows) => rows[0]?.id),
-        Effect.orDie,
-      ),
-    ),
-
-    executionWasAccepted: Effect.fn("SessionStore.executionWasAccepted")((id: string, execution: number) =>
-      sql<{ ok: number }>`SELECT 1 AS ok FROM execution
-        WHERE session_id = ${id} AND id = ${execution} AND (started_at IS NOT NULL OR outcome = 'completed')`.pipe(
-        Effect.map((rows) => rows.length > 0),
-        Effect.orDie,
-      ),
-    ),
-
     admitProcess: Effect.fn("SessionStore.admitProcess")((id: string, start: ProcessStart, max: number | undefined) =>
       tx(
         Effect.gen(function* () {
@@ -798,20 +793,6 @@ export const make = Effect.gen(function* () {
         WHERE ${id === undefined ? sql`1` : sql`s.id = ${id}`} AND ${startable} AND ${pendingInput}
         ORDER BY s.created_at, s.id`.pipe(
         Effect.map((rows) => rows.map((row) => Session.Id.make(row.id))),
-        Effect.orDie,
-      ),
-    ),
-
-    conversationOf: Effect.fn("SessionStore.conversationOf")((id: string, harness: string, provider: string | null) =>
-      sql<{ conversation: string; lastExecution: number }>`SELECT harness_session_id AS conversation,
-          (SELECT coalesce(max(e.id), 0) FROM execution e
-            JOIN process c ON c.session_id = e.session_id AND c.id = e.process_id
-            WHERE e.session_id = p.session_id AND c.harness = p.harness
-              AND c.harness_session_id = p.harness_session_id) AS last_execution
-        FROM process p WHERE session_id = ${id} AND harness = ${harness} AND provider IS ${provider}
-          AND harness_session_id IS NOT NULL
-        ORDER BY id DESC LIMIT 1`.pipe(
-        Effect.map((rows) => rows[0]),
         Effect.orDie,
       ),
     ),
@@ -957,7 +938,8 @@ export const make = Effect.gen(function* () {
           if (verdict.kind !== "ended") return undefined
           const wrote = facts.length > 0
 
-          if (wrote) yield* confirmTask(sql, bus, id, verdict.execution)
+          if (wrote && (end.status === "completed" || (yield* wasTaken(sql, id, verdict.execution))))
+            yield* confirmTask(sql, bus, id, verdict.execution)
 
           if (unread) yield* markSeen(sql, publish, id)
 
