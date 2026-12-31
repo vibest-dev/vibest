@@ -381,7 +381,7 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
         used.as_ref() == Some(item)
     };
     let why = store.why_still(row);
-    let ink = match (k.dark, why.is_some()) {
+    let ink = match (k.dark, why.is_some() || store.has_ended(row)) {
         (true, true) => p.dim,
         (false, true) => p.muted_foreground,
         _ if selected => sidebar_selected_ink(k),

@@ -205,7 +205,7 @@ export const issueSections = (t: Theme, props: IssueSectionsProps): Element[] =>
   const agentRows: Element[] = parts.agents.map((s) => liveAgentRow(t, prefix, s, now))
 
   if (parts.ended.length > 0) {
-    const label = `${parts.ended.length} ended`
+    const label = `Earlier ${parts.ended.length}`
 
     agentRows.push(
       button(`${prefix}-ended-toggle-${props.issueId}`, label)
