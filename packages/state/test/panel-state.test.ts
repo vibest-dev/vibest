@@ -116,8 +116,12 @@ test("a saved panel keeps the Attention tab and closing it clears the open quest
   const opened = openItem(initial, "attention")
   expect(opened).toMatchObject({
     active: "attention",
-    open: ["overview", "agents", "issues", "attention"],
+    open: ["overview", "attention", "agents", "issues"],
   })
+  expect(openItem(initial, "files").open).toEqual(["overview", "agents", "issues", "files"])
+
+  const placed = projectPanel({ a: { ...initial, active: "agents", open: ["overview", "agents", "attention"] } }, "a")
+  expect(openItem(placed, "attention").open).toEqual(["overview", "agents", "attention"])
 
   const closed = closeItem(restored, "attention")
   expect(closed).toMatchObject({ active: "agents", open: ["overview", "agents"] })

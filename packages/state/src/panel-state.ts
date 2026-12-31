@@ -171,7 +171,12 @@ export const openItem = (state: PanelState, item: PanelItem, keep = false): Pane
     return {
       ...state,
       active: item,
-      open: isPinnedTab(item) || state.open.includes(item) ? state.open : [...state.open, item],
+      open:
+        isPinnedTab(item) || state.open.includes(item)
+          ? state.open
+          : item === "attention"
+            ? pinnedFirst([item, ...state.open])
+            : [...state.open, item],
     }
 
   const listTab = listTabOf(item)

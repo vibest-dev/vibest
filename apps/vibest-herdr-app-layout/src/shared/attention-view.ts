@@ -33,7 +33,7 @@ import {
   subagentOf,
 } from "./attention-selection.ts"
 import { AttentionStageViewer, openThingBack, stageView } from "./attention-stage.ts"
-import { AttentionState, listedForScope, type OpenTarget, SAID_MS, showsSidebarList } from "./attention-state.ts"
+import { AttentionState, listedForScope, type OpenTarget, showsSidebarList } from "./attention-state.ts"
 import { emptyState, sectionLabel } from "./card.ts"
 import type { HubView } from "./hub-data.ts"
 import { Inputs } from "./inputs.ts"
@@ -62,6 +62,8 @@ const BODY_MAX_W = 680
 const PAGE_SCOPE = "page"
 
 const waitingProjectId = (item: Waiting): string => ("agent" in item ? item.agent.session.projectId : item.projectId)
+
+const sentBody = (agentName: string | null): string => (agentName ? `Sent to ${agentName}` : "Sent")
 
 export interface AttentionViewOptions {
   readonly isPage: boolean
@@ -272,7 +274,13 @@ export class AttentionView {
     return this.beside !== null && sameSession(this.beside, ref)
   }
 
-  private resolveItem(item: VibestAttention, message: string | null, saidText: string, cx: Context): void {
+  private resolveItem(
+    item: VibestAttention,
+    title: string,
+    agentName: string | null,
+    message: string | null,
+    cx: Context,
+  ): void {
     const key = askKey(item)
     const now = Date.now()
 
@@ -291,9 +299,8 @@ export class AttentionView {
           asks.ownDrafts.delete(key)
           asks.forget(key)
           asks.busy.delete(key)
-          this.state.setSaid(saidText, Date.now())
           this.state.startHold(Date.now())
-          this.cx.timer.after(SAID_MS, (later) => later.notify())
+          notify({ title, body: message === null ? "Dismissed" : sentBody(agentName), level: "success" })
           asks.redraw()
         } catch {
           asks.busy.delete(key)
@@ -308,7 +315,7 @@ export class AttentionView {
     )
   }
 
-  private sendOwnAnswer(item: VibestAttention, cx: Context): void {
+  private sendOwnAnswer(item: VibestAttention, title: string, agentName: string | null, cx: Context): void {
     if (this.state.isHeld(Date.now())) return
 
     const key = askKey(item)
@@ -324,10 +331,16 @@ export class AttentionView {
       return
     }
 
-    this.resolveItem(item, trimmed, `Sent: ${trimmed}`, cx)
+    this.resolveItem(item, title, agentName, trimmed, cx)
   }
 
-  private answerAgent(draft: QuestionAnswer, payload: SessionAnswer, cx: Context): void {
+  private answerAgent(
+    draft: QuestionAnswer,
+    title: string,
+    agentName: string | null,
+    payload: SessionAnswer,
+    cx: Context,
+  ): void {
     const key = askKey(draft.ref)
     const now = Date.now()
 
@@ -339,9 +352,8 @@ export class AttentionView {
 
         if (draft.status === "sent") {
           asks.forget(key)
-          this.state.setSaid("Sent", Date.now())
           this.state.startHold(Date.now())
-          this.cx.timer.after(SAID_MS, (later) => later.notify())
+          notify({ title, body: sentBody(agentName), level: "success" })
         }
 
         asks.redraw()
@@ -511,6 +523,7 @@ export class AttentionView {
     if (droppedClosed !== null) asks.forget(droppedClosed)
 
     const info = this.rowInfo(state, group, shown, closed)
+    const agentName = info.asker?.title.trim() ? info.asker.title : null
     const draft = "agent" in shown ? asks.questions.drafts.get(selectedKey) : undefined
 
     const shownUi =
@@ -563,15 +576,15 @@ export class AttentionView {
         cx.notify()
       },
       sendForm: (message, cx) => {
-        if (!("agent" in shown)) this.resolveItem(shown, message, "Sent", cx)
+        if (!("agent" in shown)) this.resolveItem(shown, info.title, agentName, message, cx)
       },
       writeOwn: (text) => {
         asks.ownDrafts.set(selectedKey, { text, error: null })
       },
       sendOwn: (cx) => {
-        if (!("agent" in shown)) this.sendOwnAnswer(shown, cx)
+        if (!("agent" in shown)) this.sendOwnAnswer(shown, info.title, agentName, cx)
       },
-      answerAgent: (d, payload, cx) => this.answerAgent(d, payload, cx),
+      answerAgent: (d, payload, cx) => this.answerAgent(d, info.title, agentName, payload, cx),
     })
 
     const openSession = ((): ((cx: Context) => void) | null => {
@@ -642,7 +655,6 @@ export class AttentionView {
               },
             })
           : null,
-      said: this.state.activeSaid(now),
       linkedIssue:
         "agent" in shown ? null : asks.readIssue(this.cx, shown, info.disconnected, this.feed.issues, knownIssues),
       openSession,
@@ -661,7 +673,7 @@ export class AttentionView {
       onStep: (delta, cx) => {
         this.stepQuestion(scopeKey, delta, cx)
       },
-      onDismiss: (item, cx) => this.resolveItem(item, null, "Dismissed", cx),
+      onDismiss: (item, cx) => this.resolveItem(item, info.title, agentName, null, cx),
       onOpenIssue: (ref, cx) => this.openTarget(scopeKey, info.key, { kind: "issue", issue: ref }, cx),
     })
 

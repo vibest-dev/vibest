@@ -8,7 +8,6 @@ import type { ProjectGroup } from "@vibest/state/project-groups"
 import { askKey, chosenOf, sameSavedQuestion, savedQuestionOf } from "./attention-selection.ts"
 
 export const HOLD_MS = 500
-export const SAID_MS = 3000
 export const PAIR_MIN = 860
 
 export const showsSidebarList = (isPage: boolean, width: number): boolean => isPage && width >= PAIR_MIN
@@ -27,11 +26,6 @@ export interface ScopeState {
   open: OpenThing | null
   flyoutOpen: boolean
   lastOrder: readonly string[]
-}
-
-export interface SaidNote {
-  readonly text: string
-  readonly until: number
 }
 
 export type EscapeOutcome = "flyout" | "fold" | "close" | null
@@ -96,7 +90,6 @@ const emptyScope = (): ScopeState => ({
 
 export class AttentionState {
   private readonly scopes = new Map<string, ScopeState>()
-  said: SaidNote | null = null
   holdUntil = 0
   seenClosed: string | null = null
 
@@ -161,7 +154,6 @@ export class AttentionState {
     const scope = this.scopeOf(scopeKey)
     const changed = scope.selected !== key
 
-    this.said = null
     scope.selected = key
     scope.open = null
 
@@ -173,7 +165,6 @@ export class AttentionState {
   openTarget(scopeKey: string, key: string, target: OpenTarget): void {
     const scope = this.scopeOf(scopeKey)
 
-    this.said = null
     scope.selected = key
     scope.flyoutOpen = false
     scope.open = { target, unfolded: false }
@@ -325,21 +316,5 @@ export class AttentionState {
 
   startHold(now: number): void {
     this.holdUntil = Math.max(this.holdUntil, now + HOLD_MS)
-  }
-
-  setSaid(text: string, now: number): void {
-    this.said = { text, until: now + SAID_MS }
-  }
-
-  activeSaid(now: number): string | null {
-    if (this.said === null) return null
-
-    if (now >= this.said.until) {
-      this.said = null
-
-      return null
-    }
-
-    return this.said.text
   }
 }

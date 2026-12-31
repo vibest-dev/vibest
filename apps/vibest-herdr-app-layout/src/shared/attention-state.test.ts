@@ -143,7 +143,7 @@ describe("AttentionState", () => {
     expect(fresh && askKey(fresh)).toBe(`${LOCAL}:a1`)
   })
 
-  it("steps between questions and tracks the hold guard and transient confirmation", () => {
+  it("steps between questions and tracks the hold guard", () => {
     const state = new AttentionState()
     const order = [`${LOCAL}:a1`, `${LOCAL}:a2`]
 
@@ -155,10 +155,6 @@ describe("AttentionState", () => {
     state.startHold(1000)
     expect(state.isHeld(1200)).toBe(true)
     expect(state.isHeld(1500)).toBe(false)
-
-    state.setSaid("Sent", 1000)
-    expect(state.activeSaid(2000)).toBe("Sent")
-    expect(state.activeSaid(4000)).toBeNull()
   })
 
   it("marks a closed question as seen only when its body is shown, not while folded over an open thing", () => {

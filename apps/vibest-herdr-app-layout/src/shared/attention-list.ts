@@ -12,7 +12,7 @@ import { iconPlace, sectionLabel } from "./card.ts"
 import { environmentName } from "./control-name.ts"
 import { button } from "./controls.ts"
 import { harnessVisual } from "./harness-visual.ts"
-import { CHROME_ICON, icon, INLINE_ICON, inlineIconButton } from "./icon-button.ts"
+import { CHROME_ICON, icon, inlineIconButton } from "./icon-button.ts"
 import { plain } from "./selectable-text.ts"
 import type { AskContext } from "./shared-asks.ts"
 import { BAR_HEIGHT, BAR_PAD, showSidebarButton } from "./sidebar-toggle.ts"
@@ -228,7 +228,6 @@ export interface TopBarProps {
   readonly flyoutMaxH: number
   readonly listContent: () => Element
   readonly openLeft: Element | null
-  readonly said: string | null
   readonly linkedIssue: VibestIssue | null
   readonly openSession: ((cx: Context) => void) | null
   readonly now: number
@@ -326,7 +325,7 @@ const whoLeft = (t: Theme, props: TopBarProps): Element => {
 }
 
 export const topBar = (t: Theme, props: TopBarProps): Element => {
-  const { isPage, isPair, sidebarHidden, inset, openLeft, said } = props
+  const { isPage, isPair, sidebarHidden, inset, openLeft } = props
   const dismiss = dismissButton(t, props.item, props.info, props.onDismiss)
 
   const navRight = !isPair
@@ -426,19 +425,6 @@ export const topBar = (t: Theme, props: TopBarProps): Element => {
         .flex_none()
         .items_center()
         .gap(INLINE_GAP_TIGHT)
-        .when(openLeft === null && said !== null, (el) =>
-          el.child(
-            h_flex()
-              .id("attention-said")
-              .flex_initial()
-              .max_w(160)
-              .min_w(0)
-              .gap(INLINE_GAP_TIGHT)
-              .items_center()
-              .child(svg(icon("check")).size(INLINE_ICON).flex_none().text_color(t.done))
-              .child(div().min_w(0).truncate().text_size(META).text_color(t.done).child(said!)),
-          ),
-        )
         .when(navRight !== null, (el) => el.child(navRight!))
         .when(dismiss !== null, (el) => el.child(dismiss!))
         .when(props.windowButtons !== null, (el) => el.child(props.windowButtons!)),
