@@ -311,6 +311,49 @@ describe("another environment's terminals here", () => {
     ),
   )
 
+  it.effect(
+    "environment.connect on an already connected peer still runs connect.after and publishes updated runtime views",
+    () =>
+      runs(
+        Effect.gen(function* () {
+          const { net, A, a, b } = yield* pair([], { login: true })
+          const view = (row: Environment.Info | undefined) => row?.here?.find((r) => r.runtime === "view")
+          assert.lengthOf(A.connects, 1)
+          assert.strictEqual(view((yield* listedEnvironments(a))[0])?.visible, false)
+
+          const seen: Array<EventStream.Item> = []
+          yield* a.cli(a.raw["server.event"]["event.subscribe"]({ query: {} })).pipe(
+            Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Effect.sync(() => seen.push(event))))),
+            Effect.forkScoped,
+          )
+          yield* until(
+            Effect.sync(() => seen),
+            (events) => events.some((event) => event.type === "server.connected"),
+          )
+
+          const dials = net.argv.length
+          A.login = false
+
+          const now = yield* a.cli(
+            a.raw["server.environment"]["environment.connect"]({ params: { environmentId: b.id } }),
+          )
+
+          assert.strictEqual(net.argv.length, dials)
+          assert.lengthOf(A.connects, 2)
+          assert.deepStrictEqual(view(now), { runtime: "view", visible: true, as: "mb" })
+
+          const told = yield* until(
+            Effect.sync(() =>
+              seen.flatMap((event) => (event.type === "environment.updated" ? [view(event.data.environment)] : [])),
+            ),
+            (rows) => rows.at(-1)?.visible === true,
+          )
+
+          assert.deepStrictEqual(told.at(-1), { runtime: "view", visible: true, as: "mb" })
+        }),
+      ),
+  )
+
   it.effect("B's runtime going online and offline reaches A's environment ls and terminal projection (I-421)", () =>
     runs(
       Effect.gen(function* () {

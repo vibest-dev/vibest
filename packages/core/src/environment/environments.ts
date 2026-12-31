@@ -3,7 +3,6 @@ import { Host } from "@vibest/plugin/host"
 import {
   connectedAction,
   type Environment,
-  Name as EnvironmentName,
   EnvironmentAlreadyAdded,
   EnvironmentFailed,
   EnvironmentIncompatible,
@@ -31,7 +30,6 @@ import {
   Duration,
   Effect,
   Exit,
-  Schema,
   Fiber,
   Layer,
   Match,
@@ -55,8 +53,11 @@ import { Runtimes } from "../runtime/registry.ts"
 import { SessionStore } from "../session/store.ts"
 import { InviteCode } from "./invite-code.ts"
 import { EXIT_WAIT, Link, EnvironmentDown, type EnvironmentRejected, unrejected } from "./link.ts"
+import { nameProblem, targetProblem } from "./validation.ts"
 
 export * as Environments from "./environments.ts"
+
+export { nameProblem, targetProblem }
 
 const ENVIRONMENT_TIMEOUT = Duration.seconds(30)
 const RESTARTED_TIMEOUT = Duration.seconds(90)
@@ -71,30 +72,6 @@ const cannotShow = (name: string, kind: string) =>
 
 const shownKind = (here: ReadonlyArray<{ readonly id: string; readonly name?: string }>, kind: string) =>
   here.find((runtime) => runtime.id === kind)?.name ?? kind
-
-const UNSAFE = /[\p{Cc}\s]/u
-
-export const nameProblem = (name: string) =>
-  Schema.is(EnvironmentName)(name)
-    ? undefined
-    : `environment name ${JSON.stringify(name)}: use only letters, digits, -, _ and ., and not . or .. alone`
-
-export const targetProblem = (target: string) => {
-  const at = target.indexOf("@")
-
-  if (target === "") return "the ssh target is empty"
-
-  if (new TextEncoder().encode(target).length > 1024) return "the ssh target is longer than 1024 bytes"
-
-  if (UNSAFE.test(target)) return "the ssh target has a space or a control character"
-
-  if (target.startsWith("-")) return "the ssh target starts with -"
-
-  if (at !== -1 && target.slice(0, at).includes(":"))
-    return "the ssh target names a password; use a key (ssh-agent or ~/.ssh/config)"
-
-  return undefined
-}
 
 const noteText = (note: PluginNote) => `${note.message}${note.fix === undefined ? "" : `; fix: ${note.fix}`}`
 
@@ -891,6 +868,16 @@ const make = Effect.gen(function* () {
       yield* known(environmentId)
 
       if (entries.get(environmentId)?.status !== "connected") yield* reconnect(environmentId)
+      else {
+        yield* lock.withLock(environmentId)(
+          Effect.suspend(() => {
+            const current = entries.get(environmentId)
+
+            return current?.status === "connected" ? fire(current, "connect.after") : Effect.void
+          }),
+        )
+        yield* publishHere
+      }
 
       return (yield* listing).find((info) => info.environmentId === environmentId)!
     }),

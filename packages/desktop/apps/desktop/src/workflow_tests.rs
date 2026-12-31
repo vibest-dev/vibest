@@ -504,3 +504,84 @@ fn pills_over_the_field_stay_one_row_narrow_in_order_and_float_waiting_messages(
         "new waiting message must not auto-open the list"
     );
 }
+
+#[test]
+fn unlock_and_unlocked_wake_reconnect_only_disconnected_environments() {
+    const CONNECTED: &str = "00000000-0000-4000-8000-000000000002";
+    const NEEDS_LOGIN: &str = "00000000-0000-4000-8000-000000000003";
+    const HC_NEEDS_LOGIN: &str = "00000000-0000-4000-8000-000000000004";
+    let connect_connected = format!("POST /api/environment/{CONNECTED}/connect");
+    let connect_login = format!("POST /api/environment/{NEEDS_LOGIN}/connect");
+    let connect_hc = format!("POST /api/environment/{HC_NEEDS_LOGIN}/connect");
+    let connected = json!({
+        "name": "mac-mini",
+        "environmentId": CONNECTED,
+        "target": { "type": "ssh", "destination": "mac-mini" },
+        "status": "connected",
+        "here": [{ "runtime": "hc", "visible": true, "as": "mini-hc" }],
+    });
+    let needs_login = json!({
+        "name": "devbox",
+        "environmentId": NEEDS_LOGIN,
+        "target": { "type": "ssh", "destination": "devbox" },
+        "status": "needs_login",
+        "why": "devbox asks for a login",
+    });
+    let hc_needs_login = json!({
+        "name": "studio",
+        "environmentId": HC_NEEDS_LOGIN,
+        "target": { "type": "ssh", "destination": "studio" },
+        "status": "connected",
+        "here": [{
+            "runtime": "hc",
+            "visible": false,
+            "as": "studio",
+            "note": "hc here reaches studio as studio: needs_login; fix: hc machine login studio",
+        }],
+    });
+    let overrides = json!({
+        "answers": {
+            "GET /api/environment": {
+                "data": [connected.clone(), needs_login, hc_needs_login.clone()],
+                "cursor": {},
+                "environmentId": LOCAL_ENV,
+                "guests": [],
+            },
+            connect_connected.clone(): connected,
+            connect_login.clone(): { "_tag": "EnvironmentUnavailable", "message": "still locked" },
+            connect_hc.clone(): hc_needs_login,
+        }
+    });
+    let mut client = Client::open_with("../state/fixtures/machines.json", overrides);
+
+    assert!(client.request_bodies(&connect_connected).is_empty());
+    assert!(client.request_bodies(&connect_login).is_empty());
+    assert!(client.request_bodies(&connect_hc).is_empty());
+
+    // Waking while still locked must not dial yet.
+    client.power(rune::PowerEvent::ScreenLocked);
+    client.power(rune::PowerEvent::WillSleep);
+    client.power(rune::PowerEvent::DidWake { user: false });
+    client.power(rune::PowerEvent::DidWake { user: true });
+    assert!(client.request_bodies(&connect_login).is_empty());
+    assert!(client.request_bodies(&connect_hc).is_empty());
+    assert!(client.request_bodies(&connect_connected).is_empty());
+
+    // Unlocking dials each peer that is not connected (including one whose hc mirror is down),
+    // leaves connected peers alone, and shows no error when a connect call fails.
+    client.power(rune::PowerEvent::ScreenUnlocked);
+    client.wait_until(|c| c.request_bodies(&connect_login).len() == 1 && c.request_bodies(&connect_hc).len() == 1);
+    assert!(client.request_bodies(&connect_connected).is_empty());
+    assert!(!client.has_text("still locked"));
+
+    // Dark wake while unlocked must not dial; an interactive wake without a prior lock does.
+    client.power(rune::PowerEvent::WillSleep);
+    client.power(rune::PowerEvent::DidWake { user: false });
+    assert_eq!(client.request_bodies(&connect_login).len(), 1);
+    assert_eq!(client.request_bodies(&connect_hc).len(), 1);
+    assert!(client.request_bodies(&connect_connected).is_empty());
+
+    client.power(rune::PowerEvent::DidWake { user: true });
+    client.wait_until(|c| c.request_bodies(&connect_login).len() == 2 && c.request_bodies(&connect_hc).len() == 2);
+    assert!(client.request_bodies(&connect_connected).is_empty());
+}

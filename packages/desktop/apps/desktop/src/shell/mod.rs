@@ -12,7 +12,7 @@ mod view;
 
 use std::sync::Arc;
 
-use rune::{CloseResponse, ColorScheme, Key, KeyEvent, Mods, Tx};
+use rune::{CloseResponse, ColorScheme, Key, KeyEvent, Mods, PowerEvent, Tx};
 use vibest_client::prose_files::PROSE_FILES;
 use vibest_client::saved::{Keeper, Place};
 use vibest_client::settings::ColorMode;
@@ -50,6 +50,8 @@ struct Frame {
     files: Option<u64>,
     /// The number on the icon in the Dock.
     badge: usize,
+    /// Whether the OS screen is locked; suppresses reconnect on wake until the screen unlocks.
+    screen_locked: bool,
 }
 
 static FRAME: Slot<Frame> = Slot::new();
@@ -115,6 +117,7 @@ pub(crate) fn build(started: Started) -> App {
             store: app.version(&STORE),
             files: None,
             badge: 0,
+            screen_locked: false,
         },
     );
     let terminals = Terminals {
@@ -193,6 +196,7 @@ pub fn open(window: rune::App<App>, started: Started) -> rune::App<App> {
         .transparent(true)
         .on_placement(place::moved)
         .on_visibility(on_visibility)
+        .on_power(on_power)
         // Closing the window hides the app; what runs in it goes on. Cmd-Q quits.
         .on_close_request(|_, tx| {
             tx.hide_app();
@@ -216,6 +220,25 @@ fn on_visibility(app: &mut App, is_visible: bool, tx: &mut Tx) {
     }
     if !was_visible {
         clock::set_now(app, tx.unix_ms());
+    }
+}
+
+/// Reconnects peers that are not connected once the person is back: on screen unlock, or on a wake without a lock.
+fn on_power(app: &mut App, event: PowerEvent, _tx: &mut Tx) {
+    let reconnect = match event {
+        PowerEvent::ScreenLocked => {
+            app[&FRAME].screen_locked = true;
+            false
+        }
+        PowerEvent::ScreenUnlocked => {
+            app[&FRAME].screen_locked = false;
+            true
+        }
+        PowerEvent::DidWake { user: true } => !app[&FRAME].screen_locked,
+        _ => false,
+    };
+    if reconnect {
+        app[&STORE].reconnect_disconnected();
     }
 }
 

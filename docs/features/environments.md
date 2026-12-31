@@ -130,7 +130,9 @@ UUID answering at the saved target is `unreachable`, not a replacement. A retrie
 then backs off from 250 ms to 30 s. A login failure waits 2 minutes, then 5, then 10 between retries. After 45 s of
 silence the pipe closes. Ordinary calls wait up to 30 s while connecting; otherwise an offline peer fails at once.
 `vibest environment login <environment>` lets SSH ask the person for a password or code in the terminal, shares the login
-for 10 minutes of disuse and requests an immediate reconnect.
+for 10 minutes of disuse and requests an immediate reconnect. When the screen is unlocked or the computer wakes
+unlocked, the desktop app requests an immediate reconnect for every peer that is not connected, and vibestd also asks
+herdr-core to dial its mirror when it is still waiting.
 
 ## M11. A project of several repositories in another environment
 

@@ -47,7 +47,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::{broadcast, mpsc, watch};
 use vibest_api::Client;
-use vibest_api::types::{AgentPageDataItem, HarnessModel};
+use vibest_api::types::{AgentPageDataItem, EnvironmentInfo, HarnessModel};
 use vibest_kernel::Slot;
 use vibest_state::agents::{Doing, Statuses};
 use vibest_state::chat::Views;
@@ -790,4 +790,30 @@ impl Store {
         self.answered.insert(ask);
         self.derive();
     }
+
+    /// Asks vibestd to reconnect every peer that is not connected (including one whose runtime mirror here is down).
+    /// Failures stay silent; the window shows whatever state vibestd reports.
+    pub fn reconnect_disconnected(&self) {
+        for environment in &self.snapshot.state.environments {
+            if !needs_reconnect(environment) {
+                continue;
+            }
+            let (client, id) = (self.client.clone(), environment.environment_id.to_string());
+            self.work.follow(|wake| {
+                Box::pin(async move {
+                    client.environment_connect(&id).await.ok();
+                    wake();
+                })
+            });
+        }
+    }
+}
+
+fn needs_reconnect(environment: &EnvironmentInfo) -> bool {
+    !is_connected(environment)
+        || environment
+            .here
+            .iter()
+            .flatten()
+            .any(|shown| shown.as_.is_some() && !shown.visible)
 }
