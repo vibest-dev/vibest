@@ -16,14 +16,14 @@ use objc2_app_kit::{
     NSUserInterfaceItemIdentification, NSView,
 };
 use objc2_foundation::{
-    NSArray, NSData, NSDictionary, NSError, NSHTTPURLResponse, NSObject, NSRect, NSSet, NSString, NSURL, NSURLRequest,
-    ns_string,
+    NSArray, NSData, NSDictionary, NSError, NSHTTPURLResponse, NSObject, NSPoint, NSRect, NSSet, NSString, NSURL,
+    NSURLRequest, ns_string,
 };
 use objc2_web_kit::{
-    WKContentRuleList, WKContentRuleListStore, WKContentWorld, WKFrameInfo, WKMediaCaptureType, WKNavigation,
-    WKNavigationAction, WKNavigationActionPolicy, WKNavigationDelegate, WKNavigationResponse,
-    WKNavigationResponsePolicy, WKNavigationType, WKOpenPanelParameters, WKPermissionDecision, WKScriptMessage,
-    WKScriptMessageHandler, WKSecurityOrigin, WKUIDelegate, WKURLSchemeHandler, WKURLSchemeTask,
+    WKAudiovisualMediaTypes, WKContentRuleList, WKContentRuleListStore, WKContentWorld, WKFrameInfo,
+    WKMediaCaptureType, WKNavigation, WKNavigationAction, WKNavigationActionPolicy, WKNavigationDelegate,
+    WKNavigationResponse, WKNavigationResponsePolicy, WKNavigationType, WKOpenPanelParameters, WKPermissionDecision,
+    WKScriptMessage, WKScriptMessageHandler, WKSecurityOrigin, WKUIDelegate, WKURLSchemeHandler, WKURLSchemeTask,
     WKUserContentController, WKUserScript, WKUserScriptInjectionTime, WKWebView, WKWebViewConfiguration,
     WKWebsiteDataStore,
 };
@@ -72,6 +72,8 @@ struct Shared {
     web_shown: Cell<bool>,
     /// The page has been dropped; late async WebKit callbacks do nothing.
     is_gone: Cell<bool>,
+    /// It is only looked at: it gets no press and plays nothing.
+    is_still: bool,
 }
 
 impl Shared {
@@ -356,6 +358,16 @@ define_class!(
     struct PageView;
 
     impl PageView {
+        /// A still is never the view under the pointer.
+        #[unsafe(method(hitTest:))]
+        fn hit_test(&self, point: NSPoint) -> *mut NSView {
+            match self.ivars().is_still {
+                true => std::ptr::null_mut(),
+                // SAFETY: the method that is overridden.
+                false => unsafe { msg_send![super(self), hitTest: point] },
+            }
+        }
+
         /// The menu bar is asked before the page: it has the keys of our commands, and what Edit has.
         #[unsafe(method(performKeyEquivalent:))]
         fn key_equivalent(&self, event: &NSEvent) -> bool {
@@ -418,15 +430,20 @@ pub struct Page {
 impl Page {
     /// Puts a confined local-file page into the slot, with this script of ours in it.
     pub fn new(slot: &NativeView, script: &str, wake: Waker) -> Option<Self> {
-        Self::create(slot, script, wake, Mode::Local)
+        Self::create(slot, script, wake, Mode::Local, false)
     }
 
     /// Puts a private-window web page into the slot, with this script of ours in an isolated world.
     pub fn new_web(slot: &NativeView, script: &str, wake: Waker) -> Option<Self> {
-        Self::create(slot, script, wake, Mode::Web)
+        Self::create(slot, script, wake, Mode::Web, false)
     }
 
-    fn create(slot: &NativeView, script: &str, wake: Waker, mode: Mode) -> Option<Self> {
+    /// A page that is only looked at: it plays nothing, having no press to start it with.
+    pub fn new_still(slot: &NativeView, wake: Waker, mode: Mode) -> Option<Self> {
+        Self::create(slot, "", wake, mode, true)
+    }
+
+    fn create(slot: &NativeView, script: &str, wake: Waker, mode: Mode, is_still: bool) -> Option<Self> {
         let mtm = MainThreadMarker::new()?;
         let host = host(slot)?;
         let shared = Rc::new(Shared {
@@ -439,11 +456,16 @@ impl Page {
             is_ready: Cell::new(mode == Mode::Web),
             web_shown: Cell::new(false),
             is_gone: Cell::new(false),
+            is_still,
         });
         let delegate = Delegate::alloc(mtm).set_ivars(shared.clone());
         // SAFETY: the initializer of NSObject.
         let delegate: Retained<Delegate> = unsafe { msg_send![super(delegate), init] };
         let config = configuration(mtm, &delegate, script, mode);
+        if is_still {
+            // SAFETY: a plain setter, on the main thread, before the view exists.
+            unsafe { config.setMediaTypesRequiringUserActionForPlayback(WKAudiovisualMediaTypes::All) };
+        }
         let view = PageView::alloc(mtm).set_ivars(shared.clone());
         let frame: NSRect = host.bounds();
         // SAFETY: the initializer of WKWebView.

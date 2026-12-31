@@ -9,6 +9,7 @@ mod page;
 mod protocol;
 mod remote;
 mod sending;
+mod still;
 #[cfg(test)]
 #[cfg(all(not(target_os = "macos"), feature = "tooling"))]
 mod tests;
@@ -27,6 +28,7 @@ pub(crate) use self::marks::{is_gone as is_mark_gone, place_of, reconcile, revea
 pub(crate) use self::page::view;
 pub(crate) use self::remote::unavailable_view;
 pub(crate) use self::sending::send_comments;
+pub(crate) use self::still::{STILLS, draw as draw_still, poll as poll_still};
 use crate::preview::Target;
 use crate::standalone;
 

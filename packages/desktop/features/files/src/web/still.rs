@@ -1,0 +1,501 @@
+//! The still beside the link the pointer rests on: the page scaled down, the start of a document or of the code, a
+//! picture, a folder, a pull request or an issue. It is read when first shown and kept until another text's links are
+//! rested on. A page in it gets no pointer and no keyboard.
+
+use std::collections::HashMap;
+
+use rune::{Align, Cx, El, Image, NativeView, Side, SurfaceFit, Tx, col, el, icon, row, text};
+use rune_kit::{Kit, KitCx as _, popover};
+use serde_json::Value;
+use vibest_client::exec::{Command, Output};
+use vibest_client::page_files::{PageFiles, ReadResult, folder_of};
+use vibest_client::preview::{Content, is_html, read_file};
+use vibest_client::prose_files::{FoundFile, find_confined_file};
+use vibest_client::store::STORE;
+use vibest_client::work::Job;
+use vibest_kernel::{App, Slot};
+use vibest_page::{Event, Mode, Page};
+use vibest_state::attention_links::{AttentionLink, AttentionLinkKind, attention_link};
+use vibest_state::markdown_files::Scope;
+use vibest_state::panel_tabs::{FileMark, PanelFile, file_name};
+use vibest_ui::parts::status_icon;
+use vibest_ui::prose::markdown;
+use vibest_ui::still::{self, Shown};
+use vibest_ui::style::{
+    PANE_ROUNDED, RADIUS_MD, SPACING_1, SPACING_1_5, SPACING_2, SPACING_3, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+};
+use vibest_ui::theme::Palette;
+use vibest_ui::{icons, tile};
+
+use super::WEB;
+
+const WIDTH: f32 = 320.0;
+const AROUND: f32 = SPACING_1_5;
+const INSIDE: [f32; 2] = [WIDTH - 2.0 * AROUND, 196.0];
+/// A page is laid out this wide and scaled down.
+const PAGE_WIDTH: f32 = 1280.0;
+const PAGE_PATIENCE: f64 = 10.0;
+const NOT_OPENED: &str = "This page did not open.";
+const NOT_READ: &str = "This file could not be read.";
+/// Lines of code around the named one.
+const LINES: usize = 9;
+
+/// The size of a file in bytes and when it changed.
+const FACTS: &str = r#"wc -c < "$1" && date -r "$1" '+%Y-%m-%d %H:%M'"#;
+const LIST: &str = r#"ls -1Ap -- "$1" | head -n 12"#;
+const PULL: &str = r#"gh api --hostname github.com "repos/$1/pulls/$2" && printf '\0' &&
+gh api --hostname github.com "repos/$1/pulls/$2/files?per_page=2""#;
+
+pub(crate) static STILLS: Slot<Stills> = Slot::new();
+
+#[derive(Default)]
+pub(crate) struct Stills {
+    /// Whose links these are.
+    scope: Option<Scope>,
+    kept: HashMap<String, Kept>,
+}
+
+enum Kept {
+    Finding(Job<FoundFile>),
+    Reading {
+        job: Job<Content>,
+        file: PanelFile,
+        named: Option<usize>,
+    },
+    Running(Job<Result<Output, String>>, fn(&[u8]) -> Option<Kept>),
+    Words(String),
+    Code {
+        lines: Vec<String>,
+        first: usize,
+        named: Option<usize>,
+    },
+    Picture(Image),
+    Folder(Vec<String>),
+    Facts(String),
+    Pull {
+        title: String,
+        state: String,
+        body: String,
+        patch: String,
+    },
+    Page(Box<Live>),
+    Failed(&'static str),
+}
+
+struct Live {
+    slot: NativeView,
+    page: Page,
+    /// Of a file of the project.
+    files: Option<PageFiles>,
+    is_there: bool,
+    since: Option<f64>,
+}
+
+pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
+    let Some(shown) = still::shown(app).cloned() else {
+        return false;
+    };
+    let mut changed = false;
+    if app[&STILLS].scope.as_ref() != Some(&shown.scope) {
+        app[&STILLS].kept.clear();
+        app[&STILLS].scope = Some(shown.scope.clone());
+    }
+    if !app[&STILLS].kept.contains_key(&shown.url) {
+        let Some(kept) = start(app, &shown) else {
+            return false;
+        };
+        app[&STILLS].kept.insert(shown.url.clone(), kept);
+        changed = true;
+    }
+    let Some(mut kept) = app[&STILLS].kept.remove(&shown.url) else {
+        return changed;
+    };
+    changed |= step(app, &mut kept, now, tx);
+    app[&STILLS].kept.insert(shown.url.clone(), kept);
+    changed
+}
+
+fn run(app: &App, on: Option<&str>, argv: &[&str], then: fn(&[u8]) -> Option<Kept>) -> Kept {
+    let store = &app[&STORE];
+    Kept::Running(store.work().start(store.exec().run(Command::new(on, None, argv))), then)
+}
+
+/// None for a link that has no still.
+fn start(app: &mut App, shown: &Shown) -> Option<Kept> {
+    let link = attention_link(&shown.url)?;
+    Some(match link.kind {
+        AttentionLinkKind::Web => web_page(app, &link.target).unwrap_or(Kept::Failed(NOT_OPENED)),
+        AttentionLinkKind::Pull => {
+            let number = link.number?.to_string();
+            let on = shown.scope.machine.panel_on().flatten();
+            let argv = ["sh", "-c", PULL, "pr", link.repository.as_deref()?, &number];
+            run(app, on.as_deref(), &argv, pull)
+        }
+        // Drawn from what the store holds.
+        AttentionLinkKind::Issue => return None,
+        AttentionLinkKind::Page | AttentionLinkKind::Picture | AttentionLinkKind::Document => {
+            Kept::Finding(find_confined_file(&app[&STORE], shown.scope.clone(), link.target))
+        }
+    })
+}
+
+fn web_page(app: &App, url: &str) -> Option<Kept> {
+    let slot = NativeView::new();
+    let page = Page::new_still(&slot, app[&WEB].waker.clone()?, Mode::Web)?;
+    page.open_url(url);
+    Some(Kept::Page(Box::new(Live {
+        slot,
+        page,
+        files: None,
+        is_there: false,
+        since: None,
+    })))
+}
+
+fn file_page(app: &App, file: &PanelFile) -> Option<Kept> {
+    let slot = NativeView::new();
+    let page = Page::new_still(&slot, app[&WEB].waker.clone()?, Mode::Local)?;
+    let files = PageFiles::new(&app[&STORE], file);
+    page.open(folder_of(file).1);
+    Some(Kept::Page(Box::new(Live {
+        slot,
+        page,
+        files: Some(files),
+        is_there: false,
+        since: None,
+    })))
+}
+
+fn step(app: &mut App, kept: &mut Kept, now: f64, tx: &mut Tx) -> bool {
+    let next = match kept {
+        Kept::Finding(job) => job.take().map(|found| found_file(app, found)),
+        Kept::Reading { job, file, named } => job.take().map(|content| read(app, file, *named, content)),
+        Kept::Running(job, then) => job.take().map(|output| {
+            let out = output.ok().filter(Output::ok);
+            out.and_then(|output| then(&output.stdout))
+                .unwrap_or(Kept::Failed(NOT_READ))
+        }),
+        Kept::Page(live) => match heard(live, now, tx) {
+            Some(changed) => return changed,
+            None => Some(Kept::Failed(NOT_OPENED)),
+        },
+        _ => None,
+    };
+    next.map(|next| *kept = next).is_some()
+}
+
+/// Whether there is something new to draw; None for a page that did not open.
+fn heard(live: &mut Live, now: f64, tx: &mut Tx) -> Option<bool> {
+    let mut changed = false;
+    if let Some(files) = &mut live.files {
+        for (id, path, read) in files.take() {
+            let bytes = match &read {
+                ReadResult::Ready(bytes) => Some((path.as_str(), bytes.as_slice())),
+                _ => None,
+            };
+            live.page.answer(id, bytes);
+        }
+    }
+    for event in live.page.take_events() {
+        match event {
+            Event::Asked { id, path } => match &mut live.files {
+                Some(files) => files.read(id, path),
+                None => live.page.answer(id, None),
+            },
+            Event::Loaded => {
+                live.is_there = true;
+                changed = true;
+            }
+            Event::Failed(_) => return None,
+            _ => {}
+        }
+    }
+    if !live.is_there {
+        let since = *live.since.get_or_insert_with(|| {
+            tx.wake_at(now + PAGE_PATIENCE);
+            now
+        });
+        if now >= since + PAGE_PATIENCE {
+            return None;
+        }
+    }
+    Some(changed)
+}
+
+fn found_file(app: &App, found: FoundFile) -> Kept {
+    match found {
+        FoundFile::Ready(file, _) if is_html(&file.path) => file_page(app, &file).unwrap_or(Kept::Failed(NOT_OPENED)),
+        FoundFile::Ready(file, mark) => {
+            let named = match mark {
+                Some(FileMark::Lines(lines)) => Some(*lines.start()),
+                _ => None,
+            };
+            let job = app[&STORE].work().start(read_file(app[&STORE].exec(), &file));
+            Kept::Reading { job, file, named }
+        }
+        FoundFile::Folder { file, .. } => {
+            let argv = ["sh", "-c", LIST, "still", &file.path];
+            run(app, file.on.as_deref(), &argv, |out| {
+                Some(Kept::Folder(
+                    String::from_utf8_lossy(out).lines().map(str::to_owned).collect(),
+                ))
+            })
+        }
+        FoundFile::Missing(_) | FoundFile::Unavailable(_) => Kept::Failed(NOT_READ),
+    }
+}
+
+fn read(app: &App, file: &PanelFile, named: Option<usize>, content: Content) -> Kept {
+    match content {
+        Content::Image(bytes) => tile::picture(app, bytes).map_or(Kept::Failed(NOT_READ), Kept::Picture),
+        Content::Text {
+            document: Some(document),
+            ..
+        } => Kept::Words(document.lines().take(30).collect::<Vec<_>>().join("\n")),
+        Content::Text { text, .. } => {
+            let first = named.map_or(0, |line| line.saturating_sub(LINES / 2 + 1));
+            Kept::Code {
+                lines: text.lines().skip(first).take(LINES).map(str::to_owned).collect(),
+                first,
+                named,
+            }
+        }
+        // Not something to show a part of.
+        Content::Message(_) => {
+            let argv = ["sh", "-c", FACTS, "still", &file.path];
+            run(app, file.on.as_deref(), &argv, |out| {
+                let words = String::from_utf8_lossy(out);
+                let (size, changed) = words.trim().split_once('\n')?;
+                Some(Kept::Facts(format!(
+                    "{}, changed {changed}",
+                    size_words(size.trim().parse().ok()?)
+                )))
+            })
+        }
+        Content::Unread(_) => Kept::Failed(NOT_READ),
+    }
+}
+
+fn size_words(bytes: u64) -> String {
+    match bytes {
+        0..1_000 => format!("{bytes} B"),
+        1_000..1_000_000 => format!("{:.0} kB", bytes as f64 / 1e3),
+        _ => format!("{:.1} MB", bytes as f64 / 1e6),
+    }
+}
+
+fn pull(out: &[u8]) -> Option<Kept> {
+    let mut parts = out.split(|byte| *byte == 0);
+    let pull: Value = serde_json::from_slice(parts.next()?).ok()?;
+    let files: Value = serde_json::from_slice(parts.next()?).ok()?;
+    let word = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    let state = match (pull["merged"].as_bool(), pull["draft"].as_bool()) {
+        (Some(true), _) => "merged".into(),
+        (_, Some(true)) => "draft".into(),
+        _ => word(&pull["state"]),
+    };
+    let patch = files[0]["patch"].as_str().unwrap_or_default();
+    Some(Kept::Pull {
+        title: word(&pull["title"]),
+        state,
+        body: word(&pull["body"]).lines().take(4).collect::<Vec<_>>().join("\n"),
+        patch: format!(
+            "{}\n{}",
+            word(&files[0]["filename"]),
+            patch.lines().take(5).collect::<Vec<_>>().join("\n")
+        ),
+    })
+}
+
+pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
+    let Some(shown) = still::shown(app) else { return };
+    let Some(link) = attention_link(&shown.url) else { return };
+    let k = cx.kit();
+    let p = &*k.ext::<Palette>();
+    let inside = match link.kind {
+        AttentionLinkKind::Issue => issue(app, &shown.scope, &link, p),
+        _ => {
+            let kept = app[&STILLS]
+                .scope
+                .as_ref()
+                .filter(|scope| **scope == shown.scope)
+                .and_then(|_| app[&STILLS].kept.get(&shown.url));
+            inside(app, kept, p, &k)
+        }
+    };
+    let card = col()
+        .key("link-still")
+        .w(WIDTH)
+        .padding(AROUND)
+        .gap(AROUND)
+        .child(el().size(INSIDE[0], INSIDE[1]).clip_rounded(RADIUS_MD).child(inside))
+        .child(
+            row()
+                .px(SPACING_1)
+                .gap(SPACING_1)
+                .items_center()
+                .child(icon(kind_icon(link.kind), 14.0).color(p.muted_foreground))
+                .child(
+                    text(link.name.clone())
+                        .font(TEXT_XS_MEDIUM)
+                        .color(p.foreground)
+                        .truncate(),
+                ),
+        )
+        .on_hover_change(|app: &mut App, inside, tx| still::over(app, inside, tx));
+    let card = popover::raised(&k, card, PANE_ROUNDED);
+    over.push(card.anchored_rect(shown.rect, Side::Bottom, Align::Start, AROUND));
+}
+
+fn kind_icon(kind: AttentionLinkKind) -> &'static rune::Icon {
+    match kind {
+        AttentionLinkKind::Page | AttentionLinkKind::Web => &icons::GLOBE,
+        AttentionLinkKind::Picture => &icons::IMAGE,
+        AttentionLinkKind::Document => &icons::FILE_TEXT,
+        AttentionLinkKind::Pull => &icons::PULL_REQUEST,
+        AttentionLinkKind::Issue => &icons::CIRCLE_CHECK,
+    }
+}
+
+fn said(words: &str, p: &Palette) -> El {
+    col().w_full().h_full().padding(SPACING_3).child(
+        text(words.to_owned())
+            .font(TEXT_SM)
+            .color(p.muted_foreground)
+            .wrap()
+            .w_full(),
+    )
+}
+
+fn lines(words: &str, p: &Palette) -> El {
+    words.lines().fold(col().w_full(), |all, line| {
+        all.child(
+            text(line.to_owned())
+                .font(TEXT_XS)
+                .color(p.muted_foreground)
+                .truncate()
+                .w_full(),
+        )
+    })
+}
+
+fn inside(app: &App, kept: Option<&Kept>, p: &Palette, k: &Kit) -> El {
+    let page = col().w_full().h_full().padding(SPACING_3).gap(SPACING_1_5);
+    let title = |words: &str| {
+        text(words.to_owned())
+            .font(TEXT_XS_MEDIUM)
+            .color(p.foreground)
+            .truncate()
+            .w_full()
+    };
+    match kept {
+        None | Some(Kept::Finding(_) | Kept::Reading { .. } | Kept::Running(..)) => el().w_full().h_full(),
+        Some(Kept::Failed(why)) => said(why, p),
+        Some(Kept::Facts(words)) => said(words, p),
+        Some(Kept::Words(words)) => page.child(markdown(app, "link-still-words", words, k).windowed(false).build(k)),
+        Some(Kept::Code { lines, first, named }) => {
+            lines
+                .iter()
+                .enumerate()
+                .fold(col().w_full().h_full().py(SPACING_2), |all, (at, line)| {
+                    let number = first + at + 1;
+                    let line = row()
+                        .w_full()
+                        .px(SPACING_3)
+                        .gap(SPACING_2)
+                        .child(text(number.to_string()).font(TEXT_XS).color(p.dim).w(32.0))
+                        .child(text(line.clone()).font(TEXT_XS).color(p.foreground).truncate());
+                    all.child(match *named == Some(number) {
+                        true => line.fill(p.selected),
+                        false => line,
+                    })
+                })
+        }
+        Some(Kept::Picture(image)) => match image.is_ready() {
+            true => el().w_full().h_full().pixels_fit(image.pixels(), SurfaceFit::Fit),
+            false => el().w_full().h_full(),
+        },
+        Some(Kept::Folder(names)) => names.iter().fold(page.gap(0.), |all, name| {
+            let glyph = if name.ends_with('/') {
+                &icons::FOLDER
+            } else {
+                &icons::FILE_TEXT
+            };
+            all.child(
+                row()
+                    .gap(SPACING_1_5)
+                    .items_center()
+                    .child(icon(glyph, 14.0).color(p.muted_foreground))
+                    .child(
+                        text(file_name(name.trim_end_matches('/')).to_owned())
+                            .font(TEXT_XS)
+                            .color(p.foreground),
+                    ),
+            )
+        }),
+        Some(Kept::Pull {
+            title: words,
+            state,
+            body,
+            patch,
+        }) => page
+            .child(title(words))
+            .child(text(state.clone()).font(TEXT_XS).color(p.muted_foreground))
+            .child(lines(body, p))
+            .child(lines(patch, p)),
+        Some(Kept::Page(live)) => {
+            let zoom = INSIDE[0] / PAGE_WIDTH;
+            live.page.wear(k.dark, zoom);
+            el().size(INSIDE[0], INSIDE[1]).native_view_under(&live.slot)
+        }
+    }
+}
+
+fn issue(app: &App, scope: &Scope, link: &AttentionLink, p: &Palette) -> El {
+    let found = scope.vibest_project.as_ref().and_then(|(environment, project, _)| {
+        let snapshot = app[&STORE].snapshot();
+        let updates = snapshot
+            .state
+            .issues
+            .iter()
+            .filter(|update| {
+                update.environment_id == *environment && update.issue.project_id.as_str() == project.as_str()
+            })
+            .map(|update| &update.issue);
+        let listed = snapshot
+            .issues
+            .get(environment)
+            .and_then(|all| all.get(project))
+            .into_iter()
+            .flatten();
+        updates
+            .chain(listed)
+            .find(|issue| Some(issue.number.get()) == link.number)
+    });
+    match found {
+        Some(issue) => col()
+            .w_full()
+            .h_full()
+            .padding(SPACING_3)
+            .gap(SPACING_1_5)
+            .child(
+                row()
+                    .gap(SPACING_1_5)
+                    .items_center()
+                    .child(status_icon(issue.status, 14.0, p))
+                    .child(
+                        text(format!("I-{}", issue.number))
+                            .font(TEXT_XS)
+                            .color(p.muted_foreground),
+                    ),
+            )
+            .child(
+                text(issue.title.as_str().to_owned())
+                    .font(TEXT_SM)
+                    .color(p.foreground)
+                    .wrap()
+                    .w_full(),
+            ),
+        None => said("This issue is not here.", p),
+    }
+}

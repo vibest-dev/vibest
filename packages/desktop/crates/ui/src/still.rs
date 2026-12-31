@@ -1,0 +1,105 @@
+//! Which link the pointer rests on, for the still beside it. What a still shows is drawn by the files feature; every
+//! Markdown that resolves its links in a [`Scope`] reports here.
+
+use rune::{Tx, WakeKey};
+use rune_kit::Markdown;
+use vibest_kernel::{App, Slot};
+use vibest_state::attention_links::attention_link;
+use vibest_state::markdown_files::Scope;
+
+const OPEN: f64 = 0.3;
+const CLOSE: f64 = 0.15;
+const WAKE: WakeKey = WakeKey::new(0x7669_6265_7374_696c);
+
+pub static STILL: Slot<Still> = Slot::new();
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shown {
+    pub url: String,
+    /// The link, in window points.
+    pub rect: [f32; 4],
+    pub scope: Scope,
+}
+
+#[derive(Default)]
+pub struct Still {
+    shown: Option<Shown>,
+    opens: Option<(Shown, f64)>,
+    closes: Option<f64>,
+}
+
+pub fn shown(app: &App) -> Option<&Shown> {
+    app[&STILL].shown.as_ref()
+}
+
+/// Reports the links of this text to the still, which takes the place of the tooltip with the address.
+pub fn watch(drawn: Markdown, scope: &Scope) -> Markdown {
+    let key = scope.clone();
+    let scope = scope.clone();
+    drawn
+        .on_link_hover_key(&key)
+        .on_link_hover(
+            move |app: &mut App, link: Option<&str>, rect: Option<[f32; 4]>, tx: &mut Tx| {
+                hover(app, link.zip(rect), &scope, tx);
+            },
+        )
+        .link_help(|url| (!url.is_empty() && attention_link(url).is_none()).then(|| url.to_owned()))
+}
+
+/// The pointer moved onto a link, or with None off it.
+fn hover(app: &mut App, link: Option<(&str, [f32; 4])>, scope: &Scope, tx: &mut Tx) {
+    let now = tx.clock();
+    let still = &mut app[&STILL];
+    let Some((url, rect)) = link else {
+        still.opens = None;
+        if still.shown.is_some() {
+            still.closes = Some(now + CLOSE);
+            tx.wake_at_key(WAKE, now + CLOSE);
+        }
+        return;
+    };
+    let next = Shown {
+        url: url.to_owned(),
+        rect,
+        scope: scope.clone(),
+    };
+    still.closes = None;
+    if still.shown.is_some() {
+        still.shown = Some(next);
+        still.opens = None;
+    } else {
+        still.opens = Some((next, now + OPEN));
+        tx.wake_at_key(WAKE, now + OPEN);
+    }
+}
+
+/// The pointer is on the still itself, or left it.
+pub fn over(app: &mut App, inside: bool, tx: &mut Tx) {
+    let at = tx.clock() + CLOSE;
+    app[&STILL].closes = (!inside).then_some(at);
+    if !inside {
+        tx.wake_at_key(WAKE, at);
+    }
+}
+
+/// A press on a link takes the still away.
+pub fn close(app: &mut App) {
+    if app[&STILL].shown.is_some() || app[&STILL].opens.is_some() {
+        app[&STILL] = Still::default();
+    }
+}
+
+pub(crate) fn poll(app: &mut App, now: f64, _: &mut Tx) -> bool {
+    let still = &app[&STILL];
+    let due = |at: f64| now + 1e-3 >= at;
+    if still.closes.is_some_and(due) {
+        app[&STILL] = Still::default();
+        return true;
+    }
+    if still.opens.as_ref().is_some_and(|(_, at)| due(*at)) {
+        let still = &mut app[&STILL];
+        still.shown = still.opens.take().map(|(next, _)| next);
+        return true;
+    }
+    false
+}

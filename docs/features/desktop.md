@@ -379,6 +379,13 @@ the open thing (and then returns to Overview in a project); Left and Right step 
 with Up and Down) step between questions when no field has the keyboard. Answering or dismissing moves on to the next
 question, and what was written or chosen stays across opening, folding, switching questions, tabs and places.
 
+Resting the pointer on a link for a moment, in a question, a conversation, a pull request's text or a Markdown
+document, brings up a still beside it (above it when there is no room below) with the link's icon and name: a web
+address or HTML file as its page scaled down, a Markdown document's first paragraphs, a picture, the lines of code
+around the one the link names, a pull request, an issue, a folder's contents, or else a file's size and when it changed.
+A page in a still takes no press, keyboard or sound and, as in place, opens no window and downloads nothing. The still
+goes shortly after the pointer leaves both, and pressing the link opens it as always.
+
 On a live HTML or web page opened from a question, **Comment** (or `C`) lets you mark parts of the page and keep
 comments on it with Enter — with no separate Send in the comment field or marking bar (only the count and close button).
 Comments on a web page belong to its address without its `#fragment` and reappear when navigating to another page and
