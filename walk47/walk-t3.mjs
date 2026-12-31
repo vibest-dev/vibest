@@ -256,29 +256,12 @@ try {
   await shot(page, "07-add-script-dialog");
   await listVisibleButtons(page, "07-add-script-dialog");
 
-  async function fillScriptDialog(nameVal, cmdVal, tag) {
+  async function fillScriptDialog(nameVal, cmdVal, tag, previewUrl = "") {
     const dialog = page.locator("[role=dialog]:visible").first();
-    const inputs = dialog.locator("input:visible, textarea:visible");
-    const count = await inputs.count();
-    note("dialog-inputs", tag, count);
-    // Log placeholders/labels
-    const info = await inputs.evaluateAll((els) =>
-      els.map((el) => ({
-        tag: el.tagName.toLowerCase(),
-        type: el.getAttribute("type") || "",
-        ph: el.getAttribute("placeholder") || "",
-        id: el.id || "",
-        val: el.value || "",
-      })),
-    );
-    note("dialog-fields", tag, JSON.stringify(info));
-    if (count >= 1) await inputs.nth(0).fill(nameVal);
-    // Find textarea for command, or second text input
-    const cmdLoc = dialog.locator("textarea:visible").first();
-    if (await cmdLoc.isVisible().catch(() => false)) {
-      await cmdLoc.fill(cmdVal);
-    } else if (count >= 2) {
-      await inputs.nth(1).fill(cmdVal);
+    await dialog.locator("#script-name").fill(nameVal);
+    await dialog.locator("#script-command").fill(cmdVal);
+    if (previewUrl) {
+      await dialog.locator("#script-preview-url").fill(previewUrl);
     }
     await sleep(300);
     await shot(page, `${tag}-filled`);
@@ -297,104 +280,72 @@ try {
 
   // Run "Check catalog"
   const tRunCheck = performance.now();
-  await clickBtn(page, /Check catalog/i, 2500);
+  await page.locator("button[aria-label='Run Check catalog']").first().click({ timeout: 5000 });
+  await sleep(2400);
   timings.run_check_script_ms = Math.round(performance.now() - tRunCheck);
   await shot(page, "09-script-check-ran");
   await listVisibleButtons(page, "09-script-check-ran");
 
-  // Add second script: "Preview server" -> "node server.mjs"
-  // Look for script menu dropdown / "+" / "Add action" beside Check catalog
-  const scriptMenuBtn = page
-    .locator("button[aria-label*='script' i]:visible, button[title*='script' i]:visible, button[aria-label*='action' i]:visible")
-    .filter({ hasNotText: /Check catalog/i })
-    .first();
-  let openedSecond = false;
-  if (await scriptMenuBtn.isVisible().catch(() => false)) {
-    await scriptMenuBtn.click();
+  // Add second script: "Preview server" -> "node server.mjs" (via exact aria-label="Script actions")
+  const scriptActionsBtn = page.locator("button[aria-label='Script actions']").first();
+  if (await scriptActionsBtn.isVisible().catch(() => false)) {
+    await scriptActionsBtn.click({ timeout: 5000 });
     await sleep(600);
     await shot(page, "10a-script-menu");
-    const addItem = page.locator("[role=menuitem]:visible, button:visible").filter({ hasText: /add.*action|add.*script|new.*script/i }).first();
+    await listVisibleButtons(page, "10a-script-menu");
+    const addItem = page.locator("[role=menuitem]:visible").filter({ hasText: /add.*action|add.*script|new/i }).first();
     if (await addItem.isVisible().catch(() => false)) {
-      await addItem.click();
+      await addItem.click({ timeout: 5000 });
       await sleep(700);
-      openedSecond = true;
-    } else if (await page.locator("[role=dialog]:visible").isVisible().catch(() => false)) {
-      openedSecond = true;
-    }
-  }
-  if (!openedSecond) {
-    // Try clicking chevron button right after Check catalog
-    const chev = page.locator("button[aria-haspopup='menu']:visible").filter({ hasNotText: /Full access|Changes|spring-catalog|shop|Current checkout/i }).first();
-    if (await chev.isVisible().catch(() => false)) {
-      await chev.click();
-      await sleep(600);
-      await shot(page, "10a-script-menu-fallback");
-      const addItem = page.locator("[role=menuitem]:visible, button:visible").filter({ hasText: /add.*action|add.*script|new/i }).first();
-      if (await addItem.isVisible().catch(() => false)) {
-        await addItem.click();
+      timings.save_server_script_ms = await fillScriptDialog("Preview server", "node server.mjs", "10-script-server", "http://127.0.0.1:4173");
+      await listVisibleButtons(page, "10-after-second-script");
+
+      // Run "Preview server" from Script actions menu or direct button
+      const tRunSrv = performance.now();
+      const directSrv = page.locator("button[aria-label='Run Preview server']").first();
+      if (await directSrv.isVisible().catch(() => false)) {
+        await directSrv.click({ timeout: 5000 });
+      } else {
+        await page.locator("button[aria-label='Script actions']").first().click({ timeout: 5000 });
+        await sleep(500);
+        await shot(page, "10b-script-menu-two");
+        const item = page.locator("[role=menuitem]:visible").filter({ hasText: /Preview server/i }).first();
+        await item.click({ timeout: 5000 });
+      }
+      const up = await probeHealth(4173, 10000);
+      timings.preview_server_ready_ms = up.up ? Math.round(performance.now() - tRunSrv) : -1;
+      note("preview-server-up", JSON.stringify(up));
+      await sleep(1200);
+      await shot(page, "11-server-running");
+      await listVisibleButtons(page, "11-server-running");
+
+      // Inspect Running servers panel / button and click Stop
+      const srvAria = page
+        .locator("button[aria-label*='server' i]:visible, button[title*='server' i]:visible, button:visible")
+        .filter({ hasText: /4173|server|port|running/i })
+        .first();
+      if (await srvAria.isVisible().catch(() => false)) {
+        await srvAria.click({ timeout: 5000 });
         await sleep(700);
-        openedSecond = true;
+        await shot(page, "12-servers-panel");
+        await listVisibleButtons(page, "12-servers-panel");
       }
-    }
-  }
 
-  if (openedSecond && (await page.locator("[role=dialog]:visible").isVisible().catch(() => false))) {
-    timings.save_server_script_ms = await fillScriptDialog("Preview server", "node server.mjs", "10-script-server");
-    await listVisibleButtons(page, "10-after-second-script");
-
-    // Run "Preview server" (direct button or from script menu)
-    const tRunSrv = performance.now();
-    let startedSrv = (await clickBtn(page, /Preview server/i, 1200)).ok;
-    if (!startedSrv && (await scriptMenuBtn.isVisible().catch(() => false))) {
-      await scriptMenuBtn.click();
-      await sleep(500);
-      const item = page.locator("[role=menuitem]:visible, button:visible").filter({ hasText: /Preview server/i }).first();
-      if (await item.isVisible().catch(() => false)) {
-        await item.click();
-        await sleep(1200);
-        startedSrv = true;
+      const tStop = performance.now();
+      let stopped = (await clickBtn(page, /^stop$/i, 1200)).ok;
+      if (!stopped) {
+        const stopAria = page.locator("button[aria-label*='stop' i]:visible, button[title*='stop' i]:visible").first();
+        if (await stopAria.isVisible().catch(() => false)) {
+          await stopAria.click({ timeout: 5000 });
+          await sleep(1200);
+          stopped = true;
+        }
       }
+      timings.stop_server_ms = stopped ? Math.round(performance.now() - tStop) : -1;
+      const afterStop = await probeHealth(4173, 2500);
+      note("preview-server-after-stop", JSON.stringify(afterStop));
+      await shot(page, "12b-server-stopped");
     }
-    const up = await probeHealth(4173, 10000);
-    timings.preview_server_ready_ms = up.up ? Math.round(performance.now() - tRunSrv) : -1;
-    note("preview-server-up", JSON.stringify(up));
-    await shot(page, "11-server-running");
-    await listVisibleButtons(page, "11-server-running");
-
-    // Inspect Running servers panel and click Stop
-    const srvToggle = page
-      .locator("button:visible")
-      .filter({ hasText: /4173|server|port/i })
-      .first();
-    const srvAria = page
-      .locator("button[aria-label*='server' i]:visible, button[title*='server' i]:visible")
-      .first();
-    if (await srvAria.isVisible().catch(() => false)) {
-      await srvAria.click();
-      await sleep(700);
-      await shot(page, "12-servers-panel");
-      await listVisibleButtons(page, "12-servers-panel");
-    } else if (await srvToggle.isVisible().catch(() => false)) {
-      await srvToggle.click();
-      await sleep(700);
-      await shot(page, "12-servers-panel");
-      await listVisibleButtons(page, "12-servers-panel");
-    }
-
-    const tStop = performance.now();
-    let stopped = (await clickBtn(page, /^stop$/i, 1200)).ok;
-    if (!stopped) {
-      const stopAria = page.locator("button[aria-label*='stop' i]:visible, button[title*='stop' i]:visible").first();
-      if (await stopAria.isVisible().catch(() => false)) {
-        await stopAria.click();
-        await sleep(1200);
-        stopped = true;
-      }
-    }
-    timings.stop_server_ms = stopped ? Math.round(performance.now() - tStop) : -1;
-    const afterStop = await probeHealth(4173, 2500);
-    note("preview-server-after-stop", JSON.stringify(afterStop));
-    await shot(page, "12b-server-stopped");
   }
 
   // Close terminal drawer if open
