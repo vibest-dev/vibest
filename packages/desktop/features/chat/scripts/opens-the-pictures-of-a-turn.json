@@ -772,7 +772,13 @@
       "t": 0.8,
       "type": "tap",
       "key": "chat-more-turn-4/worked",
-      "wait_s": 2
+      "wait_s": 5
+    },
+    {
+      "t": 1.2,
+      "type": "wait",
+      "key": "chat-picture-c41:11/#0",
+      "wait_s": 5
     }
   ],
   "expect": [

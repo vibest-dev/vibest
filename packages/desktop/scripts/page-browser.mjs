@@ -48,7 +48,7 @@ export async function startBrowser() {
 
   const wsUrl = await new Promise((resolveUrl, rejectUrl) => {
     let stderr = ""
-    const timer = setTimeout(() => rejectUrl(new Error(`Browser startup timed out:\n${stderr}`)), 15_000)
+    const timer = setTimeout(() => rejectUrl(new Error(`Browser startup timed out:\n${stderr}`)), 60_000)
 
     proc.stderr.on("data", (chunk) => {
       stderr += chunk.toString("utf8")

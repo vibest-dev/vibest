@@ -4,11 +4,14 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use vibest_api::Target;
 use vibest_state::Session;
 use vibest_state::focus::{Needed, Waiting, needed, waiting};
 use vibest_state::identity::ProjectKey;
+use vibest_state::menu_bar::{ClaudeUsage, WaitingRow, claude_usage_local, waiting_rows};
 
 use super::{AskKey, Page, Store, ask_key, open_asks};
+use crate::work::Job;
 
 /// Where the command led.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,6 +58,23 @@ impl Store {
     /// How many of them are of one project.
     pub fn attention_in(&self, project: &ProjectKey) -> usize {
         self.attention.get(project).copied().unwrap_or_default()
+    }
+
+    /// The newest waiting questions for the menu bar panel, and the total count.
+    pub fn menu_bar_rows(&self, now_ms: i64) -> (Vec<WaitingRow>, usize) {
+        let waiting = self.waiting();
+        waiting_rows(&waiting, |session| self.asked(&session.key()), now_ms)
+    }
+
+    /// Reads Claude's usage limits on this computer; None before vibestd reports this computer's id.
+    pub fn local_claude_usage(&self, now_ms: i64) -> Option<Job<Result<Option<ClaudeUsage>, String>>> {
+        let local = self.snapshot.state.local_environment_id.as_deref()?;
+        let client = self.client.clone();
+        let to = Target::environment(local);
+        Some(self.work.start(async move {
+            let page = client.usage_list(&to).await.map_err(|error| error.message())?;
+            Ok(claude_usage_local(&page, now_ms))
+        }))
     }
 
     /// Goes on from the one with the keyboard to the one after it, so that a question can be left for later, and from the

@@ -470,25 +470,42 @@ pub enum ThemeColor {
 
 const MINUTE_MS: i64 = 60_000;
 const HOUR_MS: i64 = 60 * MINUTE_MS;
-const DAY_MS: i64 = 24 * HOUR_MS;
+pub(crate) const DAY_MS: i64 = 24 * HOUR_MS;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Elapsed {
+    Now,
+    Minutes(i64),
+    Hours(i64),
+    Days(i64),
+}
+
+pub fn elapsed_since(at_ms: i64, now_ms: i64) -> Elapsed {
+    let elapsed = now_ms.saturating_sub(at_ms).max(0);
+    let (unit, bucket): (i64, fn(i64) -> Elapsed) = match elapsed {
+        ..MINUTE_MS => {
+            crate::clock::note_change(at_ms.checked_add(MINUTE_MS));
+            return Elapsed::Now;
+        }
+        MINUTE_MS..HOUR_MS => (MINUTE_MS, Elapsed::Minutes),
+        HOUR_MS..DAY_MS => (HOUR_MS, Elapsed::Hours),
+        _ => (DAY_MS, Elapsed::Days),
+    };
+    let count = elapsed / unit;
+    crate::clock::note_change((count + 1).checked_mul(unit).and_then(|step| at_ms.checked_add(step)));
+    bucket(count)
+}
 
 pub fn relative_time(at: Option<i64>, now: i64) -> String {
     let Some(at) = at else {
         return String::new();
     };
-    let elapsed = now.saturating_sub(at).max(0);
-    let (unit, suffix) = match elapsed {
-        ..MINUTE_MS => {
-            crate::clock::note_change(at.checked_add(MINUTE_MS));
-            return "now".into();
-        }
-        MINUTE_MS..HOUR_MS => (MINUTE_MS, 'm'),
-        HOUR_MS..DAY_MS => (HOUR_MS, 'h'),
-        _ => (DAY_MS, 'd'),
-    };
-    let count = elapsed / unit;
-    crate::clock::note_change((count + 1).checked_mul(unit).and_then(|step| at.checked_add(step)));
-    format!("{count}{suffix}")
+    match elapsed_since(at, now) {
+        Elapsed::Now => "now".into(),
+        Elapsed::Minutes(count) => format!("{count}m"),
+        Elapsed::Hours(count) => format!("{count}h"),
+        Elapsed::Days(count) => format!("{count}d"),
+    }
 }
 
 /// JavaScript's `localeCompare` for the names and ids it orders here: case-insensitive first, lowercase before
