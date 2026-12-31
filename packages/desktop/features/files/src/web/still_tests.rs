@@ -1,6 +1,7 @@
 //! The still beside a link: it waits for a resting pointer, takes no press and no Tab, and goes with its question.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use rune::{Cx, El, Env, Key, KeyEvent, Mods, Runtime, Tx, col};
@@ -22,6 +23,8 @@ use super::still::{STILLS, draw};
 
 const WORDS: &str = "[the pricing page of the shop, the long way round](http://100.64.0.10:8765/pricing) is ready.";
 
+static PRESSED_UNDER: AtomicBool = AtomicBool::new(false);
+
 fn view(app: &App, cx: &mut Cx<App>) -> El {
     vibest_ui::look::wear(app, cx, |cx| {
         let k = cx.kit();
@@ -30,6 +33,7 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
         let page = col()
             .size(800.0, 600.0)
             .child(col().key("words").child(words))
+            .on_press(|_: &mut App| PRESSED_UNDER.store(true, Ordering::Relaxed))
             .on_pointer_move_local(|app: &mut App, _, tx: &mut Tx| still::moved(app, tx));
         let mut over = vec![];
         draw(app, cx, &mut over);
@@ -104,6 +108,10 @@ async fn waits_for_a_resting_pointer_takes_no_input_and_goes_with_its_question()
     rt.pointer_up(inside[0], inside[1]);
     pass(&mut rt, &mut t, 0.5);
     assert!(still::shown(&rt.state).is_some(), "lost by a press");
+    assert!(
+        !PRESSED_UNDER.load(Ordering::Relaxed),
+        "the press went through the still"
+    );
 
     for _ in 0..4 {
         rt.key(KeyEvent {

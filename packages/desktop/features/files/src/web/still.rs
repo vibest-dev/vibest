@@ -88,7 +88,7 @@ pub(super) enum Kept {
     Failed(&'static str),
 }
 
-struct Live {
+pub(super) struct Live {
     slot: NativeView,
     page: Page,
     /// Of a file of the project, with the one it starts with.
@@ -239,7 +239,7 @@ fn found_file(app: &App, found: FoundFile) -> Kept {
     match found {
         FoundFile::Ready(file, _) if is_html(&file.path) => {
             let files = PageFiles::new(&app[&STORE], &file);
-            new_page(app, &folder_of(&file).1, Some(files)).unwrap_or(Kept::Failed(NOT_OPENED))
+            new_page(app, folder_of(&file).1, Some(files)).unwrap_or(Kept::Failed(NOT_OPENED))
         }
         FoundFile::Ready(file, mark) => {
             let named = match mark {
@@ -343,7 +343,8 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                 .child(
                     el().absolute(BORDER_LINE, BORDER_LINE)
                         .size(VIEW[0], VIEW[1])
-                        .clip_rounded(RADIUS_MD - BORDER_LINE)
+                        // Round less than the frame, so the view's edge lies under the frame also in the corners.
+                        .clip_rounded(RADIUS_MD - 2.0 * BORDER_LINE)
                         .child(inside),
                 )
                 // Over what is shown, so a white page has an edge on a white card.
@@ -370,9 +371,8 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
                         .shrink(),
                 ),
         )
-        .on_hover_change(|app: &mut App, inside, tx| still::over(app, inside, tx))
-        // A press on the still does nothing, to it or to what it covers.
-        .on_press(|_: &mut App| {});
+        // Hearing the hover also keeps a press off what the still covers.
+        .on_hover_change(|app: &mut App, inside, tx| still::over(app, inside, tx));
     let card = popover::raised(&k, card, PANE_ROUNDED);
     over.push(card.anchored_rect(shown.rect, Side::Bottom, Align::Start, AROUND));
 }
