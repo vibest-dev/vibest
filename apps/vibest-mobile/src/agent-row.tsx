@@ -34,6 +34,7 @@ export function LineRow({
   state,
   tone,
   facts,
+  saidFacts = facts,
   label = title,
   chosen,
   onPress,
@@ -49,6 +50,7 @@ export function LineRow({
   state?: string
   tone: ToneName | null
   facts: string
+  saidFacts?: string
   label?: string
   chosen: boolean
   onPress: () => void
@@ -61,7 +63,7 @@ export function LineRow({
       chosen={chosen}
       label={label}
       onPress={onPress}
-      says={[state, facts, draft ? `Draft: ${text}` : label === text ? title : text]}
+      says={[state, saidFacts, draft ? `Draft: ${text}` : label === text ? title : text]}
       testID={testID}
     >
       {before}
@@ -122,10 +124,9 @@ export function AgentRow({
   const unsent = firstLine(useUnsentText(sessionId, DRAFTS))
   const draft = !waits && unsent !== ""
 
-  const facts = [
-    ...(place ? [line.place] : [harnessName(harness)]),
-    ...(helpers > 0 && !old ? [helpersText(helpers)] : []),
-  ].join(" · ")
+  const detail = helpers > 0 && !old ? [helpersText(helpers)] : []
+  const facts = [...(place ? [line.place] : []), ...detail].join(" · ")
+  const saidFacts = [...(place ? [line.place] : [harnessName(harness)]), ...detail].join(" · ")
 
   return (
     <LineRow
@@ -150,6 +151,7 @@ export function AgentRow({
         )
       }
       now={now}
+      saidFacts={saidFacts}
       state={old ? undefined : statusLabel(shown)}
       testID={`agent-${title}`}
       text={draft ? unsent : text}
