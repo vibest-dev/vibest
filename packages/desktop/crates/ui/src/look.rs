@@ -49,7 +49,7 @@ pub fn or_mono(family: &str) -> String {
 pub const FRAME_COVER: f32 = 0.93;
 
 /// How the interface looks, as the person set it.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Look {
     pub mode: ColorScheme,
     pub zoom: f32,
@@ -88,18 +88,23 @@ impl Default for Worn {
 
 impl Worn {
     fn new(look: Look) -> Self {
-        let (mode, light, dark) = (look.mode, look.light.clone(), look.dark.clone());
-        // The mode of a window is for its frame alone: env.dark stays what the system has.
-        let theme = KitTheme::new(move |env| {
-            let is_dark = match mode {
-                ColorScheme::System => env.dark,
-                ColorScheme::Light => false,
-                ColorScheme::Dark => true,
-            };
-            kit(if is_dark { &dark } else { &light })
-        });
+        let theme = kit_theme(&look);
         Self { look, theme }
     }
+}
+
+/// Builds a Rune kit theme from a resolved [`Look`].
+pub fn kit_theme(look: &Look) -> KitTheme {
+    let (mode, light, dark) = (look.mode, look.light.clone(), look.dark.clone());
+    // The mode of a window is for its frame alone: env.dark stays what the system has.
+    KitTheme::new(move |env| {
+        let is_dark = match mode {
+            ColorScheme::System => env.dark,
+            ColorScheme::Light => false,
+            ColorScheme::Dark => true,
+        };
+        kit(if is_dark { &dark } else { &light })
+    })
 }
 
 pub fn look(app: &App) -> &Look {
@@ -113,12 +118,9 @@ pub fn set(app: &mut App, look: Look, tx: &mut Tx) {
     app[&LOOK] = Worn::new(look);
 }
 
-/// Draws the window's page and what lies over it in the look. In it `cx.kit()` is the kit, and `kit.ext::<Palette>()`
-/// has the colours.
-pub fn wear(app: &App, cx: &mut Cx<App>, page: impl FnOnce(&mut Cx<App>) -> El) -> El {
-    let worn = &app[&LOOK];
-    cx.zoom(worn.look.zoom);
-    cx.with_kit(&worn.theme, |cx| {
+/// Draws any surface (the main window or an overlay) in `theme`.
+pub fn wear_theme<T: 'static>(theme: &KitTheme, cx: &mut Cx<T>, page: impl FnOnce(&mut Cx<T>) -> El) -> El {
+    cx.with_kit(theme, |cx| {
         let k = cx.kit();
         let p = k.ext::<Palette>();
         let tip = TooltipStyle::from_kit(&k, TooltipAppearance::Compact)
@@ -134,6 +136,14 @@ pub fn wear(app: &App, cx: &mut Cx<App>, page: impl FnOnce(&mut Cx<App>) -> El) 
         cx.focus_ring(BORDER_FOCUS, -BORDER_FOCUS, p.ring);
         page(cx)
     })
+}
+
+/// Draws the window's page and what lies over it in the look. In it `cx.kit()` is the kit, and `kit.ext::<Palette>()`
+/// has the colours.
+pub fn wear(app: &App, cx: &mut Cx<App>, page: impl FnOnce(&mut Cx<App>) -> El) -> El {
+    let worn = &app[&LOOK];
+    cx.zoom(worn.look.zoom);
+    wear_theme(&worn.theme, cx, page)
 }
 
 /// The kit for a menu. It draws what explains a row, a heading and a key as faint as the words of an empty field.
