@@ -35,12 +35,13 @@ impl Reviews {
         }
         if let Some(page_by_key) = saved::take::<BTreeMap<String, Review>>(saved, PAGE_REVIEWS) {
             for (key, review) in page_by_key {
-                if key.starts_with("att\0") {
+                if let Some((env_id, ask_id, _, _)) = parse_attention_review_key(&key) {
                     let mut att_review = review.only_attention_comments();
                     att_review.keep_writing();
                     if att_review.comments.is_empty() {
                         continue;
                     }
+                    self.restored_attention.insert((env_id.to_owned(), ask_id.to_owned()));
                     self.by_key.insert(key, att_review);
                     continue;
                 }
@@ -54,11 +55,6 @@ impl Reviews {
                         self.by_key.insert(key, page_review);
                     }
                 }
-            }
-        }
-        for key in self.by_key.keys() {
-            if let Some((env_id, ask_id, _, _)) = parse_attention_review_key(key) {
-                self.restored_attention.insert((env_id.to_owned(), ask_id.to_owned()));
             }
         }
         let max_mark = self
@@ -302,7 +298,7 @@ impl Store {
                     )
                 } else if let Some((machine, branch_key)) = key.split_once(':') {
                     let env = self.environment_for((!machine.is_empty()).then_some(machine));
-                    let repo_path = branch_key.split(':').next().unwrap_or(branch_key);
+                    let repo_path = branch_key.split('#').next().unwrap_or(branch_key);
                     self.find_owner_on(repo_path, None, env, true)
                         .is_some_and(|(group, _)| &group.key == project)
                 } else {

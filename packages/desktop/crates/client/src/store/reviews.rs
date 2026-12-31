@@ -311,16 +311,14 @@ impl Store {
 
     /// Updates the in-progress text of the comment in the editor without bumping `structure_turn`.
     pub fn keep_comment_words(&mut self, key: &str, words: &str) {
-        let differs = self
-            .review(key)
-            .and_then(|review| review.writing.as_ref())
-            .is_some_and(|comment| comment.text != words);
-        if differs {
-            self.change_review(key, |review| {
-                if let Some(comment) = &mut review.writing {
-                    comment.text = words.into();
-                }
-            });
+        if let Some(comment) = self
+            .reviews
+            .by_key
+            .get_mut(key)
+            .and_then(|review| review.writing.as_mut())
+            && comment.text != words
+        {
+            comment.text = words.into();
             self.reviews.words_turn += 1;
         }
     }
