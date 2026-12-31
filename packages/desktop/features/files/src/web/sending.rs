@@ -2,10 +2,12 @@
 //! screenshots, drawing each part's outline and final sequential number at send time, checking the shared 25 MB
 //! attachment limit, and forwarding one ordinary message through `ReviewStore`.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use vibest_client::preview::{Content, read_file};
-use vibest_client::store::{STORE, doc_review_key};
+use vibest_client::settings::files::FILES;
+use vibest_client::store::{STORE, doc_review_key, read_page_picture};
 use vibest_client::work::Watcher;
 use vibest_kernel::App;
 use vibest_state::comments::{Comment, PageElement, PageRect, Place, document_message};
@@ -16,11 +18,19 @@ use vibest_ui::marks::{Mark, draw_into_viewport_png};
 use super::bar;
 use super::feedback;
 use super::marks::{self, BarePicture, PictureSnapshot, PictureState};
+use super::pictures::SavedPictureView;
 use crate::preview::Target;
+
+struct FallbackPicture {
+    view: SavedPictureView,
+    dir: Option<PathBuf>,
+    in_memory: Option<Arc<[u8]>>,
+}
 
 struct PageSendInfo {
     is_gone: bool,
     rx: Option<Watcher<PictureSnapshot>>,
+    fallback: Option<FallbackPicture>,
 }
 
 struct SettledPage {
@@ -54,13 +64,27 @@ pub(crate) fn send_comments(app: &mut App, target: Target) {
         Content::Text { text, document } => Some((text.clone(), document.clone())),
         _ => None,
     };
+    let light = app[&FILES].light().clone();
+    let dark = app[&FILES].dark().clone();
+    let pictures_dir = app[&STORE].pictures_dir().map(PathBuf::from);
     let page_infos: Vec<Option<PageSendInfo>> = went
         .iter()
         .map(|comment| {
             let page = comment.page()?;
+            let rx = marks::subscribe(app, page.mark_id);
+            let fallback = if rx.is_none() {
+                page.picture.as_ref().map(|pic| FallbackPicture {
+                    view: SavedPictureView::from_anchor(page, pic, &light, &dark),
+                    dir: pictures_dir.clone(),
+                    in_memory: app[&STORE].page_picture_bytes(&pic.file),
+                })
+            } else {
+                None
+            };
             Some(PageSendInfo {
                 is_gone: marks::is_gone(app, page.mark_id),
-                rx: marks::subscribe(app, page.mark_id),
+                rx,
+                fallback,
             })
         })
         .collect();
@@ -80,7 +104,7 @@ pub(crate) fn send_comments(app: &mut App, target: Target) {
         for info in page_infos {
             match info {
                 None => settled.push(None),
-                Some(PageSendInfo { is_gone, rx }) => {
+                Some(PageSendInfo { is_gone, rx, fallback }) => {
                     let snap = match rx {
                         Some(mut rx) => {
                             rx.wait_until(|snap| !matches!(snap.picture, PictureState::Pending))
@@ -94,11 +118,28 @@ pub(crate) fn send_comments(app: &mut App, target: Target) {
                             picture: snap.picture,
                             is_gone,
                         })),
-                        None => settled.push(Some(SettledPage {
-                            about: None,
-                            picture: PictureState::Failed,
-                            is_gone,
-                        })),
+                        None => {
+                            let picture = match fallback {
+                                Some(fb) => {
+                                    let bytes = fb.in_memory.or_else(|| {
+                                        fb.dir
+                                            .as_deref()
+                                            .and_then(|dir| read_page_picture(dir, &fb.view.file))
+                                            .map(Arc::from)
+                                    });
+                                    match bytes {
+                                        Some(bytes) => PictureState::Ready(Arc::new(fb.view.into_bare(bytes))),
+                                        None => PictureState::Failed,
+                                    }
+                                }
+                                None => PictureState::Failed,
+                            };
+                            settled.push(Some(SettledPage {
+                                about: None,
+                                picture,
+                                is_gone,
+                            }));
+                        }
                     }
                 }
             }

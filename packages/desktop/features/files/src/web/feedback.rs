@@ -137,7 +137,12 @@ pub(super) fn begin_batch(
         let rect = app[&WEB].marks.rects.get(&mark_id).copied().flatten();
         let gone = matches!(app[&WEB].marks.rects.get(&mark_id), Some(None));
         let last_page_pos = anchor_page_pos(rect, &shape, scroll);
-        let baseline = app[&WEB].marks.baseline_snaps.get(&mark_id).cloned();
+        let baseline = app[&WEB]
+            .marks
+            .baseline_snaps
+            .get(&mark_id)
+            .cloned()
+            .or_else(|| app[&WEB].marks.current_snaps.get(&mark_id).and_then(Option::clone));
         // It may have changed between the marking and the send.
         let changed = gone || differs(&app[&WEB].marks, mark_id, baseline.as_ref());
         let picture = app[&WEB].marks.pictures.get(&mark_id).and_then(|tx| {

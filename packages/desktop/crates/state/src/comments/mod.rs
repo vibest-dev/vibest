@@ -6,6 +6,7 @@ mod feedback;
 mod page;
 mod parse_message;
 mod passage;
+mod persist;
 #[cfg(test)]
 mod tests;
 mod text_lines;
@@ -21,14 +22,14 @@ use crate::groups::{ProjectGroup, main_session};
 use crate::identity::RowId;
 use crate::model::Session;
 use crate::panel_data::artifact_rel_path;
-use crate::panel_tabs::{PanelFile, file_name};
+use crate::panel_tabs::{FileProject, PanelFile, file_name};
 use crate::worktrees::holding;
 
 pub use self::diff::{CHANGED, Line, LineAnchor, Lines, Side, shown_lines, split_file_patches};
 pub use self::feedback::{TurnStage, TurnTracker};
 pub use self::page::{
-    CHANGED_PART, FieldPlace, FieldSide, GONE_PART, PageAnchor, PageElement, PagePoint, PageRect, PageShape, cut_quote,
-    distinct_file_names, kind_for_tag, line_of, short_name,
+    CHANGED_PART, FieldPlace, FieldSide, GONE_PART, PageAnchor, PageDrawing, PageElement, PagePicture, PagePoint,
+    PageRect, PageShape, StrokePoint, cut_quote, distinct_file_names, kind_for_tag, line_of, short_name,
 };
 pub use self::parse_message::{ParsedPageComment, ParsedPageComments, parse_page_comments_message};
 pub use self::passage::{CHANGED_PASSAGE, Passage, short_quote};
@@ -266,7 +267,7 @@ impl Comment {
         }
     }
 
-    fn sort_key(&self) -> (&str, u8, usize) {
+    pub(super) fn sort_key(&self) -> (&str, u8, usize) {
         match &self.anchor {
             Anchor::Page(page) => (&page.file, 0, usize::try_from(self.id).unwrap_or(usize::MAX)),
             Anchor::Lines(line) => (&line.path, 1, line.lines.start.number),
@@ -303,6 +304,13 @@ pub struct Review {
     /// The session the person chose to get the comments, by its key.
     #[serde(rename = "recipient")]
     pub agent: Option<RowId>,
+    /// The session these comments belong to, used to clear unsent comments and pictures when it is archived.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<RowId>,
+    /// The project an Attention file belongs to, kept so reopening the page after a restart can still read sibling
+    /// files under `artifacts/` (such as `../style.css`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<FileProject>,
 }
 
 impl Review {
@@ -403,34 +411,6 @@ impl Review {
         });
         if drop_writing {
             self.writing = None;
-        }
-    }
-
-    /// A copy with all live-page comments left out so older clients can still read `state.json`.
-    pub fn without_page_comments(&self) -> Self {
-        let comments: Vec<Comment> = self
-            .comments
-            .iter()
-            .filter(|comment| comment.page().is_none())
-            .cloned()
-            .collect();
-        let writing = self
-            .writing
-            .as_ref()
-            .filter(|comment| comment.page().is_none())
-            .cloned();
-        let had_page = self.comments.len() != comments.len()
-            || self.writing.as_ref().is_some_and(|comment| comment.page().is_some());
-        let agent = if had_page && comments.is_empty() && writing.is_none() && self.seen.is_empty() {
-            None
-        } else {
-            self.agent.clone()
-        };
-        Self {
-            comments,
-            writing,
-            seen: self.seen.clone(),
-            agent,
         }
     }
 }

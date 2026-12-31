@@ -97,6 +97,7 @@ impl Store {
         let rows: Vec<RowId> = removed.iter().map(|(_, key)| key.clone()).collect();
         self.leave(removed, Leave::Remove);
         self.drop_archived_drafts(&rows);
+        self.drop_archived_reviews(&rows);
     }
 
     /// The session of a pane, in whichever project it is.
