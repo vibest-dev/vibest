@@ -2,8 +2,11 @@ import childProcess from "node:child_process"
 import fs from "node:fs"
 
 import { assert, describe, it } from "@effect/vitest"
+import type { SessionRow } from "@vibest/core/database/rows"
 import { type ReadRange, textFiles } from "@vibest/core/fakes/files"
+import { SessionLive } from "@vibest/core/session/live"
 import { Harness } from "@vibest/plugin/builtin"
+import { ProjectId, SessionId } from "@vibest/schema/id"
 import { Effect, type Schema } from "effect"
 
 import { agy as agyWith, agyModels, agyPlanWaits, agyStopped } from "../src/agy.ts"
@@ -262,6 +265,48 @@ describe("HarnessAdapter", () => {
         assert.deepStrictEqual(args.slice(at, at + 2), ["--append-system-prompt", input.systemPrompt])
         assert.notInclude(args, "--append-system-prompt-file")
       }
+  })
+
+  it("claude's prompt starts a turn, so a stale working status clears once a turn ends while a background shell still runs", () => {
+    assert.isTrue(claude.promptStartsTurn)
+
+    const base: SessionRow = {
+      id: SessionId.make("ses_aaaaaaaaaaaa0000000000000A"),
+      projectId: ProjectId.make("prj_aaaaaaaaaaaa0000000000000A"),
+      agent: "general",
+      title: "Shop",
+      status: "working",
+      createdAt: 1,
+      lastActiveAt: 1,
+      endedAt: null,
+      parentSessionId: null,
+      remoteParent: null,
+      choice: { harness: "claude", provider: null, model: null, runtime: "hc" },
+      process: null,
+      openExecution: null,
+      lastExecution: {
+        id: 1,
+        process: 1,
+        outcome: "completed",
+        startedAt: 1,
+        endedAt: 2,
+        reply: "Done.",
+        failure: null,
+      },
+      needsLook: true,
+      asks: false,
+    }
+
+    assert.strictEqual(SessionLive.afterTurn(claude, base, "working"), "idle")
+    assert.strictEqual(SessionLive.afterTurn(claude, base, "blocked"), "blocked")
+    assert.strictEqual(
+      SessionLive.afterTurn(
+        claude,
+        { ...base, openExecution: { id: 2, process: 1, allocatedAt: 3, startedAt: 3 } },
+        "working",
+      ),
+      "working",
+    )
   })
 
   it("opencode gets vibest's system prompt base64-encoded in its plugin's options, so OpenCode expands no {env:} or {file:} in it", () => {

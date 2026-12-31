@@ -1,11 +1,17 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Bus, InboxDue } from "@vibest/core/bus"
+import { Config } from "@vibest/core/config"
 import { BOT_RUNTIME } from "@vibest/core/database/rows"
-import { databaseWithBusAndSql, session, testIdentity } from "@vibest/core/fakes/db"
+import { PlatformNode } from "@vibest/core/effect/platform"
+import { databaseWithBusAndSql, session, testIdentity, testIdentityLayer } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
-import { AGY, GROK } from "@vibest/core/fakes/harnesses"
+import { AGY, GROK, harnessesLayer, PULLING_CLAUDE } from "@vibest/core/fakes/harnesses"
+import { fakeRandom } from "@vibest/core/fakes/secure-random"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
+import { Harnesses } from "@vibest/core/harness/registry"
+import { Identity } from "@vibest/core/identity"
 import { InboxStore } from "@vibest/core/inbox/store"
+import type { HarnessDefinition } from "@vibest/core/plugin/domains"
 import { ProjectStore } from "@vibest/core/project/store"
 import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
@@ -13,7 +19,8 @@ import { ROOT_FIRST_INPUT } from "@vibest/core/session/system-prompt"
 import { Attention } from "@vibest/schema/attention"
 import { Environment } from "@vibest/schema/environment"
 import { Session } from "@vibest/schema/session"
-import { Clock, Effect, PubSub } from "effect"
+import { LayerNode } from "@vibest/util/layer-node"
+import { Clock, Effect, Layer, PubSub } from "effect"
 import { TestClock } from "effect/testing"
 
 const LEAD = Session.Id.make("ses_aaaaaaaaaaaa0000000000000A")
@@ -75,6 +82,17 @@ const setup = (lead: Parameters<typeof session>[1] = {}) =>
 const run = <A, E>(
   program: Effect.Effect<A, E, ProjectStore.Service | SessionStore.Service | InboxStore.Service | Bus.Service>,
 ) => program.pipe(Effect.provide(databaseWithBusAndSql(memorySqlOnly)))
+
+const withHarnesses = (harnesses: ReadonlyArray<HarnessDefinition>) =>
+  LayerNode.compile(LayerNode.group([ProjectStore.node, SessionStore.node, InboxStore.node, Bus.node]), {
+    replacements: [
+      Config.node.replace(Config.testLayer()),
+      Identity.node.replace(testIdentityLayer),
+      PlatformNode.sqlClientLayer.replace(Layer.succeed(PlatformNode.SqlClientLayer, Layer.fresh(memorySqlOnly))),
+      PlatformNode.secureRandom.replace(fakeRandom),
+      Harnesses.node.replace(harnessesLayer(harnesses)),
+    ],
+  })
 
 describe("while the person talks with a main agent", () => {
   it.effect("messages of agents, plugins and Vibest wait until the person has been quiet for five minutes", () =>
@@ -222,6 +240,16 @@ describe("while the person talks with a main agent", () => {
         assert.isEmpty(yield* PubSub.takeUpTo(due, 1))
       }).pipe(Effect.scoped),
     ),
+  )
+
+  it.effect("a pulling harness with promptStartsTurn starting its own turn does not hold other agents' messages", () =>
+    Effect.gen(function* () {
+      const { sessions, takes, send } = yield* setup({ harnessId: PULLING_CLAUDE.id })
+      const own = yield* sessions.startOwnTurn(LEAD, yield* Clock.currentTimeMillis)
+      yield* sessions.closeExecution(LEAD, own!, "completed")
+      yield* send(from(OTHER), "a report")
+      assert.deepStrictEqual(yield* takes(LEAD), ["a report", 0])
+    }).pipe(Effect.provide(withHarnesses([AGY, { ...PULLING_CLAUDE, promptStartsTurn: true }]))),
   )
 })
 
