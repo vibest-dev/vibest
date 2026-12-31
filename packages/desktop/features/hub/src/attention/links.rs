@@ -48,7 +48,12 @@ pub(crate) fn attention_markdown(
     let md_key = name.to_owned();
     let asked = ask.clone();
     let scope = still_scope(app, &ask);
-    let env = ask.0.clone();
+    let sessions = if words.contains("ses_") {
+        app[&STORE].known_session_harnesses(Some(&ask.0))
+    } else {
+        std::collections::HashMap::new()
+    };
+    let press_key = (place.clone(), ask.clone(), md_key.clone());
     markdown_files::attach_attention(
         app,
         drawn,
@@ -57,7 +62,8 @@ pub(crate) fn attention_markdown(
         ask.clone(),
         scope,
         move |app| still_scope(app, &asked),
-        || app[&STORE].known_session_harnesses(Some(&env)),
+        sessions,
+        press_key,
         move |app, url, tx| open_href(app, &place, &ask, &md_key, url, tx),
         k,
     )

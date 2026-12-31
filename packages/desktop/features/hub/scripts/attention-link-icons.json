@@ -51,14 +51,11 @@
           "version": "v1.0",
           "createSurface": {
             "surfaceId": "main",
-            "dataModel": {
-              "note": ""
-            },
             "components": [
               {
                 "id": "root",
                 "component": "Column",
-                "children": ["text", "caption", "row"]
+                "children": ["text", "caption"]
               },
               {
                 "id": "text",
@@ -70,28 +67,6 @@
                 "component": "Text",
                 "variant": "caption",
                 "text": "Raw numbers in [numbers.json](artifacts/numbers.json), source on [github.com](https://github.com/acme/shop)."
-              },
-              {
-                "id": "row",
-                "component": "Row",
-                "children": ["ok"]
-              },
-              {
-                "id": "ok-label",
-                "component": "Text",
-                "text": "Looks good"
-              },
-              {
-                "id": "ok",
-                "component": "Button",
-                "child": "ok-label",
-                "variant": "primary",
-                "action": {
-                  "event": {
-                    "name": "reply",
-                    "userMessage": "Looks good."
-                  }
-                }
               }
             ]
           }
@@ -101,12 +76,12 @@
   },
   "programs": [
     {
-      "words": ["link-stat", "/home/project/artifacts/first-screen.html"],
-      "stdout": "f\n0\n0\nf\n0\n0\nf\n0\n0\nf\n0\n0\n0\n0\n0\nf\n0\n0\nf\n0\n0\nd\n0\n0\n0\n0\n0\nf\n0\n0\n"
+      "words": ["exists", "/home/project/artifacts/first-screen.html"],
+      "stdout": "1\n0\n0\n1\n0\n0\n1\n0\n0\n1\n0\n0\n0\n0\n0\n1\n0\n0\n1\n0\n0\nd\n0\n0\n0\n0\n0\n1\n0\n0\n"
     },
     {
-      "words": ["link-stat", "/home/project/artifacts/numbers.json"],
-      "stdout": "f\n0\n0\n"
+      "words": ["exists", "/home/project/artifacts/numbers.json"],
+      "stdout": "1\n0\n0\n"
     },
     {
       "words": ["exists", "/home/project/bare-exists.ts", "/home/project/bare-missing.ts"],
@@ -150,55 +125,14 @@
     }
   ],
   "events": [
-    {
-      "t": 0.2,
-      "type": "tap",
-      "key": "attention",
-      "wait_s": 2
-    },
-    {
-      "t": 1.0,
-      "type": "wait",
-      "key": "bare-exists.ts",
-      "wait_s": 5
-    },
-    {
-      "t": 2.0,
-      "type": "tap",
-      "key": "artifacts/old-notes.md",
-      "wait_s": 2
-    },
-    {
-      "t": 2.4,
-      "type": "move",
-      "key": "artifacts/old-notes.md",
-      "wait_s": 2
-    },
-    {
-      "t": 3.6,
-      "type": "move",
-      "key": "https://github.com/acme/shop/issues/96",
-      "wait_s": 2
-    },
-    {
-      "t": 4.6,
-      "type": "move",
-      "key": "attention-dismiss",
-      "wait_s": 2
-    },
-    {
-      "t": 4.9,
-      "type": "tap",
-      "key": "toggle-sidebar",
-      "wait_s": 2
-    },
-    {
-      "t": 5.1,
-      "type": "resize",
-      "dw": -620,
-      "dh": 0,
-      "dur": 0.1
-    }
+    { "t": 0.2, "type": "tap", "key": "attention", "wait_s": 2 },
+    { "t": 1.0, "type": "wait", "key": "bare-exists.ts", "wait_s": 5 },
+    { "t": 2.0, "type": "tap", "key": "artifacts/old-notes.md", "wait_s": 2 },
+    { "t": 2.4, "type": "move", "key": "artifacts/old-notes.md", "wait_s": 2 },
+    { "t": 3.6, "type": "move", "key": "https://github.com/acme/shop/issues/96", "wait_s": 2 },
+    { "t": 4.6, "type": "move", "key": "attention-dismiss", "wait_s": 2 },
+    { "t": 4.9, "type": "tap", "key": "toggle-sidebar", "wait_s": 2 },
+    { "t": 5.1, "type": "resize", "dw": -620, "dh": 0, "dur": 0.1 }
   ],
   "frames": {
     "1.6": [

@@ -4,8 +4,8 @@
 //! The card of an app icon, and a project's. And a picture that fills a page.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::Path;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::{Color, El, Image, ImageCache, SurfaceFit, TextStyle, Tx, Waker, el, row, text};
@@ -20,59 +20,48 @@ pub(crate) const CORNER: f32 = 0.28;
 const LETTERS: f32 = 0.46;
 /// Pixels of a picture for each point: as many as the finest screen has.
 const SCALE: f32 = 2.0;
+const RGBA_CAP: usize = 256;
 
 pub(crate) static PICTURES: Slot<Pictures> = Slot::new();
 
 #[derive(Default)]
 pub(crate) struct Pictures {
     /// The pictures that were read. There are none before the window opens.
-    read: Option<Rc<ImageCache>>,
+    read: Option<ImageCache>,
     blank: Option<Image>,
     /// Those of files that are not decoded yet.
-    decoding: Rc<RefCell<Vec<Image>>>,
-}
-
-/// Cloneable UI-thread handle to rasterize and track small SVG/raster tiles from `'static` Markdown callbacks.
-#[derive(Clone)]
-pub(crate) struct PictureLoader {
-    read: Rc<ImageCache>,
-    decoding: Rc<RefCell<Vec<Image>>>,
-}
-
-impl PictureLoader {
-    pub(crate) fn svg(&self, bytes: Arc<[u8]>, size_pt: f32) -> Image {
-        let image = self.read.svg(bytes, size_pt, SCALE);
-        if !image.is_ready() {
-            self.decoding.borrow_mut().push(image.clone());
-        }
-        image
-    }
-
-    pub(crate) fn scaled(&self, bytes: Arc<[u8]>, size_pt: f32) -> Image {
-        let image = self.read.load_scaled(bytes, size_pt, SCALE);
-        if !image.is_ready() {
-            self.decoding.borrow_mut().push(image.clone());
-        }
-        image
-    }
+    decoding: RefCell<Vec<Image>>,
+    /// Retained RGBA image handles (such as site favicons) keyed by monotonic id.
+    rgba: RefCell<HashMap<u64, Image>>,
 }
 
 pub(crate) fn start(app: &mut App, waker: Waker) {
-    let read = Rc::new(ImageCache::new(waker));
+    let read = ImageCache::new(waker);
     let blank = read.rgba(1, 1, vec![0; 4]);
     app[&PICTURES] = Pictures {
         read: Some(read),
         blank: Some(blank.clone()),
-        decoding: Rc::new(RefCell::new(vec![blank])),
+        decoding: RefCell::new(vec![blank]),
+        rgba: RefCell::new(HashMap::new()),
     };
 }
 
-pub(crate) fn loader(app: &App) -> Option<PictureLoader> {
+/// Decoded RGBA image handed to Rune's picture cache and retained across redraws by `id`.
+pub fn rgba_image(app: &App, id: u64, width: u32, height: u32, rgba: Arc<[u8]>) -> Option<Image> {
     let pictures = &app[&PICTURES];
-    Some(PictureLoader {
-        read: pictures.read.clone()?,
-        decoding: pictures.decoding.clone(),
-    })
+    if let Some(image) = pictures.rgba.borrow().get(&id) {
+        return Some(image.clone());
+    }
+    let image = pictures.read.as_ref()?.rgba(width, height, rgba);
+    if !image.is_ready() {
+        pictures.decoding.borrow_mut().push(image.clone());
+    }
+    let mut cache = pictures.rgba.borrow_mut();
+    if cache.len() >= RGBA_CAP {
+        cache.clear();
+    }
+    cache.insert(id, image.clone());
+    Some(image)
 }
 
 /// A picture with nothing on it, for a place that wants one before it is there.

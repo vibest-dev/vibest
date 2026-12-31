@@ -387,6 +387,66 @@ fn push_unique(out: &mut Vec<String>, value: String) {
     }
 }
 
+/// Picks a declared `<link rel="icon">` (falling back to `apple-touch-icon`, never `mask-icon`) inside `<head>`,
+/// resolved against `origin`.
+pub fn html_icon_href(html: &str, origin: &str) -> Option<String> {
+    let (mut fallback, mut pos) = (None, 0usize);
+    while let Some(rel) = html[pos..].find('<') {
+        pos += rel;
+        let slice = &html[pos..];
+        match html::scan_raw_tag(slice, false) {
+            None => pos += 1,
+            Some(html::RawTag::Comment(len)) => pos += len,
+            Some(html::RawTag::Element {
+                len,
+                name,
+                closing,
+                attrs,
+                ..
+            }) => {
+                pos += len;
+                if closing && name.eq_ignore_ascii_case("head") {
+                    break;
+                }
+                if closing || !name.eq_ignore_ascii_case("link") {
+                    continue;
+                }
+                let Some((_, rel_attr)) = html::attr_span(slice, attrs.clone(), "rel") else {
+                    continue;
+                };
+                let has = |want: &str| rel_attr.split_ascii_whitespace().any(|t| t.eq_ignore_ascii_case(want));
+                if has("mask-icon") || (!has("icon") && !has("apple-touch-icon")) {
+                    continue;
+                }
+                let Some(resolved) =
+                    html::attr_span(slice, attrs, "href").and_then(|(_, href)| resolve_icon_href(href.trim(), origin))
+                else {
+                    continue;
+                };
+                if has("icon") {
+                    return Some(resolved);
+                }
+                fallback.get_or_insert(resolved);
+            }
+        }
+    }
+    fallback
+}
+
+fn resolve_icon_href(href: &str, origin: &str) -> Option<String> {
+    if href.is_empty() {
+        None
+    } else if href.starts_with("data:") || href.starts_with("https://") || href.starts_with("http://") {
+        Some(href.to_owned())
+    } else if href.starts_with("//") {
+        Some(format!("{}:{href}", origin.split_once("://")?.0))
+    } else if href.starts_with('/') {
+        Some(format!("{}{href}", origin.trim_end_matches('/')))
+    } else {
+        (!href.contains(':')).then(|| format!("{}/{href}", origin.trim_end_matches('/')))
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Slugger {
     seen: HashMap<String, usize>,

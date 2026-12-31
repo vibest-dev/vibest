@@ -51,21 +51,12 @@
       "words": ["gh", "repos/acme/vibest/pulls/31"],
       "stdout": "diff --git a/app/cart.go b/app/cart.go\n--- a/app/cart.go\n+++ b/app/cart.go\n@@ -1 +1 @@\n-var total = sum(items)\n+var total = sum(items) - sum(discounts)\n"
     },
-    {
-      "words": ["worktree", "list"],
-      "stdout": "worktree /work\nHEAD 2222222\nbranch refs/heads/fix/cart\n"
-    },
-    {
-      "words": ["link-stat", "/work/app/cart.go"],
-      "stdout": "f\n0\n"
-    },
-    {
-      "words": ["exists", "/work/app/cart_test.go"],
-      "stdout": "1\n"
-    },
+    { "words": ["worktree", "list"], "stdout": "worktree /work\nHEAD 2222222\nbranch refs/heads/fix/cart\n" },
+    { "words": ["exists", "/work/app/cart.go"], "stdout": "1\n0\n" },
+    { "words": ["exists", "/work/app/cart_test.go"], "stdout": "1\n" },
     {
       "words": ["favicon", "https://linear.app"],
-      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\"><rect width=\"16\" height=\"16\" fill=\"#000\"/><path d=\"M2.147 9.383c-.027-.114.109-.186.192-.103l4.381 4.38c.083.083.011.219-.103.192a6.02 6.02 0 0 1-4.47-4.47ZM2 7.627a.12.12 0 0 0 .035.091l6.247 6.247a.12.12 0 0 0 .091.035q.428-.027.836-.111a.117.117 0 0 0 .057-.198L2.31 6.734a.117.117 0 0 0-.198.057 6 6 0 0 0-.11.836Zm.505-2.062a.12.12 0 0 0 .025.132l7.773 7.773a.12.12 0 0 0 .132.025q.322-.144.623-.322a.118.118 0 0 0 .022-.185L3.012 4.92a.118.118 0 0 0-.185.022q-.178.3-.322.623m1.014-1.396a.12.12 0 0 1-.005-.163 6.006 6.006 0 1 1 8.48 8.48.12.12 0 0 1-.163-.005z\" fill=\"#fff\"/></svg>"
+      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\"><rect width=\"16\" height=\"16\" fill=\"#000\"/><circle cx=\"8\" cy=\"8\" r=\"4\" fill=\"#fff\"/></svg>"
     },
     {
       "words": ["gh-issue", "acme/vibest", "96"],
@@ -73,29 +64,10 @@
     }
   ],
   "events": [
-    {
-      "t": 0.1,
-      "type": "tap",
-      "key": "project-github.com/acme/vibest"
-    },
-    {
-      "t": 1.1,
-      "type": "tap",
-      "key": "tab-prs",
-      "wait_s": 2
-    },
-    {
-      "t": 2.1,
-      "type": "tap",
-      "key": "pull-https://github.com/acme/vibest/pull/31",
-      "wait_s": 2
-    },
-    {
-      "t": 2.4,
-      "type": "wait",
-      "key": "app/cart_test.go",
-      "wait_s": 5
-    }
+    { "t": 0.1, "type": "tap", "key": "project-github.com/acme/vibest" },
+    { "t": 1.1, "type": "tap", "key": "tab-prs", "wait_s": 2 },
+    { "t": 2.1, "type": "tap", "key": "pull-https://github.com/acme/vibest/pull/31", "wait_s": 2 },
+    { "t": 2.4, "type": "wait", "key": "app/cart_test.go", "wait_s": 5 }
   ],
   "frames": {
     "2.8": [

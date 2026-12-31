@@ -104,100 +104,79 @@ fn search_renews_when_math_fence_finishes_rendering_and_stays_stable_after() {
 
 #[test]
 fn tile_precedence_covers_agents_issues_github_favicons_and_files() {
-    use vibest_state::github_links::{FaviconImage, FaviconKind, GitHubIssueState};
+    use rune::ImageCache;
+    use vibest_state::github_links::{FaviconImage, GitHubIssueState};
     use vibest_state::markdown_files::LinkFileState;
     use vibest_state::pulls::PullState;
 
-    use crate::link_tiles::TileSpec;
-    use crate::things;
-
     let mut sessions = HashMap::new();
     sessions.insert("ses_abc".to_owned(), "claude".to_owned());
-    let fav = FaviconImage {
-        kind: FaviconKind::Svg,
-        bytes: Arc::from(b"<svg viewBox=\"0 0 16 16\"/>".as_slice()),
+    let fav_img = FaviconImage {
+        id: 7,
+        width: 1,
+        height: 1,
+        rgba: Arc::from([0u8, 0, 0, 255].as_slice()),
         opaque: true,
-        hash: 42,
     };
-    let resolve = |url: &str, fstate: LinkFileState| {
-        resolve_tile(
-            url,
-            &sessions,
-            fstate,
-            |_, num| match num {
-                218 => Some(PullState::Open),
-                219 => Some(PullState::Draft),
-                211 => Some(PullState::Merged),
-                207 => Some(PullState::Closed),
-                _ => None,
-            },
-            |_, num| (num == 88).then_some(GitHubIssueState::Closed),
-            |origin| (origin == "https://linear.app").then(|| fav.clone()),
-        )
+    let cache = ImageCache::new(Arc::new(|| {}));
+    let decoded = cache.rgba(1, 1, vec![0, 0, 0, 255]);
+    let lookup = |key: &LinkMetaKey| match key {
+        LinkMetaKey::Pull(_, 218) => LinkMeta::Pull(PullState::Open),
+        LinkMetaKey::Pull(_, 219) => LinkMeta::Pull(PullState::Draft),
+        LinkMetaKey::Pull(_, 211) => LinkMeta::Pull(PullState::Merged),
+        LinkMetaKey::Pull(_, 207) => LinkMeta::Pull(PullState::Closed),
+        LinkMetaKey::GitHubIssue(_, 88) => LinkMeta::GitHubIssue(GitHubIssueState::Closed),
+        LinkMetaKey::Favicon(origin) if origin == "https://linear.app" => LinkMeta::Favicon(fav_img.clone()),
+        _ => LinkMeta::Pending,
     };
-
-    assert_eq!(
-        resolve("ses_abc", LinkFileState::Unknown),
-        Some(TileSpec::Thing(&things::CLAUDE))
-    );
-    assert_eq!(resolve("ses_unknown", LinkFileState::Unknown), None);
-    assert_eq!(
-        resolve("I-31", LinkFileState::Unknown),
-        Some(TileSpec::Thing(&things::ISSUE))
-    );
-    assert_eq!(
-        resolve("https://github.com/acme/shop/pull/218", LinkFileState::Unknown),
-        Some(TileSpec::Thing(&things::PULL_REQUEST_OPEN))
-    );
-    assert_eq!(
-        resolve("https://github.com/acme/shop/pull/219", LinkFileState::Unknown),
-        Some(TileSpec::Thing(&things::PULL_REQUEST_DRAFT))
-    );
-    assert_eq!(
-        resolve("https://github.com/acme/shop/pull/211", LinkFileState::Unknown),
-        Some(TileSpec::Thing(&things::PULL_REQUEST_MERGED))
-    );
-    assert_eq!(
-        resolve("https://github.com/acme/shop/pull/207", LinkFileState::Unknown),
-        Some(TileSpec::Thing(&things::PULL_REQUEST_CLOSED))
-    );
-    assert_eq!(
-        resolve("https://github.com/acme/shop/issues/96", LinkFileState::Unknown),
-        Some(TileSpec::Thing(&things::GITHUB_ISSUE_OPEN))
-    );
-    assert_eq!(
-        resolve("https://github.com/acme/shop/issues/88", LinkFileState::Unknown),
-        Some(TileSpec::Thing(&things::GITHUB_ISSUE_CLOSED))
-    );
-    assert_eq!(
-        resolve("https://linear.app/docs", LinkFileState::Unknown),
-        Some(TileSpec::Favicon(fav.clone()))
-    );
-    assert_eq!(
-        resolve("https://example.com/docs", LinkFileState::Unknown),
-        Some(TileSpec::Globe)
-    );
-    assert_eq!(
-        resolve("https://github.com/acme/shop", LinkFileState::Unknown),
-        Some(TileSpec::Globe)
-    );
-    assert_eq!(
-        resolve("src/hero.tsx:42", LinkFileState::File),
-        Some(TileSpec::Thing(&things::TYPESCRIPT))
-    );
-    assert_eq!(
-        resolve("artifacts/sheets", LinkFileState::Folder),
-        Some(TileSpec::Thing(&things::FOLDER))
-    );
-    assert_eq!(
-        resolve("old-notes.md", LinkFileState::Missing),
-        Some(TileSpec::GoneFile)
-    );
-    assert_eq!(
-        resolve("contract.pdf", LinkFileState::File),
-        Some(TileSpec::Thing(&things::FILE))
-    );
-    assert_eq!(resolve("#section", LinkFileState::Unknown), None);
+    let cases: &[(&str, LinkFileState, Option<&str>)] = &[
+        ("ses_abc", LinkFileState::Unknown, Some("claude")),
+        ("ses_unknown", LinkFileState::Unknown, None),
+        ("I-31", LinkFileState::Unknown, Some("issue")),
+        (
+            "https://github.com/acme/shop/pull/218",
+            LinkFileState::Unknown,
+            Some("pull-request-open"),
+        ),
+        (
+            "https://github.com/acme/shop/pull/219",
+            LinkFileState::Unknown,
+            Some("pull-request-draft"),
+        ),
+        (
+            "https://github.com/acme/shop/pull/211",
+            LinkFileState::Unknown,
+            Some("pull-request-merged"),
+        ),
+        (
+            "https://github.com/acme/shop/pull/207",
+            LinkFileState::Unknown,
+            Some("pull-request-closed"),
+        ),
+        (
+            "https://github.com/acme/shop/issues/96",
+            LinkFileState::Unknown,
+            Some("github-issue-open"),
+        ),
+        (
+            "https://github.com/acme/shop/issues/88",
+            LinkFileState::Unknown,
+            Some("github-issue-closed"),
+        ),
+        ("https://linear.app/docs", LinkFileState::Unknown, Some("favicon")),
+        ("https://example.com/docs", LinkFileState::Unknown, Some("globe")),
+        ("https://github.com/acme/shop", LinkFileState::Unknown, Some("globe")),
+        ("src/hero.tsx:42", LinkFileState::File, Some("typescript")),
+        ("artifacts/sheets", LinkFileState::Folder, Some("folder")),
+        ("old-notes.md", LinkFileState::Missing, Some("gone-file")),
+        ("contract.pdf", LinkFileState::File, Some("file")),
+        ("#section", LinkFileState::Unknown, None),
+    ];
+    for &(url, state, expected) in cases {
+        let got =
+            links::decide_link(url, &sessions, state, lookup, |_| Some(decoded.clone())).map(|d| d.tile.kind_id());
+        assert_eq!(got, expected, "url={url}");
+    }
 }
 
 #[test]
@@ -208,22 +187,6 @@ fn offscreen_web_links_do_not_request_favicons_until_visible() {
     static REQUESTED: Slot<RefCell<Vec<String>>> = Slot::new();
     static VIS_DOC: Slot<String> = Slot::new();
 
-    fn noop_image(_: &App, _: &Scope, _: &str, _: &str) -> ImageFile {
-        ImageFile::Missing
-    }
-    fn noop_paths(_: &App, _: &Scope, _: &[String]) -> HashSet<String> {
-        HashSet::new()
-    }
-    fn noop_link_files(_: &App, _: &Scope, _: &[String]) -> HashMap<String, LinkFileState> {
-        HashMap::new()
-    }
-    fn noop_cached_file(_: &App, _: &Scope, _: &str) -> LinkFileState {
-        LinkFileState::Unknown
-    }
-    fn noop_sessions(_: &App, _: &Scope) -> HashMap<String, String> {
-        HashMap::new()
-    }
-
     let mut doc = String::from("Visible site [visible.example](https://visible.example/page).\n\n");
     for idx in 0..40 {
         doc.push_str(&format!(
@@ -232,41 +195,42 @@ fn offscreen_web_links_do_not_request_favicons_until_visible() {
     }
     doc.push_str("Hidden site [hidden.example](https://hidden.example/page).\n");
 
-    fn register_requested(b: &mut vibest_kernel::Builder) {
+    fn register_test(b: &mut vibest_kernel::Builder) {
         b.slot(&REQUESTED).slot(&VIS_DOC);
     }
 
-    let mut app = App::new(&[crate::register, register_requested]);
+    let mut app = App::new(&[crate::register, register_test]);
     app[&VIS_DOC] = doc;
     join(
         &mut app,
         Hooks {
-            image: noop_image,
-            code_paths: noop_paths,
-            link_files: noop_link_files,
-            cached_link_file: noop_cached_file,
+            image: |_, _, _, _| ImageFile::Missing,
+            code_paths: |_, _, _| HashSet::new(),
+            link_files: |_, _, _| HashMap::new(),
+            cached_link_file: |_, _, _| LinkFileState::Unknown,
             open_picture: |_, _, _| {},
             open_file_link: |_, _, _| {},
             open_pull: |_, _| false,
-            known_sessions: noop_sessions,
+            known_sessions: |_, _| HashMap::new(),
             open_session: |_, _, _| {},
-            pull_state: |_, _, _| None,
-            is_pull_requested: |_, _, _| true,
-            request_pull_state: |_, _, _, _| false,
-            github_issue_state: |_, _, _| None,
-            is_issue_requested: |_, _, _| true,
-            request_github_issue: |_, _, _, _| false,
-            favicon: |_, _| None,
-            is_favicon_requested: |app, origin| app[&REQUESTED].borrow().iter().any(|o| o == origin),
-            request_favicon: |app, origin| {
+            lookup_meta: |app, key| match key {
+                LinkMetaKey::Favicon(origin) if app[&REQUESTED].borrow().iter().any(|o| o == origin) => {
+                    LinkMeta::Pending
+                }
+                LinkMetaKey::Favicon(_) => LinkMeta::Unasked,
+                _ => LinkMeta::Pending,
+            },
+            request_meta: |app, _, key| {
+                let LinkMetaKey::Favicon(origin) = key else {
+                    return false;
+                };
                 let mut list = app[&REQUESTED].borrow_mut();
                 if list.iter().any(|o| o == origin) {
                     return false;
                 }
-                list.push(origin.to_owned());
+                list.push(origin.clone());
                 true
             },
-            links_version: |app| app[&REQUESTED].borrow().len() as u64,
         },
     );
     app.start(Arc::new(|| {}));
@@ -302,6 +266,5 @@ fn offscreen_web_links_do_not_request_favicons_until_visible() {
     let mut rt = Runtime::new(app, view, (400.0, 200.0), Env::new(false, 1.0));
     rt.frame(0.0);
     rt.frame(0.016);
-    let requested = rt.state[&REQUESTED].borrow().clone();
-    assert_eq!(requested, vec!["https://visible.example"]);
+    assert_eq!(*rt.state[&REQUESTED].borrow(), vec!["https://visible.example"]);
 }

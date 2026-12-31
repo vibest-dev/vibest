@@ -727,17 +727,16 @@ async fn link_files_distinguish_file_folder_missing_and_keep_failed_probe_unknow
 
     let vibestd = FakeVibestd::default();
     let exec = Exec::fake(|command| {
-        assert_eq!(command.argv[3], "link-stat");
+        assert_eq!(command.argv[3], "exists");
         let (_, candidates) = split_args(&command.argv);
-        let mut out = String::new();
-        for path in candidates {
-            let line = match path.as_str() {
-                "/work/notes.md" => "f\n",
+        let out: String = candidates
+            .iter()
+            .map(|p| match p.as_str() {
+                "/work/notes.md" => "1\n",
                 "/work/src" => "d\n",
                 _ => "0\n",
-            };
-            out.push_str(line);
-        }
+            })
+            .collect();
         Output {
             code: Some(0),
             stdout: out.into_bytes(),
@@ -768,13 +767,16 @@ async fn link_files_distinguish_file_folder_missing_and_keep_failed_probe_unknow
         files.cached_link_file_state(&scope, "old-notes.md"),
         LinkFileState::Missing
     );
+    // Bare/code path lookup shares the same cache and accepts only regular files (not folders).
+    let code = files.lookup_code_paths_with(&client, &exec, &work, &scope, &links);
+    assert!(code.contains("notes.md") && !code.contains("src") && !code.contains("old-notes.md"));
 
     let failing = Exec::fake(|_| Output {
         code: Some(1),
         ..Output::default()
     });
     let mut files_err = ProseFiles::default();
-    let _ = files_err.lookup_link_files_with(&client, &failing, &work, &scope, &["notes.md".into()]);
+    files_err.lookup_link_files_with(&client, &failing, &work, &scope, &["notes.md".into()]);
     settle(&mut files_err, &woken).await;
     assert_eq!(
         files_err.cached_link_file_state(&scope, "notes.md"),

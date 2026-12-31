@@ -50,22 +50,21 @@ pub struct GitHubPull {
     pub number: u64,
 }
 
+/// The pull request or issue (`kind` = `"pull"` or `"issues"`) a GitHub link names.
+pub fn github_item(url: &str, kind: &str) -> Option<GitHubPull> {
+    let url = url.trim().to_ascii_lowercase();
+    let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://"))?;
+    let mut parts = rest.strip_prefix(GITHUB)?.split(['/', '?', '#']);
+    let (owner, name, seg, number) = (parts.next()?, parts.next()?, parts.next()?, parts.next()?.parse().ok()?);
+    (!owner.is_empty() && !name.is_empty() && seg == kind && number > 0).then(|| GitHubPull {
+        repository: format!("{owner}/{name}"),
+        number,
+    })
+}
+
 /// The pull request a link opens; None for another link.
 pub fn github_pull(url: &str) -> Option<GitHubPull> {
-    let url = url.to_lowercase();
-    let page = url
-        .strip_prefix("https://")
-        .or_else(|| url.strip_prefix("http://"))?
-        .strip_prefix(GITHUB)?;
-    let mut parts = page.split(['/', '?', '#']);
-    let (owner, name) = (parts.next()?, parts.next()?);
-    if parts.next()? != "pull" {
-        return None;
-    }
-    Some(GitHubPull {
-        repository: format!("{owner}/{name}"),
-        number: parts.next()?.parse().ok()?,
-    })
+    github_item(url, "pull")
 }
 
 const GITHUB: &str = "github.com/";

@@ -28,7 +28,6 @@ pub struct LinkRef {
     pub range: Range<usize>,
     /// Raw UTF-8 byte range of the visible label inside `[...]`, when directly editable in raw source.
     pub label_range: Range<usize>,
-    pub label: String,
     pub url: String,
     /// True when the label has no inline formatting and matches raw source bytes at `label_range`.
     pub plain_label: bool,
@@ -69,13 +68,11 @@ struct OpenImage {
 
 struct OpenLink {
     range: Range<usize>,
+    max_child_end: usize,
     url: String,
     is_email: bool,
-    bracketed: bool,
-    label: String,
     plain_label: bool,
-    label_start: Option<usize>,
-    label_end: usize,
+    has_text: bool,
     struck: bool,
 }
 
@@ -108,27 +105,22 @@ pub fn index(words: &str) -> DocumentIndex {
     }
     for link in &mut out.links {
         let had_label = !link.label_range.is_empty();
-        let norm_range = link.range.clone();
         link.range =
-            map_point_start(&applied, norm_range.start, raw_len)..map_point_end(&applied, norm_range.end, raw_len);
-        if had_label {
-            let a = map_point_start(&applied, link.label_range.start, raw_len);
-            let b = map_point_end(&applied, link.label_range.end, raw_len);
-            let overlaps_html = edits.iter().any(|e| e.range.start < b && a < e.range.end);
-            let exact = !overlaps_html
-                && a > link.range.start
-                && b < link.range.end
-                && a < b
-                && words.as_bytes().get(link.range.start) == Some(&b'[')
-                && (!link.plain_label || words.get(a..b) == Some(link.label.as_str()));
-            if exact {
-                link.label_range = a..b;
-            } else {
-                link.label_range = link.range.start..link.range.start;
-                link.plain_label = false;
-            }
+            map_point_start(&applied, link.range.start, raw_len)..map_point_end(&applied, link.range.end, raw_len);
+        let a = map_point_start(&applied, link.label_range.start, raw_len);
+        let b = map_point_end(&applied, link.label_range.end, raw_len);
+        let overlaps_html = edits.iter().any(|e| e.range.start < b && a < e.range.end);
+        if had_label
+            && !overlaps_html
+            && a > link.range.start
+            && b < link.range.end
+            && a < b
+            && words.as_bytes().get(link.range.start) == Some(&b'[')
+        {
+            link.label_range = a..b;
         } else {
             link.label_range = link.range.start..link.range.start;
+            link.plain_label = false;
         }
     }
     out.html_edits = edits;
@@ -157,7 +149,7 @@ fn index_slice(words: &str) -> DocumentIndex {
                     inline_depth += 1;
                     if let Some(link) = links.last_mut() {
                         link.plain_label = false;
-                        link.label_end = link.label_end.max(range.end);
+                        link.max_child_end = link.max_child_end.max(range.end);
                     }
                 }
                 Tag::Strikethrough => {
@@ -166,7 +158,7 @@ fn index_slice(words: &str) -> DocumentIndex {
                     if let Some(link) = links.last_mut() {
                         link.plain_label = false;
                         link.struck = true;
-                        link.label_end = link.label_end.max(range.end);
+                        link.max_child_end = link.max_child_end.max(range.end);
                     }
                 }
                 Tag::BlockQuote(_) | Tag::List(_) | Tag::FootnoteDefinition(_) => {
@@ -197,14 +189,12 @@ fn index_slice(words: &str) -> DocumentIndex {
                         LinkType::Inline | LinkType::Reference | LinkType::Collapsed | LinkType::Shortcut
                     ) && words.as_bytes().get(range.start) == Some(&b'[');
                     links.push(OpenLink {
-                        label_end: (range.start + 1).min(range.end),
+                        max_child_end: (range.start + 1).min(range.end),
                         range,
                         url: dest_url.into_owned(),
                         is_email: link_type == LinkType::Email,
-                        bracketed,
-                        label: String::new(),
                         plain_label: bracketed,
-                        label_start: None,
+                        has_text: false,
                         struck: strike_depth > 0,
                     });
                 }
@@ -212,7 +202,7 @@ fn index_slice(words: &str) -> DocumentIndex {
                     flush_plain(&mut plain_run, &mut seen_text, &mut out.text_paths);
                     if let Some(link) = links.last_mut() {
                         link.plain_label = false;
-                        link.label_end = link.label_end.max(range.end);
+                        link.max_child_end = link.max_child_end.max(range.end);
                     }
                     let is_block = open_heading.is_none()
                         && table_depth == 0
@@ -238,7 +228,7 @@ fn index_slice(words: &str) -> DocumentIndex {
                         image.max_child_end = image.max_child_end.max(range.end);
                     }
                     if let Some(link) = links.last_mut() {
-                        link.label_end = link.label_end.max(range.end);
+                        link.max_child_end = link.max_child_end.max(range.end);
                     }
                 }
                 TagEnd::Strikethrough => {
@@ -248,7 +238,7 @@ fn index_slice(words: &str) -> DocumentIndex {
                         image.max_child_end = image.max_child_end.max(range.end);
                     }
                     if let Some(link) = links.last_mut() {
-                        link.label_end = link.label_end.max(range.end);
+                        link.max_child_end = link.max_child_end.max(range.end);
                     }
                 }
                 TagEnd::BlockQuote(_) | TagEnd::List(_) | TagEnd::FootnoteDefinition => {
@@ -276,13 +266,22 @@ fn index_slice(words: &str) -> DocumentIndex {
                     if let Some(open) = links.pop()
                         && !open.is_email
                     {
-                        let (label_range, plain_label) = resolve_link_label_range(words, &open);
+                        let start = (open.range.start + 1).min(open.range.end);
+                        let end = if !open.has_text || words.as_bytes().get(open.range.start) != Some(&b'[') {
+                            start
+                        } else {
+                            let from = open.max_child_end.clamp(start, open.range.end);
+                            words
+                                .get(from..open.range.end)
+                                .and_then(|rest| rest.find(']'))
+                                .map_or(from, |rel| from + rel)
+                        };
+                        let label_range = start.min(end)..end;
                         out.links.push(LinkRef {
                             range: open.range,
+                            plain_label: open.plain_label && !label_range.is_empty(),
                             label_range,
-                            label: open.label,
                             url: open.url,
-                            plain_label,
                             struck: open.struck,
                         });
                     }
@@ -326,11 +325,11 @@ fn index_slice(words: &str) -> DocumentIndex {
                 if let Some(link) = links.last_mut()
                     && images.is_empty()
                 {
-                    link.label.push_str(&text);
-                    if link.label_start.is_none() {
-                        link.label_start = Some(range.start);
+                    link.has_text = true;
+                    if link.plain_label && words.get(range.clone()) != Some(text.as_ref()) {
+                        link.plain_label = false;
                     }
-                    link.label_end = link.label_end.max(range.end);
+                    link.max_child_end = link.max_child_end.max(range.end);
                 }
                 if let Some(image) = images.last_mut() {
                     image.alt.push_str(&text);
@@ -347,12 +346,9 @@ fn index_slice(words: &str) -> DocumentIndex {
                 if let Some(link) = links.last_mut()
                     && images.is_empty()
                 {
-                    link.label.push_str(&code);
+                    link.has_text = true;
                     link.plain_label = false;
-                    if link.label_start.is_none() {
-                        link.label_start = Some(range.start);
-                    }
-                    link.label_end = link.label_end.max(range.end);
+                    link.max_child_end = link.max_child_end.max(range.end);
                 }
                 if let Some(image) = images.last_mut() {
                     image.alt.push_str(&code);
@@ -373,8 +369,7 @@ fn index_slice(words: &str) -> DocumentIndex {
                     && images.is_empty()
                 {
                     link.plain_label = false;
-                    link.label.push(' ');
-                    link.label_end = link.label_end.max(range.end);
+                    link.max_child_end = link.max_child_end.max(range.end);
                 }
                 if let Some(image) = images.last_mut() {
                     image.alt.push(' ');
@@ -386,31 +381,6 @@ fn index_slice(words: &str) -> DocumentIndex {
     }
     flush_plain(&mut plain_run, &mut seen_text, &mut out.text_paths);
     out
-}
-
-fn resolve_link_label_range(words: &str, open: &OpenLink) -> (Range<usize>, bool) {
-    if !open.bracketed || open.label.is_empty() {
-        return (open.range.start..open.range.start, false);
-    }
-    let start = (open.range.start + 1).min(open.range.end);
-    if open.plain_label
-        && let Some(ls) = open.label_start
-        && ls == start
-        && open.label_end <= open.range.end
-        && words.get(ls..open.label_end) == Some(open.label.as_str())
-    {
-        return (ls..open.label_end, true);
-    }
-    let from = open.label_end.clamp(start, open.range.end);
-    let end = words
-        .get(from..open.range.end)
-        .and_then(|rest| rest.find(']'))
-        .map_or(start, |rel| from + rel);
-    if start < end {
-        (start..end, false)
-    } else {
-        (start..start, false)
-    }
 }
 
 /// Finds file-path candidates inside a plain-text run (shared by [`index`] and `Markdown::text_links`).

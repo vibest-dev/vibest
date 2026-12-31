@@ -6,88 +6,34 @@
       "stdout": "1\n0\n"
     },
     {
-      "words": ["link-stat", "/home/me/shop/src/hero.tsx"],
-      "stdout": "f\n0\nf\n0\nf\n"
+      "words": ["exists", "/home/me/shop/src/hero.tsx"],
+      "stdout": "1\n0\n0\n"
     },
     {
       "words": ["favicon", "https://linear.app"],
-      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\"><rect width=\"16\" height=\"16\" fill=\"#000\"/><path d=\"M2.147 9.383c-.027-.114.109-.186.192-.103l4.381 4.38c.083.083.011.219-.103.192a6.02 6.02 0 0 1-4.47-4.47ZM2 7.627a.12.12 0 0 0 .035.091l6.247 6.247a.12.12 0 0 0 .091.035q.428-.027.836-.111a.117.117 0 0 0 .057-.198L2.31 6.734a.117.117 0 0 0-.198.057 6 6 0 0 0-.11.836Zm.505-2.062a.12.12 0 0 0 .025.132l7.773 7.773a.12.12 0 0 0 .132.025q.322-.144.623-.322a.118.118 0 0 0 .022-.185L3.012 4.92a.118.118 0 0 0-.185.022q-.178.3-.322.623m1.014-1.396a.12.12 0 0 1-.005-.163 6.006 6.006 0 1 1 8.48 8.48.12.12 0 0 1-.163-.005z\" fill=\"#fff\"/></svg>"
+      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\"><rect width=\"16\" height=\"16\" fill=\"#000\"/><circle cx=\"8\" cy=\"8\" r=\"4\" fill=\"#fff\"/></svg>"
     },
     {
       "words": ["pr-state", "me/shop", "218"],
       "stdout": "{\"state\":\"open\",\"draft\":false,\"merged\":false}"
-    },
-    {
-      "words": ["gh-issue", "me/shop", "96"],
-      "stdout": "{\"title\":\"Retry never gives up\",\"state\":\"open\",\"body\":\"Stop after three tries.\",\"comments\":2}"
     }
   ],
   "answers": {
     "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
       "data": [
         {
-          "id": "idle:4",
-          "role": "system",
-          "metadata": {
-            "harness": "claude",
-            "time": 1799999960000,
-            "executionId": 4
-          },
-          "parts": [
-            {
-              "type": "data-vibest-idle",
-              "data": {
-                "outcome": "completed",
-                "allocatedAt": 1799999900000,
-                "endedAt": 1799999960000,
-                "files": [],
-                "commands": {
-                  "total": 0,
-                  "failed": 0
-                }
-              }
-            }
-          ]
-        },
-        {
           "id": "c41:5",
           "role": "assistant",
-          "metadata": {
-            "harness": "claude",
-            "time": 1799999910000,
-            "executionId": 4
-          },
+          "metadata": { "harness": "claude", "time": 1799999910000, "executionId": 4 },
           "parts": [
             {
               "type": "text",
-              "text": "Updated [hero.tsx:42](src/hero.tsx:42) and [notes.md](docs/notes.md) for [I-31](I-31) in [#218](https://github.com/me/shop/pull/218) and [#96](https://github.com/me/shop/issues/96). Reference: [linear.app](https://linear.app/docs) and [localhost:3000](http://localhost:3000).\n\nRemoved [old-notes.md](docs/old-notes.md); long [2026-12-31-why-we-changed-the-whole-token-format.md](docs/2026-12-31-why-we-changed-the-whole-token-format.md). Bare src/retry.rs (not src/missing.rs)."
+              "text": "Updated [hero.tsx:42](src/hero.tsx:42) for [I-31](I-31) in [#218](https://github.com/me/shop/pull/218); see [linear.app](https://linear.app/docs), [old-notes.md](docs/old-notes.md), and src/retry.rs (not src/missing.rs)."
             }
           ]
-        },
-        {
-          "id": "c41:0",
-          "role": "user",
-          "metadata": {
-            "harness": "claude",
-            "time": 1799999900000,
-            "executionId": 4,
-            "delivered": [
-              {
-                "messageId": 7,
-                "text": "Show the link icons.",
-                "sender": {
-                  "type": "user"
-                }
-              }
-            ]
-          },
-          "parts": []
         }
       ],
-      "cursor": {
-        "previous": "newer:c41:0",
-        "next": null
-      }
+      "cursor": { "previous": null, "next": null }
     },
     "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
       "data": [],
@@ -95,31 +41,20 @@
     }
   },
   "events": [
-    {
-      "t": 0.6,
-      "type": "tap",
-      "key": "project-github.com/me/shop",
-      "wait_s": 5
-    },
+    { "t": 0.6, "type": "tap", "key": "project-github.com/me/shop", "wait_s": 5 },
     {
       "t": 1.1,
       "type": "tap",
       "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd",
       "wait_s": 5
     },
-    {
-      "t": 1.5,
-      "type": "wait",
-      "key": "src/retry.rs",
-      "wait_s": 5
-    }
+    { "t": 1.5, "type": "wait", "key": "src/retry.rs", "wait_s": 5 }
   ],
   "frames": {
     "2.0": [
       "any(.elements[]; .role == \"link\" and .key == \"src/retry.rs\")",
       "all(.elements[]; .role != \"link\" or .key != \"src/missing.rs\")",
-      "any(.elements[]; .role == \"link\" and .key == \"docs/old-notes.md\")",
-      "any(.elements[]; (.text // \"\") | contains(\"…\"))"
+      "any(.elements[]; .role == \"link\" and .key == \"docs/old-notes.md\")"
     ]
   },
   "expect": [

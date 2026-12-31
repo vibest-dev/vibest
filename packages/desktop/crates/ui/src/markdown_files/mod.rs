@@ -10,6 +10,7 @@ mod tests;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use rune::memo::digest;
@@ -29,7 +30,7 @@ use vibest_state::pulls::PullState;
 
 use crate::{messages, prose, still, tile};
 
-pub use links::{attach_attention, has_drawn_link, link_tile_spec, resolve_tile};
+pub use links::{attach_attention, has_drawn_link, link_tile_spec};
 pub use vibest_state::markdown_files::ImageFile;
 
 pub(crate) use link_menu::{LINK_MENU, draw as draw_link_menu};
@@ -39,6 +40,24 @@ const INDEX_CAP: usize = 64;
 pub(super) const TABLE_MARKER: &str = "\u{E000}\u{2063}";
 const TABLE_SLOT_BASE: u32 = 0xE001;
 const TABLE_SLOT_LIMIT: usize = 0x18FE;
+
+/// External link metadata fetched lazily when a link becomes visible.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum LinkMetaKey {
+    Favicon(String),
+    Pull(String, u64),
+    GitHubIssue(String, u64),
+}
+
+/// Current cache state for a [`LinkMetaKey`].
+#[derive(Clone, Debug)]
+pub enum LinkMeta {
+    Unasked,
+    Pending,
+    Favicon(FaviconImage),
+    Pull(PullState),
+    GitHubIssue(GitHubIssueState),
+}
 
 /// Client-backed hooks plugged in once when the desktop window starts.
 #[derive(Clone, Copy)]
@@ -52,16 +71,8 @@ pub struct Hooks {
     pub open_pull: fn(&mut App, &str) -> bool,
     pub known_sessions: fn(&App, &Scope) -> HashMap<String, String>,
     pub open_session: fn(&mut App, &Scope, &str),
-    pub pull_state: fn(&App, &str, u64) -> Option<PullState>,
-    pub is_pull_requested: fn(&App, &str, u64) -> bool,
-    pub request_pull_state: fn(&mut App, &Scope, &str, u64) -> bool,
-    pub github_issue_state: fn(&App, &str, u64) -> Option<GitHubIssueState>,
-    pub is_issue_requested: fn(&App, &str, u64) -> bool,
-    pub request_github_issue: fn(&mut App, &Scope, &str, u64) -> bool,
-    pub favicon: fn(&App, &str) -> Option<FaviconImage>,
-    pub is_favicon_requested: fn(&App, &str) -> bool,
-    pub request_favicon: fn(&mut App, &str) -> bool,
-    pub links_version: fn(&App) -> u64,
+    pub lookup_meta: fn(&App, &LinkMetaKey) -> LinkMeta,
+    pub request_meta: fn(&mut App, &Scope, &LinkMetaKey) -> bool,
 }
 
 pub(crate) static HOOKS: Slot<Option<Hooks>> = Slot::new();
@@ -208,8 +219,8 @@ fn attach_inner(
 ) -> Markdown {
     let tag = digest(&md_key);
     let hooks = app[&HOOKS];
-    let (words_key, indexed, heading_slugs, image_edits, drawn_images, table_slots, table_layout) = if layout.is_live {
-        (None, None, Vec::new(), Vec::new(), Vec::new(), Vec::new(), None)
+    let (words_key, indexed, heading_slugs, image_edits, drawn_images, table) = if layout.is_live {
+        (None, None, Vec::new(), Vec::new(), Vec::new(), None)
     } else {
         let (words_key, indexed) = cached_index(app, words);
         if !indexed.headings.is_empty() {
@@ -218,68 +229,59 @@ fn attach_inner(
         let (next, image_edits, drawn_images, table_slots) =
             prepare_images(app, drawn, words, &indexed.images, &scope, &layout, hooks);
         drawn = next;
-        let table_layout = (!table_slots.is_empty()).then(|| links::TableLayout {
+        let table = (!table_slots.is_empty()).then(|| links::TableData {
+            slots: table_slots,
             max_w: (layout.text_width * 0.6).min((layout.text_width - 24.0).max(48.0)),
             max_h: layout.pane_height * 0.5,
             image_key: format!("{}:table", layout.image_key),
         });
         let slugs = indexed.headings.iter().map(|(_, slug)| slug.clone()).collect();
-        (
-            Some(words_key),
-            Some(indexed),
-            slugs,
-            image_edits,
-            drawn_images,
-            table_slots,
-            table_layout,
-        )
+        (Some(words_key), Some(indexed), slugs, image_edits, drawn_images, table)
     };
 
+    let press_key = digest(&(&scope, tag, &heading_slugs));
+    let (scope_press, slugs_press) = (scope.clone(), heading_slugs.clone());
+    let on_press: links::PressFn = Rc::new(move |app: &mut App, link: &str, tx: &mut Tx| {
+        handle_link(app, link, &scope_press, tag, &slugs_press, tx);
+    });
     let of = scope.clone();
-    let (next, combined_edits, gone) = links::attach_unified(
+    let (next, combined_edits, gone) = links::attach_links(
         app,
         drawn,
-        words,
-        indexed.as_deref(),
-        image_edits,
-        table_slots,
-        table_layout,
-        scope.clone(),
-        false,
-        of.clone(),
-        move |_| of.clone(),
-        None::<fn() -> HashMap<String, String>>,
-        None,
+        links::AttachLinks {
+            words,
+            indexed: indexed.as_deref(),
+            image_edits,
+            table,
+            scope: scope.clone(),
+            caption: false,
+            still_key: digest(&of),
+            resolve_still_scope: Box::new(move |_| of.clone()),
+            fallback_sessions: None,
+            press_key,
+            on_press,
+        },
         k,
     );
     drawn = next;
 
     let mut gone_sorted: Vec<&str> = gone.iter().map(String::as_str).collect();
     gone_sorted.sort_unstable();
-    let link_key = (scope.clone(), tag, heading_slugs.clone(), digest(&gone_sorted));
-    let (scope_menu, slugs_menu, gone_menu) = (scope.clone(), heading_slugs.clone(), gone.clone());
-    drawn = drawn
-        .on_link_key(link_key.clone())
-        .on_link_tx(move |app: &mut App, link: &str, tx: &mut Tx| {
-            if gone.contains(link) {
-                return;
-            }
-            still::close(app);
-            handle_link(app, link, &scope, tag, &heading_slugs, tx);
-        })
-        .on_link_secondary_key(link_key)
-        .on_link_secondary(move |app: &mut App, link: &str, press: PointerPress, _: &mut Tx| {
+    let menu_key = (scope.clone(), tag, heading_slugs.clone(), digest(&gone_sorted));
+    drawn = drawn.on_link_secondary_key(menu_key).on_link_secondary(
+        move |app: &mut App, link: &str, press: PointerPress, _: &mut Tx| {
             still::close(app);
             link_menu::open(
                 app,
                 press,
                 link.to_owned(),
-                scope_menu.clone(),
+                scope.clone(),
                 tag,
-                slugs_menu.clone(),
-                gone_menu.contains(link),
+                heading_slugs.clone(),
+                gone.contains(link),
             );
-        });
+        },
+    );
 
     if let Some(search) = search {
         let base_sig = match words_key {

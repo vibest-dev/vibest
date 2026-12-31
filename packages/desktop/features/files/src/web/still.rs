@@ -8,7 +8,7 @@ use rune::{Align, Cx, Drag, El, Image, NativeView, Side, SurfaceFit, Tx, col, el
 use rune_kit::{Kit, KitCx as _, popover};
 use serde_json::Value;
 use vibest_client::exec::{Command, Output};
-use vibest_client::github_links::{GITHUB_LINKS, GitHubIssueInfo, parse_issue_info};
+use vibest_client::github_links::{GITHUB_LINKS, GitHubIssueLookup, GitHubKey, parse_pull_state};
 use vibest_client::page_files::{PageFiles, ReadResult, folder_of};
 use vibest_client::preview::{Content, is_html, read_file};
 use vibest_client::prose_files::{FoundFile, find_confined_file};
@@ -22,7 +22,7 @@ use vibest_state::library::file_size;
 use vibest_state::markdown_files::{LinkFileState, Scope};
 use vibest_state::model::{AgentStatus, HERE_WITHIN, Session, environment_place, shown_status, status_label_of};
 use vibest_state::panel_tabs::{FileMark, PanelFile, file_name};
-use vibest_state::pulls::PullState;
+use vibest_state::pulls::GitHubPull;
 use vibest_ui::link_tiles::tile_el;
 use vibest_ui::markdown_files::link_tile_spec;
 use vibest_ui::parts::{link_icon, status_icon, tone};
@@ -59,7 +59,6 @@ const FACTS: &str = r#"wc -c < "$1" && date -r "$1" '+%Y-%m-%d %H:%M'"#;
 const LIST: &str = r#"ls -1Ap -- "$1" | head -n 12"#;
 const PULL: &str = r#"gh api --hostname github.com "repos/$1/pulls/$2" && printf '\0' &&
 gh api --hostname github.com "repos/$1/pulls/$2/files?per_page=2""#;
-const ISSUE_API: &str = r#"gh api --hostname github.com "repos/$1/issues/$2""#;
 
 pub(crate) static STILLS: Slot<Stills> = Slot::new();
 
@@ -80,16 +79,6 @@ pub(super) enum Kept {
         named: Option<usize>,
     },
     Running(Job<Result<Output, String>>, fn(&[u8]) -> Option<Kept>),
-    RunningPull {
-        job: Job<Result<Output, String>>,
-        repo: String,
-        number: u64,
-    },
-    RunningGitHubIssue {
-        job: Job<Result<Output, String>>,
-        repo: String,
-        number: u64,
-    },
     Words(String),
     Code {
         lines: Vec<String>,
@@ -104,10 +93,6 @@ pub(super) enum Kept {
         state: String,
         body: String,
         patch: String,
-    },
-    GitHubIssue {
-        number: u64,
-        info: GitHubIssueInfo,
     },
     Page(Box<Live>),
     AgentReading(Job<Option<String>>),
@@ -166,42 +151,27 @@ fn start(app: &mut App, shown: &Shown) -> Option<Kept> {
     Some(match link.kind {
         AttentionLinkKind::Web => {
             if let Some(gh) = github_issue(&link.target) {
-                if let Some(info) = app[&GITHUB_LINKS].issue_info(&gh.repository, gh.number).cloned() {
-                    return Some(Kept::GitHubIssue {
-                        number: gh.number,
-                        info,
-                    });
+                let key = GitHubKey::issue(&gh.repository, gh.number);
+                if app[&GITHUB_LINKS].is_known(&key) {
+                    return None;
                 }
                 let Some(on) = shown.scope.machine.panel_on() else {
                     return Some(Kept::Failed("This computer is not reachable."));
                 };
-                let num = gh.number.to_string();
-                let store = &app[&STORE];
-                let argv = ["sh", "-c", ISSUE_API, "gh-issue", &gh.repository, &num];
-                let job = store
-                    .work()
-                    .start(store.exec().run(Command::new(on.as_deref(), None, &argv)));
-                return Some(Kept::RunningGitHubIssue {
-                    job,
-                    repo: gh.repository,
-                    number: gh.number,
-                });
+                let exec = app[&STORE].exec().clone();
+                let work = app[&STORE].work().clone();
+                app[&GITHUB_LINKS].request(&exec, &work, on.as_deref(), key);
+                return None;
             }
             new_page(app, &link.target, None).unwrap_or(Kept::Failed(NOT_OPENED))
         }
         AttentionLinkKind::Pull => {
             let repo = link.repository?;
-            let number = link.number?;
-            let num = number.to_string();
+            let number = link.number?.to_string();
             let Some(on) = shown.scope.machine.panel_on() else {
                 return Some(Kept::Failed("This computer is not reachable."));
             };
-            let store = &app[&STORE];
-            let argv = ["sh", "-c", PULL, "pr", &repo, &num];
-            let job = store
-                .work()
-                .start(store.exec().run(Command::new(on.as_deref(), None, &argv)));
-            Kept::RunningPull { job, repo, number }
+            run(app, on.as_deref(), &["sh", "-c", PULL, "pr", &repo, &number], pull)
         }
         // Drawn from what the store holds.
         AttentionLinkKind::Issue => return None,
@@ -252,28 +222,6 @@ fn step(app: &mut App, kept: &mut Kept, now: f64, tx: &mut Tx) -> bool {
             let out = output.ok().filter(Output::ok);
             out.and_then(|output| then(&output.stdout))
                 .unwrap_or(Kept::Failed(NOT_READ))
-        }),
-        Kept::RunningPull { job, repo, number } => job.take().map(|output| {
-            let out = output.ok().filter(Output::ok);
-            match out.and_then(|output| pull(&output.stdout)) {
-                Some((state, kept)) => {
-                    if let Some(state) = state {
-                        app[&GITHUB_LINKS].record_pull_state(repo, *number, state);
-                    }
-                    kept
-                }
-                None => Kept::Failed(NOT_READ),
-            }
-        }),
-        Kept::RunningGitHubIssue { job, repo, number } => job.take().map(|output| {
-            let out = output.ok().filter(Output::ok);
-            match out.and_then(|output| parse_issue_info(&output.stdout)) {
-                Some(info) => {
-                    app[&GITHUB_LINKS].record_issue_info(repo, *number, info.clone());
-                    Kept::GitHubIssue { number: *number, info }
-                }
-                None => Kept::Failed(NOT_READ),
-            }
         }),
         Kept::Page(live) => match heard(live, now, tx) {
             Some(changed) => return changed,
@@ -382,40 +330,23 @@ fn read(app: &App, file: &PanelFile, named: Option<usize>, content: Content) -> 
     }
 }
 
-fn pull(out: &[u8]) -> Option<(Option<PullState>, Kept)> {
+fn pull(out: &[u8]) -> Option<Kept> {
     let mut parts = out.split(|byte| *byte == 0);
     let pull: Value = serde_json::from_slice(parts.next()?).ok()?;
     let files: Value = serde_json::from_slice(parts.next()?).ok()?;
     let word = |value: &Value| value.as_str().unwrap_or_default().to_owned();
-    let (state, parsed_state) = match (pull["merged"].as_bool(), pull["draft"].as_bool()) {
-        (Some(true), _) => ("merged".into(), Some(PullState::Merged)),
-        (_, Some(true)) => ("draft".into(), Some(PullState::Draft)),
-        _ => {
-            let s = word(&pull["state"]);
-            let parsed = if s.eq_ignore_ascii_case("closed") {
-                Some(PullState::Closed)
-            } else if s.eq_ignore_ascii_case("open") {
-                Some(PullState::Open)
-            } else {
-                None
-            };
-            (s, parsed)
-        }
-    };
+    let state = parse_pull_state(&pull).map_or_else(|| word(&pull["state"]), |s| s.label().to_owned());
     let patch = files[0]["patch"].as_str().unwrap_or_default();
-    Some((
-        parsed_state,
-        Kept::Pull {
-            title: word(&pull["title"]),
-            state,
-            body: word(&pull["body"]).lines().take(4).collect::<Vec<_>>().join("\n"),
-            patch: format!(
-                "{}\n{}",
-                word(&files[0]["filename"]),
-                patch.lines().take(5).collect::<Vec<_>>().join("\n")
-            ),
-        },
-    ))
+    Some(Kept::Pull {
+        title: word(&pull["title"]),
+        state,
+        body: word(&pull["body"]).lines().take(4).collect::<Vec<_>>().join("\n"),
+        patch: format!(
+            "{}\n{}",
+            word(&files[0]["filename"]),
+            patch.lines().take(5).collect::<Vec<_>>().join("\n")
+        ),
+    })
 }
 
 pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
@@ -435,7 +366,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     };
     let shared_foot_mark = || {
         link_tile_spec(app, &shown.scope, &shown.url, override_state)
-            .map(|spec| tile_el(app, &spec, SIZE_ICON_SM, &k))
+            .map(|spec| tile_el(&spec, SIZE_ICON_SM, &k))
             .unwrap_or_else(|| icon(link_icon(link.kind), SIZE_ICON_SM).color(p.muted_foreground))
     };
     let (inside, foot_mark, foot_label) = match link.kind {
@@ -444,6 +375,16 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             shared_foot_mark(),
             address(&shown.url, &link),
         ),
+        AttentionLinkKind::Web => match github_issue(&link.target) {
+            Some(gh) => {
+                let body = match kept {
+                    Some(Kept::Failed(why)) => said(why, p),
+                    _ => github_issue_card(app, &gh, p),
+                };
+                (body, shared_foot_mark(), address(&shown.url, &link))
+            }
+            None => (inside(app, kept, p, &k), shared_foot_mark(), address(&shown.url, &link)),
+        },
         AttentionLinkKind::Agent => {
             let env = shown.scope.vibest_project.as_ref().map(|(env, _, _)| env.as_str());
             let Some(session) = app[&STORE].linked_session(env, &link.target) else {
@@ -576,13 +517,7 @@ fn inside(app: &App, kept: Option<&Kept>, p: &Palette, k: &Kit) -> El {
     match kept {
         None
         | Some(
-            Kept::Finding(_)
-            | Kept::Reading { .. }
-            | Kept::Running(..)
-            | Kept::RunningPull { .. }
-            | Kept::RunningGitHubIssue { .. }
-            | Kept::AgentReading(_)
-            | Kept::AgentWords(_),
+            Kept::Finding(_) | Kept::Reading { .. } | Kept::Running(..) | Kept::AgentReading(_) | Kept::AgentWords(_),
         ) => el().w_full().h_full(),
         Some(Kept::Failed(why)) => said(why, p),
         Some(Kept::Facts(words)) => said(words, p),
@@ -637,18 +572,6 @@ fn inside(app: &App, kept: Option<&Kept>, p: &Palette, k: &Kit) -> El {
             .child(text(state.clone()).font(TEXT_XS).color(p.muted_foreground))
             .child(lines(body, p))
             .child(lines(patch, p)),
-        Some(Kept::GitHubIssue { number, info }) => {
-            let meta = if info.comments == 1 {
-                format!("{} · #{number} · 1 comment", info.state.label())
-            } else if info.comments > 1 {
-                format!("{} · #{number} · {} comments", info.state.label(), info.comments)
-            } else {
-                format!("{} · #{number}", info.state.label())
-            };
-            page.child(title(&info.title))
-                .child(text(meta).font(TEXT_XS).color(p.muted_foreground))
-                .child(lines(&info.body, p))
-        }
         Some(Kept::Page(live)) => {
             let zoom = PAGE_VIEW[0] / PAGE_WIDTH;
             live.page.wear(k.dark, zoom);
@@ -663,6 +586,34 @@ fn inside(app: &App, kept: Option<&Kept>, p: &Palette, k: &Kit) -> El {
                 .child(el().size(PAGE_VIEW[0], PAGE_VIEW[1]).native_view_under(&live.slot))
                 .children(cover)
         }
+    }
+}
+
+fn github_issue_card(app: &App, gh: &GitHubPull, p: &Palette) -> El {
+    match app[&GITHUB_LINKS].issue_lookup(&gh.repository, gh.number) {
+        Some(GitHubIssueLookup::Ready(info)) => {
+            let meta = match info.comments {
+                0 => format!("{} · #{}", info.state.label(), gh.number),
+                1 => format!("{} · #{} · 1 comment", info.state.label(), gh.number),
+                n => format!("{} · #{} · {n} comments", info.state.label(), gh.number),
+            };
+            col()
+                .w_full()
+                .h_full()
+                .padding(SPACING_3)
+                .gap(SPACING_1_5)
+                .child(
+                    text(info.title.clone())
+                        .font(TEXT_XS_MEDIUM)
+                        .color(p.foreground)
+                        .truncate()
+                        .w_full(),
+                )
+                .child(text(meta).font(TEXT_XS).color(p.muted_foreground))
+                .child(lines(&info.body, p))
+        }
+        Some(GitHubIssueLookup::Missing) => said(NOT_READ, p),
+        Some(GitHubIssueLookup::Loading) | None => el().w_full().h_full(),
     }
 }
 

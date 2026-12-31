@@ -9,7 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 qrcode.workspace = true
-rune = { workspace = true, features = ["png", "svg", "svg-raster"] }
+rune = { workspace = true, features = ["png"] }
 rune-kit = { workspace = true, features = ["markdown", "math", "menu", "mermaid"] }
 serde_json.workspace = true
 vibest-api.workspace = true

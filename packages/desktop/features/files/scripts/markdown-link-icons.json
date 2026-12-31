@@ -1,102 +1,32 @@
 {
   "fixture": "../state/fixtures/focus.json",
   "programs": [
-    {
-      "words": ["files", "/work/"],
-      "stdout": "d\u0000docs\u0000d\u0000src\u0000f\u0000README.md\u0000"
-    },
-    {
-      "words": ["files", "/work"],
-      "stdout": "d\u0000docs\u0000d\u0000src\u0000f\u0000README.md\u0000"
-    },
-    {
-      "words": ["files", "/work/src"],
-      "stdout": "f\u0000hero.tsx\u0000f\u0000main.rs\u0000"
-    },
-    {
-      "words": ["exists", "/work/src/main.rs", "/work/src/missing.rs"],
-      "stdout": "1\n0\n0\n0\n"
-    },
-    {
-      "words": ["link-stat", "/work/src/hero.tsx"],
-      "stdout": "f\n0\n0\n0\nd\n0\n0\n0\nf\n0\n"
-    },
+    { "words": ["files", "/work/"], "stdout": "d\u0000docs\u0000d\u0000src\u0000f\u0000README.md\u0000" },
+    { "words": ["files", "/work"], "stdout": "d\u0000docs\u0000d\u0000src\u0000f\u0000README.md\u0000" },
+    { "words": ["files", "/work/src"], "stdout": "f\u0000hero.tsx\u0000f\u0000main.rs\u0000" },
+    { "words": ["exists", "/work/src/main.rs", "/work/src/missing.rs"], "stdout": "1\n0\n0\n0\n" },
+    { "words": ["exists", "/work/src/hero.tsx"], "stdout": "1\n0\n0\n0\nd\n0\n0\n0\n1\n0\n" },
     {
       "words": ["favicon", "https://linear.app"],
-      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\"><rect width=\"16\" height=\"16\" fill=\"#000\"/><path d=\"M2.147 9.383c-.027-.114.109-.186.192-.103l4.381 4.38c.083.083.011.219-.103.192a6.02 6.02 0 0 1-4.47-4.47ZM2 7.627a.12.12 0 0 0 .035.091l6.247 6.247a.12.12 0 0 0 .091.035q.428-.027.836-.111a.117.117 0 0 0 .057-.198L2.31 6.734a.117.117 0 0 0-.198.057 6 6 0 0 0-.11.836Zm.505-2.062a.12.12 0 0 0 .025.132l7.773 7.773a.12.12 0 0 0 .132.025q.322-.144.623-.322a.118.118 0 0 0 .022-.185L3.012 4.92a.118.118 0 0 0-.185.022q-.178.3-.322.623m1.014-1.396a.12.12 0 0 1-.005-.163 6.006 6.006 0 1 1 8.48 8.48.12.12 0 0 1-.163-.005z\" fill=\"#fff\"/></svg>"
+      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\"><rect width=\"16\" height=\"16\" fill=\"#000\"/><circle cx=\"8\" cy=\"8\" r=\"4\" fill=\"#fff\"/></svg>"
     },
-    {
-      "words": ["favicon", "https://github.com"],
-      "stdout": "<svg width=\"32\" height=\"32\" viewBox=\"0 0 32 32\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\"><path fill-rule=\"evenodd\" clip-rule=\"evenodd\" d=\"M16 0C7.16 0 0 7.16 0 16C0 23.08 4.58 29.06 10.94 31.18C11.74 31.32 12.04 30.84 12.04 30.42C12.04 30.04 12.02 28.78 12.02 27.44C8 28.18 6.96 26.46 6.64 25.56C6.46 25.1 5.68 23.68 5 23.3C4.44 23 3.64 22.26 4.98 22.24C6.24 22.22 7.14 23.4 7.44 23.88C8.88 26.3 11.18 25.62 12.1 25.2C12.24 24.16 12.66 23.46 13.12 23.06C9.56 22.66 5.84 21.28 5.84 15.16C5.84 13.42 6.46 11.98 7.48 10.86C7.32 10.46 6.76 8.82 7.64 6.62C7.64 6.62 8.98 6.2 12.04 8.26C13.32 7.9 14.68 7.72 16.04 7.72C17.4 7.72 18.76 7.9 20.04 8.26C23.1 6.18 24.44 6.62 24.44 6.62C25.32 8.82 24.76 10.46 24.6 10.86C25.62 11.98 26.24 13.4 26.24 15.16C26.24 21.3 22.5 22.66 18.94 23.06C19.52 23.56 20.02 24.52 20.02 26.02C20.02 28.16 20 29.88 20 30.42C20 30.84 20.3 31.34 21.1 31.18C27.42 29.06 32 23.06 32 16C32 7.16 24.84 0 16 0V0Z\" fill=\"#24292E\"/></svg>"
-    },
-    {
-      "words": ["pr-state", "acme/shop", "211"],
-      "stdout": "{\"state\":\"closed\",\"draft\":false,\"merged\":true}"
-    },
-    {
-      "words": ["gh-issue", "acme/shop", "96"],
-      "stdout": "{\"title\":\"Retry never gives up\",\"state\":\"open\",\"body\":\"After three tries stop spinning.\",\"comments\":2}"
-    },
+    { "words": ["pr-state", "acme/shop", "211"], "stdout": "{\"state\":\"closed\",\"draft\":false,\"merged\":true}" },
     {
       "words": ["files", "/work/README.md"],
-      "stdout": "# Link icons in Markdown\n\nAgent [Finisher](ses_000000000021FixtureFixture) fixed [hero.tsx:42](src/hero.tsx:42) inside [src](src) for [I-31](I-31). See [#211](https://github.com/acme/shop/pull/211), [#96](https://github.com/acme/shop/issues/96), [linear.app](https://linear.app/docs), [github.com](https://github.com/acme/shop), and [localhost:3000](http://localhost:3000).\n\nRemoved [old-notes.md](docs/old-notes.md). Long [2026-12-31-why-we-changed-the-whole-token-format.md](docs/2026-12-31-why-we-changed-the-whole-token-format.md). Bare src/main.rs and src/missing.rs.\n\nSection 1 filler paragraph to keep the bottom link below the fold.\n\nSection 2 filler paragraph to keep the bottom link below the fold.\n\nSection 3 filler paragraph to keep the bottom link below the fold.\n\nSection 4 filler paragraph to keep the bottom link below the fold.\n\nSection 5 filler paragraph to keep the bottom link below the fold.\n\nSection 6 filler paragraph to keep the bottom link below the fold.\n\nSection 7 filler paragraph to keep the bottom link below the fold.\n\nSection 8 filler paragraph to keep the bottom link below the fold.\n\nSection 9 filler paragraph to keep the bottom link below the fold.\n\nSection 10 filler paragraph to keep the bottom link below the fold.\n\nSection 11 filler paragraph to keep the bottom link below the fold.\n\nSection 12 filler paragraph to keep the bottom link below the fold.\n\nSection 13 filler paragraph to keep the bottom link below the fold.\n\nSection 14 filler paragraph to keep the bottom link below the fold.\n\nSection 15 filler paragraph to keep the bottom link below the fold.\n\nSection 16 filler paragraph to keep the bottom link below the fold.\n\nSection 17 filler paragraph to keep the bottom link below the fold.\n\nSection 18 filler paragraph to keep the bottom link below the fold.\n\nSection 19 filler paragraph to keep the bottom link below the fold.\n\nSection 20 filler paragraph to keep the bottom link below the fold.\n\nOff-screen link: [hidden.example](https://hidden.example/never-fetched).\n"
+      "stdout": "# Link icons in Markdown\n\nAgent [Finisher](ses_000000000021FixtureFixture) fixed [hero.tsx:42](src/hero.tsx:42) inside [src](src) for [I-31](I-31) in [#211](https://github.com/acme/shop/pull/211). See [linear.app](https://linear.app/docs), removed [old-notes.md](docs/old-notes.md), long [2026-12-31-why-we-changed-the-whole-token-format.md](docs/2026-12-31-why-we-changed-the-whole-token-format.md), and bare src/main.rs (not src/missing.rs).\n"
     },
-    {
-      "words": ["rev-parse", "--show-toplevel"],
-      "stdout": "/work\n"
-    },
-    {
-      "words": ["status", "--untracked-files=all"],
-      "stdout": ""
-    },
-    {
-      "words": ["ls-files"],
-      "stdout": "README.md\u0000src/hero.tsx\u0000src/main.rs\u0000"
-    }
+    { "words": ["rev-parse", "--show-toplevel"], "stdout": "/work\n" },
+    { "words": ["status", "--untracked-files=all"], "stdout": "" },
+    { "words": ["ls-files"], "stdout": "README.md\u0000src/hero.tsx\u0000src/main.rs\u0000" }
   ],
   "events": [
-    {
-      "t": 0.1,
-      "type": "tap",
-      "key": "project-h/cards"
-    },
-    {
-      "t": 0.6,
-      "type": "tap",
-      "key": "panel-add-button",
-      "wait_s": 2
-    },
-    {
-      "t": 1.1,
-      "type": "tap",
-      "key": "panel-add-item2",
-      "wait_s": 2
-    },
-    {
-      "t": 1.6,
-      "type": "tap",
-      "key": "README.md",
-      "wait_s": 2
-    },
-    {
-      "t": 2.0,
-      "type": "wait",
-      "key": "src/main.rs",
-      "wait_s": 5
-    },
-    {
-      "t": 3.0,
-      "type": "tap",
-      "key": "toggle-sidebar",
-      "wait_s": 2
-    },
-    {
-      "t": 3.2,
-      "type": "resize",
-      "dw": -620,
-      "dh": 0,
-      "dur": 0.1
-    }
+    { "t": 0.1, "type": "tap", "key": "project-h/cards" },
+    { "t": 0.6, "type": "tap", "key": "panel-add-button", "wait_s": 2 },
+    { "t": 1.1, "type": "tap", "key": "panel-add-item2", "wait_s": 2 },
+    { "t": 1.6, "type": "tap", "key": "README.md", "wait_s": 2 },
+    { "t": 2.0, "type": "wait", "key": "src/main.rs", "wait_s": 5 },
+    { "t": 3.0, "type": "tap", "key": "toggle-sidebar", "wait_s": 2 },
+    { "t": 3.2, "type": "resize", "dw": -620, "dh": 0, "dur": 0.1 }
   ],
   "frames": {
     "2.6": [

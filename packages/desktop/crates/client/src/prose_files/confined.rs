@@ -84,25 +84,14 @@ done
 exit 3"#
 );
 
-/// Checks each candidate for an existing regular file whose real target stays inside allowed roots (`1` or `0` per line).
+/// Checks each candidate for a confined regular file (`1`), directory (`d`), or missing/outside (`0`) per line.
 pub(super) const EXISTS_CONFINED: &str = confined_script!(
-    r#"for path do
-  if rp=$(real_path "$path") && inside "$rp" && [ -f "$rp" ]; then
-    printf '1\n'
-  else
-    printf '0\n'
-  fi
-done"#
-);
-
-/// Checks each candidate for a confined regular file (`f`), directory (`d`), or missing/outside (`0`) per line.
-pub(super) const STAT_CONFINED: &str = confined_script!(
     r#"for path do
   if rp=$(real_path "$path") && inside "$rp"; then
     if [ -d "$rp" ]; then
       printf 'd\n'
     elif [ -f "$rp" ]; then
-      printf 'f\n'
+      printf '1\n'
     else
       printf '0\n'
     fi
