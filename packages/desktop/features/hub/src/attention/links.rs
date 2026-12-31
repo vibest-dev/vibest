@@ -50,6 +50,7 @@ pub(crate) fn attention_markdown(
     let md_key = name.to_owned();
     let asked = ask.clone();
     still::watch(
+        app,
         words,
         drawn,
         ask.clone(),

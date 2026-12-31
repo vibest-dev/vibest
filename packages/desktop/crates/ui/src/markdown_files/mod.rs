@@ -229,6 +229,7 @@ fn attach_inner(
     let link_key = (scope.clone(), tag, heading_slugs.clone());
     let (scope_menu, slugs_menu, of) = (scope.clone(), heading_slugs.clone(), scope.clone());
     drawn = still::watch(
+        app,
         words,
         drawn,
         of.clone(),

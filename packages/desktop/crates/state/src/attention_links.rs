@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use rune_markdown::{Event, LinkType, Options, Parser, Tag};
+use rune_markdown::{Event, LinkType, Options, Parser, Tag, TagEnd};
 use serde::{Deserialize, Serialize};
 
 use crate::file_links::decoded;
@@ -357,65 +357,67 @@ pub fn raw_link_href<'a>(texts: impl IntoIterator<Item = &'a str>, target: &Atte
     None
 }
 
-/// Unique `ses_...` link destinations written in `source`, skipping inline code, fenced code, and email autolinks.
-pub fn agent_link_targets(source: &str) -> Vec<String> {
-    if !source.contains("ses_") {
-        return Vec::new();
-    }
-    let mut out = Vec::new();
-    let mut seen = HashSet::new();
-    for event in Parser::new_ext(source, OPTIONS) {
+/// Whether `source` contains any link that Attention draws (an in-place link or a known agent link).
+pub fn has_drawn_link(source: &str, is_known_session: impl Fn(&str) -> bool) -> bool {
+    let normalized = crate::markdown_files::normalize_html(source);
+    Parser::new_ext(&normalized, OPTIONS).any(|event| {
         let Event::Start(Tag::Link {
             link_type, dest_url, ..
         }) = event
         else {
-            continue;
+            return false;
         };
-        if link_type == LinkType::Email {
-            continue;
-        }
-        if let Some(link) = attention_link(&dest_url)
-            && link.kind == AttentionLinkKind::Agent
-            && seen.insert(link.target.clone())
-        {
-            out.push(link.target);
-        }
-    }
-    out
+        link_type != LinkType::Email
+            && attention_link(&dest_url)
+                .is_some_and(|link| link.kind != AttentionLinkKind::Agent || is_known_session(&link.target))
+    })
 }
 
 /// First plain words of a Markdown text, stripped of formatting and link addresses, normalized onto one line.
 pub fn plain_words(markdown: &str, max_chars: usize) -> String {
     let mut out = String::new();
     let mut count = 0usize;
-    let mut need_space = false;
-    let push_words = |out: &mut String, count: &mut usize, need_space: &mut bool, chunk: &str| {
-        for word in chunk.split_whitespace() {
-            if *count >= max_chars {
-                return;
-            }
-            if !out.is_empty() && *need_space {
-                out.push(' ');
-                *count += 1;
-            }
-            for ch in word.chars() {
-                if *count >= max_chars {
-                    return;
-                }
-                out.push(ch);
-                *count += 1;
-            }
-            *need_space = true;
-        }
-    };
+    let mut pending_space = false;
     for event in Parser::new_ext(markdown, OPTIONS) {
         if count >= max_chars {
             break;
         }
         match event {
-            Event::Text(text) | Event::Code(text) => push_words(&mut out, &mut count, &mut need_space, &text),
-            Event::SoftBreak | Event::HardBreak | Event::End(_) => {
-                need_space = true;
+            Event::Text(text) | Event::Code(text) => {
+                for ch in text.chars() {
+                    if count >= max_chars {
+                        break;
+                    }
+                    if ch.is_whitespace() {
+                        pending_space = true;
+                        continue;
+                    }
+                    if pending_space && !out.is_empty() {
+                        if count + 1 >= max_chars {
+                            break;
+                        }
+                        out.push(' ');
+                        count += 1;
+                    }
+                    pending_space = false;
+                    out.push(ch);
+                    count += 1;
+                }
+            }
+            Event::SoftBreak
+            | Event::HardBreak
+            | Event::End(
+                TagEnd::Paragraph
+                | TagEnd::Heading(_)
+                | TagEnd::BlockQuote(_)
+                | TagEnd::CodeBlock
+                | TagEnd::Item
+                | TagEnd::FootnoteDefinition
+                | TagEnd::TableCell
+                | TagEnd::TableRow
+                | TagEnd::TableHead,
+            ) => {
+                pending_space = true;
             }
             _ => {}
         }
@@ -703,10 +705,34 @@ mod tests {
             AttentionLinkKind::Document
         );
 
-        let prose = format!("Check [Landing page]({id}), `[code](ses_ignored)`, [again]({id}) and [plan](plan.md).");
+        let prose = format!(
+            "Check [Landing page]({id}), <a href=\"ses_html\">Html</a>, `[code](ses_ignored)`, [again]({id}) and [plan](plan.md)."
+        );
         let in_place = attention_links([prose.as_str()]);
         assert_eq!(in_place.len(), 1);
         assert_eq!(in_place[0].kind, AttentionLinkKind::Document);
-        assert_eq!(agent_link_targets(&prose), vec![id.to_owned()]);
+        assert_eq!(
+            crate::markdown_files::index(&prose).agent_links,
+            vec![id.to_owned(), "ses_html".to_owned()]
+        );
+
+        let only_agent = format!("Ask [Finisher]({id})");
+        assert!(attention_links([only_agent.as_str()]).is_empty());
+        assert!(has_drawn_link(&only_agent, |sid| sid == id));
+        assert!(!has_drawn_link(&only_agent, |_| false));
+        assert!(has_drawn_link(&format!("Ask <a href=\"{id}\">Finisher</a>"), |sid| {
+            sid == id
+        }));
+    }
+
+    #[test]
+    fn plain_words_keeps_inline_formatting_and_punctuation_together() {
+        assert_eq!(plain_words("**Done**.", 100), "Done.");
+        assert_eq!(plain_words("Check `pay.ts`.", 100), "Check pay.ts.");
+        assert_eq!(
+            plain_words("See [Finisher](ses_1), *ready* now.\n\nNext line.", 100),
+            "See Finisher, ready now. Next line."
+        );
+        assert_eq!(plain_words("**Done**.", 4), "Done");
     }
 }

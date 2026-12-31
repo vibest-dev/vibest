@@ -1,12 +1,14 @@
 //! Single-pass Markdown event collector backed by `rune-markdown`.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::ops::Range;
 
-use rune_markdown::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
+use rune_markdown::{CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd};
 
 use super::html::{HtmlEdit, apply_html_edits, html_edits, map_point_end, map_point_start};
 use super::{ImageRef, Slugger, has_url_scheme, reads_as_path};
+use crate::attention_links::{AttentionLinkKind, attention_link};
 
 /// Matches `vibest_ui::prose::markdown_dialect()` parser flags so ranges, headings, images, and links agree with
 /// what draws.
@@ -29,6 +31,7 @@ pub struct DocumentIndex {
     pub headings: Vec<(usize, String)>,
     pub code_paths: Vec<String>,
     pub text_paths: Vec<String>,
+    pub agent_links: Vec<String>,
 }
 
 struct OpenImage {
@@ -39,6 +42,15 @@ struct OpenImage {
     in_link: bool,
     is_block: bool,
     alt: String,
+}
+
+pub(crate) fn normalize_html(words: &str) -> Cow<'_, str> {
+    let edits = html_edits(words);
+    if edits.is_empty() {
+        Cow::Borrowed(words)
+    } else {
+        Cow::Owned(apply_html_edits(words, &edits).0)
+    }
 }
 
 /// Parses `words` once with `rune-markdown` (after applying the shared HTML normalization edits), collecting images
@@ -77,6 +89,7 @@ fn index_slice(words: &str) -> DocumentIndex {
     let mut slugger = Slugger::default();
     let mut seen_code = HashSet::new();
     let mut seen_text = HashSet::new();
+    let mut seen_agents = HashSet::new();
     let mut container_depth = 0usize;
     let mut table_depth = 0usize;
     let mut link_depth = 0usize;
@@ -111,9 +124,18 @@ fn index_slice(words: &str) -> DocumentIndex {
                         open_heading = Some((line_start(words, range.start), String::new()));
                     }
                 }
-                Tag::Link { .. } => {
+                Tag::Link {
+                    link_type, dest_url, ..
+                } => {
                     flush_plain(&mut plain_run, &mut seen_text, &mut out.text_paths);
                     link_depth += 1;
+                    if link_type != LinkType::Email
+                        && let Some(link) = attention_link(&dest_url)
+                        && link.kind == AttentionLinkKind::Agent
+                        && seen_agents.insert(link.target.clone())
+                    {
+                        out.agent_links.push(link.target);
+                    }
                 }
                 Tag::Image { dest_url, .. } => {
                     flush_plain(&mut plain_run, &mut seen_text, &mut out.text_paths);

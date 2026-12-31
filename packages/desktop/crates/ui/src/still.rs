@@ -7,7 +7,7 @@ use std::hash::Hash;
 use rune::{Tx, WakeKey};
 use rune_kit::Markdown;
 use vibest_kernel::{App, Slot};
-use vibest_state::attention_links::{AttentionLinkKind, agent_link_targets, attention_link};
+use vibest_state::attention_links::{AttentionLinkKind, attention_link};
 use vibest_state::markdown_files::Scope;
 
 const OPEN: f64 = 0.3;
@@ -56,6 +56,7 @@ pub fn forget(app: &mut App) {
 /// asked only when the pointer comes to a link; `key` is all it depends on. An agent link (`ses_...`) whose session is
 /// not known here stays plain text.
 pub fn watch(
+    app: &App,
     words: &str,
     mut drawn: Markdown,
     key: impl Hash,
@@ -63,9 +64,12 @@ pub fn watch(
     is_known_session: impl Fn(&str) -> bool,
 ) -> Markdown {
     if words.contains("ses_") {
-        let unknown: HashSet<String> = agent_link_targets(words)
-            .into_iter()
+        let (_, indexed) = crate::markdown_files::cached_index(app, words);
+        let unknown: HashSet<String> = indexed
+            .agent_links
+            .iter()
             .filter(|id| !is_known_session(id))
+            .cloned()
             .collect();
         if !unknown.is_empty() {
             drawn = drawn.link_targets(move |url| match attention_link(url) {

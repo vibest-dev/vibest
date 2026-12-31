@@ -7,7 +7,7 @@ use vibest_client::model::asker;
 use vibest_client::store::{AskKey, STORE, Store};
 use vibest_kernel::App;
 use vibest_state::attention::one_line;
-use vibest_state::attention_links::attention_links;
+use vibest_state::attention_links::has_drawn_link;
 use vibest_state::focus::{OpenAsk, Waiting};
 use vibest_state::model::Session;
 use vibest_ui::lines;
@@ -35,12 +35,12 @@ pub(crate) fn target_session<'a>(store: &'a Store, ask: &'a OpenAsk) -> Option<&
     asker(ask.group, ask.ask.info, ask.ask.environment_id)
 }
 
-fn should_show_plain_summary(summary: &str, title: &str) -> bool {
+fn should_show_plain_summary(summary: &str, title: &str, is_known_session: impl Fn(&str) -> bool) -> bool {
     let trimmed = summary.trim();
     if trimmed.is_empty() {
         return false;
     }
-    !attention_links([trimmed]).is_empty() || trimmed.contains('\n') || one_line(trimmed) != title
+    has_drawn_link(trimmed, is_known_session) || trimmed.contains('\n') || one_line(trimmed) != title
 }
 
 /// Renders the question body (text + form, or summary + program's own field, or agent's asking card).
@@ -77,7 +77,10 @@ fn without_form(app: &App, cx: &Cx<App>, place: &Place, ask: &OpenAsk, kept: boo
     let key = key_of(ask);
     let id = info.attention_id.as_str();
     let title = one_line(info.summary.as_str());
-    let summary = should_show_plain_summary(info.summary.as_str(), &title).then(|| {
+    let summary = should_show_plain_summary(info.summary.as_str(), &title, |id| {
+        app[&STORE].linked_session(Some(&key.0), id).is_some()
+    })
+    .then(|| {
         attention_markdown(
             app,
             &format!("attention-summary-{id}"),
