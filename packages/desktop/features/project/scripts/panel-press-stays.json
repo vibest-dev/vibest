@@ -21,9 +21,15 @@
       "wait_s": 2
     },
     {
-      "t": 2.0,
+      "t": 1.85,
       "type": "tap",
-      "key": "tab-issues",
+      "key": "panel-tabs-after",
+      "wait_s": 2
+    },
+    {
+      "t": 2.05,
+      "type": "tap",
+      "key": "listed-tab-issues",
       "wait_s": 2
     },
     {

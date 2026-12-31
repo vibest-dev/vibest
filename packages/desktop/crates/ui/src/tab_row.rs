@@ -72,7 +72,8 @@ impl Tab {
     fn whole(&self) -> f32 {
         let parts = self.parts.iter().chain(&self.note).map(|(width, _)| *width);
         let parts: f32 = parts.chain(self.end_width()).map(|width| width + INSIDE).sum();
-        2.0 * TAB_PADDING + parts - INSIDE
+        let right = if self.close.is_some() { SPACING_1 } else { TAB_PADDING };
+        TAB_PADDING + parts - INSIDE + right
     }
 
     /// The tab, this wide.
@@ -106,29 +107,26 @@ impl Tab {
                 .children(parts)
                 .children(self.count.map(|(_, count)| count));
         };
-        let slot = end_width.unwrap_or(END) + (TAB_PADDING - SPACING_1);
+        let slot = end_width.unwrap_or(END);
         let count = self
             .count
             .filter(|_| !self.is_on)
-            .map(|(_, count)| count.group_opacity(1.0, 0.0));
-        let close = row()
-            .key("tab-close")
-            .size(TAB_CLOSE_SIZE, TAB_CLOSE_SIZE)
-            .center()
-            .pin(None, Some(0.0), Some(0.0), None)
-            .child(button);
+            .map(|(_, c)| c.group_opacity(1.0, 0.0));
+        let end = row().key("tab-end").size(slot, TAB_CLOSE_SIZE).shrink_by(0.0);
+        let end = end.center().children(count);
+        let close = row().key("tab-close").size(TAB_CLOSE_SIZE, TAB_CLOSE_SIZE).center();
+        let close = close.pin(None, Some(SPACING_1), Some(SPACING_1), None).child(button);
         let close = if self.is_on {
             close
         } else {
             close.group_opacity(0.0, 1.0)
         };
-        let end = row()
-            .size(slot, TAB_CLOSE_SIZE)
-            .shrink_by(0.0)
-            .center()
-            .children(count)
-            .child(close);
-        drawn.pl(TAB_PADDING).pr(SPACING_1).children(parts).child(end)
+        drawn
+            .pl(TAB_PADDING)
+            .pr(SPACING_1)
+            .children(parts)
+            .child(end)
+            .child(close)
     }
 }
 
