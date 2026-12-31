@@ -69,33 +69,18 @@ pub(super) fn top_bar(
         None => who_left(app, place, waiting, &info, k, p),
     };
 
-    let status_right = if open.is_none() {
-        let ask = waiting_key(waiting);
-        if let Some(pill) = comments::pill_button(place, comments::count(app, &ask), comments_open, false, p) {
-            Some(pill)
-        } else {
-            app[&ATTENTION].said.as_ref().map(|(said, _)| {
-                row()
-                    .key("attention-said")
-                    .max_w(160.0)
-                    .shrink()
-                    .min_w(0.0)
-                    .gap(SPACING_1)
-                    .center_y()
-                    .child(icon(&icons::CHECK, SIZE_ICON_SM).color(p.done))
-                    .child(
-                        text(said.as_str())
-                            .font(TEXT_XS)
-                            .color(p.done)
-                            .truncate()
-                            .shrink()
-                            .min_w(0.0),
-                    )
-            })
-        }
-    } else {
-        None
-    };
+    let status_right = open
+        .is_none()
+        .then(|| {
+            comments::pill_button(
+                place,
+                comments::count(app, &waiting_key(waiting)),
+                comments_open,
+                false,
+                p,
+            )
+        })
+        .flatten();
 
     let nav_right = (!is_pair).then(|| {
         let list_label = format!("{} of {}", index + 1, total);

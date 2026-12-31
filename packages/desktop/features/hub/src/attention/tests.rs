@@ -277,7 +277,6 @@ async fn a_form_answers_the_session_that_asks_whether_it_runs_or_not() {
             Some(message),
             vec![],
             false,
-            "Sent".into(),
             None,
         );
         until(&woken, || shown.sent[0].job.is_ready()).await;
@@ -752,7 +751,6 @@ async fn answering_appends_kept_page_comments_from_multiple_pages_once_and_dismi
         Some("Build Apple Pay.".into()),
         collected,
         false,
-        "Sent".into(),
         None,
     );
     until(&woken, || shown.sent[0].job.is_ready()).await;
@@ -785,7 +783,6 @@ async fn answering_appends_kept_page_comments_from_multiple_pages_once_and_dismi
         None,
         vec![],
         true,
-        "Dismissed".into(),
         None,
     );
     until(&woken2, || shown2.sent[0].job.is_ready()).await;

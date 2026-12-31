@@ -235,10 +235,5 @@ fn send_own(app: &mut App, ask: &AskKey, project_id: &str, field_key: &str, tx: 
         tx.focus(field_key, tx.by_keys());
         return;
     }
-    let said = if trimmed.is_empty() {
-        "Sent".to_owned()
-    } else {
-        format!("Sent: {trimmed}")
-    };
-    resolve(app, ask, project_id, Some(trimmed), said, tx);
+    resolve(app, ask, project_id, Some(trimmed), tx);
 }

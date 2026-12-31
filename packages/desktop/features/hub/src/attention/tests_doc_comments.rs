@@ -109,7 +109,6 @@ async fn markdown_and_code_comments_collect_list_and_send_with_answer() {
         Some("Approved.".into()),
         collected,
         false,
-        "Sent".into(),
         None,
     );
     until(&woken, || shown.sent[0].job.is_ready()).await;
@@ -423,7 +422,6 @@ async fn same_name_subpage_reopens_exact_file_disambiguates_answer_and_issue_but
         Some("Checked.".into()),
         collected,
         false,
-        "Sent".into(),
         None,
     );
     until(&woken, || shown.sent[0].job.is_ready()).await;

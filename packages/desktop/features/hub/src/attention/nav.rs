@@ -27,7 +27,6 @@ pub(crate) fn pick_question(app: &mut App, place: Place, ask: AskKey, close_flyo
         Place::Project(project) => Some(project.clone()),
         Place::Page => None,
     };
-    app[&ATTENTION].said = None;
     app[&ATTENTION].hold_until = None;
     app[&ATTENTION].pending_reveal = None;
     let is_another = {
@@ -106,7 +105,6 @@ fn open_with_link(
     among_link: Option<AttentionLink>,
     return_to: Option<ReturnLink>,
 ) {
-    app[&ATTENTION].said = None;
     let scope = app[&ATTENTION].scopes.entry(place.clone()).or_default();
     scope.selected = Some(ask.clone());
     scope.reveal_link = None;

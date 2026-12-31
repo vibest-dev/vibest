@@ -1,7 +1,32 @@
 {
   "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/attention 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "attentionId": "att_000000000002FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": null,
+          "summary": "Which branch?",
+          "ui": {
+            "type": "a2ui",
+            "source": ""
+          },
+          "createdAt": 1,
+          "updatedAt": 1,
+          "resolvedAt": null
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/attention/att_000000000002FixtureFixture/ui": {
+      "type": "a2ui",
+      "messages": []
+    }
+  },
   "after": {
-    "POST /api/attention/resolve": [
+    "GET /api/experimental/attention/att_000000000002FixtureFixture/ui": [
       {
         "type": "session.status",
         "data": {
@@ -28,11 +53,6 @@
       "t": 0.6,
       "type": "tap",
       "key": "ask-att_000000000002FixtureFixture"
-    },
-    {
-      "t": 1.0,
-      "type": "tap",
-      "key": "attention-dismiss"
     }
   ],
   "expect": ["any(.elements[]; .key == \"message-1\")", "any(.elements[]; .text == \"Runner finished\")"]

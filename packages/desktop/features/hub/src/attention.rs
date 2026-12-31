@@ -7,9 +7,11 @@ use std::collections::{BTreeMap, HashMap};
 use rune::{Image, Tx, WakeKey};
 use vibest_api::types::{AttentionInfo, AttentionResolveInput, AttentionResolvePage};
 use vibest_api::{Error, Target};
+use vibest_client::model::asker;
 use vibest_client::store::{AskKey, Next, Page, STORE, Store};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
+use vibest_state::attention::one_line;
 use vibest_state::comments::{Comment, append_attention_comments};
 use vibest_state::focus::{OpenAsk, Waiting};
 use vibest_state::identity::ProjectKey;
@@ -17,7 +19,7 @@ use vibest_state::model::{HERE, environment_place, is_disconnected};
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::pulls::PullRow;
-use vibest_ui::messages;
+use vibest_ui::messages::{self, Kind, Message};
 use vibest_ui::still;
 
 pub use self::nav::on_key;
@@ -27,7 +29,7 @@ pub(crate) use self::nav::{
     open_file, open_target, open_web, pick_question, step_question, toggle_card, toggle_comments_list, toggle_flyout,
 };
 use self::state::{
-    FileLookup, Known, OwnDraft, Place, ScopeState, find, neighbor_after_removal, still_loading, sync_viewers,
+    FileLookup, Known, OwnDraft, Place, ScopeState, find, key_of, neighbor_after_removal, still_loading, sync_viewers,
     waiting_key,
 };
 use crate::form::Form;
@@ -57,10 +59,8 @@ mod view;
 pub use view::{attention_view, overview_section, project_attention_view};
 
 const TITLE: &str = "Attention";
-const SAID_WAKE: WakeKey = WakeKey::new(0x6174_745f_7361_6964);
 const HOLD_WAKE: WakeKey = WakeKey::new(0x6174_745f_686f_6c64);
 pub(crate) const REVEAL_WAKE: WakeKey = WakeKey::new(0x6174_745f_7265_766c);
-const SAID_DURATION: f64 = 3.0;
 /// Guard after dismissing or answering a question so a double click never hits the next question that takes its place.
 const HOLD_DURATION: f64 = 0.5;
 
@@ -93,8 +93,6 @@ pub(crate) struct Attention {
     pub(crate) drawing_ask: Option<AskKey>,
     /// Decoded picture thumbnails keyed by `PROSE_FILES` image id.
     pub(crate) thumbnails: RefCell<HashMap<u64, Image>>,
-    /// Brief "Sent" / "Dismissed" note shown at the right of the agent line until timeout or next navigation.
-    pub(crate) said: Option<(String, f64)>,
     /// Clock deadline while the next question's pane is held inert after a question resolves.
     pub(crate) hold_until: Option<f64>,
     /// Last store version followed.
@@ -104,10 +102,34 @@ pub(crate) struct Attention {
 struct Sent {
     ask: AskKey,
     what: &'static str,
-    said: String,
+    title: String,
+    detail: String,
     sent_comments: Vec<(String, Vec<Comment>)>,
     clear_all_comments: bool,
     job: Job<Result<AttentionResolvePage, Error>>,
+}
+
+fn notice_for(store: &Store, ask: &AskKey, is_dismiss: bool) -> (String, String) {
+    let found = store.open_asks().into_iter().find(|open| key_of(open) == *ask);
+    let title = found
+        .as_ref()
+        .map(|open| one_line(open.ask.info.summary.as_str()))
+        .filter(|summary| !summary.is_empty())
+        .unwrap_or_else(|| TITLE.to_owned());
+    let detail = if is_dismiss {
+        "Dismissed".to_owned()
+    } else {
+        match found
+            .as_ref()
+            .and_then(|open| asker(open.group, open.ask.info, open.ask.environment_id))
+            .map(|session| session.session.title.trim())
+            .filter(|name| !name.is_empty())
+        {
+            Some(name) => format!("Sent to {name}"),
+            None => "Sent".to_owned(),
+        }
+    };
+    (title, detail)
 }
 
 impl Attention {
@@ -309,7 +331,6 @@ impl Attention {
         message: Option<String>,
         collected: Vec<comments::CollectedPage>,
         clear_all_comments: bool,
-        said: String,
         tx: Option<&mut Tx>,
     ) {
         if self.is_sent(ask) || self.is_holding() {
@@ -321,6 +342,7 @@ impl Attention {
             tx.wake_at_key(HOLD_WAKE, until);
         }
         let what = if clear_all_comments { "resolve" } else { "answer" };
+        let (title, detail) = notice_for(store, ask, clear_all_comments);
         let sent_comments: Vec<(String, Vec<Comment>)> = collected
             .iter()
             .map(|page| {
@@ -351,7 +373,8 @@ impl Attention {
         self.sent.push(Sent {
             ask: ask.clone(),
             what,
-            said,
+            title,
+            detail,
             sent_comments,
             clear_all_comments,
             job,
@@ -423,41 +446,16 @@ pub(crate) fn is_closed(app: &App, ask: &AskKey) -> bool {
     app[&ATTENTION].known.get(ask).is_some_and(|known| known.is_closed) && !sending(app, ask)
 }
 
-pub(crate) fn resolve(
-    app: &mut App,
-    ask: &AskKey,
-    project_id: &str,
-    message: Option<String>,
-    said: impl Into<String>,
-    tx: &mut Tx,
-) {
+pub(crate) fn resolve(app: &mut App, ask: &AskKey, project_id: &str, message: Option<String>, tx: &mut Tx) {
     let collected = comments::collect_for_answer(app, ask);
     let mut page = std::mem::take(&mut app[&ATTENTION]);
-    page.send(
-        &app[&STORE],
-        ask,
-        project_id,
-        message,
-        collected,
-        false,
-        said.into(),
-        Some(tx),
-    );
+    page.send(&app[&STORE], ask, project_id, message, collected, false, Some(tx));
     app[&ATTENTION] = page;
 }
 
 pub(crate) fn resolve_dismiss(app: &mut App, ask: &AskKey, project_id: &str, tx: &mut Tx) {
     let mut page = std::mem::take(&mut app[&ATTENTION]);
-    page.send(
-        &app[&STORE],
-        ask,
-        project_id,
-        None,
-        vec![],
-        true,
-        "Dismissed".into(),
-        Some(tx),
-    );
+    page.send(&app[&STORE], ask, project_id, None, vec![], true, Some(tx));
     app[&ATTENTION] = page;
 }
 
@@ -541,7 +539,8 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         let Sent {
             ask,
             what,
-            said,
+            title,
+            detail,
             sent_comments,
             clear_all_comments,
             mut job,
@@ -557,8 +556,7 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
                     app[&STORE].mark_attention_comments_sent(&sent_comments);
                 }
                 comments::reconcile(app, &ask);
-                app[&ATTENTION].said = Some((said, now + SAID_DURATION));
-                tx.wake_at_key(SAID_WAKE, now + SAID_DURATION);
+                messages::show(app, Message::new(Kind::Done, title).text(detail), tx);
                 app[&STORE].answered(ask);
             }
             Some(Err(error)) => {
@@ -567,13 +565,6 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
             }
             None => {}
         }
-        has_changed = true;
-    }
-
-    if let Some((_, until)) = &app[&ATTENTION].said
-        && now >= *until
-    {
-        app[&ATTENTION].said = None;
         has_changed = true;
     }
 

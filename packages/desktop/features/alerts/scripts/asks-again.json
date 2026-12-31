@@ -9,7 +9,10 @@
           "sessionId": "ses_00000000001fFixtureFixture",
           "issueId": null,
           "summary": "Which branch?",
-          "ui": null,
+          "ui": {
+            "type": "a2ui",
+            "source": ""
+          },
           "createdAt": 1,
           "updatedAt": 1,
           "resolvedAt": null
@@ -27,10 +30,14 @@
         }
       ],
       "cursor": {}
+    },
+    "GET /api/experimental/attention/att_000000000002FixtureFixture/ui": {
+      "type": "a2ui",
+      "messages": []
     }
   },
   "after": {
-    "POST /api/attention/resolve": [
+    "GET /api/experimental/attention/att_000000000002FixtureFixture/ui": [
       {
         "type": "attention.updated",
         "data": {
@@ -62,11 +69,6 @@
       "t": 0.6,
       "type": "tap",
       "key": "ask-att_000000000002FixtureFixture"
-    },
-    {
-      "t": 1.1,
-      "type": "tap",
-      "key": "attention-dismiss"
     },
     {
       "t": 1.6,
