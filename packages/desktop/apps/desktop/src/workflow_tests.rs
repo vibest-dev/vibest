@@ -649,7 +649,7 @@ fn colleague_waiting_message_offers_send_now_and_steers_on_press() {
         "after": {
             steer_route.clone(): [{
                 "answers": {
-                    inbox_route: { "data": [colleague_item("steer")], "cursor": {} }
+                    inbox_route.clone(): { "data": [colleague_item("steer")], "cursor": {} }
                 }
             }]
         }
@@ -662,12 +662,14 @@ fn colleague_waiting_message_offers_send_now_and_steers_on_press() {
     assert!(client.has_element("chat-now-21"));
     assert!(!client.has_element("chat-back-21"));
 
+    let before = client.request_bodies(&inbox_route).len();
     client.click("chat-now-21");
     client.wait_until(|c| {
         !c.request_bodies(&steer_route).is_empty()
+            && c.request_bodies(&inbox_route).len() > before
             && !c.has_element("chat-now-21")
-            && c.has_text("Waiting for the next step")
     });
+    assert!(!client.has_text("Waiting for the next step"));
     assert_eq!(
         client.request_bodies(&steer_route),
         [Some(json!({ "delivery": "steer" }))]

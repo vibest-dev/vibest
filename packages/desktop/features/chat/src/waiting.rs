@@ -158,11 +158,8 @@ fn list_height(cx: &Cx<App>, scope: &str, others: &[&SessionInboxItem], width: f
 }
 
 fn action_width(message: &SessionInboxItem) -> f32 {
-    if message.failed.is_some() || message.id < 0 {
+    if message.failed.is_some() || message.id < 0 || message.delivery != SessionInboxItemDelivery::Queue {
         return 0.0;
-    }
-    if message.delivery != SessionInboxItemDelivery::Queue {
-        return measure("Waiting for the next step", &[], TEXT_XS, None).0 + INLINE_GAP;
     }
     measure("Send now", &[], BUTTON_SM_TYPOGRAPHY, None).0 + 2.0 * (BUTTON_SM_PADDING + BORDER_LINE) + INLINE_GAP
 }
@@ -330,7 +327,7 @@ fn message(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit
                 .items_start()
                 .child(from.max_w_frac(FROM_MAX))
                 .child(words)
-                .children(other(pane, message, is_delivered, k, p))
+                .children(other(pane, message, is_delivered, k))
         }
     };
     let line = line.w_full().min_h(LIST_ROW_HEIGHT).gap(INLINE_GAP);
@@ -356,19 +353,11 @@ fn action(pane: &RowId, id: i64, name: &str, words: &str, press: fn(&mut Store, 
         .key(format!("chat-{name}-{id}"))
 }
 
-fn other(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit, p: &Palette) -> Option<El> {
+fn other(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit) -> Option<El> {
     let id = message.id;
-    if message.failed.is_some() || id < 0 {
-        return None;
-    }
-    if message.delivery != SessionInboxItemDelivery::Queue {
-        let waits = text("Waiting for the next step")
-            .font(TEXT_XS)
-            .color(p.muted_foreground)
-            .wrap();
-        return Some(row().h(LIST_ROW_HEIGHT).center_y().child(waits));
-    }
-    (!is_delivered).then(|| action(pane, id, "now", "Send now", Store::send_now, k).shrink_by(0.0))
+    let offers =
+        message.failed.is_none() && id >= 0 && !is_delivered && message.delivery == SessionInboxItemDelivery::Queue;
+    offers.then(|| action(pane, id, "now", "Send now", Store::send_now, k).shrink_by(0.0))
 }
 
 /// What the person can do with a message of theirs.
