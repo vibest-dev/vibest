@@ -62,8 +62,7 @@ pub(crate) fn setup(app: &mut App) {
                 shape: MarkShape::Point,
                 name: PARTS[0].name.into(),
                 text: "Say how many seats this includes.".into(),
-                is_open: false,
-                can_widen: false,
+                ..Mark::default()
             },
             Mark {
                 number: 2,
@@ -73,8 +72,7 @@ pub(crate) fn setup(app: &mut App) {
                 },
                 name: "Box around card".into(),
                 text: "Clarify monthly vs annual billing.".into(),
-                is_open: false,
-                can_widen: false,
+                ..Mark::default()
             },
             // Second badge on the same corner as #1 to verify side-by-side collision offset.
             Mark {
@@ -83,8 +81,7 @@ pub(crate) fn setup(app: &mut App) {
                 shape: MarkShape::Point,
                 name: PARTS[0].name.into(),
                 text: "Match the icon weight with Team tier.".into(),
-                is_open: false,
-                can_widen: false,
+                ..Mark::default()
             },
             // Offscreen mark verifying culling when outside the visible viewport.
             Mark {
@@ -96,8 +93,7 @@ pub(crate) fn setup(app: &mut App) {
                 },
                 name: "Arrow to card".into(),
                 text: "Check contrast here too.".into(),
-                is_open: false,
-                can_widen: false,
+                ..Mark::default()
             },
             Mark {
                 number: 5,
@@ -124,8 +120,7 @@ pub(crate) fn setup(app: &mut App) {
                 },
                 name: "Line at card".into(),
                 text: "Tighten this area.".into(),
-                is_open: false,
-                can_widen: false,
+                ..Mark::default()
             },
         ],
         active: false,
@@ -194,8 +189,7 @@ pub(crate) fn show_page(app: &App, cx: &mut Cx<App>, _over: &mut Vec<El>) -> El 
                 shape,
                 name: name.into(),
                 text: format!("Drawn note {number}"),
-                is_open: false,
-                can_widen: false,
+                ..Mark::default()
             });
         })
         .on_badge_hover(|app, number, inside, _| {

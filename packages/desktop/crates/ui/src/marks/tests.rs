@@ -36,8 +36,7 @@ fn sample_mark(number: usize, rect: [f32; 4]) -> Mark {
         shape: MarkShape::Point,
         name: format!("Text “Sample {number}”"),
         text: format!("Note {number}"),
-        is_open: false,
-        can_widen: false,
+        ..Mark::default()
     }
 }
 
@@ -507,6 +506,11 @@ fn narrow_bar_keeps_tools_and_shortens_count_and_hint() {
                 on_stop_marking: Rc::new(|_, _| {}),
                 on_open_item: Rc::new(|_, _, _| {}),
                 on_remove_item: Rc::new(|_, _, _| {}),
+                on_before: None,
+                on_show: None,
+                on_close_answered: None,
+                on_bar_hover: None,
+                on_bar_focus: None,
             };
             let bar_state = if state.count == 0 {
                 BarState::MarkingEmpty { tool: state.tool }

@@ -17,7 +17,7 @@ use super::chat_live::files_of;
 use super::{Event, Page, Store};
 use crate::exec::{Command, Output};
 use crate::preview::is_image;
-use crate::prose_files::{FIND_CONFINED, apply_folder, confined_command};
+use crate::prose_files::{FIND_CONFINED, FoundFile, apply_folder, confined_command, confined_file};
 use crate::work::blocking;
 
 const PROBLEM: &str = "Cannot open this link";
@@ -101,6 +101,31 @@ impl Store {
         }
         self.open_file(file, None);
         self.events.push(Event::LinkOpened);
+    }
+
+    /// Opens the HTML page a chat list of page comments names, at the part `selector` names (at `line` where pages are
+    /// not live). The page is found as a link of the conversation is.
+    pub fn open_page_part(&mut self, pane: &RowId, path: &str, selector: Option<String>, line: Option<usize>) {
+        let scope = crate::prose_files::scope_page_part(self, pane, path);
+        let project_key = scope.project_key.clone();
+        let mark = match selector {
+            Some(selector) => Some(FileMark::PagePart { selector, line }),
+            None => line.map(|n| FileMark::Lines(n..=n)),
+        };
+        let find = confined_file(self.client.clone(), self.exec.clone(), scope, path.to_owned());
+        self.after(find, move |store, found| match found {
+            FoundFile::Ready(file, _) => {
+                if let Some(project_key) = project_key
+                    && store.group().is_none_or(|group| group.key != project_key)
+                {
+                    store.open(Page::Project(project_key));
+                }
+                store.open_file(file, mark);
+                store.events.push(Event::LinkOpened);
+            }
+            FoundFile::Missing(why) | FoundFile::Unavailable(why) => store.fail("Couldn't open the page", why),
+        })
+        .detach();
     }
 
     /// Opens the file of a link in the Files page, at its lines. `folder` is the one the terminal is in, and `on` its

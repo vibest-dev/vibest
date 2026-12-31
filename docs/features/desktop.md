@@ -312,7 +312,16 @@ widening and gets its outline or drawn shape and final number composited at send
 `box around`, `arrow to`, or `free line at` (omitted if capture failed, refused above 25 MB, and parts gone after a
 reload stay in the list as "This part is gone" without a badge). Unsent
 live-page comments stay while switching files, tabs, or Source, leave the page once sent unless edited meanwhile, and go
-when the app ends. Comments on text files and Markdown collect in the bar across the bottom of the panel, show their
+when the app ends. Outside Attention, after sending on a session whose turn can be tracked, the marks stay on the page
+with working indicators while the bar says `<Agent> is working · N comments`; a part whose markup, size, font, or
+colours change lights up green once, and when the turn that took this message completes, each mark becomes a green check
+(parts removed on reload keep their check where they stood), hover shows the comment with "Changed" or "Not changed",
+and the bar says `Answered · N changed` (or `nothing changed`) with **Before** (lays the clean mark-time capture over
+the page at the place it was taken; again returns to the live page), **Show**, and **×** (clearing on its own after
+nine seconds unless hovered, focused, hidden, or in Before). Sessions whose turn cannot be confirmed keep the
+four-second `Sent to …` end and clear their marks. In the conversation's chat view, a sent page-comments message renders
+as a clickable numbered list (clicking a line opens the page and flashes the part) with a collapsible "What the agent
+gets" view of the unchanged message; the terminal view is unchanged. Comments on text files and Markdown collect in the bar across the bottom of the panel, show their
 unsent count on the file's row in the tree, stay while switching tabs, follow their lines or words as the file changes
 (or note when a passage has changed since), and go as one ordinary message to the session that wrote the file, the
 project's main agent, or another chosen session.

@@ -88,6 +88,18 @@ pub fn scope_session(store: &Store, pane: &RowId) -> Scope {
     scope
 }
 
+/// [`scope_session`] for a page its conversation sent comments on. The page may lie in the worktree of another session
+/// of the same project on that computer, which holds it too.
+pub fn scope_page_part(store: &Store, pane: &RowId, path: &str) -> Scope {
+    let mut scope = scope_session(store, pane);
+    if let Some((dir, group, _)) = document_owner(store, &scope.machine, path)
+        && scope.project_key.as_ref() == Some(&group.key)
+    {
+        push_root(&mut scope.roots, dir);
+    }
+    scope
+}
+
 /// Scope for a Markdown file open in the Files preview, derived strictly from the owner holding `file.path` on
 /// `file.on` (plus its project's own folders), never from the focused terminal or sibling sessions.
 pub fn scope_document(store: &Store, file: &PanelFile) -> Scope {

@@ -1,0 +1,170 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "programs": [
+    {
+      "words": ["files", "/work/"],
+      "stdout": "d\u0000site\u0000"
+    },
+    {
+      "words": ["files", "/work"],
+      "stdout": "d\u0000site\u0000"
+    },
+    {
+      "words": ["files", "/work/site"],
+      "stdout": "f\u0000index.html\u0000"
+    },
+    {
+      "words": ["files", "/work/site/index.html"],
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <h1 id=\"hero\" data-rect=\"20,20,200,60\">The open source alternative to everything</h1>\n  <p id=\"lead\" data-rect=\"20,220,200,60\">No card needed to start.</p>\n</body>\n</html>\n"
+    },
+    {
+      "words": ["page", "/work/site/", "index.html"],
+      "once": true,
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing</title>\n</head>\n<body>\n  <h1 id=\"hero\" data-rect=\"20,20,200,60\">The open source alternative to everything</h1>\n  <p id=\"lead\" data-rect=\"20,220,200,60\">No card needed to start.</p>\n</body>\n</html>\n"
+    },
+    {
+      "words": ["page", "/work/site/", "index.html"],
+      "stdout": "<!doctype html>\n<html>\n<head>\n  <title>Pricing v2</title>\n</head>\n<body>\n  <h1 id=\"hero\" data-rect=\"20,20,200,60\">Shorter headline</h1>\n  <p id=\"lead\" data-rect=\"20,220,200,60\">No card needed to start.</p>\n</body>\n</html>\n"
+    },
+    {
+      "words": ["page-sums", "/work/site/"],
+      "once": true,
+      "stdout": "1953230974 260 index.html\n"
+    },
+    {
+      "words": ["page-sums", "/work/site/"],
+      "once": true,
+      "stdout": "1953230974 260 index.html\n"
+    },
+    {
+      "words": ["page-sums", "/work/site/"],
+      "once": true,
+      "stdout": "1953230974 260 index.html\n"
+    },
+    {
+      "words": ["page-sums", "/work/site/"],
+      "stdout": "2953230974 238 index.html\n"
+    },
+    {
+      "words": ["rev-parse", "--show-toplevel"],
+      "stdout": "/work\n"
+    },
+    {
+      "words": ["status", "--untracked-files=all"],
+      "stdout": ""
+    },
+    {
+      "words": ["ls-files"],
+      "stdout": "site/index.html\u0000"
+    }
+  ],
+  "answers": {
+    "POST /api/session/ses_000000000016FixtureFixture/send": {
+      "sessionId": "ses_000000000016FixtureFixture",
+      "environmentId": "00000000-0000-4000-8000-000000000001"
+    }
+  },
+  "after": {
+    "POST /api/session/ses_000000000016FixtureFixture/send": [
+      {
+        "type": "session.inbox.enqueued",
+        "eventId": "evt_000000000111FixtureFixture",
+        "createdAt": 1799999990000,
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "durable": {
+          "aggregateId": "ses_000000000016FixtureFixture",
+          "seq": 1,
+          "version": 4
+        },
+        "data": {
+          "sessionId": "ses_000000000016FixtureFixture",
+          "messageId": 51,
+          "requestId": "$requestId",
+          "sender": { "type": "user" },
+          "text": "Please go through these comments",
+          "delivery": "queue",
+          "sourceEnvironmentId": "00000000-0000-4000-8000-000000000001"
+        }
+      },
+      {
+        "type": "session.inbox.delivered",
+        "eventId": "evt_000000000112FixtureFixture",
+        "createdAt": 1799999991000,
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "durable": {
+          "aggregateId": "ses_000000000016FixtureFixture",
+          "seq": 2,
+          "version": 1
+        },
+        "data": {
+          "sessionId": "ses_000000000016FixtureFixture",
+          "messageId": 51,
+          "recipientExecutionId": 7
+        }
+      },
+      {
+        "type": "session.execution.completed",
+        "eventId": "evt_000000000113FixtureFixture",
+        "createdAt": 1799999992000,
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "durable": {
+          "aggregateId": "ses_000000000016FixtureFixture",
+          "seq": 3,
+          "version": 1
+        },
+        "data": {
+          "sessionId": "ses_000000000016FixtureFixture",
+          "executionId": 7
+        }
+      }
+    ]
+  },
+  "events": [
+    { "t": 0.1, "type": "tap", "key": "project-h/cards" },
+    { "t": 0.6, "type": "tap", "key": "panel-add-button", "wait_s": 2 },
+    { "t": 1.1, "type": "tap", "key": "panel-add-item2", "wait_s": 2 },
+    { "t": 1.6, "type": "tap", "key": "site", "wait_s": 2 },
+    { "t": 2.1, "type": "tap", "key": "site/index.html", "wait_s": 2 },
+    { "t": 2.6, "type": "tap", "key": "files-toggle-tree", "wait_s": 2 },
+    { "t": 3.0, "type": "tap", "key": "page-comment", "wait_s": 2 },
+    { "t": 3.4, "type": "tap", "x": 840, "y": 132 },
+    { "t": 3.8, "type": "type", "text": "Shorter headline." },
+    { "t": 4.6, "type": "tap", "x": 840, "y": 332 },
+    { "t": 5.0, "type": "type", "text": "Leave untouched." },
+    { "t": 5.8, "type": "tap", "key": "page-field-send", "wait_s": 2 },
+    { "t": 6.2, "type": "wait", "key": "page-reloaded-1", "wait_s": 6 },
+    { "t": 6.5, "type": "wait", "key": "page-bar-before", "wait_s": 5 },
+    { "t": 6.8, "type": "move", "key": "page-marks-sent-1", "wait_s": 2 },
+    { "t": 7.3, "type": "move", "key": "page-marks-sent-2", "wait_s": 2 },
+    { "t": 7.8, "type": "tap", "key": "page-bar-before", "wait_s": 2 },
+    { "t": 8.4, "type": "tap", "key": "page-bar-show", "wait_s": 2 },
+    { "t": 9.0, "type": "tap", "key": "page-bar-close", "wait_s": 2 }
+  ],
+  "frames": {
+    "7.0": [
+      "any(.elements[]; .key == \"page-bar-answered\")",
+      "any(.elements[]; (.text // \"\") == \"· 1 changed\")",
+      "any(.elements[]; .key == \"page-bar-before\")",
+      "any(.elements[]; .key == \"page-bar-show\")",
+      "any(.elements[]; .key == \"page-marks-sent-1\")",
+      "any(.elements[]; .key == \"page-marks-outline-sent-1\")",
+      "all(.elements[]; .key != \"page-marks-outline-sent-2\")",
+      "any(.elements[]; .key == \"page-marks-tip\")",
+      "any(.elements[]; (.text // \"\") == \"Changed\")",
+      "all(.elements[]; ((.path | contains(\"page-bar\") or contains(\"page-marks\")) | not) or ((.text // \"\") != \"Done\"))"
+    ],
+    "7.5": [
+      "any(.elements[]; .key == \"page-marks-tip\")",
+      "any(.elements[]; (.text // \"\") == \"Not changed\")",
+      "any(.elements[]; .key == \"page-marks-outline-sent-2\")"
+    ],
+    "8.1": ["any(.elements[]; .key == \"page-marks-before\")", "any(.elements[]; .key == \"page-bar-before\")"],
+    "8.7": ["all(.elements[]; .key != \"page-marks-before\")", "any(.elements[]; .key == \"page-bar-answered\")"]
+  },
+  "expect": [
+    "all(.elements[]; .key != \"page-bar-answered\")",
+    "all(.elements[]; .key != \"page-marks-sent-1\")",
+    "all(.elements[]; .key != \"page-marks-sent-2\")",
+    "all(.elements[]; .key != \"page-marks-before\")"
+  ]
+}

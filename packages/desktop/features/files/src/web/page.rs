@@ -20,6 +20,9 @@ use vibest_ui::style::{EDGE, TEXT_SM};
 use vibest_ui::theme::Palette;
 
 use super::bar;
+use super::body::body;
+use super::feedback;
+use super::feedback_view;
 use super::field::{self, Settle};
 use super::marks::{self, PendingPicture};
 use super::protocol::{MarkSnapshot, Said, parse_said};
@@ -121,7 +124,7 @@ impl Live {
         }
     }
 
-    fn scroll_key(&self) -> Key {
+    pub(super) fn scroll_key(&self) -> Key {
         match &self.source {
             Source::File { file, .. } => key(file),
             Source::Web(web) => (None, web.canonical_url.clone()),
@@ -181,6 +184,8 @@ fn unmount(app: &mut App, id: Target) {
     });
     if empty {
         field::settle(app, id, Settle::Leave);
+        let review_key = app[&WEB].live.get(&id).map(|live| live.review_key.clone());
+        feedback::drop_target(app, id, review_key.as_deref());
         app[&WEB].mounted.remove(&id);
         if let Some(live) = app[&WEB].live.get_mut(&id) {
             live.set_visible(false);
@@ -236,10 +241,12 @@ pub(super) fn drop_live(app: &mut App, id: Target) -> bool {
     let Some(mut live) = app[&WEB].live.remove(&id) else {
         return false;
     };
+    let review_key = live.review_key.clone();
     marks::fail_pending_pictures(&mut app[&WEB].marks, &mut live);
     app[&WEB].marks.hovered_badge.remove(&id);
     app[&WEB].marks.exit_sent.remove(&id);
     bar::drop_target(app, id);
+    feedback::drop_target(app, id, Some(&review_key));
     true
 }
 
@@ -304,6 +311,8 @@ fn hear(app: &mut App, id: Target, drawn: bool, now: f64, tx: &mut Tx) -> bool {
     let mut missed_marks: Vec<(String, u64)> = vec![];
     let mut web_navs: Vec<(String, Option<String>, bool)> = vec![];
     let mut web_asks: Vec<(u64, String)> = vec![];
+    let mut peek_rects: Vec<Option<[f32; 4]>> = vec![];
+    let mut places_scroll: Option<[f32; 2]> = None;
     let mut places_changed = false;
     let mut loaded = false;
     let mut animate = false;
@@ -469,11 +478,18 @@ fn hear(app: &mut App, id: Target, drawn: bool, now: f64, tx: &mut Tx) -> bool {
                         if live.phase == Phase::Loaded {
                             *scroll = at;
                         }
+                        places_scroll = Some(*scroll);
                         for placed in marks {
-                            places_changed |=
-                                marks::update_placed(&mut webs.marks, placed.number, placed.rect, placed.can_widen);
+                            places_changed |= marks::update_placed(
+                                &mut webs.marks,
+                                placed.number,
+                                placed.rect,
+                                placed.can_widen,
+                                placed.snap,
+                            );
                         }
                     }
+                    Some(Said::Peek { rect }) if drawn => peek_rects.push(rect),
                     Some(Said::Link { href }) if drawn => links.push(href),
                     Some(Said::Meta { url, title }) if drawn && live.is_web() => {
                         web_navs.push((url, title, true));
@@ -494,6 +510,7 @@ fn hear(app: &mut App, id: Target, drawn: bool, now: f64, tx: &mut Tx) -> bool {
 
     if loaded && let Some(review_key) = app[&WEB].live.get(&id).map(|live| live.review_key.clone()) {
         marks::find_on_load(app, id, &review_key);
+        feedback_view::flush_pending_peek(app, id);
     }
     for update in mark_updates {
         marks::on_mark_snapshot(app, id, &update.review_key, update.snap, update.is_change);
@@ -509,6 +526,12 @@ fn hear(app: &mut App, id: Target, drawn: bool, now: f64, tx: &mut Tx) -> bool {
     }
     if !drawn {
         return true;
+    }
+    if let Some(scroll) = places_scroll {
+        feedback::on_places(app, id, scroll, tx);
+    }
+    for rect in peek_rects {
+        feedback_view::on_peeked(app, id, rect, tx);
     }
     if animate {
         tx.animated();
@@ -588,6 +611,7 @@ pub(crate) fn view(
                 None => problem_message(app, live, problem, p),
             },
             Phase::Loading | Phase::Loaded => {
+                let held = id != Target::Slot && feedback::is_before_on(app, &live.review_key);
                 let size = cx.layout_size(&id.key(ROOM)).unwrap_or_default();
                 let worn = Worn {
                     palette: p.clone(),
@@ -614,7 +638,7 @@ pub(crate) fn view(
                     .grow(1.0)
                     .shrink()
                     .min_h(0.0)
-                    .child(body(id, live, size, p))
+                    .child(body(id, live, size, held, p))
                     .children(overlay)
                     .children(floating_bar)
                     .children(field);
@@ -637,7 +661,7 @@ pub(crate) fn view(
     )
 }
 
-fn loading_message(is_web: bool, p: &Palette) -> El {
+pub(super) fn loading_message(is_web: bool, p: &Palette) -> El {
     let words = if is_web { "Loading page…" } else { "Loading file…" };
     col()
         .key("file-message")
@@ -669,116 +693,4 @@ fn problem_message(app: &App, live: &Live, problem: &Problem, p: &Palette) -> El
         .min_h(0.0)
         .padding(EDGE)
         .child(line)
-}
-
-#[cfg(target_os = "macos")]
-fn body(id: Target, live: &Live, size: [f32; 2], p: &Palette) -> El {
-    // Work around Rune's `rune-shell/src/native_view/apple_mask.rs` (`install_shape_layer`): on a newly mounted flipped
-    // `ClipView`, `CALayer.contentsAreFlipped` can still be false until AppKit lays out the view, flipping the rounded
-    // bottom-corner mask to the top until `clip_frame` changes size and triggers `mask_changed`. Remove this 1 pt height
-    // nudge once Rune uses `NSView.isFlipped` or reapplies the mask after layout.
-    let short = if live.is_settled { 0.0 } else { 1.0 };
-    let host = col()
-        .key(id.key("page-host"))
-        .absolute(0.0, 0.0)
-        .size(size[0], (size[1] - short).max(0.0))
-        .native_view_under(&live.slot);
-    let host = if live.pointing { host.inert() } else { host };
-    let loading = (!live.is_settled).then(|| {
-        let words = if live.is_web() {
-            "Loading page…"
-        } else {
-            "Loading file…"
-        };
-        col()
-            .key("file-message")
-            .absolute(0.0, 0.0)
-            .size(size[0], size[1])
-            .fill(p.background)
-            .padding(EDGE)
-            .child(selectable(
-                text(words).font(TEXT_SM).color(p.muted_foreground).wrap().w_full(),
-            ))
-    });
-    col().w_full().h_full().child(host).children(loading)
-}
-
-#[cfg(all(not(target_os = "macos"), feature = "tooling"))]
-fn body(id: Target, live: &Live, _size: [f32; 2], p: &Palette) -> El {
-    use rune::{WheelEvent, row};
-    use vibest_ui::parts::card;
-    use vibest_ui::style::{INLINE_GAP, TEXT_XS};
-
-    if live.is_web() {
-        return remote::stand_in_body(id, live, p);
-    }
-    if !live.is_settled {
-        return loading_message(false, p);
-    }
-    let snap = live.page.stand_in();
-    let heading = snap.title.as_deref().unwrap_or(snap.path.as_str()).to_owned();
-    let status = if snap.reloads > 0 {
-        format!("Loaded · reloaded {}", snap.reloads)
-    } else {
-        "Loaded".into()
-    };
-    let files = format!("Files: {}", snap.files.join(", "));
-    let scroll = format!("Scroll: {}, {}", snap.scroll[0] as i32, snap.scroll[1] as i32);
-    let status_el = selectable(text(status).font(TEXT_XS).color(p.muted_foreground).wrap().w_full());
-    let status_el = if snap.reloads > 0 {
-        status_el.key(format!("page-reloaded-{}", snap.reloads))
-    } else {
-        status_el
-    };
-    let links = snap.links.into_iter().enumerate().map(|(i, (label, href))| {
-        row()
-            .key(format!("page-link-{i}"))
-            .role("link")
-            .label(label.clone())
-            .focusable(true)
-            .on_press(move |app: &mut App| {
-                if let Some(live) = app[&WEB].live.get(&id) {
-                    live.page.click_link(&href);
-                }
-            })
-            .child(text(label).font(TEXT_XS).color(p.foreground))
-    });
-    let files_el = selectable(text(files).font(TEXT_XS).color(p.muted_foreground).wrap().w_full());
-    let files_el = if snap.pictures > 0 {
-        files_el.key(format!("page-pictured-{}", snap.pictures))
-    } else {
-        files_el
-    };
-    let box_el = card(p)
-        .key("page-standin")
-        .role("region")
-        .label("Live page stand-in")
-        .w_full()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
-        .min_h(0.0)
-        .gap(INLINE_GAP)
-        .on_wheel(move |app: &mut App, event: WheelEvent, _| {
-            if let Some(live) = app[&WEB].live.get(&id) {
-                live.page.scroll_by(-event.dx, -event.dy);
-            }
-            true
-        })
-        .child(
-            selectable(text(heading).font(TEXT_SM).color(p.foreground).wrap().w_full())
-                .key(format!("page-path-{}", snap.path)),
-        )
-        .child(status_el)
-        .child(files_el)
-        .child(selectable(
-            text(scroll).font(TEXT_XS).color(p.muted_foreground).wrap().w_full(),
-        ))
-        .children(links);
-    col().w_full().h_full().padding(EDGE).child(box_el)
-}
-
-#[cfg(all(not(target_os = "macos"), not(feature = "tooling")))]
-fn body(_id: Target, _live: &Live, _size: [f32; 2], _p: &Palette) -> El {
-    col()
 }

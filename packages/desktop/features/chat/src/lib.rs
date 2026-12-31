@@ -13,6 +13,7 @@ mod file;
 mod line;
 mod model;
 mod own_blocks;
+mod page_comments;
 mod progress;
 mod request;
 mod rows;

@@ -17,7 +17,7 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{FileProject, PanelFile};
 use vibest_state::watch::{List, reading, why_unread};
 
-use super::{ProseFiles, scope_document};
+use super::{ProseFiles, scope_document, scope_page_part};
 use crate::cores::Cores;
 use crate::exec::{Exec, Output};
 use crate::fake::FakeVibestd;
@@ -481,6 +481,40 @@ async fn kept_file_scope_ignores_terminal_home_and_sibling_checkouts() {
         ..PanelFile::default()
     };
     assert!(scope_document(&store, &stray).roots.is_empty());
+}
+
+#[tokio::test]
+async fn a_commented_page_is_found_in_the_worktree_of_another_session() {
+    let mut focus = focus_fixture();
+    let sessions = focus["steps"][2]["lists"]["sessions"].as_array_mut().unwrap();
+    for session in sessions.iter_mut() {
+        if session["projectId"] == "prj_00000000000bFixtureFixture" {
+            let is_in_worktree = session["title"] == "Helper D";
+            session["directory"] = json!(if is_in_worktree {
+                "/work/trees/beta"
+            } else {
+                "/work/trees/alpha"
+            });
+        }
+    }
+    let mut store = store_with(&focus).await;
+    store.open(Page::Project(ProjectKey::repository("h/cards")));
+    let main = store
+        .group()
+        .unwrap()
+        .sessions
+        .iter()
+        .find(|s| s.session.title.as_str() != "Helper D")
+        .unwrap();
+    let pane = main.key();
+
+    let scope = scope_page_part(&store, &pane, "/work/trees/beta/site/index.html");
+    assert_eq!(
+        scope.roots,
+        vec!["/work/trees/alpha", "/work/cards", "/work/trees/beta"]
+    );
+    let elsewhere = scope_page_part(&store, &pane, "/home/me/index.html");
+    assert_eq!(elsewhere.roots, vec!["/work/trees/alpha", "/work/cards"]);
 }
 
 async fn poll_page_until(
