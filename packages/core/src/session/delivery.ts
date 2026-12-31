@@ -63,20 +63,32 @@ export const make = Effect.gen(function* () {
 
     if (task === undefined && hand === undefined && inbox.pulls(harnessIdOf(session))) return
 
-    const into: Into<E | RuntimeError> =
-      hand ??
-      (yield* terminal === undefined
-        ? Effect.die("deliverQueued called without a terminal")
-        : typed.prepare(h, session, terminal))
+    if (hand !== undefined) {
+      if (task !== undefined) {
+        const first = yield* taskInput(session, task.text)
+        yield* hand(first.text, first.onHandover)
 
-    if (task !== undefined) {
-      const first = yield* taskInput(session, task.text)
-      yield* into(first.text, first.onHandover)
+        return
+      }
+
+      yield* typed.hand(session, hand)
 
       return
     }
 
-    yield* typed.hand(session, into)
+    const prepare =
+      terminal === undefined
+        ? Effect.die("deliverQueued called without a terminal")
+        : typed.prepare(h, session, terminal)
+
+    if (task !== undefined) {
+      const first = yield* taskInput(session, task.text)
+      yield* (yield* prepare)(first.text, first.onHandover)
+
+      return
+    }
+
+    yield* typed.hand(session, prepare)
   })
 
   const deliver = Effect.fn("Delivery.deliver")(function* (id: Session.Id) {
@@ -254,7 +266,7 @@ export const make = Effect.gen(function* () {
     [SessionEvent.ExecutionCompleted, SessionEvent.ExecutionInterrupted, SessionEvent.ExecutionUnresolved, InboxDue],
     (event) => wake(event.data.sessionId),
   )
-  yield* reactor.on([SessionEvent.InboxEnqueued], (event) =>
+  yield* reactor.on([SessionEvent.InboxEnqueued, SessionEvent.InboxDeliveryChanged], (event) =>
     wakes.wake(event.data.sessionId, { rows: new Set([event.data.messageId]), queued: false }),
   )
 

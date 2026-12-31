@@ -1,5 +1,6 @@
 import { Layout } from "@vibest/schema/layout"
 import { type InboxRow, NotReady, type Session } from "@vibest/schema/session"
+import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Data, Duration, Effect, Layer, Predicate, Ref, Schedule } from "effect"
 
@@ -54,7 +55,20 @@ export const launchLog = (scratchRoot: string, id: string, process: number | und
 
 export type Into<E> = (text: string, onHandover: Effect.Effect<void>) => Effect.Effect<Pickup, E>
 
+const INBOX_CHANGED = [
+  SessionEvent.InboxEnqueued,
+  SessionEvent.InboxDeliveryChanged,
+  SessionEvent.InboxDeliveryStarted,
+  SessionEvent.InboxDeliveryReturned,
+  SessionEvent.InboxDelivered,
+  SessionEvent.InboxFailed,
+  SessionEvent.InboxDropped,
+  SessionEvent.ExecutionAllocated,
+  SessionEvent.ExecutionStarted,
+] as const
+
 export const make = Effect.gen(function* () {
+  const bus = yield* Bus.Service
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
   const harnesses = yield* Harnesses.Service
@@ -233,30 +247,53 @@ export const make = Effect.gen(function* () {
         )
     })
 
-  const hand = <E>(session: SessionRow, into: Into<E>, only?: (row: InboxRow) => boolean) =>
+  const hand = <E, PE = never>(
+    session: SessionRow,
+    into: Into<E> | Effect.Effect<Into<E>, PE>,
+    only?: (row: InboxRow) => boolean,
+  ) =>
     Effect.gen(function* () {
-      const next = yield* inboxStore.nextPending(session.id, only)
-      const batch = next.rows
+      const first = yield* inboxStore.nextPending(session.id, only)
 
-      if (batch.length === 0) return
-      const ids = batch.map((r) => r.id)
+      if (first.rows.length === 0) return
+      let batch = first.rows
+      let ids = batch.map((r) => r.id)
       const claimed: Array<number> = []
       let handedInto: number | undefined
       const claimedRows = () => batch.filter((r) => claimed.includes(r.id))
 
-      yield* into(
-        yield* inbox.render(session, next),
-        Effect.flatMap(sessionStore.openExecution(session.id), (execution) =>
-          inboxStore.claim(session.id, ids, execution).pipe(
-            Effect.tap((got) =>
-              Effect.sync(() => {
-                claimed.push(...got)
-                handedInto = execution
-              }),
+      yield* Effect.gen(function* () {
+        let send: Into<E>
+        let next = first
+
+        if (Predicate.isFunction(into)) send = into
+        else {
+          const before = yield* bus.sequenceOf(session.id, INBOX_CHANGED)
+          send = yield* into
+
+          if ((yield* bus.sequenceOf(session.id, INBOX_CHANGED)) !== before)
+            next = yield* inboxStore.nextPending(session.id, only)
+        }
+
+        batch = next.rows
+
+        if (batch.length === 0) return Pickup.Taken()
+        ids = batch.map((r) => r.id)
+
+        return yield* send(
+          yield* inbox.render(session, next),
+          Effect.flatMap(sessionStore.openExecution(session.id), (execution) =>
+            inboxStore.claim(session.id, ids, execution).pipe(
+              Effect.tap((got) =>
+                Effect.sync(() => {
+                  claimed.push(...got)
+                  handedInto = execution
+                }),
+              ),
             ),
           ),
-        ),
-      ).pipe(
+        )
+      }).pipe(
         Effect.flatMap((pickup) => {
           if (claimedRows().length === 0 || handedInto === undefined) return Effect.void
 
@@ -268,7 +305,7 @@ export const make = Effect.gen(function* () {
 
           return inboxStore.setInboxStatus(session.id, claimed, "delivered", "delivering", handedInto)
         }),
-        Effect.catch((e: E) => {
+        Effect.catch((e: E | PE) => {
           if (session.process?.placedAt === null) return Effect.fail(e)
 
           if (e instanceof RuntimeError) {
