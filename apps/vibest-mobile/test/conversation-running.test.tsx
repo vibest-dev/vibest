@@ -35,7 +35,7 @@ const thought: Transcript.Part = {
   providerMetadata: { vibest: { ref: "r1", size: 1 } },
 }
 
-const mixedTurn = (over: boolean): Transcript.Page => {
+const mixedTurn = (over: boolean): Transcript.MessagePage => {
   const meta = { harness: "claude", time: 1000, executionId: 1 }
   const startedAt = Date.now() - 14_000
 
