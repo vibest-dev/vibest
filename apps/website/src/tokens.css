@@ -4,7 +4,7 @@
   color-scheme: light dark;
   --background: light-dark(#ffffff, #141414);
   --canvas: light-dark(#fafafa, #111111);
-  --sidebar: light-dark(#f4f4f4, #111111);
+  --sidebar: light-dark(#f4f4f4, #111111ed);
   --card: light-dark(#ffffff, #191919);
   --popover: light-dark(#ffffff, #1d1d1d);
   --raised: light-dark(#ffffff, #1d1d1d);

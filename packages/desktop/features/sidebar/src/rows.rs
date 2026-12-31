@@ -249,7 +249,7 @@ fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item]
     let front = tile(app, group, SIZE_TILE_SM);
     let icons = match alone {
         Some(item) => {
-            let ring = if is_current { p.card } else { p.sidebar };
+            let ring = if is_current { p.card } else { p.sidebar.alpha(1.0) };
             joined(app, item, &store.item_entry(item)?.1.row, front, ring, k)?
         }
         None => front,
@@ -388,7 +388,7 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
         (true, false) => p.muted_foreground,
         (false, false) => p.foreground,
     };
-    let ring = if selected { p.card } else { p.sidebar };
+    let ring = if selected { p.card } else { p.sidebar.alpha(1.0) };
     let (icons, title) = if matches!(kind, Line::Row(Row::Mixed(_))) {
         let projects = store.item_projects(item);
         let names = projects

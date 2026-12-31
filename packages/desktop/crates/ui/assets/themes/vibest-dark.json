@@ -23,7 +23,7 @@
   ],
   "colors": {
     "canvas": "#111111",
-    "chrome": "#111111",
+    "chrome": "#111111ed",
     "surface": "#191919",
     "popover": "#1d1d1d",
     "raised": "#1d1d1d",

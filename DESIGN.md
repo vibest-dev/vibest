@@ -70,7 +70,7 @@ colors:
   dark:
     background: "#141414" # follows
     canvas: "#111111" # ours
-    sidebar: "#111111" # follows
+    sidebar: "#111111ed" # differs: 93% cover over the system blur behind the window
     card: "#191919" # follows
     popover: "#1d1d1d" # follows
     raised: "#1d1d1d" # ours

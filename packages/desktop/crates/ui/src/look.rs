@@ -44,10 +44,6 @@ pub fn or_mono(family: &str) -> String {
     format!("\"{family}\", {MONO}")
 }
 
-/// How much of what is behind the window its frame covers with its own colour. Only a hint shows: over pure white and over
-/// pure black, text in the foreground colour keeps a contrast of 7:1 on it, and muted text 3:1.
-pub const FRAME_COVER: f32 = 0.93;
-
 /// How the interface looks, as the person set it.
 #[derive(Clone, PartialEq)]
 pub struct Look {
@@ -434,14 +430,14 @@ fn kit(p: &Palette) -> Kit {
 
 /// The grey inside a pane. In the light it is not that of the sidebar, which is darker.
 pub fn quiet_ground(is_dark: bool, p: &Palette) -> Color {
-    if is_dark { p.sidebar } else { p.canvas }
+    if is_dark { p.sidebar.alpha(1.0) } else { p.canvas }
 }
 
 fn colors(k: &mut Kit, p: &Palette) {
     let tint = tint(k.dark);
     let quiet = quiet_ground(k.dark, p);
     let c = &mut k.c;
-    (c.page, c.bg_deep, c.bg_base, c.bg_button_neutral) = (p.sidebar, quiet, p.background, p.card);
+    (c.page, c.bg_deep, c.bg_base, c.bg_button_neutral) = (p.sidebar.alpha(1.0), quiet, p.background, p.card);
     (c.layer_01, c.layer_02, c.layer_03, c.layer_04) = (p.popover, p.raised, p.selected, p.control_border);
     (c.surface_raised, c.surface_raised_base, c.surface_float) = (p.popover, p.popover, p.popover);
     (c.surface_hover, c.surface_raised_hover) = (p.accent, p.accent);
@@ -500,6 +496,9 @@ mod tests {
             assert_eq!(kit.metrics.icon_button_look.unwrap().active_fill, Some(p.pressed));
             assert_eq!(kit.metrics.popup_row.unwrap().selected_fill, Some(p.selected));
             assert_eq!(for_list(&kit).c.hover, p.selected);
+            assert_eq!(kit.c.page, p.sidebar.alpha(1.0));
+            assert_eq!(kit.c.bg_deep, quiet_ground(kit.dark, p));
+            assert_eq!([kit.c.page.a, kit.c.bg_deep.a], [1.0, 1.0]);
         }
     }
 }

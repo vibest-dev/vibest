@@ -52,15 +52,6 @@ const paletteColor = (all: Tokens, mode: "light" | "dark", name: string) => {
   return token.text
 }
 
-const frameCover = () => {
-  const look = read("packages/desktop/crates/ui/src/look.rs")
-  const match = /^pub const FRAME_COVER: f32 = ([0-9.]+);$/m.exec(look)
-
-  if (!match?.[1]) throw new Error("FRAME_COVER is missing from look.rs")
-
-  return Number.parseFloat(match[1])
-}
-
 interface ThemeFile {
   background?: string
   foreground?: string
@@ -135,11 +126,11 @@ it("secondary text and unchecked controls stand out", () => {
 
 it("text on the frame is readable", () => {
   const all = tokens(read("DESIGN.md"))
-  const cover = frameCover()
 
   for (const mode of ["light", "dark"] as const) {
     const color = (name: string) => paletteColor(all, mode, name)
     const sidebar = color("sidebar")
+    const cover = parseHex(sidebar).a
 
     for (const behind of ["#ffffff", "#000000"]) {
       expect(

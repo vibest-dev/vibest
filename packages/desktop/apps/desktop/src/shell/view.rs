@@ -19,7 +19,7 @@ use vibest_client::store::{Page, PanelMode, STORE, Store};
 use vibest_kernel::App;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
-use vibest_ui::look::{self, FRAME_COVER};
+use vibest_ui::look;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{Bar, DRAWER, bar, beside_lights, divider, icon_button, is_on_sidebar, pane, working_mark};
 use vibest_ui::split::{Over, hint, lands};
@@ -50,10 +50,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .motion_snaps()
         .children(banner::draw(app, cx))
         .child(page(app, cx, window));
-    let chrome = match cx.system_reduced_transparency() || !k.dark {
-        true => p.sidebar,
-        false => p.sidebar.alpha(FRAME_COVER),
-    };
+    let solid = p.sidebar.alpha(1.0);
+    let see_through = p.sidebar.a < 1.0 && !cx.system_reduced_transparency();
+    let chrome = if see_through { p.sidebar } else { solid };
     // What comes and goes before it must not make another page of it, which would lose its scrolling and its keyboard.
     let page = row()
         .key("shell-page")
@@ -71,9 +70,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     } else {
         0.
     };
-    // On a Mac the material takes the place of its element's fill, and only dark lets it show through.
-    let shell = el().w_full().h_full().fill(p.sidebar);
-    let shell = match k.dark {
+    // On a Mac the material takes the place of its element's fill.
+    let shell = el().w_full().h_full().fill(solid);
+    let shell = match see_through {
         true => shell.system_material(SystemMaterial::Sidebar),
         false => shell,
     };
@@ -120,7 +119,7 @@ fn drawer(app: &App, cx: &mut Cx<App>, k: &Kit, wide: f32) -> El {
         // No click or wheel on it reaches the terminal below.
         false => (
             popover::raised(k, el(), PANE_ROUNDED)
-                .fill(k.ext::<Palette>().sidebar)
+                .fill(k.ext::<Palette>().sidebar.alpha(1.0))
                 .hit()
                 .child(dialog_focus_shield()),
             PANE_GAP,
