@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use rune::{Cx, El, Env, Key, KeyEvent, Mods, Runtime, Tx};
+use rune::{Cx, El, Env, Key, KeyEvent, Mods, Runtime, Tx, encode_png_rgba8};
 use serde_json::json;
 use tokio::runtime::Handle;
 use tokio::sync::Notify;
@@ -23,6 +23,7 @@ use vibest_client::settings::files::{FILES, Files as FileSettings};
 use vibest_client::store::{Page as StorePage, STORE, Store, doc_review_key};
 use vibest_client::work::Work;
 use vibest_kernel::App;
+use vibest_state::comments::{Comment, PageDrawing, PageElement, PagePicture, PagePoint, PageRect, PageShape};
 use vibest_state::identity::ProjectKey;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelFile;
@@ -124,6 +125,7 @@ async fn open_restored_tab(
     vibestd: &FakeVibestd,
     pictures_dir: PathBuf,
     saved: Option<Saved>,
+    start_in_source: bool,
 ) -> (Runtime<App>, Arc<Notify>, PanelFile, Target) {
     let woken = Arc::new(Notify::new());
     let wake = woken.clone();
@@ -165,6 +167,25 @@ async fn open_restored_tab(
     rt.poll = Some(tick);
 
     let mut t = 0.0;
+    if start_in_source {
+        let mut target = None;
+        until(&woken, || {
+            t += 1.0 / 60.0;
+            rt.frame(t);
+            if let Some(pid) = rt.state[&crate::PAGE].visible().next()
+                && Target::Page(pid).file(&rt.state).is_some()
+            {
+                Target::Page(pid).set_md_source(&mut rt.state, true);
+                target = Some(Target::Page(pid));
+                return true;
+            }
+            false
+        })
+        .await;
+        step(&mut rt, &mut t);
+        return (rt, woken, file, target.expect("file page mounted"));
+    }
+
     until(&woken, || {
         t += 1.0 / 60.0;
         rt.frame(t);
@@ -184,7 +205,7 @@ async fn restored_page_comments_shapes_and_pictures_survive_restart_and_send_wit
 
     // First session: mark #hero (click) and draw a Box over #lead, keep both, save to disk.
     let vibestd1 = focus_fixture();
-    let (mut rt1, woken1, file, id1) = open_restored_tab(&vibestd1, pics_dir.clone(), None).await;
+    let (mut rt1, woken1, file, id1) = open_restored_tab(&vibestd1, pics_dir.clone(), None, false).await;
     let key = doc_review_key(&file);
     let mut t = 1.0;
 
@@ -262,7 +283,7 @@ async fn restored_page_comments_shapes_and_pictures_survive_restart_and_send_wit
     // Second session (after restart): restore from `state.json` and `pictures_dir`.
     let vibestd2 = focus_fixture();
     let (mut rt2, woken2, _, id2) =
-        open_restored_tab(&vibestd2, pics_dir.clone(), Some(saved::read(&state_file))).await;
+        open_restored_tab(&vibestd2, pics_dir.clone(), Some(saved::read(&state_file)), false).await;
     let mut t2 = 1.0;
     until(&woken2, || {
         t2 += 1.0 / 60.0;
@@ -343,6 +364,80 @@ async fn restored_page_comments_shapes_and_pictures_survive_restart_and_send_wit
     keeper2.write(&rt2.state[&STORE], &place);
     assert!(!pics_dir.join(&saved_files[1]).exists());
     assert!(!saved::read(&state_file).contains_key("pageReviews"));
+
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[tokio::test]
+async fn sending_restored_page_comment_from_source_view_attaches_saved_picture_from_disk() {
+    let dir = temp_state_dir("source-send");
+    let pics_dir = saved::pictures_dir(&dir.join("state.json"));
+    std::fs::create_dir_all(&pics_dir).unwrap();
+
+    let bare_png = encode_png_rgba8(240, 160, &[245_u8, 245, 245, 255].repeat(240 * 160)).expect("encode bare png");
+    let pic_name = "mark-1-1.png";
+    std::fs::write(pics_dir.join(pic_name), &bare_png).unwrap();
+
+    let key = doc_review_key(&PanelFile {
+        path: "/work/site/index.html".into(),
+        ..PanelFile::default()
+    });
+    let mut comment = Comment::on_page_shape("index.html".into(), 5, PageShape::Box, [24.0, 24.0]);
+    comment.id = 1;
+    comment.text = "Sent straight from Source view.".into();
+    let page = comment.page_mut().unwrap();
+    page.about = Some(PageElement {
+        path: "#lead".into(),
+        tag: "p".into(),
+        nth: 0,
+        count: 1,
+        text: "No card needed to start.".into(),
+        kind: "Text".into(),
+        name: "Text “No card needed to start.”".into(),
+    });
+    page.drawing = Some(PageDrawing::Box {
+        rect: PageRect::from_array([0.0, 0.0, 120.0, 40.0]),
+    });
+    page.picture = Some(PagePicture {
+        file: pic_name.into(),
+        rect: PageRect::from_array([20.0, 20.0, 120.0, 40.0]),
+        scroll: PagePoint::new(0.0, 0.0),
+        size: PagePoint::new(240.0, 160.0),
+        dark: false,
+    });
+    let saved: Saved = serde_json::from_value(json!({
+        "pageReviews": { key.clone(): { "comments": [comment], "writing": null, "recipient": null } }
+    }))
+    .unwrap();
+
+    let vibestd = focus_fixture();
+    let (mut rt, woken, _, id) = open_restored_tab(&vibestd, pics_dir.clone(), Some(saved), true).await;
+    assert!(rt.state[&WEB].live.is_empty() && rt.state[&WEB].marks.pictures.is_empty());
+
+    sending::send_comments(&mut rt.state, id);
+    let mut t = 1.0;
+    until(&woken, || {
+        t += 1.0 / 60.0;
+        rt.frame(t);
+        !rt.state[&STORE].is_sending_comments(&key)
+    })
+    .await;
+
+    assert!(rt.state[&STORE].review_send_succeeded(&key));
+    let body = vibestd.asked(&format!("POST /api/session/{HELPER_B}/send"))[0]
+        .body
+        .as_ref()
+        .expect("send payload");
+    assert!(
+        body["text"]
+            .as_str()
+            .unwrap()
+            .contains("box around #lead, comment-1.png:")
+    );
+    let files = body["files"].as_array().expect("attachments");
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0]["name"], "comment-1.png");
+    assert_ne!(files[0]["content"].as_str().unwrap(), encode_base64(&bare_png));
 
     std::fs::remove_dir_all(dir).ok();
 }
