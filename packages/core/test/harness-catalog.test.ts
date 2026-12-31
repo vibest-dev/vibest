@@ -394,6 +394,7 @@ describe("harness availability and models", () => {
               PlatformNode.path.replace(Path.layer),
               Inbox.node.replace(
                 Layer.mock(Inbox.Service, {
+                  pulls: () => false,
                   hand: (_sessionId, _process, switchModel) => Queue.offer(handed, switchModel),
                 }),
               ),
