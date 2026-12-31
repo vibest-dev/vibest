@@ -117,6 +117,7 @@ pub fn picture_page(image: Option<&Image>, p: &Palette) -> El {
 pub(crate) fn card(fill: Color, size: f32) -> El {
     row()
         .size(size, size)
+        .shrink_by(0.0)
         .center()
         .radius(size * CORNER)
         .gradient(fill.mix(Color::WHITE, 0.14), fill)

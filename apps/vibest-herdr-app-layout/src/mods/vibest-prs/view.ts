@@ -25,6 +25,7 @@ import {
   RADIUS,
   CARD_RADIUS,
 } from "../../shared/tokens.ts"
+import { pullTile, TILE_SM } from "../../shared/tool-tile.ts"
 
 export type FilterMenu = "" | "filter" | "status" | "blockers" | "agent"
 
@@ -91,7 +92,7 @@ const row = (t: Theme, ui: PullListUi, pull: PullRow): Element => {
       ui.open(pull, event.click_count === 2)
       cx.notify()
     })
-    .child(iconPlace(pullIcon(t, pull.state)))
+    .child(iconPlace(pullTile(pull.state, TILE_SM)))
     .child(
       v_flex()
         .flex_1()

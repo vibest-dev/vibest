@@ -3,7 +3,6 @@ import { activateProjectTab, EMPTY_PROJECT_TABS, renameProjectTab, sessionTabKey
 import type { VibestSession } from "@vibest/state/vibest-model"
 import { describe, expect, it } from "vitest"
 
-import { markPath } from "../../shared/icons.ts"
 import { topbarState, type TopbarStateInput } from "./topbar-state.ts"
 
 const makeSession = (overrides: SessionFields = {}): VibestSession =>
@@ -50,7 +49,7 @@ describe("topbarState", () => {
     expect(topbarState(input()).title).toEqual({
       text: "Main thread",
       controlName: "Pi · Main thread",
-      harness: { icon: markPath("pi"), label: "Pi", tint: true },
+      harness: { icon: "pi", label: "Pi" },
       closable: false,
       machine: null,
     })
@@ -105,7 +104,7 @@ describe("topbarState", () => {
       ).title,
     ).toMatchObject({
       text: "Terminal 2",
-      harness: { icon: markPath("shell") },
+      harness: { icon: "shell" },
       machine: "mac-mini",
     })
   })

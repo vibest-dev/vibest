@@ -13,11 +13,10 @@ use vibest_state::panel_tabs::{ALL_TABS, PanelFile, PanelTab, file_name};
 use vibest_state::split_layout::Side;
 use vibest_ui::icons;
 use vibest_ui::look::for_menu;
-use vibest_ui::parts::{file_tile, icon_button, pull_tile, thing_tile, written};
+use vibest_ui::parts::{file_in_icon_place, icon_button, pull_in_icon_place, thing_in_icon_place, written};
 use vibest_ui::split::movable;
 use vibest_ui::style::{
-    BUTTON_ICON_SM_SIZE, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_TILE_SM, SPACING_1_5, TAB_HEIGHT, TAB_PADDING,
-    TAB_TYPOGRAPHY, TEXT_XS,
+    BUTTON_ICON_SM_SIZE, INLINE_GAP_TIGHT, SIZE_ICON, SPACING_1_5, TAB_HEIGHT, TAB_PADDING, TAB_TYPOGRAPHY, TEXT_XS,
 };
 use vibest_ui::tab_row::{Places, Tab, close_button, is_tight, name, show, strip, takes_between, unseen};
 use vibest_ui::theme::Palette;
@@ -382,24 +381,24 @@ fn file_mark(file: &PanelFile, store: &Store, k: &Kit) -> (String, String, (f32,
             Some(issue) => format!("{name} · {}", issue.title.as_str()),
             None => name.clone(),
         };
-        return (name, about, (SIZE_TILE_SM, thing_tile(&things::ISSUE, SIZE_TILE_SM, k)));
+        return (name, about, (SIZE_ICON, thing_in_icon_place(&things::ISSUE, k)));
     }
     if let Some(run) = &file.workflow {
         return (
             run.title.clone(),
             run.title.clone(),
-            (SIZE_TILE_SM, thing_tile(&things::AUTOMATION, SIZE_TILE_SM, k)),
+            (SIZE_ICON, thing_in_icon_place(&things::AUTOMATION, k)),
         );
     }
     let about = file.path.clone();
     let Some(pull) = &file.pull else {
-        let glyph = file_tile(&file.path, SIZE_TILE_SM, k);
-        return (file_name(&file.path).into(), about, (SIZE_TILE_SM, glyph));
+        let glyph = file_in_icon_place(&file.path, k);
+        return (file_name(&file.path).into(), about, (SIZE_ICON, glyph));
     };
     (
         format!("#{}", pull.number),
         about,
-        (SIZE_TILE_SM, pull_tile(pull.state, SIZE_TILE_SM, k)),
+        (SIZE_ICON, pull_in_icon_place(pull.state, k)),
     )
 }
 
@@ -541,7 +540,6 @@ fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuItem> {
                 (CHAT.into(), title, ink(icon(&icons::TERMINAL, SIZE_ICON), false, &p))
             }
         };
-        let glyph = row().w(SIZE_TILE_SM).center().child(glyph);
         let row = MenuItem::new(title).key(format!("listed-{name}")).lead(glyph);
         let strip = named(STRIP, id);
         row.on_select_tx(move |app: &mut App, tx: &mut Tx| {

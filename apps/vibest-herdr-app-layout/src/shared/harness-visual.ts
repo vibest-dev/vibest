@@ -1,10 +1,10 @@
 import type { Program } from "herdr"
 
-import { HARNESSES, markPath, THINGS, type ThingId, type ThingTile } from "./icons.ts"
+import { HARNESSES, THINGS, type ThingId, type ThingTile } from "./icons.ts"
 
 export interface HarnessVisual {
-  readonly icon: string
-  readonly tint: boolean
+  readonly icon: ThingId
+  readonly picture?: string
   readonly label: string
 }
 
@@ -22,8 +22,7 @@ for (const id of HARNESSES) {
 }
 
 const indexedVisual = (id: ThingId): HarnessVisual => ({
-  icon: markPath(id),
-  tint: true,
+  icon: id,
   label: THINGS[id].label,
 })
 
@@ -40,8 +39,8 @@ export const harnessVisual = (harness: string, known: readonly Program[]): Harne
 
     if (matchedIndexed !== undefined) return indexedVisual(matchedIndexed)
 
-    if (matched.icon) return { icon: matched.icon, tint: matched.tint, label: matched.name || harness }
+    if (matched.icon) return { icon: "agent", picture: matched.icon, label: matched.name || harness }
   }
 
-  return { icon: markPath("agent"), tint: true, label: harness }
+  return { icon: "agent", label: harness }
 }

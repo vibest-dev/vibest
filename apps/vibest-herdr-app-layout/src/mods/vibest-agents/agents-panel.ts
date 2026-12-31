@@ -40,14 +40,13 @@ import {
   TAG_HEIGHT,
   TAG_INSET_X,
 } from "../../shared/tokens.ts"
-import { toolTile } from "../../shared/tool-tile.ts"
+import { thingTile, TILE_SM } from "../../shared/tool-tile.ts"
 import type { InspectorUi, ListedSession } from "./inspector-types.ts"
 import { noProject, statusIcon } from "./panel-parts.ts"
 
 const statusText = (t: Theme, status: AgentStatus): Element =>
   readable("status", statusLabel(status)).flex_none().text_size(META).text_color(agentStatusColor(t, status))
 
-const AGENT_TILE = 18
 const TAG_ICON = 12
 const DEPTH_INSET = 16
 const LETTER_WIDTH = META * 0.6
@@ -56,7 +55,7 @@ const ISSUE_PREFIX_WIDTH = LETTER_WIDTH
 const written = (words: string): number => words.length * LETTER_WIDTH
 const tagWidth = (words: string): number => written(words) + TAG_INSET_X * 2
 
-const agentIcon = (harness: string): Element => toolTile(harnessVisual(harness, []).icon, AGENT_TILE)
+const agentIcon = (harness: string): Element => thingTile(harnessVisual(harness, []).icon, TILE_SM)
 
 const cardAttribute = (t: Theme, text: string): Element =>
   div().flex_initial().min_w(0).truncate().text_size(META).text_color(t.muted).child(text)

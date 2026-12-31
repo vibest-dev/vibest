@@ -166,7 +166,7 @@ pub fn stack(cards: &[Card], size: f32, badge: Option<Badge>, k: &Kit) -> El {
     };
     // The cards behind look out of the front one's place.
     let width = 1.0 + SHIFT * cards.len().saturating_sub(1) as f32;
-    el().w(size * width).h(size).a11y_hidden().child(tile)
+    el().w(size * width).h(size).shrink_by(0.0).a11y_hidden().child(tile)
 }
 
 /// A static tile for a thing, without stack motion or badge.

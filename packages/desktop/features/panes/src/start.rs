@@ -14,12 +14,12 @@ use vibest_state::identity::{Field, ProjectKey};
 use vibest_state::model::{environment_place, is_disconnected};
 use vibest_state::project_page::StartPlace;
 use vibest_state::start::short_path;
-use vibest_ui::apps::{self, harness_label, row_of};
+use vibest_ui::apps::{harness_label, row_of};
 use vibest_ui::icons;
-use vibest_ui::parts::{machine_icon, pill};
+use vibest_ui::parts::{machine_icon, pill, thing_in_icon_place};
 use vibest_ui::style::{
-    BUTTON_SM_HEIGHT, BUTTON_SM_PADDING, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON, SIZE_ICON_SM, SIZE_READ, SIZE_TILE,
-    SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
+    BUTTON_SM_HEIGHT, BUTTON_SM_PADDING, INLINE_GAP, INLINE_GAP_TIGHT, SIZE_ICON_SM, SIZE_READ, SIZE_TILE,
+    SIZE_TILE_SM, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -191,13 +191,13 @@ fn heading(app: &App, group: &ProjectGroup, at: &StartPlace, p: &Palette) -> El 
         .child(text(group.label.as_str()).font(TEXT_BASE_SEMIBOLD).color(p.foreground))
         .children(group.machine.as_deref().map(quiet))
         .children(folder.map(|folder| quiet(&folder).grow(1.0).shrink().min_w(0.0)));
-    let tile = project_tile(
+    let tile = row().w(SIZE_TILE).shrink_by(0.0).center().child(project_tile(
         app,
         &group.name,
         store.project_color(group),
         store.favicon(group),
-        SIZE_TILE,
-    );
+        SIZE_TILE_SM,
+    ));
     row()
         .w_full()
         .pb(INLINE_GAP_TIGHT)
@@ -238,7 +238,7 @@ fn harness_picker(
     p: &Palette,
 ) -> El {
     let name = chosen.map_or("Choose a program", harness_label);
-    let tile = chosen.map(|harness| apps::tile(row_of(harness), SIZE_ICON, None, k));
+    let tile = chosen.map(|harness| thing_in_icon_place(row_of(harness), k));
     let mut listed = view
         .harnesses
         .iter()

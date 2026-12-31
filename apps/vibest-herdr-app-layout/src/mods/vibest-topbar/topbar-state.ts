@@ -9,7 +9,6 @@ import {
 
 import { otherComputer, sessionName } from "../../shared/control-name.ts"
 import { type HarnessVisual, harnessVisual, harnessTitle } from "../../shared/harness-visual.ts"
-import { markPath } from "../../shared/icons.ts"
 import { findNode, type LayoutNode, panelMode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
 
 export interface TopbarTitle {
@@ -40,7 +39,7 @@ export interface TopbarStateInput {
 }
 
 const NEW_SESSION = "New session"
-const SHELL: HarnessVisual = { icon: markPath("shell"), tint: true, label: "Terminal" }
+const SHELL: HarnessVisual = { icon: "shell", label: "Terminal" }
 
 const topbarTitle = (input: TopbarStateInput): TopbarTitle | null => {
   if (input.activeProjectKey === null || input.page === "home") return null

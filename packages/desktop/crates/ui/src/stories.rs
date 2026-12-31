@@ -19,7 +19,7 @@ use crate::look::for_list;
 use crate::messages::{self, Kind, MESSAGES, Message};
 use crate::parts::{
     card, chevron, danger, empty_state, file_in_icon_place, file_tile, icon_button, issue_badge, machine_icon,
-    menu_note, pane, pill, pull_tile, section_label, segmented, solid, status_icon, status_word, thing_tile,
+    menu_note, pane, pill, pull_tile, section_label, segmented, solid, status_icon, status_word,
 };
 use crate::split::shade;
 use crate::style::{
@@ -391,7 +391,7 @@ fn marks(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
         &things::FILE,
     ]
     .into_iter()
-    .map(|thing| thing_tile(thing, SIZE_TILE_SM, &k));
+    .map(|thing| apps::mark(thing, SIZE_TILE_SM, &k));
     let pulls = [PullState::Open, PullState::Draft, PullState::Merged, PullState::Closed]
         .into_iter()
         .map(|state| pull_tile(state, SIZE_TILE_SM, &k));

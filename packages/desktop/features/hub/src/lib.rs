@@ -29,8 +29,8 @@ use vibest_ui::parts::{empty_state, raised};
 use vibest_ui::prose::{markdown, readable, selectable};
 use vibest_ui::stories::Story;
 use vibest_ui::style::{
-    INLINE_GAP, LIST_ROW_PADDING, SIZE_LIST, SIZE_TILE, SPACING_2, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM,
-    TEXT_XS, TEXT_XS_MEDIUM,
+    INLINE_GAP, LIST_ROW_PADDING, SIZE_LIST, SIZE_TILE, SIZE_TILE_SM, SPACING_2, SPACING_3, SPACING_4,
+    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -242,7 +242,14 @@ fn heading(app: &App, group: Option<&ProjectGroup>, facts: &str, p: &Palette) ->
 
 fn tile(app: &App, group: &ProjectGroup) -> El {
     let store = &app[&STORE];
-    project_tile(app, &group.name, store.project_color(group), store.favicon(group), TILE)
+    let mark = project_tile(
+        app,
+        &group.name,
+        store.project_color(group),
+        store.favicon(group),
+        SIZE_TILE_SM,
+    );
+    row().w(TILE).shrink_by(0.0).center().child(mark)
 }
 
 fn part(label: &str, body: El, p: &Palette) -> El {

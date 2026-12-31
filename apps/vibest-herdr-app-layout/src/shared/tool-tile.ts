@@ -11,20 +11,12 @@ export const TILE_XS = 14
 export const TILE_SM = 18
 export const TILE_LG = 36
 
-const THING_TILES = new Map<string, ThingTile>(Object.entries(THINGS))
-
-const THING_BY_PATH = new Map<string, ThingTile>()
-
-for (const thing of Object.values(THINGS)) THING_BY_PATH.set(`mods/vibest-sidebar/${thing.mark}`, thing)
-
 const PULL_THINGS: Readonly<Record<PullState, ThingId>> = {
   open: "pull-request-open",
   draft: "pull-request-draft",
   merged: "pull-request-merged",
   closed: "pull-request-closed",
 }
-
-const toolName = (path: string): string => path.slice(path.lastIndexOf("/") + 1).replace(/\.svg$/, "")
 
 export const tileRadius = (size: number): number => Math.round(size * RADIUS_RATIO)
 
@@ -72,18 +64,16 @@ const renderThing = (thing: ThingTile, path: string, size: number): Element => {
   return tile(size, thing.tile, svg(path).size(glyph).text_color(thing.ink))
 }
 
-export const thingTile = (id: ThingId, size: number): Element => renderThing(THINGS[id], markPath(id), size)
+export const thingTile = (id: ThingId, size: number, picture?: string): Element => {
+  if (picture === undefined) return renderThing(THINGS[id], markPath(id), size)
+
+  const glyph = Math.round(size * GLYPH_RATIO)
+
+  if (!picture.endsWith(".svg")) return tile(size, "#ffffff", image(picture).size(glyph))
+
+  return tile(size, THINGS[id].tile, svg(picture).size(glyph).text_color(THINGS[id].ink))
+}
 
 export const fileTile = (path: string, size: number): Element => thingTile(thingForFile(path), size)
 
 export const pullTile = (state: PullState, size: number): Element => thingTile(PULL_THINGS[state], size)
-
-export const toolTile = (path: string, size: number): Element => {
-  const glyph = Math.round(size * GLYPH_RATIO)
-
-  if (!path.endsWith(".svg")) return tile(size, "#ffffff", image(path).size(glyph))
-
-  const thing = THING_BY_PATH.get(path) ?? THING_TILES.get(toolName(path)) ?? THINGS.agent
-
-  return renderThing(thing, path, size)
-}

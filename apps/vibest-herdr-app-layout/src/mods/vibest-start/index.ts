@@ -55,7 +55,7 @@ import {
   ROW_HEIGHT,
   SECTION_GAP,
 } from "../../shared/tokens.ts"
-import { toolTile } from "../../shared/tool-tile.ts"
+import { thingTile, TILE_SM } from "../../shared/tool-tile.ts"
 import { agentRoles, projectEarlier, SharedVibestState } from "../../shared/vibest-source.ts"
 import { chosenRole, isSoleHarness, isSoleRole, type Role } from "./roles.ts"
 
@@ -348,7 +348,12 @@ export default class Start extends View {
     const visual = chosen === null ? null : harnessVisual(chosen.id, this.known)
 
     if (visual !== null && isSoleHarness(harnesses, chosen)) {
-      return this.fixedChoice(t, "start-harness", visual.label, toolTile(visual.icon, CHROME_ICON))
+      return this.fixedChoice(
+        t,
+        "start-harness",
+        visual.label,
+        iconPlace(thingTile(visual.icon, TILE_SM, visual.picture)),
+      )
     }
 
     const trigger = selectButton(
@@ -358,7 +363,7 @@ export default class Start extends View {
       this.menu === "harness",
       visual === null
         ? [div().child("No coding agent")]
-        : [toolTile(visual.icon, CHROME_ICON), div().child(visual.label)],
+        : [iconPlace(thingTile(visual.icon, TILE_SM, visual.picture)), div().child(visual.label)],
     )
 
     const listed = harnesses.filter((harness) => harness.availability !== "missing")
@@ -380,7 +385,7 @@ export default class Start extends View {
         usable(harness) || fix !== undefined,
       )
         .on_click((_e, cx) => (fix === undefined ? this.pickHarness(harness.id, cx) : this.runFix(harness, cx)))
-        .child(harnessRowIcon(look.icon, usable(harness)))
+        .child(harnessRowIcon(look.icon, usable(harness), look.picture))
         .child(menuLabel(look.label))
         .when(problem !== "", (el) => el.child(menuHint(t, problem)))
         .when(selected, (el) =>

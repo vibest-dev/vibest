@@ -2,7 +2,6 @@ import type { Program } from "herdr"
 import { describe, expect, it } from "vitest"
 
 import { harnessVisual } from "../../shared/harness-visual.ts"
-import { markPath } from "../../shared/icons.ts"
 import { type KnownAgent, menuHarnessRows, menuHeight, spaceAgentRows, spaceMenuHeight } from "./menu-data.ts"
 
 const known: Program[] = [
@@ -21,23 +20,19 @@ const known: Program[] = [
 describe("menu-data", () => {
   it("resolves harness visuals from the icon index first, then knownAgents, then fallback", () => {
     expect(harnessVisual("grok", [])).toEqual({
-      icon: markPath("grok"),
-      tint: true,
+      icon: "grok",
       label: "Grok Build",
     })
     expect(harnessVisual("claude", [{ ...known[0]!, icon: "icons/custom-claude.svg" }])).toEqual({
-      icon: markPath("claude"),
-      tint: true,
+      icon: "claude",
       label: "Claude Code",
     })
     expect(harnessVisual("agy", known)).toEqual({
-      icon: markPath("antigravity"),
-      tint: true,
+      icon: "antigravity",
       label: "Antigravity",
     })
     expect(harnessVisual("kiro", known)).toEqual({
-      icon: markPath("kiro"),
-      tint: true,
+      icon: "kiro",
       label: "Kiro",
     })
     expect(
@@ -45,13 +40,12 @@ describe("menu-data", () => {
         { ...known[0]!, key: "custom-tool", name: "Custom Tool", icon: "icons/custom-tool.svg" },
       ]),
     ).toEqual({
-      icon: "icons/custom-tool.svg",
-      tint: false,
+      icon: "agent",
+      picture: "icons/custom-tool.svg",
       label: "Custom Tool",
     })
     expect(harnessVisual("custom-bot", known)).toEqual({
-      icon: markPath("agent"),
-      tint: true,
+      icon: "agent",
       label: "custom-bot",
     })
   })
@@ -116,9 +110,9 @@ describe("menu-data", () => {
     expect(
       spaceAgentRows(agents, false).map((r) => ({ key: r.key, enabled: r.enabled, hint: r.hint, icon: r.icon })),
     ).toEqual([
-      { key: "claude", enabled: true, hint: "1", icon: markPath("claude") },
-      { key: "codex", enabled: false, hint: "not installed", icon: markPath("codex") },
-      { key: "pi", enabled: false, hint: "not installed", icon: markPath("pi") },
+      { key: "claude", enabled: true, hint: "1", icon: "claude" },
+      { key: "codex", enabled: false, hint: "not installed", icon: "codex" },
+      { key: "pi", enabled: false, hint: "not installed", icon: "pi" },
     ])
     expect(spaceAgentRows(agents, true).map((r) => r.key)).toEqual(["claude"])
   })

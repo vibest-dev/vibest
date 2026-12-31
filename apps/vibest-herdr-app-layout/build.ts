@@ -48,9 +48,7 @@ export const build = async (version?: string): Promise<void> => {
       process.exit(1)
     }
 
-    for (const file of ["mod.json", ...new Bun.Glob("*.svg").scanSync(path.join(src, mod))]) {
-      await fs.copyFile(path.join(src, mod, file), path.join(dist, mod, file))
-    }
+    await fs.copyFile(path.join(src, mod, "mod.json"), path.join(dist, mod, "mod.json"))
   }
 
   const sidebarDist = path.join(dist, "mods/vibest-sidebar")

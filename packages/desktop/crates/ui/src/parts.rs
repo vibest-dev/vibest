@@ -305,7 +305,7 @@ pub fn danger(button: Button, k: &Kit) -> Button {
 
 /// The place of an icon before words, in its middle: the words begin on one line, whatever the size of the icon.
 pub fn icon_place(sign: El) -> El {
-    row().w(SIZE_ICON).center().child(sign)
+    row().w(SIZE_ICON).shrink_by(0.0).center().child(sign)
 }
 
 /// The chevron of a fold, which turns as the fold opens.
@@ -629,39 +629,38 @@ pub fn written(words: &str, style: TextStyle) -> f32 {
     advance(words, style).ceil()
 }
 
-/// A thing's tile, at `size`.
-pub fn thing_tile(thing: &'static apps::Row, size: f32, k: &Kit) -> El {
-    apps::mark(thing, size, k)
-}
-
-/// A file's tile, at `size`.
-pub fn file_tile(path: &str, size: f32, k: &Kit) -> El {
-    thing_tile(things::for_file(path), size, k)
-}
-
-/// A pull request's tile, by its state, at `size`.
-pub fn pull_tile(state: PullState, size: f32, k: &Kit) -> El {
-    let thing = match state {
+fn pull_thing(state: PullState) -> &'static apps::Row {
+    match state {
         PullState::Open => &things::PULL_REQUEST_OPEN,
         PullState::Draft => &things::PULL_REQUEST_DRAFT,
         PullState::Merged => &things::PULL_REQUEST_MERGED,
         PullState::Closed => &things::PULL_REQUEST_CLOSED,
-    };
-    thing_tile(thing, size, k)
+    }
+}
+
+/// A file's tile, at `size`.
+pub fn file_tile(path: &str, size: f32, k: &Kit) -> El {
+    apps::mark(things::for_file(path), size, k)
+}
+
+/// A pull request's tile, by its state, at `size`.
+pub fn pull_tile(state: PullState, size: f32, k: &Kit) -> El {
+    apps::mark(pull_thing(state), size, k)
 }
 
 /// A thing's tile in the width of an icon, so words beside it begin on the same line as beside a line icon.
 pub fn thing_in_icon_place(thing: &'static apps::Row, k: &Kit) -> El {
-    row()
-        .w(SIZE_TILE_SM)
-        .mx((SIZE_ICON - SIZE_TILE_SM) / 2.0)
-        .center()
-        .child(thing_tile(thing, SIZE_TILE_SM, k))
+    icon_place(apps::mark(thing, SIZE_TILE_SM, k))
 }
 
 /// A file's tile in the width of an icon, so words beside it begin on the same line as beside a line icon.
 pub fn file_in_icon_place(path: &str, k: &Kit) -> El {
     thing_in_icon_place(things::for_file(path), k)
+}
+
+/// A pull request's tile in the width of an icon, so words beside it begin on the same line as beside a line icon.
+pub fn pull_in_icon_place(state: PullState, k: &Kit) -> El {
+    thing_in_icon_place(pull_thing(state), k)
 }
 
 /// The colour of why something could not be read. That its machine is away is no failure.

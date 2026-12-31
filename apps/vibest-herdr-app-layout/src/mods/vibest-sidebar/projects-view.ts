@@ -21,7 +21,7 @@ import { button } from "../../shared/controls.ts"
 import { harnessTitle, harnessVisual } from "../../shared/harness-visual.ts"
 import type { HubPage } from "../../shared/hub-data.ts"
 import { CHROME_ICON, icon, iconButton, INLINE_ICON } from "../../shared/icon-button.ts"
-import { type ActionIcon, markPath } from "../../shared/icons.ts"
+import type { ActionIcon } from "../../shared/icons.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { SIDEBAR_TILE } from "../../shared/mark-tile.ts"
 import type { ProjectTiles } from "../../shared/project-tile.ts"
@@ -44,7 +44,7 @@ import {
 import { BODY, META } from "../../shared/text-size.ts"
 import { agentStatusColor, hoverOnGround, isLight, type Theme } from "../../shared/theme-colors.ts"
 import { INLINE_GAP, INLINE_GAP_TIGHT, RADIUS } from "../../shared/tokens.ts"
-import { toolTile } from "../../shared/tool-tile.ts"
+import { thingTile } from "../../shared/tool-tile.ts"
 import { CARD_DELAY, CARD_STAY } from "./row-card.ts"
 
 export interface ProjectsUi {
@@ -179,10 +179,7 @@ export class ProjectsView {
   }
 
   tile(row: MemberRow): Element {
-    return toolTile(
-      row.kind === "terminal" ? markPath("shell") : harnessVisual(row.harness ?? "", []).icon,
-      SIDEBAR_TILE,
-    )
+    return thingTile(row.kind === "terminal" ? "shell" : harnessVisual(row.harness ?? "", []).icon, SIDEBAR_TILE)
   }
 
   rowCard(row: MemberRow, pinnedFrom: ProjectGroup | null): Element {

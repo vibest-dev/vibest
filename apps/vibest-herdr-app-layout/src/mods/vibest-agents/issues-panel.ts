@@ -28,11 +28,10 @@ import { controlName } from "../../shared/control-name.ts"
 import { button, readable } from "../../shared/controls.ts"
 import { icon, iconButton, INLINE_ICON, inlineIconButton } from "../../shared/icon-button.ts"
 import type { ActionIcon } from "../../shared/icons.ts"
-import { PULL_ICONS } from "../../shared/panel-icons.ts"
 import { listBackPanel, showPanelPull, toggleListPanel } from "../../shared/panel-tabs.ts"
 import { peekSession } from "../../shared/session-ui.ts"
 import { BODY, BODY_LINE, BODY_LINE_PX, META } from "../../shared/text-size.ts"
-import { agentStatusColor, pullToneColor, type Theme, warningIconColor } from "../../shared/theme-colors.ts"
+import { agentStatusColor, type Theme, warningIconColor } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
   CARD_RADIUS,
@@ -50,6 +49,7 @@ import {
   ROW_HEIGHT,
   SECTION_GAP,
 } from "../../shared/tokens.ts"
+import { pullTile, TILE_XS } from "../../shared/tool-tile.ts"
 import type { InspectorUi } from "./inspector-types.ts"
 import { issueMenu, issueStatus, startAgent, statusFilter } from "./issue-menu.ts"
 import { issuePageView } from "./issue-page.ts"
@@ -140,8 +140,6 @@ const agentLine = (t: Theme, issueId: string, s: VibestSession): Element => {
 
 const pullLink = (t: Theme, issueId: string, pull: IssuePull, ui: InspectorUi): Element => {
   const state = pullStateOf(pull)
-  const iconName = state ? PULL_ICONS[state] : "pull-request"
-  const tone = state ? pullToneColor(t, state) : t.muted
   const label = state ? `#${pull.number} ${PULL_LABELS[state]}` : `#${pull.number}`
   const title = pull.known?.title ?? pull.url
 
@@ -160,7 +158,7 @@ const pullLink = (t: Theme, issueId: string, pull: IssuePull, ui: InspectorUi): 
       if (ui.issues.pullMachine !== undefined) showPanelPull(pull.url, ui.issues.pullMachine)
       else cx.open_url(pull.url)
     })
-    .child(svg(icon(iconName)).size(INLINE_ICON).flex_none().text_color(tone))
+    .child(pullTile(state ?? "open", TILE_XS))
     .child(label)
 }
 

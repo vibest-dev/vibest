@@ -90,7 +90,7 @@ fn view_with(app: &App, cx: &mut Cx<App>, at: &IssueRef, edge: Option<PageEdge>,
         }
     }
     let files = parts.files.iter().map(|each| file(at, each, &k, &p)).collect();
-    let pulls = parts.pulls.iter().map(|each| pull(each, &p)).collect();
+    let pulls = parts.pulls.iter().map(|each| pull(each, &k, &p)).collect();
     let links = parts.links.iter().map(|each| link(each, &p)).collect();
     let sections = [
         section("Agents", None, agents, &p),
@@ -356,7 +356,7 @@ fn file(at: &IssueRef, file: &IssueFile, k: &Kit, p: &Palette) -> El {
     .on_press(move |app: &mut App| app[&STORE].open_artifact(&at, &path))
 }
 
-fn pull(pull: &IssuePull, p: &Palette) -> El {
+fn pull(pull: &IssuePull, k: &Kit, p: &Palette) -> El {
     let title = pull.known.map_or("Pull request", |known| &known.title);
     let words = format!("{title} #{}", pull.number);
     let state = pull.state().map(|state| {
@@ -365,7 +365,7 @@ fn pull(pull: &IssuePull, p: &Palette) -> El {
     });
     let line = line(
         format!("page-pull-{}", pull.url),
-        pull_mark(pull, p),
+        pull_mark(pull, SIZE_TILE_SM, k),
         &words,
         None,
         p.foreground,

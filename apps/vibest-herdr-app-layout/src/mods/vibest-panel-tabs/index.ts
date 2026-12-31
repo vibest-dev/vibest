@@ -17,6 +17,7 @@ import { h_flex, Popup, ScrollHandle, Tabs } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg, type Task, View } from "gpui-kit"
 import { checking, run, settings } from "herdr"
 
+import { iconPlace } from "../../shared/card.ts"
 import { openPanelTabContextMenu } from "../../shared/context-menu.ts"
 import { controlName } from "../../shared/control-name.ts"
 import { button, readable, tabItem } from "../../shared/controls.ts"
@@ -244,11 +245,9 @@ export default class PanelTabs extends View {
       .child(
         builtIn
           ? svg(icon(PANEL_ICONS[item])).size(CHROME_ICON).flex_none()
-          : pull
-            ? pullTile(pull.state, TILE_SM)
-            : issue
-              ? thingTile("issue", TILE_SM)
-              : fileTile(item.path, TILE_SM),
+          : iconPlace(
+              pull ? pullTile(pull.state, TILE_SM) : issue ? thingTile("issue", TILE_SM) : fileTile(item.path, TILE_SM),
+            ),
       )
       .child(
         h_flex()
