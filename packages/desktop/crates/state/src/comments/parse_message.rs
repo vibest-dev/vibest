@@ -1,7 +1,7 @@
 //! Parses an unchanged outgoing live-page comments message back into structured items so the Chat view can show
 //! a clickable numbered list and collapsible "What the agent gets" raw view without changing what goes to the agent.
 
-use super::page::{CHANGED_PART, GONE_PART, PageShape, kind_for_tag, short_name};
+use super::page::{CHANGED_PART, GONE_PART, PageShape, collapse_spaces, cut_words, kind_for_tag};
 use crate::panel_tabs::file_name;
 
 const PREFIX: &str = "Please go through these comments on ";
@@ -30,41 +30,25 @@ impl ParsedPageComment {
             return GONE_PART.into();
         }
         let kind = self.selector.as_deref().and_then(tag_kind_of_selector);
-        match (&self.shape, self.quote.as_deref().filter(|q| !q.is_empty())) {
-            (PageShape::Point, Some(quote)) => match kind {
-                Some(kind) => short_name_limit(kind, quote, CHAT_QUOTE_CHARS),
-                None => format!("“{}”", cut_chat_words(quote, CHAT_QUOTE_CHARS)),
+        let quote = self
+            .quote
+            .as_deref()
+            .map(collapse_spaces)
+            .filter(|quote| !quote.is_empty())
+            .map(|quote| format!("“{}”", cut_words(&quote, CHAT_QUOTE_CHARS)));
+        match (self.shape.lead(), quote) {
+            (None, Some(quote)) => match kind {
+                Some(kind) => format!("{kind} {quote}"),
+                None => quote,
             },
-            (PageShape::Point, None) => kind
+            (None, None) => kind
                 .map(str::to_owned)
                 .or_else(|| self.selector.clone())
                 .unwrap_or_else(|| "Part".into()),
-            (PageShape::Box, Some(quote)) => format!("Box around “{}”", cut_chat_words(quote, CHAT_QUOTE_CHARS)),
-            (PageShape::Arrow, Some(quote)) => format!("Arrow to “{}”", cut_chat_words(quote, CHAT_QUOTE_CHARS)),
-            (PageShape::Pen, Some(quote)) => format!("Line at “{}”", cut_chat_words(quote, CHAT_QUOTE_CHARS)),
-            (PageShape::Box, None) => {
-                format!(
-                    "Box around {}",
-                    kind.map(str::to_lowercase)
-                        .or_else(|| self.selector.clone())
-                        .unwrap_or_else(|| "part".into())
-                )
-            }
-            (PageShape::Arrow, None) => {
-                format!(
-                    "Arrow to {}",
-                    kind.map(str::to_lowercase)
-                        .or_else(|| self.selector.clone())
-                        .unwrap_or_else(|| "part".into())
-                )
-            }
-            (PageShape::Pen, None) => {
-                format!(
-                    "Line at {}",
-                    kind.map(str::to_lowercase)
-                        .or_else(|| self.selector.clone())
-                        .unwrap_or_else(|| "part".into())
-                )
+            (Some(lead), Some(quote)) => format!("{lead} {quote}"),
+            (Some(lead), None) => {
+                let part = kind.map(str::to_lowercase).or_else(|| self.selector.clone());
+                format!("{lead} {}", part.unwrap_or_else(|| "part".into()))
             }
         }
     }
@@ -252,29 +236,6 @@ fn tag_kind_of_selector(selector: &str) -> Option<&'static str> {
     }
     let kind = kind_for_tag(&tag.to_ascii_lowercase());
     (kind != "Area").then_some(kind)
-}
-
-fn short_name_limit(kind: &str, quote: &str, limit: usize) -> String {
-    let cut = cut_chat_words(quote, limit);
-    if cut.is_empty() {
-        short_name(kind, quote)
-    } else {
-        format!("{kind} “{cut}”")
-    }
-}
-
-fn cut_chat_words(text: &str, limit: usize) -> String {
-    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let Some((end, _)) = words.char_indices().nth(limit) else {
-        return words;
-    };
-    let head = &words[..end];
-    let cut = match head.rfind(char::is_whitespace) {
-        Some(space) => head[..space].trim_end(),
-        None => head,
-    };
-    let kept = if cut.is_empty() { head } else { cut };
-    format!("{kept}…")
 }
 
 #[cfg(test)]

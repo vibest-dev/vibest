@@ -634,9 +634,6 @@ pub(super) fn open_comment(app: &mut App, id: Target, comment_id: u64, tx: &mut 
 
 fn press_badge(app: &mut App, id: Target, target_id: usize, tx: &mut Tx) {
     let mark_id = target_id as u64;
-    if feedback_view::press_sent_badge(app, id, mark_id, tx) {
-        return;
-    }
     let Some(key) = id.review_key(app) else { return };
     let comment_id = app[&STORE].review(&key).and_then(|review| {
         review
@@ -645,8 +642,11 @@ fn press_badge(app: &mut App, id: Target, target_id: usize, tx: &mut Tx) {
             .find(|comment| comment.page().is_some_and(|page| page.mark_id == mark_id))
             .map(|comment| comment.id)
     });
+    // A part whose message is still on its way is the comment's.
     if let Some(comment_id) = comment_id {
         open_comment(app, id, comment_id, tx);
+    } else {
+        feedback_view::press_sent_badge(app, id, mark_id, tx);
     }
 }
 

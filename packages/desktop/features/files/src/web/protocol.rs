@@ -38,6 +38,7 @@ pub(super) enum Said {
         marks: Vec<Placed>,
     },
     Peek {
+        /// In page coordinates.
         rect: Option<[f32; 4]>,
     },
     Link {

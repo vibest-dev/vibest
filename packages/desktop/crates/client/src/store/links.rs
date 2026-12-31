@@ -17,7 +17,7 @@ use super::chat_live::files_of;
 use super::{Event, Page, Store};
 use crate::exec::{Command, Output};
 use crate::preview::is_image;
-use crate::prose_files::{FIND_CONFINED, apply_folder, confined_command};
+use crate::prose_files::{FIND_CONFINED, FoundFile, apply_folder, confined_command, confined_file};
 use crate::work::blocking;
 
 const PROBLEM: &str = "Cannot open this link";
@@ -103,47 +103,29 @@ impl Store {
         self.events.push(Event::LinkOpened);
     }
 
-    /// Opens an HTML page referenced by a chat page-comments list at `selector` (falling back to `line` when live
-    /// pages are unavailable), reusing any open `PanelFile` metadata (such as a Library project) when already open.
+    /// Opens the HTML page a chat list of page comments names, at the part `selector` names (at `line` where pages are
+    /// not live). The page is found as a link of the conversation is.
     pub fn open_page_part(&mut self, pane: &RowId, path: &str, selector: Option<String>, line: Option<usize>) {
         let scope = crate::prose_files::scope_session(self, pane);
-        let on = scope.machine.panel_on().flatten();
-        if let Some(project_key) = scope.project_key.clone()
-            && self.group().is_none_or(|group| group.key != project_key)
-        {
-            self.open(Page::Project(project_key));
-        }
-        let existing = self
-            .panel()
-            .layout
-            .places
-            .values()
-            .flat_map(|row| &row.tabs)
-            .find_map(|item| match item {
-                vibest_state::panel_state::PanelItem::File(file) if file.path == path && file.on == on => {
-                    Some(file.clone())
-                }
-                _ => None,
-            })
-            .or_else(|| {
-                self.panel()
-                    .lists
-                    .open(vibest_state::panel_tabs::PanelTab::Library)
-                    .filter(|file| file.path == path && file.on == on)
-                    .cloned()
-            });
-        let file = existing.unwrap_or_else(|| PanelFile {
-            path: path.into(),
-            on,
-            project: scope.file_project_for(path),
-            ..PanelFile::default()
-        });
+        let project_key = scope.project_key.clone();
         let mark = match selector {
             Some(selector) => Some(FileMark::PagePart { selector, line }),
             None => line.map(|n| FileMark::Lines(n..=n)),
         };
-        self.open_file(file, mark);
-        self.events.push(Event::LinkOpened);
+        let find = confined_file(self.client.clone(), self.exec.clone(), scope, path.to_owned());
+        self.after(find, move |store, found| match found {
+            FoundFile::Ready(file, _) => {
+                if let Some(project_key) = project_key
+                    && store.group().is_none_or(|group| group.key != project_key)
+                {
+                    store.open(Page::Project(project_key));
+                }
+                store.open_file(file, mark);
+                store.events.push(Event::LinkOpened);
+            }
+            FoundFile::Missing(why) | FoundFile::Unavailable(why) => store.fail("Couldn't open the page", why),
+        })
+        .detach();
     }
 
     /// Opens the file of a link in the Files page, at its lines. `folder` is the one the terminal is in, and `on` its

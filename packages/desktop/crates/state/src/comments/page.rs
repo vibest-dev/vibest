@@ -200,7 +200,7 @@ pub fn short_name(kind: &str, text: &str) -> String {
     format!("{kind} “{}”", cut_words(&words, NAME_WORDS))
 }
 
-fn cut_words(text: &str, limit: usize) -> String {
+pub(super) fn cut_words(text: &str, limit: usize) -> String {
     let Some((end, _)) = text.char_indices().nth(limit) else {
         return text.into();
     };
@@ -238,11 +238,19 @@ impl PageShape {
     /// On-screen label for `about`: full element name for a click, or `"Box around <kind>"`, `"Arrow to <kind>"`,
     /// `"Line at <kind>"` for drawn shapes.
     pub fn label(self, about: &PageElement) -> String {
+        match self.lead() {
+            None => about.display_name(),
+            Some(lead) => format!("{lead} {}", about.kind_name().to_lowercase()),
+        }
+    }
+
+    /// The words a drawn shape's name starts with; a click has none.
+    pub(super) fn lead(self) -> Option<&'static str> {
         match self {
-            Self::Point => about.display_name(),
-            Self::Box => format!("Box around {}", about.kind_name().to_lowercase()),
-            Self::Arrow => format!("Arrow to {}", about.kind_name().to_lowercase()),
-            Self::Pen => format!("Line at {}", about.kind_name().to_lowercase()),
+            Self::Point => None,
+            Self::Box => Some("Box around"),
+            Self::Arrow => Some("Arrow to"),
+            Self::Pen => Some("Line at"),
         }
     }
 }
@@ -354,7 +362,7 @@ pub(super) fn format_page_comment(
     out
 }
 
-fn collapse_spaces(text: &str) -> String {
+pub(super) fn collapse_spaces(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 

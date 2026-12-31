@@ -491,10 +491,8 @@ const boot = () => {
     "borderLeftColor",
     "opacity",
     "padding",
-    "margin",
     "borderRadius",
     "zoom",
-    "transform",
   ]
 
   const hashStr = (s) => {
@@ -919,7 +917,9 @@ const boot = () => {
       }
 
       scrollTargetIntoView(el, null)
-      tell("peek", { rect: rectOf(el) })
+      const [x, y, w, h] = rectOf(el)
+
+      tell("peek", { rect: [x + scrollX, y + scrollY, w, h] })
       soon()
     },
     wheel(x, y, dx, dy) {

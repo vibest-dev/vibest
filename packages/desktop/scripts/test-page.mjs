@@ -934,10 +934,11 @@ try {
         body { margin: 0; font: 14px/20px sans-serif; height: 2200px; }
         #title { margin: 20px; width: 320px; color: rgb(20, 20, 20); font-size: 20px; }
         #card { margin: 20px; width: 220px; height: 60px; background: rgb(240, 240, 240); }
+        #centred { margin: 0 auto; width: 100px; transform: translateX(-10%); }
         #far { position: absolute; left: 20px; top: 1400px; width: 200px; height: 40px; }
       </style></head><body>
         <h1 id="title">Original heading</h1>
-        <div id="card">Stable card</div>
+        <div id="card">Stable card</div><div id="centred">Centred</div>
         <p id="far">Far below</p>
       </body></html>`,
       800,
@@ -966,6 +967,13 @@ try {
       assert.equal(c1.markup, baseCard.markup)
       assert.notEqual(c1.style, baseCard.style)
 
+      await page.evalJs(`vibest.keep(3, [${await page.centerOf("#centred")}])`)
+      const centred = (await page.takeMessages()).find((m) => m.t === "kept" && m.number === 3).snap
+      await page.evalJs(`document.body.style.width = "500px"`)
+      await waitFrame()
+      const moved = (await page.takeMessages()).findLast((m) => m.t === "places").marks
+      assert.equal(moved.find((m) => m.number === 3).snap.style, centred.style, "layout movement is no change")
+
       await page.evalJs(`document.getElementById("card").remove()`)
       await waitFrame()
       const places2 = (await page.takeMessages()).filter((m) => m.t === "places").at(-1)
@@ -975,7 +983,8 @@ try {
 
       await page.evalJs(`vibest.peek("#far")`)
       const [peekMsg] = (await page.takeMessages()).filter((m) => m.t === "peek")
-      assert.ok(peekMsg.rect && peekMsg.rect[1] >= 40 && peekMsg.rect[1] + peekMsg.rect[3] <= 520)
+      peekMsg.rect[1] -= await page.evalJs("scrollY")
+      assert.ok(peekMsg.rect[1] >= 40 && peekMsg.rect[1] + peekMsg.rect[3] <= 520)
 
       await page.evalJs(`vibest.peek("#missing-id")`)
       const [peekNone] = (await page.takeMessages()).filter((m) => m.t === "peek")

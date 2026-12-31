@@ -134,9 +134,13 @@ async fn busy_agent_and_two_messages_track_independently_and_pause_clear_on_hove
     assert!(
         matches!(
             feedback::bar_state(&rt.state, &key),
-            Some(BarFeedback::Working { count: 1, .. })
+            Some(BarFeedback::Working {
+                count: 1,
+                waits: true,
+                ..
+            })
         ),
-        "finishing earlier busy turn must keep working state"
+        "a message behind another turn waits, also when that turn ends"
     );
 
     // Turn 5 picks up message 1.
@@ -207,6 +211,9 @@ async fn busy_agent_and_two_messages_track_independently_and_pause_clear_on_hove
 
     // Before also pauses the 9-second auto-clear once hover leaves.
     feedback::set_bar_hovered(&mut rt.state, id, false);
+    rt.state[&WEB].live.get(&id).expect("live").page.scroll_by(0.0, 200.0);
+    step(&mut rt);
+    let scroll = |rt: &Runtime<App>| rt.state[&WEB].live.get(&id).expect("live").page.stand_in().scroll[1];
     feedback_view::toggle_before(&mut rt.state, id, &mut Tx::default());
     rt.frame(10.0);
     assert!(
@@ -214,8 +221,11 @@ async fn busy_agent_and_two_messages_track_independently_and_pause_clear_on_hove
         "Before mode must postpone 9 s auto-clear"
     );
 
+    assert_eq!(scroll(&rt), 0.0, "Before moves the page under the picture");
+
     // Turning Before off lets the 9-second timer clear the answered overlay cleanly.
     feedback_view::toggle_before(&mut rt.state, id, &mut Tx::default());
+    assert_eq!(scroll(&rt), 200.0, "and puts it back");
     rt.frame(10.0);
     assert!(
         feedback::bar_state(&rt.state, &key).is_none(),

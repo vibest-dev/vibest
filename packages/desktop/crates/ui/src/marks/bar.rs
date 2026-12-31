@@ -57,8 +57,12 @@ pub enum BarState<'a> {
     Sending,
     /// Comments finished sending on a session without confirmed turn tracking; shown for 4 seconds.
     Sent { agent_name: &'a str },
-    /// Comments were accepted by the agent and its turn is still running.
-    Working { agent_name: &'a str, count: usize },
+    /// Comments were accepted; `waits` until a turn of the agent is known to have them.
+    Working {
+        agent_name: &'a str,
+        count: usize,
+        waits: bool,
+    },
     /// The exact turn that took the comments completed.
     Answered {
         changed: usize,
@@ -332,7 +336,11 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
                     ),
             );
         }
-        BarState::Working { agent_name, count } => {
+        BarState::Working {
+            agent_name,
+            count,
+            waits,
+        } => {
             let count_label = if bare_count {
                 count.to_string()
             } else {
@@ -348,12 +356,16 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
                     .min_w(0.0)
                     .child(working_mark(p))
                     .child(
-                        text(format!("{agent_name} is working"))
-                            .font(TEXT_SM)
-                            .color(p.foreground)
-                            .truncate()
-                            .shrink()
-                            .min_w(0.0),
+                        text(if waits {
+                            format!("Waits for {agent_name}")
+                        } else {
+                            format!("{agent_name} is working")
+                        })
+                        .font(TEXT_SM)
+                        .color(p.foreground)
+                        .truncate()
+                        .shrink()
+                        .min_w(0.0),
                     )
                     .child(text(format!("· {count_label}")).font(TEXT_XS).color(p.muted_foreground)),
             );
@@ -387,10 +399,10 @@ fn build_bar(view: &BarView<'_>, actions: &BarActions, k: &Kit, p: &Palette) -> 
                             .min_w(0.0),
                     ),
             );
+            if has_before && (changed > 0 || before_on) {
+                bar = bar.child(before_button(view.key, before_on, compact, actions, k, p));
+            }
             if changed > 0 {
-                if has_before {
-                    bar = bar.child(before_button(view.key, before_on, compact, actions, k, p));
-                }
                 bar = bar.child(show_button(view.key, compact, actions, k));
             }
             bar = bar.child(close_answered_button(view.key, actions, k));
