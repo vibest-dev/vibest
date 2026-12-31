@@ -134,8 +134,15 @@ const digitsOf = (text: string): string => {
   return `${digits.slice(0, 3)} ${digits.slice(3)}`
 }
 
+const phoneIdOf = (linkKey: string) => `f${linkKey.slice(1)}`
+
 export const makeDriver = (name: string) => {
-  const own = { linkKey: `${name}-link`, sealKey: `${name}-seal`, phoneId: `${name}-id` }
+  const linkKey = [...name]
+    .map((letter) => letter.charCodeAt(0).toString(16))
+    .join("")
+    .padEnd(64, "0")
+
+  const own = { linkKey, sealKey: `${name}-seal`, phoneId: phoneIdOf(linkKey) }
   const appleCalls: { readonly nonce: string | null; readonly requestEmail: boolean }[] = []
   let made = 0
 
@@ -144,7 +151,7 @@ export const makeDriver = (name: string) => {
 
   const native: Omit<VibestPushNative, "publicKey"> = {
     deviceIdentity: async () => own,
-    phoneId: async (linkKey) => linkKey.replace("-link", "-id"),
+    phoneId: async (key) => phoneIdOf(key),
     signRequest: async () => own.phoneId,
     randomHex: async () => `${name}-${(made += 1)}`,
     pairCommit: async (...parts) => `commit(${parts.join()})`,
