@@ -617,6 +617,14 @@ describe("what the agent does now", () => {
       since: 0,
       work: { type: "step", title: "notes.md" },
     })
+
+    const finishedOnly = [turn([], ended(20_000))]
+
+    expect(doingOf("working", finishedOnly, undefined)).toEqual({
+      type: "works",
+      since: null,
+      work: { type: "any" },
+    })
   })
 
   it("writes a duration in at most two units", () => {

@@ -336,7 +336,7 @@ export const doingOf = (
 
     return {
       type: "works",
-      since: running?.beganAt ?? turns.at(-1)?.startedAt ?? null,
+      since: running?.beganAt ?? null,
       work: workOf(turns, writing),
     }
   }
