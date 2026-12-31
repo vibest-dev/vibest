@@ -458,6 +458,7 @@ pub fn for_file(path: &str) -> &'static Row {
 const renderTsThings = (
   index: IconIndex,
   interfaceName: "ThingTile" | "ThingIcon",
+  harnesses: boolean,
   svgs?: ReadonlyMap<string, string>,
 ): string => {
   const entries = index.things.map((thing) => {
@@ -493,11 +494,15 @@ const renderTsThings = (
   const markField = svgs === undefined ? "readonly mark: string\n" : ""
   const svgField = svgs === undefined ? "" : "readonly svg: string\n"
 
-  const herdrExtras =
+  const harnessDecl = harnesses
+    ? `\n\nexport const HARNESSES: readonly ThingId[] = [${index.things
+        .flatMap((thing) => (thing.harness ? [JSON.stringify(thing.name)] : []))
+        .join(", ")}]`
+    : ""
+
+  const herdrMarkPath =
     svgs === undefined
-      ? `\n\nexport const HARNESSES: readonly ThingId[] = [${index.things
-          .flatMap((thing) => (thing.harness ? [JSON.stringify(thing.name)] : []))
-          .join(", ")}]\n\nexport const markPath = (id: ThingId): string => \`mods/vibest-sidebar/\${THINGS[id].mark}\``
+      ? `\n\nexport const markPath = (id: ThingId): string => \`mods/vibest-sidebar/\${THINGS[id].mark}\``
       : ""
 
   return `export interface ${interfaceName} {
@@ -515,7 +520,7 @@ export const THINGS = {
   ${entries.join("\n")}
 } as const satisfies Record<string, ${interfaceName}>
 
-export type ThingId = keyof typeof THINGS${herdrExtras}
+export type ThingId = keyof typeof THINGS${harnessDecl}${herdrMarkPath}
 
 const FILE_NAMES = new Map<string, ThingId>([
   ${namePairs.join("\n")}
@@ -550,8 +555,9 @@ const renderTsIcons = (
   header: string,
   index: IconIndex,
   interfaceName: "ThingTile" | "ThingIcon",
+  harnesses: boolean,
   svgs?: ReadonlyMap<string, string>,
-): string => formatTs(root, file, `${header}\n\n${renderTsThings(index, interfaceName, svgs)}\n`)
+): string => formatTs(root, file, `${header}\n\n${renderTsThings(index, interfaceName, harnesses, svgs)}\n`)
 
 export const programGlyphIds = (root: string): readonly string[] => {
   const source = fs.readFileSync(path.join(root, DESKTOP_PROGRAMS_RS), "utf8")
@@ -698,9 +704,9 @@ export type ActionIcon = keyof typeof ACTION_ICONS`
   return [
     [DESKTOP_ICONS_RS, renderRustIcons(index)],
     [DESKTOP_THINGS_RS, renderRustThings(index)],
-    [HERDR_ICONS_TS, renderTsIcons(root, HERDR_ICONS_TS, herdrHeader, index, "ThingTile")],
-    [MOBILE_ICONS_TS, renderTsIcons(root, MOBILE_ICONS_TS, mobileHeader, index, "ThingIcon", thingSvgs)],
-    [UI_ICONS_TS, renderTsIcons(root, UI_ICONS_TS, uiHeader, index, "ThingIcon", thingSvgs)],
+    [HERDR_ICONS_TS, renderTsIcons(root, HERDR_ICONS_TS, herdrHeader, index, "ThingTile", true)],
+    [MOBILE_ICONS_TS, renderTsIcons(root, MOBILE_ICONS_TS, mobileHeader, index, "ThingIcon", true, thingSvgs)],
+    [UI_ICONS_TS, renderTsIcons(root, UI_ICONS_TS, uiHeader, index, "ThingIcon", false, thingSvgs)],
     [LICENSES_MD, renderLicenses(root, index)],
   ] as const
 }

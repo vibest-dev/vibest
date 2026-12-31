@@ -13,7 +13,7 @@ import { StyleSheet, View } from "react-native"
 
 import { useAppOpen } from "./app-open.ts"
 import { useComputers } from "./computers.ts"
-import { Icon, ICONS } from "./icon.tsx"
+import { Icon } from "./icon.tsx"
 import { useListTab } from "./list-tab.ts"
 import { IOS } from "./platform.ts"
 import { changePreferences, readPreferences, usePreferences } from "./preferences.ts"
@@ -557,7 +557,7 @@ export function NotificationsCard() {
     >
       <View style={styles.cardHead}>
         <View style={[styles.cardIcon, { backgroundColor: theme.tintFill }]}>
-          <Icon color={theme.tint} name={ICONS.attention} size={20} />
+          <Icon color={theme.tint} name="attention" size={20} />
         </View>
         <View style={styles.cardText}>
           <Txt kind="label">Ring when an agent needs you</Txt>

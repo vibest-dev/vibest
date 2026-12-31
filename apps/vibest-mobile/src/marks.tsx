@@ -1,6 +1,6 @@
 import type { AgentStatus } from "@vibest/schema/session"
 import { projectMark } from "@vibest/state/project-mark"
-import { type ReactNode, useEffect } from "react"
+import { type ReactNode, useEffect, useId, useMemo } from "react"
 import { type ColorValue, StyleSheet, Text, View } from "react-native"
 import Animated, {
   Easing,
@@ -10,72 +10,34 @@ import Animated, {
   withRepeat,
   withTiming,
 } from "react-native-reanimated"
-import Svg, { Path, Rect } from "react-native-svg"
+import { SvgXml } from "react-native-svg"
 
+import { HARNESSES, thingForFile, type ThingIcon, type ThingId, THINGS } from "./icons.ts"
 import { radius, type ToneName, type, useTheme } from "./theme.ts"
 
-interface Glyph {
-  readonly box: string
-  readonly paths: readonly string[]
-  readonly color?: string
-  readonly evenOdd?: boolean
+const CORNER = 0.28
+const GLYPH = 0.6
+
+export const TILE_SM = 18
+export const TILE_LG = 36
+
+const HARNESS_INDEX = new Map<string, ThingId>()
+
+for (const id of HARNESSES) {
+  const entry: ThingIcon = THINGS[id]
+
+  HARNESS_INDEX.set(id.toLowerCase(), id)
+
+  for (const command of entry.commands ?? []) HARNESS_INDEX.set(command.toLowerCase(), id)
 }
 
-const GLYPHS = new Map<string, Glyph>([
-  [
-    "claude",
-    {
-      box: "0 0 24 24",
-      color: "#d97757",
-      evenOdd: true,
-      paths: [
-        "M20.998 10.949H24v3.102h-3v3.028h-1.487V20H18v-2.921h-1.487V20H15v-2.921H9V20H7.488v-2.921H6V20H4.487v-2.921H3V14.05H0V10.95h3V5h17.998v5.949zM6 10.949h1.488V8.102H6v2.847zm10.51 0H18V8.102h-1.49v2.847z",
-      ],
-    },
-  ],
-  ["opencode", { box: "0 0 24 24", evenOdd: true, paths: ["M16 6H8v12h8V6zm4 16H4V2h16v20z"] }],
-  [
-    "pi",
-    {
-      box: "165.29 165.29 469.43 469.43",
-      evenOdd: true,
-      paths: [
-        "M165.29 165.29H517.36V400H400V517.36H282.65V634.72H165.29ZM282.65 282.65V400H400V282.65Z",
-        "M517.36 400H634.72V634.72H517.36Z",
-      ],
-    },
-  ],
-  [
-    "grok",
-    {
-      box: "0 0 24 24",
-      evenOdd: true,
-      paths: [
-        "M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815",
-      ],
-    },
-  ],
-  [
-    "agy",
-    {
-      box: "0 0 24 24",
-      color: "#4285f4",
-      paths: [
-        "M21.751 22.607c1.34 1.005 3.35.335 1.508-1.508C17.73 15.74 18.904 1 12.037 1 5.17 1 6.342 15.74.815 21.1c-2.01 2.009.167 2.511 1.507 1.506 5.192-3.517 4.857-9.714 9.715-9.714 4.857 0 4.522 6.197 9.714 9.715z",
-      ],
-    },
-  ],
-])
+export const harnessThingId = (harness: string): ThingId => HARNESS_INDEX.get(harness.trim().toLowerCase()) ?? "agent"
 
-const HARNESS_NAMES = new Map([
-  ["claude", "Claude Code"],
-  ["opencode", "OpenCode"],
-  ["pi", "Pi"],
-  ["grok", "Grok Build"],
-  ["agy", "Antigravity"],
-])
+export const harnessName = (harness: string): string => {
+  const id = HARNESS_INDEX.get(harness.trim().toLowerCase())
 
-export const harnessName = (harness: string): string => HARNESS_NAMES.get(harness) ?? harness
+  return id === undefined ? harness : THINGS[id].label
+}
 
 const TONES: Readonly<Record<AgentStatus, ToneName>> = {
   blocked: "needs-you",
@@ -88,78 +50,98 @@ const TONES: Readonly<Record<AgentStatus, ToneName>> = {
 
 export const toneOf = (status: AgentStatus): ToneName => TONES[status]
 
-export function HarnessGlyph({ harness, size = 18, color }: { harness: string; size?: number; color?: ColorValue }) {
-  const theme = useTheme()
-  const glyph = GLYPHS.get(harness)
+const scopedXml = (svg: string, ink: string, scope: string): string => {
+  const tinted = svg.replaceAll("currentColor", ink)
 
-  if (glyph === undefined) {
-    const stroke = color ?? theme.foreground
+  if (!tinted.includes('id="mark-')) return tinted
 
-    return (
-      <Svg height={size} viewBox="0 0 24 24" width={size}>
-        <Rect fill="none" height={12} rx={2} stroke={stroke} strokeWidth={2} width={16} x={4} y={8} />
-        <Path
-          d="M12 8V4H8M2 14h2M20 14h2M15 13v2M9 13v2"
-          fill="none"
-          stroke={stroke}
-          strokeLinecap="round"
-          strokeWidth={2}
-        />
-      </Svg>
-    )
-  }
+  const safe = scope.replaceAll(/[^a-zA-Z0-9_-]/g, "")
 
-  return (
-    <Svg height={size} viewBox={glyph.box} width={size}>
-      {glyph.paths.map((d) => (
-        <Path
-          d={d}
-          fill={color ?? glyph.color ?? theme.foreground}
-          fillRule={glyph.evenOdd === true ? "evenodd" : "nonzero"}
-          key={d}
-        />
-      ))}
-    </Svg>
-  )
+  return tinted.replaceAll('id="mark-', `id="m${safe}-`).replaceAll("url(#mark-", `url(#m${safe}-`)
 }
 
 function Tile({ size, color, children }: { size: number; color: ColorValue; children: ReactNode }) {
+  const theme = useTheme()
+  const corner = Math.round(size * CORNER)
+  const borderColor = theme.dark ? "rgba(255,255,255,0.2)" : "rgba(0,0,0,0.14)"
+
   return (
     <View
-      style={[
-        styles.tile,
-        { width: size, height: size, backgroundColor: color, borderRadius: radius.tile * (size / 36) },
-      ]}
+      style={[styles.tile, { width: size, height: size, backgroundColor: color, borderRadius: corner, borderColor }]}
     >
       {children}
+      <View
+        pointerEvents="none"
+        style={[
+          styles.sheen,
+          {
+            height: size / 2,
+            borderTopLeftRadius: Math.max(0, corner - 1),
+            borderTopRightRadius: Math.max(0, corner - 1),
+          },
+        ]}
+      />
     </View>
   )
 }
 
-export function HarnessIcon({ harness, size = 36, tone }: { harness: string; size?: number; tone?: ToneName }) {
+export function ThingTile({ id, size = TILE_SM }: { id: ThingId; size?: number }) {
+  const scope = useId()
+  const thing: ThingIcon = THINGS[id]
+  const side = thing.full ? size : Math.round(size * GLYPH)
+  const xml = useMemo(() => scopedXml(thing.svg, thing.ink, scope), [thing.svg, thing.ink, scope])
+
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID={`tile-${id}`}>
+      <Tile color={thing.tile} size={size}>
+        <SvgXml color={thing.ink} height={side} width={side} xml={xml} />
+      </Tile>
+    </View>
+  )
+}
+
+export function FileTile({ path, size = TILE_SM }: { path: string; size?: number }) {
+  return <ThingTile id={thingForFile(path)} size={size} />
+}
+
+export function HarnessIcon({ harness, size = TILE_LG, tone }: { harness: string; size?: number; tone?: ToneName }) {
   const theme = useTheme()
+  const compact = size <= TILE_SM
+  const dot = compact ? 6 : 9
+  const badge = compact ? 10 : 15
+  const offset = compact ? -3 : -4
 
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Tile color={theme.fill} size={size}>
-        <HarnessGlyph harness={harness} size={Math.round(size * 0.52)} />
-      </Tile>
+      <ThingTile id={harnessThingId(harness)} size={size} />
       {tone === undefined || tone === "idle" ? null : (
-        <View style={[styles.corner, { backgroundColor: theme.card }]}>
-          <StatusDot size={9} tone={tone} />
+        <View
+          style={[
+            styles.corner,
+            {
+              backgroundColor: theme.card,
+              width: badge,
+              height: badge,
+              borderRadius: badge / 2,
+              right: offset,
+              bottom: offset,
+            },
+          ]}
+        >
+          <StatusDot size={dot} tone={tone} />
         </View>
       )}
     </View>
   )
 }
 
-export function ProjectMark({ name, size = 36 }: { name: string; size?: number }) {
+export function ProjectMark({ name, size = TILE_LG }: { name: string; size?: number }) {
   const mark = projectMark(name)
 
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Tile color={mark.fill} size={size}>
-        <Text allowFontScaling={false} style={[styles.mark, { color: mark.color, fontSize: size * 0.38 }]}>
+      <Tile color={mark.color} size={size}>
+        <Text allowFontScaling={false} style={[styles.mark, { fontSize: size * 0.46 }]}>
           {mark.text}
         </Text>
       </Tile>
@@ -214,27 +196,31 @@ export function StatusPill({ tone, children }: { tone: ToneName; children: strin
   )
 }
 
-export function Logo({ size = 56 }: { size?: number }) {
-  return (
-    <Svg height={size} viewBox="0 0 8 8" width={size}>
-      <Rect fill="#000000" height={8} rx={1.9} width={8} />
-      <Path d="M1 1.5h2v2h2v-2h2v2H6v2H5v1H3v-1H2v-2H1z" fill="#ffffff" />
-    </Svg>
-  )
+export function Logo({ size = TILE_LG }: { size?: number }) {
+  return <ThingTile id="vibest" size={size} />
 }
 
 const styles = StyleSheet.create({
-  tile: { alignItems: "center", justifyContent: "center", borderCurve: "continuous" },
+  tile: {
+    alignItems: "center",
+    justifyContent: "center",
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
+    flexShrink: 0,
+  },
+  sheen: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: "rgba(255,255,255,0.16)",
+  },
   corner: {
     position: "absolute",
-    right: -4,
-    bottom: -4,
-    width: 15,
-    height: 15,
-    borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
   },
-  mark: { fontWeight: "700", letterSpacing: -0.2 },
+  mark: { color: "#ffffff", fontWeight: "600", letterSpacing: -0.2 },
   pill: { borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 3, flexShrink: 0 },
 })

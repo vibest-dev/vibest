@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react"
 import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, useWindowDimensions, View } from "react-native"
 import { useKeyboardState } from "react-native-keyboard-controller"
 
-import { Icon, type IconName, ICONS } from "../icon.tsx"
+import { type ActionIcon, Icon } from "../icon.tsx"
 import { IOS } from "../platform.ts"
 import { space, useTheme } from "../theme.ts"
 import { tap, Txt } from "../ui.tsx"
@@ -36,7 +36,7 @@ export function DockCard({
   fromEnd = false,
   children,
 }: {
-  icon: IconName
+  icon: ActionIcon
   title: string
   detail?: string
   open: boolean
@@ -97,7 +97,7 @@ export function DockCard({
           </Txt>
         )}
         <View style={open ? null : styles.turned}>
-          <Icon color={theme.faint} name={ICONS.fold} size={14} />
+          <Icon color={theme.faint} name="chevron-down" size={14} />
         </View>
       </Pressable>
       {open ? (

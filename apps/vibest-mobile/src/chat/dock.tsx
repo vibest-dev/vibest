@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react"
 import { AccessibilityInfo, Keyboard, StyleSheet, View } from "react-native"
 
 import { warn } from "../haptics.ts"
-import { Icon, ICONS } from "../icon.tsx"
+import { Icon } from "../icon.tsx"
 import { harnessName } from "../marks.tsx"
 import { radius, space, useTheme } from "../theme.ts"
 import { Button, StaleBanner, Txt } from "../ui.tsx"
@@ -25,7 +25,7 @@ function Says({ children }: { children: string }) {
       accessibilityRole="alert"
       style={[styles.says, { backgroundColor: theme.raised }]}
     >
-      <Icon color={theme.mutedForeground} name={ICONS.details} size={15} />
+      <Icon color={theme.mutedForeground} name="info" size={15} />
       <Txt color={theme.mutedForeground} style={styles.words}>
         {children}
       </Txt>

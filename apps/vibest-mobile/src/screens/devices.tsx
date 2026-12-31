@@ -7,7 +7,7 @@ import { useWatchDevices, useYourDevices } from "../devices/context.tsx"
 import { formatNameList } from "../devices/protocol.ts"
 import { deviceNameOf, isWaitingForComputers, phonesToAsk, type Removal } from "../devices/store.ts"
 import { tap } from "../haptics.ts"
-import { Icon, ICONS } from "../icon.tsx"
+import { Icon } from "../icon.tsx"
 import { useNow } from "../now.ts"
 import { useTheme } from "../theme.ts"
 import { Button, Callout, ICON_ROW_INSET, ListRow, RowIcon, RowPress, Screen, Section, Txt } from "../ui.tsx"
@@ -41,7 +41,7 @@ function Removed({ removal: { deviceName, from, missed } }: { removal: Removal }
   if (missed.length > 0)
     return (
       <Callout
-        icon={ICONS.asleep}
+        icon="asleep"
         text={`Remove it there, ${REMOVE_THERE}.${from.length === 0 ? "" : ` It was removed from ${formatNameList(from)}.`}`}
         title={`${formatNameList(missed)} did not answer, so ${deviceName} still has access there.`}
         tone="needs-you"
@@ -50,14 +50,14 @@ function Removed({ removal: { deviceName, from, missed } }: { removal: Removal }
 
   return from.length === 0 ? (
     <Callout
-      icon={ICONS.info}
+      icon="info"
       text={`This device does not know which computers it has access to. Remove it on each of them, ${REMOVE_THERE}.`}
       title={`${deviceName} was only signed out of your account.`}
       tone="needs-you"
     />
   ) : (
     <Callout
-      icon={ICONS.info}
+      icon="info"
       text={`If it has access to other computers, remove it there, ${REMOVE_THERE}.`}
       title={`${deviceName} was removed from ${formatNameList(from)}.`}
       tone="idle"
@@ -136,7 +136,7 @@ export function DevicesScreen() {
             }}
             testID="news-tick"
           >
-            <Icon color={news ? theme.tint : theme.faint} name={news ? ICONS.checked : ICONS.unchecked} size={22} />
+            <Icon color={news ? theme.tint : theme.faint} name={news ? "check-square" : "square-empty"} size={22} />
             <Txt style={styles.fill}>{SEND_NEWS}</Txt>
           </RowPress>
         </Section>
@@ -157,7 +157,7 @@ export function DevicesScreen() {
       <Section inset={ICON_ROW_INSET} title="Devices">
         <ListRow
           detail="This device"
-          leading={<RowIcon name={ICONS.devices} />}
+          leading={<RowIcon name="devices" />}
           subtitle="Last used today"
           testID="device-self"
           title={ownName}
@@ -170,7 +170,7 @@ export function DevicesScreen() {
           return (
             <ListRow
               key={id}
-              leading={<RowIcon name={ICONS.devices} />}
+              leading={<RowIcon name="devices" />}
               subtitle={trusted[id] === undefined ? "Not allowed yet" : seenOnLabel(seenOn, now)}
               testID={`device-${id}`}
               title={name}

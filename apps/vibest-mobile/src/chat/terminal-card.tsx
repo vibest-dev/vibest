@@ -4,7 +4,6 @@ import { useIsFocused } from "expo-router/react-navigation"
 import { useState } from "react"
 
 import { useAppOpen } from "../app-open.ts"
-import { ICONS } from "../icon.tsx"
 import { Txt } from "../ui.tsx"
 import { DockCard } from "./card.tsx"
 import { Sideways } from "./sideways.tsx"
@@ -58,7 +57,7 @@ export function TerminalCard({
   return (
     <DockCard
       fromEnd
-      icon={ICONS.command}
+      icon="terminal"
       onToggle={() => setOpen(!open)}
       open={open}
       title={`${agent} is waiting in its terminal`}

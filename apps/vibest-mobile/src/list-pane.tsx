@@ -7,7 +7,7 @@ import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area
 import { useComputers } from "./computers.ts"
 import { DemoMark } from "./demo-mark.tsx"
 import { waitingIn } from "./home.ts"
-import { Icon, ICONS } from "./icon.tsx"
+import { Icon } from "./icon.tsx"
 import { ListPlaceContext } from "./list-place.ts"
 import { useListTab } from "./list-tab.ts"
 import { IOS } from "./platform.ts"
@@ -22,10 +22,10 @@ import { useHome } from "./use-home.ts"
 import { useWide } from "./wide.ts"
 
 const TABS = [
-  { route: "(home)", label: "Agents", icon: ICONS.chats, search: "Search by name", List: HomeScreen },
-  { route: "attention", label: "Attention", icon: ICONS.attention, search: null, List: AttentionScreen },
-  { route: "projects", label: "Projects", icon: ICONS.projects, search: "Search projects", List: ProjectsScreen },
-  { route: "automation", label: "Automation", icon: ICONS.automation, search: null, List: AutomationList },
+  { route: "(home)", label: "Agents", icon: "message-square", search: "Search by name", List: HomeScreen },
+  { route: "attention", label: "Attention", icon: "attention", search: null, List: AttentionScreen },
+  { route: "projects", label: "Projects", icon: "folder", search: "Search projects", List: ProjectsScreen },
+  { route: "automation", label: "Automation", icon: "automation", search: null, List: AutomationList },
 ] as const
 
 type Tab = (typeof TABS)[number]
@@ -142,20 +142,15 @@ export function ListPane() {
           {tab.label}
         </Txt>
         {demo ? <DemoMark onPress={() => place.open(SETTINGS)} /> : null}
-        <IconButton label="Settings" name={ICONS.settings} onPress={() => place.open(SETTINGS)} />
+        <IconButton label="Settings" name="settings" onPress={() => place.open(SETTINGS)} />
         {IOS ? (
-          <IconButton
-            disabled={!connected}
-            label="New agent"
-            name={ICONS.add}
-            onPress={() => router.push(newAgentHref())}
-          />
+          <IconButton disabled={!connected} label="New agent" name="plus" onPress={() => router.push(newAgentHref())} />
         ) : null}
-        <IconButton label="Hide the list" name={ICONS.hideList} onPress={wide.toggle} />
+        <IconButton label="Hide the list" name="panel-left-shown" onPress={wide.toggle} />
       </View>
       {showSearch && tab.search !== null ? (
         <View style={[styles.search, { backgroundColor: theme.fill }]}>
-          <Icon color={theme.mutedForeground} name={ICONS.search} size={18} />
+          <Icon color={theme.mutedForeground} name="search" size={18} />
           <View style={styles.field}>
             <Field label={tab.search} onChange={setQuery} value={query} />
           </View>

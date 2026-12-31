@@ -67,6 +67,8 @@ export const Gesture = {
 
 export const Svg = ({ children }: { children?: ReactNode }) => <View>{children}</View>
 
+export const SvgXml = () => null
+
 export const Path = () => null
 
 export const Rect = () => null
