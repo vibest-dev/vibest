@@ -583,8 +583,8 @@ impl Store {
                     store.reviews.last_send_ok.insert(done_key, true);
                     store.reviews.sent_turn += 1;
                     if let Some(req) = done_request {
-                        store.page_turns.on_http_finished(&req, sent_http, crate::live::now());
-                        if matches!(store.page_turns.stage(&req), Some(TurnStage::Confirming { .. })) {
+                        store.page_turns.on_http_finished(&req, sent_http);
+                        if matches!(store.page_turns.stage(&req), Some(TurnStage::Confirming)) {
                             let expire_req = req;
                             store
                                 .after(
@@ -600,7 +600,7 @@ impl Store {
                 Err(why) => {
                     store.reviews.last_send_ok.insert(done_key, false);
                     if let Some(req) = done_request {
-                        store.page_turns.on_http_finished(&req, false, crate::live::now());
+                        store.page_turns.on_http_finished(&req, false);
                     }
                     store.fail("Couldn't send the comments", why);
                 }

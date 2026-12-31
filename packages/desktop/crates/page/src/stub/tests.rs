@@ -160,7 +160,7 @@ fn stand_in_answers_over_keep_widen_narrow_step_find_forget_and_picture() {
     assert_eq!(
         page.take_events(),
         [Event::Said(
-            r#"{"t":"places","at":[0,0],"view":[640,480],"marks":[{"number":7,"rect":null,"canWiden":false},{"number":8,"rect":[20,20,200,40],"canWiden":false}]}"#
+            r##"{"t":"places","at":[0,0],"view":[640,480],"marks":[{"number":7,"rect":null,"canWiden":false,"snap":null},{"number":8,"rect":[20,20,200,40],"canWiden":false,"snap":{"markup":"p|id=\"lead\" data-rect=\"20,20,200,40\"|No card needed.","style":"id=\"lead\" data-rect=\"20,20,200,40\"","size":[200,40],"vw":640}}]}"##
                 .into()
         )]
     );
@@ -169,7 +169,7 @@ fn stand_in_answers_over_keep_widen_narrow_step_find_forget_and_picture() {
     assert_eq!(
         page.take_events(),
         [Event::Said(
-            r#"{"t":"places","at":[0,0],"view":[640,480],"marks":[{"number":8,"rect":[20,20,200,40],"canWiden":false}]}"#
+            r##"{"t":"places","at":[0,0],"view":[640,480],"marks":[{"number":8,"rect":[20,20,200,40],"canWiden":false,"snap":{"markup":"p|id=\"lead\" data-rect=\"20,20,200,40\"|No card needed.","style":"id=\"lead\" data-rect=\"20,20,200,40\"","size":[200,40],"vw":640}}]}"##
                 .into()
         )]
     );

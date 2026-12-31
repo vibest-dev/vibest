@@ -23,7 +23,7 @@ pub enum TurnStage {
     /// Registered before `POST /api/session/:id/send`; waiting for HTTP response and/or `session.inbox.enqueued`.
     Sending,
     /// HTTP 200 returned without `session.inbox.enqueued` yet; waiting briefly for SSE confirmation.
-    Confirming { http_ok_at_ms: i64 },
+    Confirming,
     /// Enqueued in vibestd's inbox; waiting for an execution turn to claim this message.
     Waiting { message_id: i64 },
     /// Claimed by `execution_id`; waiting for `execution_id` to end.
@@ -85,7 +85,7 @@ impl TurnTracker {
     }
 
     /// Records the HTTP result of `POST /api/session/:id/send`.
-    pub fn on_http_finished(&mut self, request_id: &str, ok: bool, now_ms: i64) {
+    pub fn on_http_finished(&mut self, request_id: &str, ok: bool) {
         let Some(send) = self.sends.get_mut(request_id) else {
             return;
         };
@@ -93,7 +93,7 @@ impl TurnTracker {
             return;
         }
         send.stage = if ok {
-            TurnStage::Confirming { http_ok_at_ms: now_ms }
+            TurnStage::Confirming
         } else {
             TurnStage::Cancelled
         };
@@ -105,7 +105,7 @@ impl TurnTracker {
         let Some(send) = self.sends.get_mut(request_id) else {
             return;
         };
-        if send.pane != *pane || !matches!(send.stage, TurnStage::Sending | TurnStage::Confirming { .. }) {
+        if send.pane != *pane || !matches!(send.stage, TurnStage::Sending | TurnStage::Confirming) {
             return;
         }
         let next = match find_delivered(&self.delivered, pane, message_id) {
@@ -186,40 +186,12 @@ impl TurnTracker {
         let Some(send) = self.sends.get_mut(request_id) else {
             return false;
         };
-        if !matches!(send.stage, TurnStage::Confirming { .. }) {
+        if !matches!(send.stage, TurnStage::Confirming) {
             return false;
         }
         send.stage = TurnStage::Unconfirmed;
         self.version += 1;
         true
-    }
-
-    /// Moves any `Confirming` send whose SSE confirmation grace window elapsed into `Unconfirmed`.
-    pub fn expire_confirming(&mut self, now_ms: i64, grace_ms: i64) -> bool {
-        let mut changed = false;
-        for send in self.sends.values_mut() {
-            if let TurnStage::Confirming { http_ok_at_ms } = send.stage
-                && now_ms.saturating_sub(http_ok_at_ms) >= grace_ms
-            {
-                send.stage = TurnStage::Unconfirmed;
-                changed = true;
-            }
-        }
-        if changed {
-            self.version += 1;
-        }
-        changed
-    }
-
-    /// Earliest epoch millisecond deadline at which a `Confirming` send will expire, if any.
-    pub fn next_confirming_deadline(&self, grace_ms: i64) -> Option<i64> {
-        self.sends
-            .values()
-            .filter_map(|send| match send.stage {
-                TurnStage::Confirming { http_ok_at_ms } => Some(http_ok_at_ms.saturating_add(grace_ms)),
-                _ => None,
-            })
-            .min()
     }
 
     /// Active `Waiting` / `Working` sends on `environment_id` (or all environments when `None`) that need one
@@ -345,7 +317,7 @@ mod tests {
         let p = pane("ses_busy");
         tracker.begin("req-1".into(), p.clone());
         tracker.on_queued(&p, "req-1", 42);
-        tracker.on_http_finished("req-1", true, 1000);
+        tracker.on_http_finished("req-1", true);
         assert_eq!(tracker.stage("req-1"), Some(TurnStage::Waiting { message_id: 42 }));
 
         // Turn 7 (the turn the agent was already busy with) finishes: our message was NOT delivered to turn 7.
@@ -377,7 +349,7 @@ mod tests {
         let p = pane("ses_agy");
         tracker.begin("req-agy".into(), p.clone());
         tracker.on_queued(&p, "req-agy", 10);
-        tracker.on_http_finished("req-agy", true, 1000);
+        tracker.on_http_finished("req-agy", true);
 
         // Typed harnesses (agy, grok) emit ExecutionCompleted first, then InboxDelivered for the same execution.
         tracker.on_execution_ended(&p, 5, true);
@@ -511,15 +483,13 @@ mod tests {
 
         // HTTP error without enqueue.
         tracker.begin("req-err".into(), p.clone());
-        tracker.on_http_finished("req-err", false, 1000);
+        tracker.on_http_finished("req-err", false);
         assert_eq!(tracker.stage("req-err"), Some(TurnStage::Cancelled));
 
         // HTTP 200 without SSE enqueue -> expires to Unconfirmed (fallback to "Sent to ...").
         tracker.begin("req-old".into(), p.clone());
-        tracker.on_http_finished("req-old", true, 1000);
-        assert!(!tracker.expire_confirming(1200, 350));
-        assert_eq!(tracker.next_confirming_deadline(350), Some(1350));
-        assert!(tracker.expire_confirming(1350, 350));
+        tracker.on_http_finished("req-old", true);
+        assert!(tracker.expire_confirming_request("req-old"));
         assert_eq!(tracker.stage("req-old"), Some(TurnStage::Unconfirmed));
     }
 

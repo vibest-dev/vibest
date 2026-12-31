@@ -19,7 +19,6 @@ use super::protocol::ElementSnap;
 use crate::preview::Target;
 
 /// Grace window (in Rune seconds) after HTTP 200 to receive `session.inbox.enqueued` before falling back to Piece 3.
-const CONFIRM_GRACE_S: f64 = 0.35;
 /// How long an answered batch stays visible before clearing on its own.
 const CLEAR_AFTER_S: f64 = 9.0;
 /// Duration of the green highlight flash when a part changes or is revealed.
@@ -63,7 +62,6 @@ pub(super) struct SentBatch {
     pub(super) agent_name: String,
     pub(super) phase: BatchPhase,
     pub(super) marks: Vec<SentMark>,
-    pub(super) confirming_since: Option<f64>,
     pub(super) clear_at: Option<f64>,
     pub(super) before_on: bool,
     pub(super) before_image: Option<Arriving>,
@@ -172,7 +170,6 @@ pub(super) fn begin_batch(
         agent_name,
         phase: BatchPhase::Sending,
         marks: sent_marks,
-        confirming_since: None,
         clear_at: None,
         before_on: false,
         before_image: None,
@@ -421,7 +418,7 @@ fn refresh_picture_and_about(mark: &mut SentMark, marks: &PageMarks) {
     }
 }
 
-/// Polls turn stages from `Store`, expires confirmation grace windows, pauses/fires 9-second auto-clear, and clears
+/// Polls turn stages from `Store`, pauses/fires 9-second auto-clear, and clears
 /// finished green flashes.
 pub(super) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
@@ -484,18 +481,8 @@ pub(super) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
                 refresh_picture_and_about(mark, &webs.marks);
             }
             match stage {
-                Some(TurnStage::Sending) => {}
-                Some(TurnStage::Confirming { .. }) => {
-                    let since = *batch.confirming_since.get_or_insert(now);
-                    let due = since + CONFIRM_GRACE_S;
-                    if now >= due {
-                        fallback_sent.push((batch.review_key.clone(), batch.agent_name.clone()));
-                        forget_requests.push(batch.request_id.clone());
-                        drop_batch = true;
-                    } else {
-                        next_wake = Some(next_wake.map_or(due, |cur| cur.min(due)));
-                    }
-                }
+                // The store moves an unconfirmed send on by its own timer.
+                Some(TurnStage::Sending | TurnStage::Confirming) => {}
                 Some(TurnStage::Unconfirmed) => {
                     fallback_sent.push((batch.review_key.clone(), batch.agent_name.clone()));
                     forget_requests.push(batch.request_id.clone());
@@ -506,21 +493,18 @@ pub(super) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
                     drop_batch = true;
                 }
                 Some(TurnStage::Waiting { .. }) => {
-                    batch.confirming_since = None;
                     if batch.phase != BatchPhase::Waiting {
                         batch.phase = BatchPhase::Waiting;
                         changed = true;
                     }
                 }
                 Some(TurnStage::Working { .. }) => {
-                    batch.confirming_since = None;
                     if batch.phase != BatchPhase::Working {
                         batch.phase = BatchPhase::Working;
                         changed = true;
                     }
                 }
                 Some(TurnStage::Answered { .. }) => {
-                    batch.confirming_since = None;
                     if batch.phase != BatchPhase::Answered {
                         batch.phase = BatchPhase::Answered;
                         batch.clear_at = Some(now + CLEAR_AFTER_S);
