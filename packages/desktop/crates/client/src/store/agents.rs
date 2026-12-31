@@ -65,10 +65,9 @@ impl Store {
         }
     }
 
-    /// Why what runs in a pane does not go on: its machine is away, or its session has ended.
+    /// Why what runs in a pane does not go on: its machine is away.
     pub fn why_still(&self, pane: &RowId) -> Option<String> {
         environment_down(&self.snapshot.state, pane.environment_id())
-            .or_else(|| self.has_ended(pane).then(|| "ended".into()))
     }
 
     /// Whether the session in a pane has ended.
