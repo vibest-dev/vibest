@@ -135,29 +135,48 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
     let conversation = with_chat.then(|| conversation(store, is_chat, &p));
     let shown = items(store, place);
     let count = shown.len() + usize::from(with_chat);
-    let is_tight = is_tight(laid_out(&lists_key) - taken, if combined { 1 } else { 2 }, count);
+    let project_waiting = store.group().map_or(0, |group| store.attention_in(&group.key));
+    let badge_reserve = if place.pinned() && project_waiting > 0 {
+        let bare = SIZE_ICON + 2.0 * TAB_PADDING;
+        let drawn = cx
+            .layout_size(&key(&PanelItem::Tab(PanelTab::Overview)))
+            .map_or(bare, |[width, _]| width);
+        (SPACING_1_5 + written(&project_waiting.to_string(), TEXT_XS)) - (drawn - bare).max(0.0)
+    } else {
+        0.0
+    };
+    let is_tight = is_tight(
+        laid_out(&lists_key) - badge_reserve - taken,
+        if combined { 1 } else { 2 },
+        count,
+    );
     let shown = shown.into_iter().map(|item| {
         let is_on = !is_chat && item == *place.active();
         item_tab(app, item, is_on, &k, &p)
     });
     let tabs: Vec<Tab> = conversation.into_iter().chain(shown).collect();
     let placed = Places::new(room, is_tight, &tabs);
-    let attention_open = layout.place_of(&PanelItem::Tab(PanelTab::Attention)).is_some();
-    let waiting = if attention_open {
-        0
-    } else {
-        store.group().map_or(0, |group| store.attention_in(&group.key))
-    };
+    let strip_key = named(STRIP, id);
+    let (strip, row_unseen) = strip(app, &strip_key, placed, tabs, &p);
+    let attention_item = PanelItem::Tab(PanelTab::Attention);
+    let attention_key = key(&attention_item);
+    let attention_seen = layout.place_of(&attention_item).is_some_and(|at| {
+        if at == id {
+            row_unseen.sees(&attention_key)
+        } else {
+            layout.tree.shown().iter().any(|(shown, _)| *shown == at)
+                && unseen(app, &named(STRIP, at)).sees(&attention_key)
+        }
+    });
+    let waiting = if attention_seen { 0 } else { project_waiting };
     let overview = place
         .pinned()
         .then(|| overview_tab(waiting, store.shows(PanelTab::Overview), &p));
-    let strip_key = named(STRIP, id);
-    let (strip, unseen) = strip(app, &strip_key, placed, tabs, &p);
     let strip = strip.label("Panel tabs");
     let [before, after] = if combined {
-        [None, unseen.combined_button(&named("panel-tabs-hidden", id), &k)]
+        [None, row_unseen.combined_button(&named("panel-tabs-hidden", id), &k)]
     } else {
-        unseen.buttons(&named("panel-tabs", id), &k)
+        row_unseen.buttons(&named("panel-tabs", id), &k)
     };
     let before = before.map(|button| opens(app, MenuOf::Before(id.into()), button, &k));
     let after = after.map(|button| {
@@ -544,17 +563,21 @@ fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuItem> {
         unseen.after(&tabs)
     };
     let rows = before.iter().chain(after).cloned().map(|item| {
-        let (name, title, glyph) = match &item {
+        let (name, title, glyph, count) = match &item {
             Some(item) => {
                 let label = label(item, false, store, k);
-                (key(item), label.title, label.glyph.1)
+                (key(item), label.title, label.glyph.1, label.count)
             }
             None => {
                 let title = store.group().map(|group| group.full_name()).unwrap_or_default();
-                (CHAT.into(), title, ink(icon(&icons::TERMINAL, SIZE_ICON), false, &p))
+                (CHAT.into(), title, ink(icon(&icons::TERMINAL, SIZE_ICON), false, &p), 0)
             }
         };
         let row = MenuItem::new(title).key(format!("listed-{name}")).lead(glyph);
+        let row = match count {
+            0 => row,
+            count => row.shortcut(count.to_string()),
+        };
         let strip = named(STRIP, id);
         row.on_select_tx(move |app: &mut App, tx: &mut Tx| {
             match item.clone() {

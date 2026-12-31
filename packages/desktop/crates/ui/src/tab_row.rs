@@ -379,6 +379,11 @@ impl Unseen {
         tx.scroll_to_x(key, self.places.start(self.first));
     }
 
+    pub fn sees(&self, key: &str) -> bool {
+        let keys = self.places.keys.get(self.seen());
+        keys.is_some_and(|keys| keys.iter().any(|each| each == key))
+    }
+
     pub fn before<'a, T>(&self, tabs: &'a [T]) -> &'a [T] {
         &tabs[..self.seen().start.min(tabs.len())]
     }

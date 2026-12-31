@@ -281,3 +281,66 @@ fn project_attention_tab_stays_open_after_last_answer() {
     );
     assert!(client.has_text("Nothing needs you right now."));
 }
+
+#[test]
+fn overview_shows_waiting_count_when_attention_tab_overflows_and_menu_lists_counts() {
+    let mut client = Client::open("../state/fixtures/focus.json");
+    client.click(&focus_session_row());
+    client.wait_until(|c| c.has_element(&format!("ask-{ATT_TWO}")));
+    client.click(&format!("ask-{ATT_TWO}"));
+    client.wait_until(|c| c.has_element("tab-attention"));
+    assert_eq!(
+        client.element("tab-overview").and_then(|el| el.label).as_deref(),
+        Some("Overview")
+    );
+
+    for _ in 0..2 {
+        client.click("panel-add-button");
+        client.settle();
+        client.click("panel-add-item0");
+        client.settle();
+    }
+    assert_eq!(client.element("tab-attention").map(|el| el.opacity), Some(0.0));
+    assert_eq!(
+        client.element("tab-overview").and_then(|el| el.label).as_deref(),
+        Some("Overview 2")
+    );
+
+    client.click("panel-tabs-before");
+    client.settle();
+    assert_eq!(
+        text_inside(&client, "listed-tab-attention"),
+        vec!["Attention".to_owned(), "2".to_owned()]
+    );
+    assert_eq!(
+        text_inside(&client, "listed-tab-agents"),
+        vec!["Agents".to_owned(), "5".to_owned()]
+    );
+    assert_eq!(
+        text_inside(&client, "listed-tab-issues"),
+        vec!["Issues".to_owned(), "2".to_owned()]
+    );
+    client.press(Key::Escape);
+    client.settle();
+
+    for width in [1100.0, 960.0, 840.0, 760.0, 700.0, 840.0, 1200.0] {
+        client.set_viewport((width, 760.0), 1.0);
+        client.settle();
+        let att_visible = client.element("tab-attention").is_some_and(|el| el.opacity > 0.5);
+        let overview_has_count = client
+            .element("tab-overview")
+            .and_then(|el| el.label)
+            .is_some_and(|label| label == "Overview 2");
+        assert_ne!(att_visible, overview_has_count, "width={width}");
+    }
+
+    client.click("panel-tabs-before");
+    client.settle();
+    client.click("listed-tab-attention");
+    client.settle();
+    assert_eq!(client.element("tab-attention").map(|el| el.opacity), Some(1.0));
+    assert_eq!(
+        client.element("tab-overview").and_then(|el| el.label).as_deref(),
+        Some("Overview")
+    );
+}

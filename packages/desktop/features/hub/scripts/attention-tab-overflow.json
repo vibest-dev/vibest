@@ -1,0 +1,77 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/project/current": {
+      "directory": "/home/project",
+      "preferences": "/home/project/preferences.md",
+      "notes": "/home/project/notes.md",
+      "memory": "/home/project/memory",
+      "artifacts": "/home/project/artifacts"
+    },
+    "GET /api/fs/find": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/fs/read": "# Notes\n"
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000001fFixtureFixture"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "ask-att_000000000002FixtureFixture"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "panel-add-button",
+      "wait_s": 2
+    },
+    {
+      "t": 1.5,
+      "type": "tap",
+      "key": "panel-add-item0",
+      "wait_s": 2
+    },
+    {
+      "t": 1.9,
+      "type": "tap",
+      "key": "panel-add-button",
+      "wait_s": 2
+    },
+    {
+      "t": 2.3,
+      "type": "tap",
+      "key": "panel-add-item0",
+      "wait_s": 2
+    },
+    {
+      "t": 2.7,
+      "type": "tap",
+      "key": "panel-tabs-before",
+      "wait_s": 2
+    }
+  ],
+  "frames": {
+    "3.1": [
+      "any(.elements[]; .key == \"tab-overview\" and .label == \"Overview 2\")",
+      "any(.elements[]; .key == \"tab-attention\" and .opacity == 0)",
+      "any(.elements[]; .key == \"panel-tabs-before\")",
+      "any(.elements[]; (.path | contains(\"/listed-tab-attention/\")) and .key == \"shortcut\" and .text == \"2\")",
+      "any(.elements[]; (.path | contains(\"/listed-tab-agents/\")) and .key == \"shortcut\" and .text == \"5\")",
+      "any(.elements[]; (.path | contains(\"/listed-tab-issues/\")) and .key == \"shortcut\" and .text == \"2\")"
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .key == \"tab-overview\" and .label == \"Overview 2\")",
+    "any(.elements[]; .key == \"tab-attention\" and .opacity == 0)",
+    "any(.elements[]; .key == \"panel-tabs-before\")",
+    "any(.elements[]; (.path | contains(\"/listed-tab-attention/\")) and .key == \"shortcut\" and .text == \"2\")",
+    "any(.elements[]; (.path | contains(\"/listed-tab-agents/\")) and .key == \"shortcut\" and .text == \"5\")",
+    "any(.elements[]; (.path | contains(\"/listed-tab-issues/\")) and .key == \"shortcut\" and .text == \"2\")"
+  ]
+}
