@@ -305,7 +305,7 @@ log(f"Pi opened={opened} prompt1={timings['prompt1_ms']}ms prompt2={timings['pro
 # Wait for coordinator session to register
 coord_id = None
 for _ in range(40):
-    r = subprocess.run(["vibest", "ls", "--json"], cwd=REPO, env=env, capture_output=True, text=True)
+    r = subprocess.run(["vibest", "ls"], cwd=REPO, env=env, capture_output=True, text=True)
     if r.returncode == 0 and r.stdout.strip():
         try:
             data = json.loads(r.stdout)
@@ -378,7 +378,7 @@ att = subprocess.run(
 (OUT / "10b-attention-open.txt").write_text(f"exit={att.returncode}\n{att.stdout}{att.stderr}")
 
 # Stop one helper (Nursery layout) if still open, so we see finished/earlier behavior on phone too
-ls_json = subprocess.run(["vibest", "ls", "--json"], cwd=REPO, env=env, capture_output=True, text=True)
+ls_json = subprocess.run(["vibest", "ls"], cwd=REPO, env=env, capture_output=True, text=True)
 (OUT / "06b-ls-json.json").write_text(ls_json.stdout)
 
 # Edge case 1: 0-commit repo
@@ -458,7 +458,7 @@ no_h = subprocess.run(["vibest"], cwd=REPO, env=no_h_env, input="\n\n", capture_
 
 # Remove edge-case projects from Elena's server so Android sees a clean single-project newcomer experience
 for extra_dir in (zero_repo, plain_dir):
-    r = subprocess.run(["vibest", "ls", "--json"], cwd=extra_dir, env=env, capture_output=True, text=True)
+    r = subprocess.run(["vibest", "ls"], cwd=extra_dir, env=env, capture_output=True, text=True)
     if r.returncode == 0 and r.stdout.strip():
         try:
             rows = json.loads(r.stdout)
@@ -469,7 +469,7 @@ for extra_dir in (zero_repo, plain_dir):
                     subprocess.run(["vibest", "archive", sid], cwd=extra_dir, env=env, capture_output=True, text=True)
         except Exception:
             pass
-    pj = subprocess.run(["vibest", "project", "ls", "--json"], cwd=REPO, env=env, capture_output=True, text=True)
+    pj = subprocess.run(["vibest", "project", "ls"], cwd=REPO, env=env, capture_output=True, text=True)
     if pj.returncode == 0 and pj.stdout.strip():
         try:
             prows = json.loads(pj.stdout)
