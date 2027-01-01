@@ -1,0 +1,250 @@
+# Builds both Rune revisions on GitHub's macOS 26 runner (as desktop-app.yml does), walks the new real window
+# with a real vibest, and compares speed across 3 interleaved rounds on that same Mac. Never merged.
+name: Walk and speed · Rune upgrade
+on:
+  push:
+    branches: [walk/rune-upgrade]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: walk-rune-upgrade-${{ github.run_attempt == '1' && github.ref || github.run_id }}
+  cancel-in-progress: false
+
+env:
+  ZIG_VERSION: 0.16.0
+  OLD_COMMIT: 83f53762483947fe1b36021294a30f824327f24d
+  NEW_COMMIT: 46f3b18b05fecd138dd0b66797c1d7bfecf79201
+
+jobs:
+  build-old:
+    name: Build old (541725757, x64)
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: packages/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.OLD_COMMIT }}
+          persist-credentials: false
+          submodules: true
+      - run: rustup toolchain install
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false
+      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/target/zig" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            packages/desktop/target
+          key: walk-rune-old-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock') }}
+          restore-keys: |
+            link-stills-${{ runner.arch }}-
+            desktop-app-${{ runner.os }}-
+      - run: bash scripts/bundle.sh x86_64-apple-darwin
+      - run: |
+          plutil -p target/bundle/Vibest.app/Contents/Info.plist
+          test "$(/usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity:NSAllowsArbitraryLoadsInWebContent' target/bundle/Vibest.app/Contents/Info.plist)" = "true"
+          ! /usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity:NSAllowsArbitraryLoads' target/bundle/Vibest.app/Contents/Info.plist >/dev/null 2>&1
+          codesign --verify --deep --strict target/bundle/Vibest.app
+          codesign -dv target/bundle/Vibest.app
+          file target/bundle/Vibest.app/Contents/MacOS/*
+          python3 - <<'PY'
+          import json, os, subprocess
+          app = "target/bundle/Vibest.app"
+          zip_path = "target/bundle/vibest-macos-x64.app.zip"
+          bin_path = os.path.join(app, "Contents/MacOS/vibest-desktop")
+          total = sum(os.lstat(os.path.join(r, f)).st_size for r, _, fs in os.walk(app) for f in fs)
+          du_kib = int(subprocess.check_output(["du", "-sk", app], text=True).split()[0])
+          rune = subprocess.check_output(["bash", "-c", "grep -m1 -oE 'rev = \"[0-9a-f]+\"' Cargo.toml | cut -d'\"' -f2"], text=True).strip()
+          info = {
+              "label": "old",
+              "target": "x86_64-apple-darwin",
+              "commit": os.environ["OLD_COMMIT"],
+              "rune_rev": rune,
+              "app_bytes": total,
+              "app_kib": du_kib,
+              "binary_bytes": os.stat(bin_path).st_size,
+              "zip_bytes": os.stat(zip_path).st_size,
+          }
+          with open("target/bundle/size-old.json", "w") as f:
+              json.dump(info, f, indent=2)
+          print(json.dumps(info, indent=2))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Vibest-old
+          path: |
+            packages/desktop/target/bundle/vibest-macos-x64.app.zip
+            packages/desktop/target/bundle/size-old.json
+          if-no-files-found: error
+          retention-days: 3
+
+  build-new:
+    name: Build new (cce1a4789, x64)
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: packages/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.NEW_COMMIT }}
+          persist-credentials: false
+          submodules: true
+      - run: rustup toolchain install
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false
+      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/target/zig" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            packages/desktop/target
+          key: walk-rune-new-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock') }}
+          restore-keys: |
+            link-stills-${{ runner.arch }}-
+            desktop-app-${{ runner.os }}-
+      - run: bash scripts/bundle.sh x86_64-apple-darwin
+      - run: |
+          plutil -p target/bundle/Vibest.app/Contents/Info.plist
+          test "$(/usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity:NSAllowsArbitraryLoadsInWebContent' target/bundle/Vibest.app/Contents/Info.plist)" = "true"
+          ! /usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity:NSAllowsArbitraryLoads' target/bundle/Vibest.app/Contents/Info.plist >/dev/null 2>&1
+          codesign --verify --deep --strict target/bundle/Vibest.app
+          codesign -dv target/bundle/Vibest.app
+          file target/bundle/Vibest.app/Contents/MacOS/*
+          python3 - <<'PY'
+          import json, os, subprocess
+          app = "target/bundle/Vibest.app"
+          zip_path = "target/bundle/vibest-macos-x64.app.zip"
+          bin_path = os.path.join(app, "Contents/MacOS/vibest-desktop")
+          total = sum(os.lstat(os.path.join(r, f)).st_size for r, _, fs in os.walk(app) for f in fs)
+          du_kib = int(subprocess.check_output(["du", "-sk", app], text=True).split()[0])
+          rune = subprocess.check_output(["bash", "-c", "grep -m1 -oE 'rev = \"[0-9a-f]+\"' Cargo.toml | cut -d'\"' -f2"], text=True).strip()
+          info = {
+              "label": "new",
+              "target": "x86_64-apple-darwin",
+              "commit": os.environ["NEW_COMMIT"],
+              "rune_rev": rune,
+              "app_bytes": total,
+              "app_kib": du_kib,
+              "binary_bytes": os.stat(bin_path).st_size,
+              "zip_bytes": os.stat(zip_path).st_size,
+          }
+          with open("target/bundle/size-new.json", "w") as f:
+              json.dump(info, f, indent=2)
+          print(json.dumps(info, indent=2))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Vibest-new
+          path: |
+            packages/desktop/target/bundle/vibest-macos-x64.app.zip
+            packages/desktop/target/bundle/size-new.json
+          if-no-files-found: error
+          retention-days: 3
+
+  build-arm64-new:
+    name: Build new (cce1a4789, arm64 as desktop-app.yml)
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: packages/desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.NEW_COMMIT }}
+          persist-credentials: false
+          submodules: true
+      - run: rustup toolchain install && rustup target add aarch64-apple-darwin
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false
+      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/target/zig" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            packages/desktop/target
+          key: desktop-app-${{ runner.os }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/Cargo.toml', 'packages/desktop/rust-toolchain.toml', 'packages/desktop/scripts/bundle.sh', 'packages/desktop/scripts/patch-info-plist.sh') }}
+          restore-keys: desktop-app-${{ runner.os }}-
+      - run: bash scripts/bundle.sh aarch64-apple-darwin
+      - run: |
+          plutil -p target/bundle/Vibest.app/Contents/Info.plist
+          test "$(/usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity:NSAllowsArbitraryLoadsInWebContent' target/bundle/Vibest.app/Contents/Info.plist)" = "true"
+          ! /usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity:NSAllowsArbitraryLoads' target/bundle/Vibest.app/Contents/Info.plist >/dev/null 2>&1
+          codesign --verify --deep --strict target/bundle/Vibest.app
+          codesign -dv target/bundle/Vibest.app
+          file target/bundle/Vibest.app/Contents/MacOS/*
+          python3 - <<'PY'
+          import json, os, subprocess
+          app = "target/bundle/Vibest.app"
+          zip_path = "target/bundle/vibest-macos-arm64.app.zip"
+          bin_path = os.path.join(app, "Contents/MacOS/vibest-desktop")
+          total = sum(os.lstat(os.path.join(r, f)).st_size for r, _, fs in os.walk(app) for f in fs)
+          du_kib = int(subprocess.check_output(["du", "-sk", app], text=True).split()[0])
+          rune = subprocess.check_output(["bash", "-c", "grep -m1 -oE 'rev = \"[0-9a-f]+\"' Cargo.toml | cut -d'\"' -f2"], text=True).strip()
+          info = {
+              "label": "new-arm64",
+              "target": "aarch64-apple-darwin",
+              "commit": os.environ["NEW_COMMIT"],
+              "rune_rev": rune,
+              "app_bytes": total,
+              "app_kib": du_kib,
+              "binary_bytes": os.stat(bin_path).st_size,
+              "zip_bytes": os.stat(zip_path).st_size,
+          }
+          with open("target/bundle/size-arm64-new.json", "w") as f:
+              json.dump(info, f, indent=2)
+          print(json.dumps(info, indent=2))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Vibest-arm64-size
+          path: packages/desktop/target/bundle/size-arm64-new.json
+          if-no-files-found: error
+          retention-days: 7
+
+  walk-and-speed:
+    name: Walk real window & 3-round speed comparison (macOS 26)
+    needs: [build-old, build-new]
+    runs-on: macos-26-intel
+    timeout-minutes: 150
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: |
+          mkdir -p apps/old apps/new
+          gh run download "$GITHUB_RUN_ID" -n Vibest-old -D apps/old
+          gh run download "$GITHUB_RUN_ID" -n Vibest-new -D apps/new
+      - uses: ./.github/actions/setup
+      - run: bash walk/setup.sh
+      - run: bash walk/run-all.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk-and-speed
+          path: walk/out
+          if-no-files-found: ignore
+          retention-days: 7
