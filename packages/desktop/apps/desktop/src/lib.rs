@@ -218,6 +218,8 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
 #[cfg(test)]
 mod attention_tests;
 #[cfg(test)]
+mod sidebar_transparency_tests;
+#[cfg(test)]
 mod testing;
 #[cfg(test)]
 mod workflow_tests;
@@ -232,6 +234,10 @@ mod tests {
         assert_eq!(!scenes().is_empty(), cfg!(feature = "tooling"));
         assert_eq!(
             vibest_feature_files::live_pages_available(),
+            cfg!(any(target_os = "macos", feature = "tooling"))
+        );
+        assert_eq!(
+            vibest_ui::look::sidebar_transparency_available(),
             cfg!(any(target_os = "macos", feature = "tooling"))
         );
     }

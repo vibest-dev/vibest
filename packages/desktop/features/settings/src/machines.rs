@@ -3,7 +3,7 @@
 //!
 //! The Machines page: the machines whose projects are shown here. A machine is an environment of vibestd.
 
-use rune::{El, Tx, row};
+use rune::{Cx, El, Tx, row};
 use rune_kit::{Kit, Menu, MenuItem, MenuState};
 use serde_json::{Value, json};
 use vibest_api::Error;
@@ -77,7 +77,7 @@ struct Asked {
     job: Job<Result<Option<EnvironmentInfo>, Error>>,
 }
 
-pub fn page(app: &App, k: &Kit) -> Vec<Group> {
+pub fn page(app: &App, _: &Cx<App>, k: &Kit) -> Vec<Group> {
     let state = &app[&STORE].snapshot().state;
     let mut links = machine_link_rows(&state.environments);
     let core = app[&MACHINES].core.as_ref();

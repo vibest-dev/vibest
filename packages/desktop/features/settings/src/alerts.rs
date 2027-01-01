@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use rune::{El, FileDialogOptions, Tx, row};
+use rune::{Cx, El, FileDialogOptions, Tx, row};
 use rune_kit::Kit;
 use vibest_client::settings::Settings;
 use vibest_client::settings::files::FILES;
@@ -20,7 +20,7 @@ use crate::rows::{Row, switch};
 
 const FILE: &str = "Choose a file…";
 
-pub fn page(app: &App, k: &Kit) -> Vec<Group> {
+pub fn page(app: &App, _: &Cx<App>, k: &Kit) -> Vec<Group> {
     let sounds = vec![
         switch(app, "Play sounds", |s| s.sounds, |s, on| s.sounds = on)
             .about("When an agent needs you, and when one finishes while you look at something else."),

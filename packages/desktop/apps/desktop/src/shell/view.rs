@@ -19,7 +19,7 @@ use vibest_client::store::{Page, PanelMode, STORE, Store};
 use vibest_kernel::App;
 use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
-use vibest_ui::look::{self, FRAME_COVER};
+use vibest_ui::look;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{Bar, DRAWER, bar, beside_lights, divider, icon_button, is_on_sidebar, pane, working_mark};
 use vibest_ui::split::{Over, hint, lands};
@@ -33,14 +33,23 @@ use vibest_client::store::widths::{Widths, share_out, sidebar_room};
 /// The pointer can catch the divider on either lip of the gap.
 const OVERHANG: f32 = (PANE_HANDLE - PANE_GAP) / 2.;
 
+/// Share of what is behind the window that shows through the sidebar (0 when solid).
+fn sidebar_transparency(app: &App, cx: &Cx<App>) -> f32 {
+    if !look::sidebar_transparency_available() || cx.system_reduced_transparency() {
+        return 0.0;
+    }
+    f32::from(look::look(app).sidebar_transparency) / 100.0
+}
+
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let store = &app[&STORE];
     let window = cx.window_size().0;
     let is_open = store.sidebar_open();
+    let see_through = sidebar_transparency(app, cx);
     let Widths { sidebar: wide, .. } = share_out(window, (reveal::width(app), is_open), share(store));
-    let drawer = (is_open || reveal::is_out(app)).then(|| drawer(app, cx, &k, wide));
+    let drawer = (is_open || reveal::is_out(app)).then(|| drawer(app, cx, &k, wide, see_through));
     let page = col()
         .grow(1.0)
         .shrink()
@@ -50,10 +59,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .motion_snaps()
         .children(banner::draw(app, cx))
         .child(page(app, cx, window));
-    let chrome = match cx.system_reduced_transparency() || !k.dark {
-        true => p.sidebar,
-        false => p.sidebar.alpha(FRAME_COVER),
-    };
+    let chrome = p.sidebar.alpha(1.0 - see_through);
     // What comes and goes before it must not make another page of it, which would lose its scrolling and its keyboard.
     let page = row()
         .key("shell-page")
@@ -71,13 +77,18 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     } else {
         0.
     };
-    // On a Mac the material takes the place of its element's fill, and only dark lets it show through.
     let shell = el().w_full().h_full().fill(p.sidebar);
-    let shell = match k.dark {
-        true => shell.system_material(SystemMaterial::Sidebar),
-        false => shell,
+    let shell = if see_through > 0.0 {
+        shell.system_material(SystemMaterial::Sidebar)
+    } else {
+        shell
     };
-    let shell = shell.child(sidebar_toggle(cx, is_open)).children(drawer).child(page);
+    let toggle = if is_open && see_through > 0.0 {
+        look::wear_sidebar(app, cx, |cx| sidebar_toggle(cx, is_open))
+    } else {
+        sidebar_toggle(cx, is_open)
+    };
+    let shell = shell.child(toggle).children(drawer).child(page);
     let shell = reveal::watch(app, shell, top, zoom);
     let size = cx.window_size();
     // A drag that nothing on the page takes still gets an answer, including over gaps and the sidebar.
@@ -95,7 +106,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
 }
 
 /// The sidebar, which stands on the window's own ground beside the page, or floats over the page while it is hidden.
-fn drawer(app: &App, cx: &mut Cx<App>, k: &Kit, wide: f32) -> El {
+fn drawer(app: &App, cx: &mut Cx<App>, k: &Kit, wide: f32, see_through: f32) -> El {
     let is_open = app[&STORE].sidebar_open();
     let window = cx.window_size().0;
     // Beside the page its rows stand a gap from the window and from the page, and it reaches into both gaps.
@@ -110,11 +121,12 @@ fn drawer(app: &App, cx: &mut Cx<App>, k: &Kit, wide: f32) -> El {
                 reveal::resize(app, widths.sidebar);
             }
         });
-    let contents = col()
-        .key("sidebar-contents")
-        .w_full()
-        .h_full()
-        .child(vibest_feature_sidebar::view(app, cx));
+    let sidebar = if is_open && see_through > 0.0 {
+        look::wear_sidebar(app, cx, |cx| vibest_feature_sidebar::view(app, cx))
+    } else {
+        vibest_feature_sidebar::view(app, cx)
+    };
+    let contents = col().key("sidebar-contents").w_full().h_full().child(sidebar);
     let (face, gap) = match is_open {
         true => (el(), 0.),
         // No click or wheel on it reaches the terminal below.

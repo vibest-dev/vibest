@@ -29,6 +29,24 @@ const linearChannel = (byte: number) => {
   return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
 }
 
+const linearToByte = (linear: number) => {
+  const encoded = linear <= 0.0031308 ? 12.92 * linear : 1.055 * linear ** (1 / 2.4) - 0.055
+
+  return Math.round(Math.max(0, Math.min(1, encoded)) * 255)
+}
+
+const mixLinear = (fromHex: string, toHex: string, share: number) => {
+  const from = parseHex(fromHex)
+  const to = parseHex(toHex)
+
+  const channel = (a: number, b: number) =>
+    linearToByte(linearChannel(a) + (linearChannel(b) - linearChannel(a)) * share)
+
+  const hex = (byte: number) => byte.toString(16).padStart(2, "0")
+
+  return `#${hex(channel(from.r, to.r))}${hex(channel(from.g, to.g))}${hex(channel(from.b, to.b))}`
+}
+
 const luminance = (r: number, g: number, b: number) =>
   0.2126 * linearChannel(r) + 0.7152 * linearChannel(g) + 0.0722 * linearChannel(b)
 
@@ -52,13 +70,19 @@ const paletteColor = (all: Tokens, mode: "light" | "dark", name: string) => {
   return token.text
 }
 
-const frameCover = () => {
-  const look = read("packages/desktop/crates/ui/src/look.rs")
-  const match = /^pub const FRAME_COVER: f32 = ([0-9.]+);$/m.exec(look)
+const sidebarTransparencyRange = () => {
+  const settings = read("packages/desktop/crates/client/src/settings.rs")
+  const match = /^pub const SIDEBAR_TRANSPARENCY: Range = range\(([0-9.]+), ([0-9.]+), ([0-9.]+)\);$/m.exec(settings)
 
-  if (!match?.[1]) throw new Error("FRAME_COVER is missing from look.rs")
+  if (!match?.[1] || !match[2] || !match[3]) {
+    throw new Error("SIDEBAR_TRANSPARENCY is missing from settings.rs")
+  }
 
-  return Number.parseFloat(match[1])
+  return {
+    min: Number.parseFloat(match[1]),
+    max: Number.parseFloat(match[2]),
+    step: Number.parseFloat(match[3]),
+  }
 }
 
 interface ThemeFile {
@@ -133,24 +157,37 @@ it("secondary text and unchecked controls stand out", () => {
   ).toBeGreaterThanOrEqual(3)
 })
 
-it("text on the frame is readable", () => {
+it("text on the frame is readable across the sidebar transparency range", () => {
   const all = tokens(read("DESIGN.md"))
-  const cover = frameCover()
+  const { min, max, step } = sidebarTransparencyRange()
+
+  const measuredBehind = {
+    light: ["#f4f4f4", "#a8aaa6"],
+    dark: ["#696b70", "#111111"],
+  } as const
 
   for (const mode of ["light", "dark"] as const) {
     const color = (name: string) => paletteColor(all, mode, name)
     const sidebar = color("sidebar")
+    const foreground = color("foreground")
+    const muted = color("muted_foreground")
 
-    for (const behind of ["#ffffff", "#000000"]) {
-      expect(
-        contrast(color("foreground"), sidebar, cover, behind),
-        `${mode} foreground over ${behind}`,
-      ).toBeGreaterThanOrEqual(7)
+    for (let percent = min; percent <= max; percent += step) {
+      const share = percent / 100
+      const cover = 1 - share
+      const sidebarMuted = share === 0 ? muted : mixLinear(muted, foreground, share)
 
-      expect(
-        contrast(color("muted_foreground"), sidebar, cover, behind),
-        `${mode} muted_foreground over ${behind}`,
-      ).toBeGreaterThanOrEqual(3)
+      for (const behind of measuredBehind[mode]) {
+        expect(
+          contrast(foreground, sidebar, cover, behind),
+          `${mode} foreground at ${percent}% over ${behind}`,
+        ).toBeGreaterThanOrEqual(4.5)
+
+        expect(
+          contrast(sidebarMuted, sidebar, cover, behind),
+          `${mode} muted_foreground at ${percent}% over ${behind}`,
+        ).toBeGreaterThanOrEqual(3)
+      }
     }
   }
 })

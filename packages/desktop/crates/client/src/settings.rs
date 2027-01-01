@@ -88,6 +88,7 @@ impl ThemeName {
 pub struct Settings {
     pub color_mode: ColorMode,
     pub theme: ThemeName,
+    pub sidebar_transparency: u8,
     /// Single colours over the theme's, by name.
     pub colors: BTreeMap<String, String>,
     pub zoom: f64,
@@ -127,6 +128,7 @@ impl Default for Settings {
                 light: LIGHT.into(),
                 dark: DARK.into(),
             },
+            sidebar_transparency: 0,
             colors: BTreeMap::new(),
             zoom: 1.,
             interface_font: SANS.into(),
@@ -174,6 +176,7 @@ pub const LINE_HEIGHT: Range = range(0.8, 2., 0.1);
 pub const CELL_WIDTH: Range = range(0.8, 2., 0.05);
 pub const SCROLL_SPEED: Range = range(0.1, 5., 0.1);
 pub const PANE_FADE: Range = range(0., 1., 0.05);
+pub const SIDEBAR_TRANSPARENCY: Range = range(0., 40., 5.);
 
 impl Settings {
     pub fn parse(text: &str) -> Result<Self, String> {
@@ -192,6 +195,11 @@ impl Settings {
             ("terminalCellWidth", settings.terminal_cell_width, CELL_WIDTH),
             ("terminalScrollSpeed", settings.terminal_scroll_speed, SCROLL_SPEED),
             ("paneFade", settings.pane_fade, PANE_FADE),
+            (
+                "sidebarTransparency",
+                settings.sidebar_transparency.into(),
+                SIDEBAR_TRANSPARENCY,
+            ),
         ] {
             if !(range.min..=range.max).contains(&value) {
                 return Err(format!(
@@ -271,5 +279,23 @@ mod tests {
         assert_eq!(theme_label("moss"), "Moss");
         assert_eq!(theme_label("atom-one-dark"), "Atom One Dark");
         assert_eq!(theme_label("Catppuccin"), "Catppuccin");
+    }
+
+    #[test]
+    fn sidebar_transparency_is_read_written_and_limited() {
+        assert_eq!(Settings::default().sidebar_transparency, 0);
+        for value in [28, 35, 40] {
+            let mut settings = Settings::default();
+            settings.sidebar_transparency = value;
+            let text = settings.text();
+            assert_eq!(text, format!("{{\n  \"sidebarTransparency\": {value}\n}}\n"));
+            assert_eq!(Settings::parse(&text), Ok(settings));
+        }
+        assert_eq!(
+            Settings::parse(r#"{ "sidebarTransparency": 41 }"#).unwrap_err(),
+            "sidebarTransparency is 41; it goes from 0 to 40"
+        );
+        assert!(Settings::parse(r#"{ "sidebarTransparency": -1 }"#).is_err());
+        assert!(Settings::parse(r#"{ "sidebarTransparency": 12.5 }"#).is_err());
     }
 }

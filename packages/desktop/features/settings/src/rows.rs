@@ -6,17 +6,17 @@
 
 use std::rc::Rc;
 
-use rune::{El, Tx, col, row, rule, text};
+use rune::{Align, El, Tx, col, row, rule, text};
 use rune_kit::headless::{select_option_key, toggle_combobox};
 use rune_kit::{
     Combobox, ComboboxOption, ControlSize, Kit, NumberField, NumberFieldState, Select, SelectAppearance, SelectOption,
-    Switch,
+    Slider, Switch,
 };
 use vibest_client::settings::files::FILES;
 use vibest_client::settings::{Range, Settings};
 use vibest_kernel::App;
 use vibest_ui::icons;
-use vibest_ui::look::for_list;
+use vibest_ui::look::{for_list, for_slider};
 use vibest_ui::parts::{inline_icon_button, raised, section_label};
 use vibest_ui::style::{
     BORDER_LINE, CARD_PADDING, CARD_ROUNDED, INLINE_GAP, INPUT_HEIGHT, SPACING_0_5, SPACING_2, SPACING_4, TEXT_SM,
@@ -31,6 +31,8 @@ const ROW_GAP: f32 = SPACING_4;
 const ROW_PAD: f32 = SPACING_2;
 const ABOUT_GAP: f32 = SPACING_0_5;
 const LIST_WIDTH: f32 = 200.0;
+const SLIDER_VALUE_WIDTH: f32 = 40.0;
+const SLIDER_WIDTH: f32 = LIST_WIDTH - INLINE_GAP - SLIDER_VALUE_WIDTH;
 /// With less room beside it, the control of a row stands under the words.
 const WORDS_WIDTH: f32 = 140.0;
 
@@ -53,6 +55,12 @@ enum Control {
     Number {
         value: f64,
         range: Range,
+        set: fn(&mut Settings, f64),
+    },
+    Slider {
+        value: f64,
+        range: Range,
+        format: fn(f64) -> String,
         set: fn(&mut Settings, f64),
     },
     Switch {
@@ -184,6 +192,30 @@ pub fn number(app: &App, title: &str, range: Range, get: fn(&Settings) -> f64, s
     let value = get(app[&FILES].settings());
     let usual = get(&Settings::default());
     Row::new(title, Control::Number { value, range, set }).usual(value == usual, move |app| {
+        app[&FILES].change(|settings| set(settings, usual));
+    })
+}
+
+pub fn slider(
+    app: &App,
+    title: &str,
+    range: Range,
+    format: fn(f64) -> String,
+    get: fn(&Settings) -> f64,
+    set: fn(&mut Settings, f64),
+) -> Row {
+    let value = get(app[&FILES].settings());
+    let usual = get(&Settings::default());
+    Row::new(
+        title,
+        Control::Slider {
+            value,
+            range,
+            format,
+            set,
+        },
+    )
+    .usual(value == usual, move |app| {
         app[&FILES].change(|settings| set(settings, usual));
     })
 }
@@ -346,6 +378,44 @@ fn control(app: &App, item: Row, k: &Kit) -> El {
                 })
                 .build(k)
                 .key(key)
+        }
+        Control::Slider {
+            value,
+            range,
+            format,
+            set,
+        } => {
+            let p = k.ext::<Palette>();
+            let shown = format(value);
+            let value_key = format!("{key}-value");
+            let slider = Slider::new(key, value as f32)
+                .range(range.min as f32..=range.max as f32)
+                .step(range.step as f32)
+                .label(title)
+                .hide_label()
+                .value_text(shown.clone())
+                .width(SLIDER_WIDTH)
+                .on_change(move |app: &mut App, next: f32, done: bool| {
+                    let next = f64::from(next);
+                    if done {
+                        app[&FILES].change(|settings| set(settings, next));
+                    } else {
+                        app[&FILES].preview(|settings| set(settings, next));
+                    }
+                })
+                .build(&for_slider(k));
+            let label = text(shown)
+                .key(value_key)
+                .font(TEXT_SM)
+                .color(p.muted_foreground)
+                .w(SLIDER_VALUE_WIDTH)
+                .align(Align::End);
+            row()
+                .w(LIST_WIDTH)
+                .gap(INLINE_GAP)
+                .center_y()
+                .child(slider)
+                .child(label)
         }
         Control::Switch { is_on, set } => Switch::new(is_on)
             .key(key)
