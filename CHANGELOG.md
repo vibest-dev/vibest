@@ -3,6 +3,60 @@
 Every vibest API is experimental until it is declared stable (`.agents/rules/api-stability.md`): it may change in any
 release. Each release lists what broke, who is affected and how to migrate under "Breaking changes".
 
+## 0.0.13
+
+### Highlights
+
+- **One page for your questions in the Herdr app.** Attention and a project's Overview now look the same: the list stands beside the open question. Documents, pictures, pull requests and issues open right there, with your answer folded below them.
+- **Comment on what your agents wrote in the Herdr app.** Mark lines in changes, in pull requests or in any text file, pick an agent, and send all your comments together.
+- **Agents are left alone at a usage limit.** While an agent waits for its limit to reset, messages wait too. They are no longer typed into its terminal.
+- **Working means working.** Claude Code no longer shows Working after its turn has ended. A message you send while Claude Code or OpenCode is working is no longer lost or sent twice.
+- **Tell projects and sessions apart in the Herdr app.** Rename a session in the sidebar, and give each project its own colour.
+
+### Changelog
+
+**New**
+
+- A computer keeps the name you gave it with `vibest environment add` in every list (#2033)
+- Comment on lines of changes and pull requests, and on passages of Markdown documents, in the Herdr layout (#2035)
+- Rename sessions in the sidebar and choose a colour for each project in the Herdr layout (#2041)
+- Start an agent for an issue from its row, and see which columns of the board are out of view, in the Herdr layout (#2047)
+- Buttons, rows, cards and dialogs have one set of sizes in the Herdr layout (#2049)
+- Comment on lines of any text file in the Herdr layout (#2057)
+- Add project chooses the computer from a menu in the Herdr layout (#2077)
+- Remove automations that are finished or paused in the Herdr layout (#2089)
+- Agents read shorter instructions for writing questions to you (#2090)
+- One page for Attention and a project's Overview, with everything a question links to opening in place, in the Herdr layout (#2103)
+- `--help` shows usage and flags first and the output types last (#2110)
+- Computers that are connecting or need a login stand on one line beside Settings in the Herdr layout (#2115)
+- Files, pull requests, issues and coding agents have their own coloured icons in the Herdr layout and on the web page (#2122, #2128)
+
+**Fixed**
+
+- Shorter right-click menus in the Herdr layout (#2034)
+- No menu opens where there is one choice, and Attention and Automation say things more plainly, in the Herdr layout (#2051)
+- `vibest upgrade` no longer warns about its own folder on `PATH` (#2052)
+- A project with one finished and one working agent shows Working (#2054)
+- `vibest ls` and similar commands outside a project no longer look through every folder below (#2055)
+- Antigravity gets more time to start before Vibest types the first message (#2056)
+- A main agent at rest shows Working while an agent it started is still working in the Herdr layout (#2064)
+- An agent started with a title without quotes shows that title on the web page (#2073)
+- A message sent to OpenCode or Claude Code while it works is no longer lost or sent twice when you stop it (#2080)
+- Changes notices a newly added Git remote, and each file remembers Preview or Source, in the Herdr layout (#2091)
+- Remove a running automation without pausing it first in the Herdr layout (#2098)
+- Suggested repositories leave out hidden folders such as `~/.nvm` (#2107)
+- Closed sessions no longer say "Ended" in the Herdr layout (#2118)
+- Claude Code no longer stays on Working while a command it left in the background still runs (#2129)
+- A new default model of Claude Code counts at once for new sessions (#2130)
+- When Vibest connects to another computer again, its terminals in herdr-core come back too (#2135)
+- Nothing is typed into an agent that waits for its usage limit to reset (#2137)
+
+### Upgrade
+
+Run `vibest upgrade`. On its first start Vibest changes its database. After that, 0.0.12 and older cannot open it. Computers with 0.0.12 and 0.0.13 still work together, so you can upgrade them one after another.
+
+Full diff: https://github.com/vibest-dev/vibest/compare/v0.0.12...v0.0.13
+
 ## 0.0.12
 
 ### Highlights
