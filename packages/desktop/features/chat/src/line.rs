@@ -608,8 +608,20 @@ pub fn framed(el: El, p: &Palette) -> El {
 
 /// Leads from the chat of an agent to its terminal, and takes away what said that a command works only there.
 pub fn to_terminal(pane: &RowId, k: &Kit) -> El {
+    to_terminal_with(pane, None, k)
+}
+
+/// Like [`to_terminal`], emptying the field when it still holds only `command`.
+pub(crate) fn to_terminal_clearing(pane: &RowId, command: String, k: &Kit) -> El {
+    to_terminal_with(pane, Some(command), k)
+}
+
+fn to_terminal_with(pane: &RowId, command: Option<String>, k: &Kit) -> El {
     let of = pane.to_owned();
     let button = pill("Open terminal", false).on_press(move |app: &mut App, tx: &mut Tx| {
+        if let Some(command) = &command {
+            field::clear_if_only(app, &Field::Message { row: of.clone() }, command);
+        }
         app[&STORE].switch_chat(&of, false);
         messages::close(app, REFUSED, tx);
     });

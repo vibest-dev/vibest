@@ -224,10 +224,23 @@
       "t": 2.8,
       "type": "tap",
       "key": "chat-to-terminal-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
+    },
+    {
+      "t": 3.4,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd"
     }
   ],
+  "frames": {
+    "3.2": [
+      "any(.elements[]; .role == \"terminal\" and .focused)",
+      "all(.elements[]; .text != \"Couldn't give the command\")"
+    ]
+  },
   "expect": [
-    "any(.elements[]; .role == \"terminal\" and .focused)",
+    "any(.elements[]; .role == \"textbox\" and .focused and .text == \"\")",
+    "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")))",
+    "all(.elements[]; .text != \"/model\")",
     "all(.elements[]; .text != \"Couldn't give the command\")"
   ]
 }

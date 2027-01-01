@@ -16,7 +16,7 @@ use vibest_ui::style::{INLINE_GAP, MENU_ITEM_HEIGHT, SIZE_TILE_SM, TEXT_SM, TEXT
 use vibest_ui::theme::Palette;
 
 use crate::field::{DRAFTS, Draft, choose, editor, mark_dirty, name};
-use crate::line::to_terminal;
+use crate::line::to_terminal_clearing;
 
 const LIST: &str = "chat-commands";
 /// What says that a command was not given.
@@ -163,11 +163,11 @@ pub fn hear(app: &mut App, pane: &Field, event: &KeyEvent, tx: &mut Tx) -> bool 
 
 /// Says that a command works only in the terminal of the agent, and leads there.
 pub fn refuse(app: &mut App, pane: &RowId, command: &str, tx: &mut Tx) {
-    let of = pane.clone();
+    let (of, given) = (pane.clone(), format!("/{command}"));
     let message = Message::new(Kind::Failed, "Couldn't give the command")
-        .text(format!("/{command} works only in the agent's terminal"))
+        .text(format!("{given} works only in the agent's terminal"))
         .key(REFUSED)
-        .more(move |_, cx| to_terminal(&of, &cx.kit()).self_start());
+        .more(move |_, cx| to_terminal_clearing(&of, given.clone(), &cx.kit()).self_start());
     messages::show(app, message, tx);
 }
 

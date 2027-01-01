@@ -236,6 +236,17 @@ pub(crate) fn answered(app: &mut App, pane: &Field, said: &str) {
     }
 }
 
+/// Empties the field when it still holds only these words and no files.
+pub(crate) fn clear_if_only(app: &mut App, pane: &Field, words: &str) {
+    let cleared = app[&DRAFTS]
+        .by_pane
+        .get_mut(pane)
+        .is_some_and(|draft| draft.files.is_empty() && draft.adding.is_empty() && draft.answered(words));
+    if cleared {
+        mark_dirty(app, pane);
+    }
+}
+
 pub(crate) fn asked(app: &mut App, pane: &Field) {
     if let Some(draft) = app[&DRAFTS].by_pane.get_mut(pane) {
         draft.asked();
