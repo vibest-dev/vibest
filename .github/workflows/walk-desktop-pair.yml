@@ -1,0 +1,153 @@
+name: Round 53 · desktop old against new
+on:
+  push:
+    branches: ["walk/round-53-speed"]
+    paths:
+      - walk53/pair.py
+      - walk53/seed-five.ts
+      - .github/workflows/walk-desktop-pair.yml
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: walk-pair-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  ZIG_VERSION: 0.16.0
+  TURBO_CONCURRENCY: 100%
+  CARGO_BUILD_JOBS: 4
+  CARGO_INCREMENTAL: 0
+jobs:
+  pair:
+    name: Old then new, three times · ses_d2ee7e83affenDr6jpKK9dJ5vq
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Install system packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            mesa-vulkan-drivers libvulkan1 libxkbcommon-dev libwayland-dev \
+            zsh lsof procps jq clang libclang-dev pkg-config util-linux
+          sudo chmod -R go-w /usr/local/share/zsh /usr/share/zsh 2>/dev/null || true
+      - uses: ./.github/actions/setup
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+          use-cache: false
+      - name: Restore cargo registry
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: rune-reg-${{ runner.os }}-${{ runner.arch }}
+          restore-keys: rune-
+      - name: Compare, and bisect only if today's main is clearly slower
+        run: |
+          set -euo pipefail
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          echo "$(dirname "$(mise which node)")" >> "$GITHUB_PATH"
+          echo "$(dirname "$(mise which bun)")" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
+          export ZIG_GLOBAL_CACHE_DIR="$PWD/packages/desktop/target/zig"
+          mkdir -p "$ZIG_GLOBAL_CACHE_DIR" walk-out
+          git fetch --depth 1 origin main
+          for sha in 4eb1597b3f 25f887f11 93845d8b2 3b756a674 fbc8475d2 dba0c61ca; do
+            git cat-file -e "$sha^{commit}" 2>/dev/null || git fetch --depth 1 origin "$sha"
+          done
+          NEW=$(git rev-parse origin/main)
+          build_tree() {
+            local sha=$1 name=$2 dir=/tmp/src/$name
+            mkdir -p /tmp/src /tmp/by-sha
+            if [ -d "/tmp/by-sha/$sha" ]; then
+              ln -sfn "/tmp/by-sha/$sha" "$dir"
+              echo "reuse $name $sha"
+              return
+            fi
+            dir=/tmp/by-sha/$sha
+            git worktree add --detach "$dir" "$sha"
+            git -C "$dir" submodule update --init --depth 1 packages/desktop/vendor/ghostty
+            (cd "$dir/packages/desktop" && rustup toolchain install)
+            (cd "$dir" && pnpm install --frozen-lockfile)
+            (cd "$dir" && pnpm exec turbo run build --filter=@vibest/cli --filter=vibest-herdr-app-layout)
+            (cd "$dir/packages/desktop" && cargo build --locked -p vibest-desktop)
+            ln -sfn "$dir" "/tmp/src/$name"
+            local rev
+            rev=$(grep -m1 -oE 'rev = "[0-9a-f]+"' "$dir/packages/desktop/Cargo.toml" | cut -d'"' -f2)
+            if [ ! -x "/tmp/rune/$rev/bin/rune" ]; then
+              cargo install --locked --root "/tmp/rune/$rev" --git https://github.com/anomalyco/rune --rev "$rev" rune-cli
+            fi
+            echo "/tmp/rune/$rev/bin/rune" > "$dir/.rune-bin"
+            echo "built $name $sha rune $rev"
+          }
+          start_seed() {
+            local name=$1
+            cp walk53/seed-five.ts "/tmp/src/$name/seed-five.ts"
+            (cd "/tmp/src/$name" && bun seed-five.ts "$name" > "/tmp/seed-$name.log" 2>&1) &
+            echo $! > "/tmp/seed-$name.pid"
+            for _ in $(seq 1 90); do
+              grep -q '^ready ' "/tmp/seed-$name.log" && return 0
+              if ! kill -0 "$(cat /tmp/seed-$name.pid)" 2>/dev/null; then
+                echo "seed $name died"; tail -40 "/tmp/seed-$name.log"; exit 1
+              fi
+              sleep 2
+            done
+            echo "seed $name not ready"; tail -40 "/tmp/seed-$name.log"; exit 1
+          }
+          measure() {
+            local a=$1 b=$2
+            start_seed "$a"
+            start_seed "$b"
+            python3 -u walk53/pair.py "$a" "/tmp/src/$a" "$b" "/tmp/src/$b"
+            jq -r .verdict "walk-out/pair-$a-$b.json"
+          }
+          build_tree 4eb1597b3f old
+          build_tree "$NEW" new
+          v=$(measure old new)
+          echo "old-new $v"
+          if [ "$v" != slower ]; then
+            echo alike > walk-out/verdict.txt
+            exit 0
+          fi
+          build_tree 25f887f11 rune-before
+          build_tree 93845d8b2 rune-after
+          v=$(measure rune-before rune-after)
+          echo "rune $v"
+          if [ "$v" = slower ]; then
+            echo "rune 93845d8b2" > walk-out/verdict.txt
+            exit 0
+          fi
+          build_tree 3b756a674 side-before
+          build_tree fbc8475d2 side-after
+          v=$(measure side-before side-after)
+          echo "sidebar $v"
+          if [ "$v" = slower ]; then
+            echo "sidebar fbc8475d2" > walk-out/verdict.txt
+            exit 0
+          fi
+          build_tree fbc8475d2 chat-before
+          build_tree dba0c61ca chat-after
+          v=$(measure chat-before chat-after)
+          echo "chat $v"
+          if [ "$v" = slower ]; then
+            echo "chat dba0c61ca" > walk-out/verdict.txt
+          else
+            echo "slower-but-not-those" > walk-out/verdict.txt
+          fi
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: desktop-pair-53
+          path: |
+            walk-out/
+            /tmp/seed-old.log
+            /tmp/seed-new.log
+            /tmp/pair-desktop.log
+          if-no-files-found: ignore
+          retention-days: 7
