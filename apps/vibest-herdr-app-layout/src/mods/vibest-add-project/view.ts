@@ -79,6 +79,7 @@ export interface AddProjectViewUi {
   readonly fieldText: string
   readonly fieldPlaceholder: string
   readonly listed: ChooserList
+  readonly hasProjects: boolean
   readonly mark: string | null
   readonly say: string | null
   readonly browseUnsupportedNote: string | null
@@ -506,7 +507,9 @@ export const buildBody = (t: Theme, ui: AddProjectViewUi): BuiltBody => {
         .text_size(META)
         .text_color(t.muted)
         .child(
-          "Searched: repositories next to your projects, and folders shown in the tree. Enter a path to reach any other folder.",
+          ui.hasProjects
+            ? "Searched: repositories next to your projects, and folders shown in the tree. Enter a path to reach any other folder."
+            : "Searched: folders shown in the tree. Enter a path to reach any other folder.",
         ),
     )
 
