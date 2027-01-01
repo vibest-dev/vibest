@@ -84,7 +84,7 @@ case "status":
                     AXValueGetValue(posVal as! AXValue, .cgPoint, &pos)
                     AXValueGetValue(sizeVal as! AXValue, .cgSize, &size)
                     if size.width > 4 && size.height > 4 {
-                        axHits.append(["kind": "ax", "x": pos.x, "y": pos.y, "w": size.width, "h": size.height])
+                        axHits.append(["kind": "ax", "x": Double(pos.x), "y": Double(pos.y), "w": Double(size.width), "h": Double(size.height)])
                     }
                 }
             }
