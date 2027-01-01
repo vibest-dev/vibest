@@ -1,9 +1,9 @@
 #![allow(clippy::unwrap_used, reason = "a test that cannot go on fails")]
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use vibest_terminal::place::{Place, Unreachable, place};
+use vibest_terminal::place::{Place, Unreachable, default_socket, place};
 
 fn map(pairs: &[(&str, &str)]) -> HashMap<String, String> {
     pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
@@ -11,14 +11,8 @@ fn map(pairs: &[(&str, &str)]) -> HashMap<String, String> {
 
 fn socket_with(env: &[(&str, &str)], run_user: Option<&str>) -> String {
     let env = map(env);
-    let place = place(
-        "hc",
-        false,
-        &map(&[("address", "t1")]),
-        |name| env.get(name).cloned(),
-        run_user.map(PathBuf::from),
-    )
-    .unwrap();
+    let resolved = default_socket(|name| env.get(name).cloned(), run_user.map(PathBuf::from));
+    let place = place("hc", false, &map(&[("address", "t1")]), &resolved).unwrap();
     place.socket.to_str().unwrap().to_owned()
 }
 
@@ -89,7 +83,7 @@ fn without_xdg_runtime_dir_uses_run_user_when_present() {
 fn a_target_with_a_socket_is_on_that_core_and_a_machines_address_stays_as_it_is() {
     let target = map(&[("address", "beta/t7"), ("socket", "/tmp/other.sock")]);
     assert_eq!(
-        place("hc", false, &target, |_| None, None),
+        place("hc", false, &target, Path::new("/tmp/default.sock")),
         Ok(Place {
             socket: "/tmp/other.sock".into(),
             address: "beta/t7".into()
@@ -100,16 +94,11 @@ fn a_target_with_a_socket_is_on_that_core_and_a_machines_address_stays_as_it_is(
 #[test]
 fn only_a_local_herdr_core_terminal_is_reachable() {
     let target = map(&[("address", "t1")]);
+    let default = Path::new("/tmp/default.sock");
     assert_eq!(
-        place("herdr", false, &target, |_| None, None),
+        place("herdr", false, &target, default),
         Err(Unreachable::Runtime("herdr".into()))
     );
-    assert_eq!(
-        place("hc", true, &target, |_| None, None),
-        Err(Unreachable::OtherEnvironment)
-    );
-    assert_eq!(
-        place("hc", false, &map(&[]), |_| None, None),
-        Err(Unreachable::NoAddress)
-    );
+    assert_eq!(place("hc", true, &target, default), Err(Unreachable::OtherEnvironment));
+    assert_eq!(place("hc", false, &map(&[]), default), Err(Unreachable::NoAddress));
 }

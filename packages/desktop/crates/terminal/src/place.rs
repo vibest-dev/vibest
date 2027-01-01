@@ -38,8 +38,7 @@ pub fn place(
     runtime: &str,
     in_other_environment: bool,
     target: &HashMap<String, String>,
-    env: impl Fn(&str) -> Option<String>,
-    run_user: Option<PathBuf>,
+    default_socket: &Path,
 ) -> Result<Place, Unreachable> {
     if runtime != RUNTIME {
         return Err(Unreachable::Runtime(runtime.to_owned()));
@@ -50,7 +49,7 @@ pub fn place(
     let address = target.get("address").ok_or(Unreachable::NoAddress)?.clone();
     let socket = target
         .get("socket")
-        .map_or_else(|| default_socket(env, run_user), PathBuf::from);
+        .map_or_else(|| default_socket.to_path_buf(), PathBuf::from);
     Ok(Place { socket, address })
 }
 

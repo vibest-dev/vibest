@@ -16,6 +16,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 use vibest_api::{Client, Socket};
+use vibest_terminal::place::run_user;
 
 use crate::bundled::{BundledVibest, SystemHost, VibestHost, short_reason};
 use crate::cores::Cores;
@@ -60,7 +61,7 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
 
 /// Starts the client against vibestd on this computer, without referencing fixture playback.
 pub fn live(wake: Wake) -> Result<Started, String> {
-    let cores = Cores::new(|name| std::env::var(name).ok()).with_shell(shell);
+    let cores = Cores::with_run_user(|name| std::env::var(name).ok(), run_user()).with_shell(shell);
     let exec = Exec::core(cores.clone());
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
