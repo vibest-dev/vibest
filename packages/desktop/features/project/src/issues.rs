@@ -165,23 +165,29 @@ fn follow(app: &mut App) -> bool {
         issues.ended.clear();
     }
     let mut links = std::mem::take(&mut app[&ISSUES].links);
-    let store = &app[&STORE];
-    let list_open = store
-        .shows(PanelTab::Issues)
-        .then(|| store.panel().lists.open(PanelTab::Issues))
-        .flatten();
-    let pages = store
-        .panel()
-        .layout
-        .visible()
-        .filter_map(PanelItem::file)
-        .chain(list_open);
-    for at in pages.filter_map(|file| file.issue.as_ref()) {
-        if let Some(issue) = store.issue(at) {
-            links.read(store, &at.environment_id, issue);
+    let mut past = vec![];
+    {
+        let store = &app[&STORE];
+        let list_open = store
+            .shows(PanelTab::Issues)
+            .then(|| store.panel().lists.open(PanelTab::Issues))
+            .flatten();
+        let pages = store
+            .panel()
+            .layout
+            .visible()
+            .filter_map(PanelItem::file)
+            .chain(list_open);
+        for at in pages.filter_map(|file| file.issue.as_ref()) {
+            if let Some(issue) = store.issue(at) {
+                past.extend(links.read(store, &at.environment_id, issue));
+            }
         }
     }
     app[&ISSUES].links = links;
+    for (environment_id, session_id, again) in past {
+        app[&STORE].read_past_session(&environment_id, &session_id, again);
+    }
     is_another
 }
 
@@ -498,7 +504,7 @@ fn toolbar(issues: &Issues, hits: usize, is_board: Option<bool>, away: Option<El
 
 /// Asks for the title of a new issue. Its page opens once it is there.
 fn new_issue(app: &mut App) {
-    dialog::create(app, NEW, |app, title, _| app[&STORE].create_issue(title));
+    dialog::create(app, NEW, "Title", |app, title, _| app[&STORE].create_issue(title));
 }
 
 /// The status and the number of a group.

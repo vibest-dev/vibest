@@ -1,0 +1,64 @@
+{
+  "fixture": "crates/state/fixtures/chat.json",
+  "programs": [
+    {
+      "words": ["exists", "/home/me/shop", "--", "/home/me/shop/src/retry.rs", "/home/me/shop/src/missing.rs"],
+      "stdout": "1\n0\n"
+    },
+    {
+      "words": ["exists", "/home/me/shop/src/hero.tsx"],
+      "stdout": "1\n0\n0\n"
+    },
+    {
+      "words": ["favicon", "https://linear.app"],
+      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\"><rect width=\"16\" height=\"16\" fill=\"#000\"/><circle cx=\"8\" cy=\"8\" r=\"4\" fill=\"#fff\"/></svg>"
+    },
+    {
+      "words": ["pr-state", "me/shop", "218"],
+      "stdout": "{\"state\":\"open\",\"draft\":false,\"merged\":false}"
+    }
+  ],
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
+      "data": [
+        {
+          "id": "c41:5",
+          "role": "assistant",
+          "metadata": { "harness": "claude", "time": 1799999910000, "executionId": 4 },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Updated [hero.tsx:42](src/hero.tsx:42) for [I-31](I-31) in [#218](https://github.com/me/shop/pull/218); see [linear.app](https://linear.app/docs), [old-notes.md](docs/old-notes.md), and src/retry.rs (not src/missing.rs)."
+            }
+          ]
+        }
+      ],
+      "cursor": { "previous": null, "next": null }
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+      "data": [],
+      "cursor": {}
+    }
+  },
+  "events": [
+    { "t": 0.6, "type": "tap", "key": "project-github.com/me/shop", "wait_s": 5 },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "key": "pane-chat-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd",
+      "wait_s": 5
+    },
+    { "t": 1.5, "type": "wait", "key": "src/retry.rs", "wait_s": 5 }
+  ],
+  "frames": {
+    "2.0": [
+      "any(.elements[]; .role == \"link\" and .key == \"src/retry.rs\")",
+      "all(.elements[]; .role != \"link\" or .key != \"src/missing.rs\")",
+      "any(.elements[]; .role == \"link\" and .key == \"docs/old-notes.md\")"
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .role == \"link\" and .key == \"https://linear.app/docs\")",
+    "any(.elements[]; .role == \"link\" and .key == \"src/retry.rs\")"
+  ]
+}

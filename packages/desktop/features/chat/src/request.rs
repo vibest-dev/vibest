@@ -77,6 +77,11 @@ pub fn key(pane: &Field) -> String {
     format!("chat-request-{pane}")
 }
 
+/// Whether this pane has a request card on screen.
+pub fn is_open(app: &App, pane: &Field) -> bool {
+    app[&CARDS].open.contains_key(pane)
+}
+
 /// The key of what Tab goes to from the field: the first choice of a question, else the card, where Enter is a yes.
 pub fn entry(app: &App, pane: &Field) -> String {
     let card = app[&CARDS].open.get(pane);

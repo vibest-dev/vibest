@@ -1,12 +1,12 @@
-//! Focused tests for Attention page-comment drafts, in-page link navigation, `C` shortcut, `"Sent"` precedence, and
-//! press-time hold guards.
+//! Focused tests for Attention page-comment drafts, in-page link navigation, `C` shortcut, answered/dismissed
+//! corner messages, and press-time hold guards.
 
 #![allow(clippy::disallowed_methods, reason = "tests build fixture runtimes")]
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use rune::{Cx, El, Key, Mods, col, row};
+use rune::{Cx, El, Key, Mods, TextEdit, col, row};
 use serde_json::json;
 use vibest_client::exec::Exec;
 use vibest_client::prose_files::FoundFile;
@@ -225,41 +225,120 @@ async fn unsent_writing_comment_keeps_question_closed_elsewhere_and_preserves_wo
     assert_eq!(selected(&shown, &Place::Page), Some(&k3));
 }
 
-#[tokio::test]
-async fn next_question_comment_count_shows_ahead_of_sent_notice() {
-    let (first, second) = ("att_000000000002FixtureFixture", "att_000000000003FixtureFixture");
-    let (k1, k2) = (
-        (HERE.to_owned(), first.to_owned()),
-        (HERE.to_owned(), second.to_owned()),
-    );
-    let vibestd = focus();
-    let (mut store, woken) = asking(&vibestd, &json!([ask(first, 20), ask(second, 10)])).await;
-    let file = PanelFile {
-        path: "/home/project/artifacts/v1.html".into(),
-        ..PanelFile::default()
-    };
-    let review_key = attention_review_key(&k2, &file);
-    store.write_comment(
-        &review_key,
-        make_page_comment("v1.html", 1, "Heading", "h1", "h1", "Hero", "Tighter"),
-    );
-    store.keep_writing_comment(&review_key);
+fn tick_all(app: &mut App, now: f64, tx: &mut Tx) -> bool {
+    let mut changed = false;
+    if app[&STORE].has_news() {
+        app[&STORE].poll();
+        changed = true;
+    }
+    changed | app.poll(now, tx)
+}
 
-    let mut rt = make_runtime(store, &woken, page_test_view, (1000.0, 700.0));
+#[tokio::test]
+async fn answering_and_dismissing_show_corner_messages_and_keep_the_next_heading_clean() {
+    let (first, second, third) = (
+        "att_000000000003FixtureFixture",
+        "att_000000000002FixtureFixture",
+        "att_000000000004FixtureFixture",
+    );
+    let [k1, k2, k3] = [first, second, third].map(|id| (HERE.to_owned(), id.to_owned()));
+    let plain = |id: &str, session: Option<&str>, summary: &str, at: i64| {
+        json!({
+            "attentionId": id, "projectId": "prj_00000000000cFixtureFixture",
+            "sessionId": session, "issueId": null, "summary": summary,
+            "ui": null, "createdAt": at, "updatedAt": at, "resolvedAt": null,
+        })
+    };
+    let vibestd = focus();
+    let (store, woken) = asking(
+        &vibestd,
+        &json!([
+            plain(
+                first,
+                Some("ses_00000000001fFixtureFixture"),
+                "Ship the mobile banner?",
+                30
+            ),
+            plain(
+                second,
+                Some("ses_00000000001fFixtureFixture"),
+                "Keep mobile sign-in for 30 days?",
+                20
+            ),
+            plain(third, None, "Approve the release?", 10),
+        ]),
+    )
+    .await;
+
+    assert_eq!(
+        notice_for(&store, &k3, false),
+        ("Approve the release?".into(), "Sent".into())
+    );
+    assert_eq!(
+        notice_for(&store, &k3, true),
+        ("Approve the release?".into(), "Dismissed".into())
+    );
+
+    let mut rt = make_runtime(store, &woken, page_with_dialogs, (1000.0, 700.0));
+    rt.poll = Some(tick_all);
     step_frames(&mut rt, 2);
     assert_eq!(selected(&rt.state[&ATTENTION], &Place::Page), Some(&k1));
 
-    // Dismiss k1 -> k2 moves in while "Dismissed" notice is active for 3s; k2's count shows instead of the notice.
-    tap(&mut rt, "attention-dismiss");
+    // Answer k1 -> k2 moves in with no note in its heading; bottom-right message-1 names k1 and its agent.
+    rt.state[&ATTENTION].drafts.entry(k1.clone()).or_default().text = TextEdit::new("Yes, ship it.");
+    step_frames(&mut rt, 1);
+    tap(&mut rt, &format!("attention-send-{first}"));
     until(&woken, || {
         step_frames(&mut rt, 1);
         selected(&rt.state[&ATTENTION], &Place::Page) == Some(&k2)
     })
     .await;
     step_frames(&mut rt, 2);
-    assert!(rt.state[&ATTENTION].said.is_some());
-    assert!(has_el(&rt, "attention-card-comments"));
     assert!(!has_el(&rt, "attention-said"));
+    assert!(has_el(&rt, "message-1"));
+    let first_msg: Vec<String> = rt
+        .elements()
+        .into_iter()
+        .filter(|el| !el.exiting && el.path.contains("/message-1/"))
+        .filter_map(|el| el.text)
+        .collect();
+    assert!(
+        first_msg.iter().any(|t| t == "Ship the mobile banner?"),
+        "{first_msg:?}"
+    );
+    assert!(first_msg.iter().any(|t| t == "Sent to Asker"), "{first_msg:?}");
+
+    // Past the hold guard, dismiss k2 -> k3 moves in with no note in its heading; message-2 names k2 as dismissed.
+    rt.step_headless(0.6);
+    rt.settle_all();
+    step_frames(&mut rt, 1);
+    tap(&mut rt, "attention-dismiss");
+    until(&woken, || {
+        step_frames(&mut rt, 1);
+        selected(&rt.state[&ATTENTION], &Place::Page) == Some(&k3)
+    })
+    .await;
+    step_frames(&mut rt, 2);
+    assert!(!has_el(&rt, "attention-said"));
+    assert!(has_el(&rt, "message-2"));
+    let second_msg: Vec<String> = rt
+        .elements()
+        .into_iter()
+        .filter(|el| !el.exiting && el.path.contains("/message-2/"))
+        .filter_map(|el| el.text)
+        .collect();
+    assert!(
+        second_msg.iter().any(|t| t == "Keep mobile sign-in for 30 days?"),
+        "{second_msg:?}"
+    );
+    assert!(second_msg.iter().any(|t| t == "Dismissed"), "{second_msg:?}");
+
+    // Messages go away by themselves after their duration.
+    rt.step_headless(5.2);
+    rt.settle_all();
+    step_frames(&mut rt, 2);
+    assert!(!has_el(&rt, "message-1"));
+    assert!(!has_el(&rt, "message-2"));
 }
 
 #[tokio::test]
@@ -701,7 +780,6 @@ async fn drawn_attention_comments_label_disambiguate_and_send_without_pictures()
         Some("Build it.".into()),
         collected,
         false,
-        "Sent".into(),
         None,
     );
     until(&woken, || shown.sent[0].job.is_ready()).await;

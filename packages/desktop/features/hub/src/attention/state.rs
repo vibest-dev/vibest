@@ -29,7 +29,7 @@ use vibest_client::store::{StandaloneNavigated, StandaloneTarget};
 pub(crate) const REST: f64 = 0.15;
 pub(crate) const GRACE: f64 = 0.30;
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum Place {
     Page,
     Project(ProjectKey),
@@ -647,6 +647,10 @@ pub(crate) fn sync_viewers(app: &mut App) -> bool {
                 (viewers.sync_issue)(app, None);
                 super::comments::record_opened_web_page(app, &ask, &link.target, &link);
                 changed |= (viewers.sync_file)(app, Some(StandaloneTarget::Web { ask, url: link.target }));
+            }
+            AttentionLinkKind::Agent => {
+                app[&ATTENTION].file_lookup = None;
+                changed |= clear_viewers(app, viewers);
             }
         },
     }

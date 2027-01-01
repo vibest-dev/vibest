@@ -47,6 +47,10 @@ impl Row {
             full,
         }
     }
+
+    pub(crate) fn glyph(&self) -> &Icon {
+        &self.glyph
+    }
 }
 
 const fn row(

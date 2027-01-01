@@ -1,7 +1,7 @@
 //! The messages that the agent has not taken yet, the next one on top. The person's last three stay as rows over the
 //! field, to take back or send at once; older ones and those of others open as a floating list from the pill above them.
 
-use rune::text::{RichLayoutOptions, measure, measure_with};
+use rune::text::{RichLayoutOptions, measure_with};
 use rune::{Cx, El, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{Kit, KitCx as _, Placement, Popover};
 use vibest_api::types::{SessionInboxItem, SessionInboxItemDelivery};
@@ -24,8 +24,6 @@ use crate::turns::Sender;
 
 /// With less room than this for the words of a message, what can be done with it goes below them.
 const WORDS_MIN: f32 = 96.0;
-/// The most of a row that is for whose message it is.
-const FROM_MAX: f32 = 0.4;
 /// So many of the person's own have a row over the field, the last ones. The rest is with those of others.
 const OWN: usize = 3;
 /// So many of those of others are in sight where they are open.
@@ -162,11 +160,9 @@ fn row_height(message: &SessionInboxItem, inner: f32) -> f32 {
     let wrap = RichLayoutOptions::new().wrap_anywhere();
     let line = match Sender::from(&message.sender) {
         Sender::Person => LIST_ROW_HEIGHT,
-        Sender::Session { title, .. } | Sender::System(title) => {
-            let from_w = measure(&title, &[], TEXT_SM, None).0.min(inner * FROM_MAX);
-            let words_w = (inner - from_w - INLINE_GAP).max(1.0);
-            let words_h = measure_with(&summary(message), &[], TEXT_SM, Some(words_w), wrap).1;
-            (words_h + 2.0 * SPACING_1).max(LIST_ROW_HEIGHT)
+        Sender::Session { .. } | Sender::System(_) => {
+            let words_h = measure_with(&summary(message), &[], TEXT_SM, Some(inner), wrap).1;
+            LIST_ROW_HEIGHT + words_h + SPACING_1
         }
     };
     let why = message.failed.as_ref().map_or(0.0, |why| {
@@ -294,18 +290,31 @@ fn message(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit
         Sender::Person => {
             let words = words.truncate().grow(1.0).flex_basis(WORDS_MIN).min_w(0.0);
             side_by_side([words].into_iter().chain(own(pane, message, is_delivered, k, p)))
+                .w_full()
+                .min_h(LIST_ROW_HEIGHT)
+                .gap(INLINE_GAP)
         }
         Sender::Session { title, .. } | Sender::System(title) => {
-            let from = single_line(&title).font(TEXT_SM).color(p.foreground);
-            let words = words.wrap_anywhere().grow(1.0).flex_basis(WORDS_MIN).min_w(0.0);
-            row()
-                .items_start()
-                .py(SPACING_1)
-                .child(from.max_w_frac(FROM_MAX))
-                .child(words)
+            let from = single_line(&title)
+                .font(TEXT_SM)
+                .color(p.foreground)
+                .grow(1.0)
+                .shrink()
+                .min_w(0.0);
+            let head = row()
+                .w_full()
+                .min_h(LIST_ROW_HEIGHT)
+                .center_y()
+                .gap(INLINE_GAP)
+                .child(from)
+                .children(other(pane, message, is_delivered, k));
+            col()
+                .w_full()
+                .pb(SPACING_1)
+                .child(head)
+                .child(words.wrap_anywhere().w_full())
         }
     };
-    let line = line.w_full().min_h(LIST_ROW_HEIGHT).gap(INLINE_GAP);
     let why = message.failed.as_ref().map(|why| {
         let why = text(format!("Not delivered: {why}"))
             .font(TEXT_XS)
@@ -316,22 +325,30 @@ fn message(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit
     whole.child(line).children(why)
 }
 
+fn action(pane: &RowId, id: i64, name: &str, words: &str, press: fn(&mut Store, &RowId, i64), k: &Kit) -> El {
+    let pane = pane.clone();
+    let press = move |app: &mut App, tx: &mut Tx| {
+        press(&mut app[&STORE], &pane, id);
+        choose(&Field::Message { row: pane.clone() }, tx);
+    };
+    pill(words, false)
+        .on_press(press)
+        .build(k)
+        .key(format!("chat-{name}-{id}"))
+}
+
+fn other(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit) -> Option<El> {
+    let id = message.id;
+    let offers =
+        message.failed.is_none() && id >= 0 && !is_delivered && message.delivery == SessionInboxItemDelivery::Queue;
+    offers.then(|| action(pane, id, "now", "Send now", Store::send_now, k).shrink_by(0.0))
+}
+
 /// What the person can do with a message of theirs.
 fn own(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit, p: &Palette) -> Vec<El> {
     let id = message.id;
-    let button = |name: &str, words: &str, press: fn(&mut Store, &RowId, i64)| {
-        let pane = pane.clone();
-        let press = move |app: &mut App, tx: &mut Tx| {
-            press(&mut app[&STORE], &pane, id);
-            choose(&Field::Message { row: pane.clone() }, tx);
-        };
-        pill(words, false)
-            .on_press(press)
-            .build(k)
-            .key(format!("chat-{name}-{id}"))
-    };
     if message.failed.is_some() {
-        return vec![button("edit", "Edit", Store::take_back)];
+        return vec![action(pane, id, "edit", "Edit", Store::take_back, k)];
     }
     if id < 0 {
         return vec![];
@@ -346,8 +363,8 @@ fn own(pane: &RowId, message: &SessionInboxItem, is_delivered: bool, k: &Kit, p:
     if is_delivered {
         return waits.into_iter().collect();
     }
-    let now = waits_for_the_end.then(|| button("now", "Send now", Store::send_now));
-    let back = button("back", "Take back", Store::take_back);
+    let now = waits_for_the_end.then(|| action(pane, id, "now", "Send now", Store::send_now, k));
+    let back = action(pane, id, "back", "Take back", Store::take_back, k);
     let buttons = side_by_side(now.into_iter().chain([back])).gap(INLINE_GAP);
     waits.into_iter().chain([buttons]).collect()
 }
@@ -468,7 +485,13 @@ mod tests {
             ),
         ];
         let heights: Vec<f32> = rows.iter().map(|each| row_height(each, inner)).collect();
-        assert_eq!(heights, [68.0, 48.0, 48.0, 48.0, 28.0]);
-        assert!(row_height(&rows[4], 160.0) > LIST_ROW_HEIGHT);
+        let one_line = LIST_ROW_HEIGHT + TEXT_SM.line_height + SPACING_1;
+        for height in &heights {
+            assert!(((height - LIST_ROW_HEIGHT - SPACING_1) % TEXT_SM.line_height).abs() < 0.01);
+        }
+        assert!(heights[0] > one_line);
+        assert!(heights[0] > heights[1]);
+        assert_eq!(heights[4], one_line);
+        assert!(row_height(&rows[4], 160.0) > one_line);
     }
 }

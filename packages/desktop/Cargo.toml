@@ -13,7 +13,7 @@ rust-version = "1.100.1"
 
 [workspace.dependencies]
 # Every line has the same revision. embedded-fonts is left out, since apps/desktop registers the app's own fonts.
-rune = { git = "https://github.com/anomalyco/rune", rev = "541725757a3d99183848e7a4cbace0b1f8995b79", default-features = false, features = [
+rune = { git = "https://github.com/anomalyco/rune", rev = "cce1a47898caf46779280d62faac16b436460313", default-features = false, features = [
   "animated",
   "cpu-boot",
   "desktop-shell",
@@ -26,14 +26,14 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "541725757a3d99183848e
   "uber-shaders",
   "virtual-list",
 ] }
-rune-host = { git = "https://github.com/anomalyco/rune", rev = "541725757a3d99183848e7a4cbace0b1f8995b79", default-features = false }
-rune-objc = { git = "https://github.com/anomalyco/rune", rev = "541725757a3d99183848e7a4cbace0b1f8995b79", features = [
+rune-host = { git = "https://github.com/anomalyco/rune", rev = "cce1a47898caf46779280d62faac16b436460313", default-features = false }
+rune-objc = { git = "https://github.com/anomalyco/rune", rev = "cce1a47898caf46779280d62faac16b436460313", features = [
   "app-kit",
 ] }
-rune-font = { git = "https://github.com/anomalyco/rune", rev = "541725757a3d99183848e7a4cbace0b1f8995b79" }
-rune-core = { git = "https://github.com/anomalyco/rune", rev = "541725757a3d99183848e7a4cbace0b1f8995b79", default-features = false }
-rune-markdown = { git = "https://github.com/anomalyco/rune", rev = "541725757a3d99183848e7a4cbace0b1f8995b79" }
-rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "541725757a3d99183848e7a4cbace0b1f8995b79" }
+rune-font = { git = "https://github.com/anomalyco/rune", rev = "cce1a47898caf46779280d62faac16b436460313" }
+rune-core = { git = "https://github.com/anomalyco/rune", rev = "cce1a47898caf46779280d62faac16b436460313", default-features = false }
+rune-markdown = { git = "https://github.com/anomalyco/rune", rev = "cce1a47898caf46779280d62faac16b436460313" }
+rune-kit = { package = "rune-kit-core", git = "https://github.com/anomalyco/rune", rev = "cce1a47898caf46779280d62faac16b436460313" }
 anyhow = "1"
 base64 = "0.22"
 bytes = "1"

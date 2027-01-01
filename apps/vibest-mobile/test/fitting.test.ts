@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { cutOf } from "../src/chat/card.tsx"
 import { fittingIn } from "../src/chat/markdown.tsx"
-import { popoverRoom } from "../src/chat/waiting.tsx"
+import { popoverBox } from "../src/chat/waiting.tsx"
 
 describe("what has to fit on a small phone", () => {
   it("gives a table's narrow columns their width and shares the rest", () => {
@@ -18,14 +18,42 @@ describe("what has to fit on a small phone", () => {
     expect(cutOf([140, 218], 100)).toBe(100)
   })
 
-  it("caps the waiting list height to the room between the header and the pill, leaving unmeasured heights open", () => {
-    expect(popoverRoom({ page: undefined, top: 0, keyboard: 0, dock: undefined, pillY: 0 })).toBeUndefined()
-    expect(popoverRoom({ page: 0, top: 0, keyboard: 0, dock: 0, pillY: 0 })).toBeUndefined()
-    expect(popoverRoom({ page: 844, top: 98, keyboard: 0, dock: undefined, pillY: 0 })).toBeUndefined()
-    expect(popoverRoom({ page: 844, top: 98, keyboard: 0, dock: 150, pillY: 0 })).toBe(588)
-    expect(popoverRoom({ page: 667, top: 90, keyboard: 280, dock: 150, pillY: 0 })).toBe(139)
-    expect(popoverRoom({ page: 844, top: 98, keyboard: 310, dock: 180, pillY: 48 })).toBe(296)
-    expect(popoverRoom({ page: 500, top: 100, keyboard: 200, dock: 150, pillY: 0 })).toBe(42)
-    expect(popoverRoom({ page: 500, top: 100, keyboard: 320, dock: 150, pillY: 0 })).toBe(0)
+  it("places the waiting list above the pill row and caps its height to the room below the header", () => {
+    expect(popoverBox({ page: undefined, top: 0, keyboard: 0, dock: undefined, pillY: 0 })).toEqual({
+      bottom: 0,
+      maxHeight: undefined,
+    })
+    expect(popoverBox({ page: 0, top: 0, keyboard: 0, dock: 0, pillY: 0 })).toEqual({
+      bottom: 0,
+      maxHeight: undefined,
+    })
+    expect(popoverBox({ page: 844, top: 98, keyboard: 0, dock: undefined, pillY: 0 })).toEqual({
+      bottom: 0,
+      maxHeight: undefined,
+    })
+    expect(popoverBox({ page: 844, top: 98, keyboard: 0, dock: 150, pillY: 0 })).toEqual({
+      bottom: 150,
+      maxHeight: 588,
+    })
+    expect(popoverBox({ page: 667, top: 90, keyboard: 280, dock: 150, pillY: 0 })).toEqual({
+      bottom: 430,
+      maxHeight: 139,
+    })
+    expect(popoverBox({ page: 844, top: 98, keyboard: 310, dock: 180, pillY: 48 })).toEqual({
+      bottom: 442,
+      maxHeight: 296,
+    })
+    expect(popoverBox({ page: 500, top: 100, keyboard: 200, dock: 150, pillY: 0 })).toEqual({
+      bottom: 350,
+      maxHeight: 42,
+    })
+    expect(popoverBox({ page: 500, top: 100, keyboard: 320, dock: 150, pillY: 0 })).toEqual({
+      bottom: 470,
+      maxHeight: 0,
+    })
+    expect(popoverBox({ page: 500, top: 100, keyboard: 0, dock: 100, pillY: 140 })).toEqual({
+      bottom: 0,
+      maxHeight: 392,
+    })
   })
 })

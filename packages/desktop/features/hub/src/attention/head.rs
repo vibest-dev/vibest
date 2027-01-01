@@ -69,35 +69,20 @@ pub(super) fn top_bar(
         None => who_left(app, place, waiting, &info, k, p),
     };
 
-    let status_right = if open.is_none() {
-        let ask = waiting_key(waiting);
-        if let Some(pill) = comments::pill_button(place, comments::count(app, &ask), comments_open, false, p) {
-            Some(pill)
-        } else {
-            app[&ATTENTION].said.as_ref().map(|(said, _)| {
-                row()
-                    .key("attention-said")
-                    .max_w(160.0)
-                    .shrink()
-                    .min_w(0.0)
-                    .gap(SPACING_1)
-                    .center_y()
-                    .child(icon(&icons::CHECK, SIZE_ICON_SM).color(p.done))
-                    .child(
-                        text(said.as_str())
-                            .font(TEXT_XS)
-                            .color(p.done)
-                            .truncate()
-                            .shrink()
-                            .min_w(0.0),
-                    )
-            })
-        }
-    } else {
-        None
-    };
+    let status_right = open
+        .is_none()
+        .then(|| {
+            comments::pill_button(
+                place,
+                comments::count(app, &waiting_key(waiting)),
+                comments_open,
+                false,
+                p,
+            )
+        })
+        .flatten();
 
-    let nav_right = (!is_pair).then(|| {
+    let nav_right = (!is_pair && total > 1).then(|| {
         let list_label = format!("{} of {}", index + 1, total);
         let is_open = flyout.is_open();
         let toggle_place = place.clone();
@@ -196,10 +181,10 @@ fn who_left(app: &App, place: &Place, waiting: &Waiting, info: &RowInfo<'_>, k: 
     let machine = environment_place(&store.snapshot().state, env_id)
         .label
         .unwrap_or_else(|| HERE_WITHIN.into());
-    let who = match info.asker {
+    let who = info.asker_name().map(|name| match info.asker {
         Some(session) if !info.is_away && agent::can_open_session(store, session) => {
             let (env, sid) = (session.environment_id().to_owned(), session.id().to_owned());
-            let name = info.asker_name().to_owned();
+            let name = name.to_owned();
             row()
                 .key("attention-open-session")
                 .role("button")
@@ -221,19 +206,19 @@ fn who_left(app: &App, place: &Place, waiting: &Waiting, info: &RowInfo<'_>, k: 
                 )
                 .on_press(move |app: &mut App| app[&STORE].open_session(&env, &sid))
         }
-        Some(_) if !info.is_away => text(info.asker_name())
+        Some(_) if !info.is_away => text(name)
             .font(TEXT_XS_MEDIUM)
             .color(p.foreground)
             .truncate()
             .shrink()
             .min_w(0.0),
-        _ => text(info.asker_name())
+        _ => text(name)
             .font(TEXT_XS_MEDIUM)
             .color(p.muted_foreground)
             .truncate()
             .shrink()
             .min_w(0.0),
-    };
+    });
 
     let issue_btn = match waiting {
         Waiting::Item(OpenAsk { ask, .. }) => issue_of(store.snapshot(), ask.info, ask.environment_id).map(|issue| {
@@ -279,7 +264,7 @@ fn who_left(app: &App, place: &Place, waiting: &Waiting, info: &RowInfo<'_>, k: 
         .center_y()
         .gap(SPACING_1_5)
         .child(icon_place(info.lead(SIZE_ICON_SM, k)))
-        .child(who);
+        .children(who);
     row()
         .grow(1.0)
         .shrink()

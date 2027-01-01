@@ -596,6 +596,7 @@ pub fn link_icon(kind: AttentionLinkKind) -> &'static Icon {
         AttentionLinkKind::Document => &icons::FILE_TEXT,
         AttentionLinkKind::Pull => &icons::PULL_REQUEST,
         AttentionLinkKind::Issue => &icons::CIRCLE_CHECK,
+        AttentionLinkKind::Agent => &icons::MESSAGE_SQUARE,
     }
 }
 
@@ -640,7 +641,7 @@ pub fn written(words: &str, style: TextStyle) -> f32 {
     advance(words, style).ceil()
 }
 
-fn pull_thing(state: PullState) -> &'static apps::Row {
+pub(crate) fn pull_thing(state: PullState) -> &'static apps::Row {
     match state {
         PullState::Open => &things::PULL_REQUEST_OPEN,
         PullState::Draft => &things::PULL_REQUEST_DRAFT,

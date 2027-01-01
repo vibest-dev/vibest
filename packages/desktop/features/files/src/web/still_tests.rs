@@ -22,6 +22,7 @@ use vibest_ui::still;
 use super::still::{STILLS, draw};
 
 const WORDS: &str = "[the pricing page of the shop, the long way round](http://100.64.0.10:8765/pricing) is ready.";
+const GEIST_REGULAR: &[u8] = include_bytes!("../../../../apps/desktop/assets/fonts/Geist-Regular.ttf");
 
 static PRESSED_UNDER: AtomicBool = AtomicBool::new(false);
 
@@ -29,7 +30,7 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
     vibest_ui::look::wear(app, cx, |cx| {
         let k = cx.kit();
         let words = markdown(app, "words", WORDS, &k).windowed(false);
-        let words = still::watch(words, "words", |_| Scope::default()).build(&k);
+        let words = still::watch(WORDS, words, "words", |_| Scope::default(), None).build(&k);
         let page = col()
             .size(800.0, 600.0)
             .child(col().key("words").child(words))
@@ -80,6 +81,8 @@ async fn comes_after_a_moment_takes_no_input_and_goes_with_its_question() {
     app.start(waker);
 
     let mut rt = Runtime::new(app, view, (800.0, 600.0), Env::new(false, 1.0));
+    rt.add_static_font(GEIST_REGULAR);
+    rt.set_font_families(vibest_ui::look::SANS, vibest_ui::look::MONO);
     rt.core_mut().reduced_motion = true;
     rt.poll = Some(tick);
     pass(&mut rt, 0.1);

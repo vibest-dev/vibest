@@ -3,11 +3,13 @@
 use std::sync::{Arc, Mutex};
 
 use serde_json::json;
+use vibest_client::changes_page::ChangesPage;
 use vibest_client::exec::{Exec, Output};
 use vibest_client::fake::FakeVibestd;
 use vibest_client::files_page::FilesPage;
 use vibest_client::pulls_page::{Patch, PullsPage, PullsWatch, Section};
-use vibest_client::store::{Page, doc_review_key, pull_review_key};
+use vibest_client::store::{Page, Store, doc_review_key, pull_review_key};
+use vibest_state::changes::{GroupKind, Selection};
 use vibest_state::comments::{Comment, Line, Lines, Side, split_file_patches};
 use vibest_state::identity::ProjectKey;
 use vibest_state::panel_state::PanelItem;
@@ -15,7 +17,7 @@ use vibest_state::panel_tabs::{FileProject, FilePull, PanelFile};
 use vibest_state::pulls::PullState;
 use vibest_ui::comments::CommentBox;
 
-use super::{fixture, github, store_running, until};
+use super::{PATCH, changes_of, comment, fixture, follow, github, store_running, until};
 
 const PR_PATCH: &str = "diff --git a/app/cart.go b/app/cart.go
 index 1111111..2222222 100644
@@ -625,4 +627,170 @@ Why did this not stop the build?
     );
     assert!(store.review(&key).unwrap().unsent().is_empty());
     assert_eq!(store.unsent_comments_on(&file), 0);
+}
+
+#[tokio::test]
+async fn sent_changes_comments_leave_only_when_their_file_is_gone() {
+    struct State {
+        branch: &'static str,
+        files: Vec<&'static str>,
+        changed_b: bool,
+        fail: bool,
+    }
+    let state = Arc::new(Mutex::new(State {
+        branch: "feature",
+        files: vec!["src/a.rs", "src/b.rs", "src/c.rs", "src/d.rs"],
+        changed_b: false,
+        fail: false,
+    }));
+    let now = state.clone();
+    let exec = Exec::fake(move |command| {
+        let state = now.lock().unwrap();
+        if state.fail {
+            return Output {
+                code: Some(1),
+                stderr: "git failed".into(),
+                ..Output::default()
+            };
+        }
+        let is = |word: &str| command.argv.iter().any(|arg| arg == word);
+        let folder = command.cwd.as_deref().unwrap_or_default();
+        let stdout = if is("worktree") {
+            format!("worktree {folder}\nHEAD aaa\nbranch refs/heads/{}\n", state.branch)
+        } else if is("refs/heads") {
+            "feature\nother\n".into()
+        } else if is("--no-color") {
+            let asked: &[String] = command
+                .argv
+                .iter()
+                .position(|arg| arg == "--")
+                .map_or(&[], |pos| &command.argv[pos + 1..]);
+            asked
+                .iter()
+                .filter(|path| state.files.contains(&path.as_str()))
+                .map(|path| {
+                    let patch = PATCH.replace("src/a.rs", path);
+                    if path.as_str() == "src/b.rs" && state.changed_b {
+                        patch.replace("fn main() {", "fn start() {")
+                    } else {
+                        patch
+                    }
+                })
+                .collect()
+        } else if is("--cached") {
+            String::new()
+        } else if is("--numstat") {
+            state.files.iter().map(|path| format!("1\t1\t{path}\0")).collect()
+        } else if is("--name-status") {
+            state.files.iter().map(|path| format!("M\0{path}\0")).collect()
+        } else {
+            String::new()
+        };
+        Output {
+            code: Some(0),
+            stdout: stdout.into_bytes(),
+            ..Output::default()
+        }
+    });
+    let vibestd = FakeVibestd::from_state_fixture(&fixture("focus"));
+    let (mut store, woken) = store_running(&vibestd, exec).await;
+    let mut changes = changes_of(&mut store, &woken).await;
+    let agent = store.group().unwrap().sessions[0].clone();
+    let ack = json!({ "sessionId": agent.id(), "environmentId": agent.environment_id() });
+    vibestd
+        .data()
+        .answers
+        .insert(format!("POST /api/session/{}/send", agent.id()), ack);
+    changes.choose_agent(&mut store, agent.key());
+
+    let pick = |path: &str| Selection {
+        group: GroupKind::Unstaged,
+        path: path.into(),
+    };
+    for (path, text) in [
+        ("src/a.rs", "Sent and gone."),
+        ("src/b.rs", "Sent and still there."),
+        ("src/d.rs", "Sent then edited."),
+    ] {
+        let file = pick(path);
+        changes.select(&store, file.clone());
+        follow(&mut changes, &mut store, &woken, |c, _| c.shown() == Some(&file)).await;
+        comment(&mut changes, &mut store, text);
+    }
+    changes.send_comments(&mut store);
+    follow(&mut changes, &mut store, &woken, |c, s| {
+        !c.is_sending(s) && c.review(s).is_some_and(|r| r.unsent().is_empty())
+    })
+    .await;
+
+    let d_id = changes
+        .review(&store)
+        .unwrap()
+        .comments
+        .iter()
+        .find(|c| c.path() == "src/d.rs")
+        .unwrap()
+        .id;
+    changes.edit_comment(&mut store, d_id);
+    changes.keep_words(&mut store, "Edited after it was sent.");
+    changes.keep_writing(&mut store);
+
+    let file_c = pick("src/c.rs");
+    changes.select(&store, file_c.clone());
+    follow(&mut changes, &mut store, &woken, |c, _| c.shown() == Some(&file_c)).await;
+    comment(&mut changes, &mut store, "Unsent and gone.");
+
+    let paths = |c: &ChangesPage, s: &Store| -> Vec<String> {
+        c.review(s)
+            .unwrap()
+            .comments
+            .iter()
+            .map(|c| c.path().to_owned())
+            .collect()
+    };
+    let all = ["src/a.rs", "src/b.rs", "src/c.rs", "src/d.rs"];
+    assert_eq!(paths(&changes, &store), all);
+
+    state.lock().unwrap().fail = true;
+    changes.refresh(&store);
+    follow(&mut changes, &mut store, &woken, |c, _| c.problem().is_some()).await;
+    assert_eq!(paths(&changes, &store), all);
+
+    let project = changes.target().unwrap().place.project.clone();
+    let root = changes.read().unwrap().branch.path.clone();
+    *state.lock().unwrap() = State {
+        branch: "other",
+        files: vec![],
+        changed_b: false,
+        fail: false,
+    };
+    store.pick_branch(project.clone(), format!("{root}#feature"));
+    follow(&mut changes, &mut store, &woken, |c, _| {
+        c.read()
+            .is_some_and(|r| r.branch.reference.as_deref() == Some("feature"))
+    })
+    .await;
+    assert_eq!(paths(&changes, &store), all);
+
+    *state.lock().unwrap() = State {
+        branch: "feature",
+        files: vec!["src/b.rs"],
+        changed_b: true,
+        fail: false,
+    };
+    store.pick_branch(project, root);
+    follow(&mut changes, &mut store, &woken, |c, _| {
+        c.read()
+            .is_some_and(|r| r.branch.reference.is_none() && r.groups.iter().flat_map(|g| &g.files).count() == 1)
+    })
+    .await;
+    assert_eq!(paths(&changes, &store), ["src/b.rs", "src/c.rs", "src/d.rs"]);
+    let b = changes
+        .review(&store)
+        .unwrap()
+        .comments
+        .iter()
+        .find(|c| c.path() == "src/b.rs")
+        .unwrap();
+    assert!(changes.place(b).is_none());
 }

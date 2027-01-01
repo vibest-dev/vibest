@@ -104,8 +104,8 @@ stopped from its preview sheet (“Look into it”), which names the agents that
 stays until it is closed. One that had ended before it came to the sidebar is put away until it is opened or an
 agent below it runs, on whichever computer. An agent that another one started has a row only while it runs and the chain
 above it has neither one that runs nor the one the person started; the chain ends at an archived one. Archiving a session
-from the menu of its row or its card in Agents asks first, saying that it ends for good while its messages stay readable,
-its branch is kept and unsaved files are saved in Git for 90 days before removal; agents it started keep running, waiting
+from the menu of its row or its card in Agents asks first, saying that it ends for good while its messages and its branch
+are kept and unsaved files are saved in Git for 90 days before removal; agents it started keep running, waiting
 messages ask once more before dropping them, a kept worktree is noted with its path, and the archived session leaves the
 lists.
 
@@ -409,9 +409,11 @@ question, and what was written or chosen stays across opening, folding, switchin
 
 Keeping the pointer on a link for a moment, in a question, a conversation, a pull request's text or a Markdown
 document, brings up a still beside it (above it when there is no room below) with the link's icon and, under the picture, where the
-link goes (host and path, or a file's path and line, shortened in the middle when long): a web
+link goes (host and path, a file's path and line, or an agent's name, shortened in the middle when long): a web
 address or HTML file as its page scaled down, a Markdown document's first paragraphs, a picture, the lines of code
-around the one the link names, a pull request, an issue, a folder's contents, or else a file's size and when it changed.
+around the one the link names, a pull request, an issue, an agent (`ses_…`, showing its program, computer, state and
+last words; pressing opens its conversation, while an unknown session stays plain text and gets no thumbnail), a
+folder's contents, or else a file's size and when it changed.
 A still is only looked at: it takes no press or keyboard, and a page in it makes no sound and, as in place, opens no
 window and downloads nothing. It stays while the pointer rests on it, goes shortly after the pointer leaves both, and
 pressing the link opens it as always.
@@ -448,7 +450,8 @@ something: that it finished or failed goes to the agent that started it.
 
 ## Settings
 
-Look: light, dark or as the system is, themes, fonts, sizes and spacing, and which Option key is Alt in a terminal.
+Look: light, dark or as the system is, themes, sidebar transparency on macOS (0% to 40%, solid at 0% and while macOS
+reduces transparency), fonts, sizes and spacing, and which Option key is Alt in a terminal.
 Alerts: whether the messages sound, and with what. Environments: add one by its address, a host of the ssh settings or
 an invite code, remove it, log in, and update vibest there or herdr-core here; under Devices, connect a phone or tablet
 with a one-time QR code or link (also from "Connect a phone" in the command palette), see every device that came in by

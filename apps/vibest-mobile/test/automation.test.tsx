@@ -53,7 +53,6 @@ const show = async (
 
   open({
     automations: async (environmentId) => (environmentId === DEMO_MACHINE ? [item] : []),
-    ended: async () => [],
     ...overrides,
   }).show(<AutomationDetail automationId={DEMO.gate} environmentId={DEMO_MACHINE} />)
   await screen.findByText(waitForText)
@@ -166,17 +165,19 @@ describe("phone automations", () => {
     }
   })
 
-  it("resolves a unique prefix target without asking for ended sessions, and treats an expired paused one-time run as finished", async () => {
-    const ended = vi.fn<Api["ended"]>(async () => [])
+  it("resolves a unique prefix target without looking up sessions, and treats an expired paused one-time run as finished", async () => {
+    const session = vi.fn<Api["session"]>(async (sessionId, environmentId) =>
+      sessionDetail(sessionId, environmentId, "stopped", "Unexpected"),
+    )
 
     await show(
       { status: "active", target: { type: "send", sessionId: DEMO.reviewer.slice(0, 16) } },
-      { ended },
+      { session },
       "Reviewer",
     )
     expect(await button("Run now")).toBeTruthy()
     expect(await button("Open session")).toBeTruthy()
-    expect(ended).not.toHaveBeenCalled()
+    expect(session).not.toHaveBeenCalled()
 
     await show({ status: "paused", trigger: { type: "at", at: "2026-01-01T00:00:00Z" }, nextDueAt: 1 })
     expect(screen.queryByRole("button", { name: "Resume" })).toBeNull()

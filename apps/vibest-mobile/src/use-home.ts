@@ -17,6 +17,7 @@ interface HomeView {
   readonly unread: readonly string[]
   readonly attentionReads: ReadonlyMap<string, AttentionRead>
   readonly loading: boolean
+  readonly endedLoading: boolean
 }
 
 const HomeContext = createContext<HomeView | null>(null)
@@ -32,20 +33,14 @@ export function HomeProvider({ children }: { children: ReactNode }) {
     DRAFTS,
   )
 
-  const home = useMemo(() => homeOf(state, groups, open, unsent), [state, groups, open, unsent])
-
-  const listed = useMemo(() => new Set(state.sessions.map((each) => sessionKey(each.session))), [state.sessions])
-
-  const askEnvironments = useMemo(
-    () => [
-      ...new Set(
-        open.flatMap(({ ask }) => (ask.sessionId !== null && !listed.has(askKey(ask)) ? [ask.environmentId] : [])),
-      ),
-    ],
-    [listed, open],
+  const environments = useMemo(
+    () => [...new Set(groups.flatMap(({ members }) => members.map(({ environmentId }) => environmentId)))],
+    [groups],
   )
 
-  const { sessions: ended } = useEndedSessions(askEnvironments, state)
+  const { sessions: ended, loading: endedLoading } = useEndedSessions(environments, state)
+
+  const home = useMemo(() => homeOf(state, groups, open, unsent, ended), [state, groups, open, unsent, ended])
 
   const askers = useMemo(
     () =>
@@ -63,8 +58,8 @@ export function HomeProvider({ children }: { children: ReactNode }) {
   )
 
   const view = useMemo(
-    () => ({ state, home, open, askers, unread, attentionReads, loading }),
-    [askers, attentionReads, state, home, open, unread, loading],
+    () => ({ state, home, open, askers, unread, attentionReads, loading, endedLoading }),
+    [askers, attentionReads, endedLoading, state, home, open, unread, loading],
   )
 
   return createElement(HomeContext, { value: view }, children)

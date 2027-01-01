@@ -1,6 +1,6 @@
 import type { AgentStatus } from "@vibest/schema/session"
 import { projectMark } from "@vibest/state/project-mark"
-import { type ReactNode, useEffect, useId, useMemo } from "react"
+import { memo, type ReactNode, useEffect } from "react"
 import { type ColorValue, StyleSheet, Text, View } from "react-native"
 import Animated, {
   Easing,
@@ -10,7 +10,7 @@ import Animated, {
   withRepeat,
   withTiming,
 } from "react-native-reanimated"
-import { SvgXml } from "react-native-svg"
+import { type JsxAST, parse, SvgAst } from "react-native-svg"
 
 import { HARNESSES, thingForFile, type ThingIcon, type ThingId, THINGS } from "./icons.ts"
 import { radius, type ToneName, type, useTheme } from "./theme.ts"
@@ -50,14 +50,17 @@ const TONES: Readonly<Record<AgentStatus, ToneName>> = {
 
 export const toneOf = (status: AgentStatus): ToneName => TONES[status]
 
-const scopedXml = (svg: string, ink: string, scope: string): string => {
-  const tinted = svg.replaceAll("currentColor", ink)
+const PARSED = new Map<ThingId, JsxAST | null>()
 
-  if (!tinted.includes('id="mark-')) return tinted
+const parsedMark = (id: ThingId): JsxAST | null => {
+  if (PARSED.has(id)) return PARSED.get(id) ?? null
 
-  const safe = scope.replaceAll(/[^a-zA-Z0-9_-]/g, "")
+  const thing: ThingIcon = THINGS[id]
+  const ast = parse(thing.svg.replaceAll("currentColor", thing.ink))
 
-  return tinted.replaceAll('id="mark-', `id="m${safe}-`).replaceAll("url(#mark-", `url(#m${safe}-`)
+  PARSED.set(id, ast)
+
+  return ast
 }
 
 function Tile({ size, color, children }: { size: number; color: ColorValue; children: ReactNode }) {
@@ -85,20 +88,18 @@ function Tile({ size, color, children }: { size: number; color: ColorValue; chil
   )
 }
 
-export function ThingTile({ id, size = TILE_SM }: { id: ThingId; size?: number }) {
-  const scope = useId()
+export const ThingTile = memo(function ThingTile({ id, size = TILE_SM }: { id: ThingId; size?: number }) {
   const thing: ThingIcon = THINGS[id]
   const side = thing.full ? size : Math.round(size * GLYPH)
-  const xml = useMemo(() => scopedXml(thing.svg, thing.ink, scope), [thing.svg, thing.ink, scope])
 
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID={`tile-${id}`}>
       <Tile color={thing.tile} size={size}>
-        <SvgXml color={thing.ink} height={side} width={side} xml={xml} />
+        <SvgAst ast={parsedMark(id)} override={{ color: thing.ink, height: side, width: side }} />
       </Tile>
     </View>
   )
-}
+})
 
 export function FileTile({ path, size = TILE_SM }: { path: string; size?: number }) {
   return <ThingTile id={thingForFile(path)} size={size} />
@@ -108,8 +109,7 @@ export function HarnessIcon({ harness, size = TILE_LG, tone }: { harness: string
   const theme = useTheme()
   const compact = size <= TILE_SM
   const dot = compact ? 6 : 9
-  const badge = compact ? 10 : 15
-  const offset = compact ? -3 : -4
+  const badge = compact ? 8 : 15
 
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -123,8 +123,6 @@ export function HarnessIcon({ harness, size = TILE_LG, tone }: { harness: string
               width: badge,
               height: badge,
               borderRadius: badge / 2,
-              right: offset,
-              bottom: offset,
             },
           ]}
         >
@@ -218,6 +216,8 @@ const styles = StyleSheet.create({
   },
   corner: {
     position: "absolute",
+    right: -4,
+    bottom: -4,
     alignItems: "center",
     justifyContent: "center",
   },

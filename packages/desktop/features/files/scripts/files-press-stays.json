@@ -130,7 +130,7 @@
       {
         "from": 1.4,
         "to": 2.1,
-        "note": "1040 wide, open first file in Files (split): tab-agents, tab-issues, tab-prs and tab-files omitted because opening a file appends a preview tab and shrinks tab-files by 20pt; files-tree and file rows omitted because panel width 380 < SIDE_BY_SIDE 400 hides the tree",
+        "note": "1040 wide, open first file in Files (split): tab-agents, tab-issues, tab-prs and tab-files omitted because opening a file appends a preview tab and scrolls the strip; files-tree and file rows omitted because panel width 380 < SIDE_BY_SIDE 400 hides the tree",
         "keys": [
           "terminal-panel-h/cards-0",
           "panel-header-h/cards-0",
@@ -144,14 +144,10 @@
       {
         "from": 3.2,
         "to": 3.9,
-        "note": "1040 wide, open another file in Files (full panel, 766 >= 400): everything stays",
+        "note": "1040 wide, open another file in Files (full panel, 766 >= 400): tab-agents, tab-issues, tab-prs and tab-files omitted because shorter notes.txt fits with no hidden tab instead of one and scrolls the strip right",
         "keys": [
           "panel-bar",
           "tab-overview",
-          "tab-agents",
-          "tab-issues",
-          "tab-prs",
-          "tab-files",
           "panel-add-button",
           "panel-restore",
           "files-toolbar",
@@ -164,7 +160,7 @@
       {
         "from": 6.4,
         "to": 7.1,
-        "note": "1440 wide, open first file in Files (split, 580 >= 400): tab-agents, tab-issues, tab-prs and tab-files omitted because opening a file appends a preview tab and shrinks tab-files by 20pt",
+        "note": "1440 wide, open first file in Files (split, 580 >= 400): tab-agents, tab-issues, tab-prs and tab-files omitted because opening a file appends a preview tab",
         "keys": [
           "terminal-panel-h/cards-0",
           "panel-header-h/cards-0",
@@ -182,16 +178,12 @@
       {
         "from": 7.1,
         "to": 7.9,
-        "note": "1440 wide, open another file in Files (split, preview tab reused): everything stays",
+        "note": "1440 wide, open another file in Files (split, preview tab reused): tab-agents, tab-issues, tab-prs and tab-files omitted because shorter notes.txt fits with one hidden tab instead of two and scrolls the strip right",
         "keys": [
           "terminal-panel-h/cards-0",
           "panel-header-h/cards-0",
           "panel-bar",
           "tab-overview",
-          "tab-agents",
-          "tab-issues",
-          "tab-prs",
-          "tab-files",
           "panel-add-button",
           "panel-full",
           "files-toolbar",

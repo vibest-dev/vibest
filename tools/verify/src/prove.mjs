@@ -36,6 +36,8 @@ const SUPPORT = [
 const UNJUDGED_VITEST =
   /is not a function|is not a constructor|Cannot find (?:module|package)|Failed to resolve import|ERR_MODULE_NOT_FOUND|does not provide an export named|No matching export|is not exported by|Export named .+ not found/i
 
+const PLAY_FAILURE = /^\s*(?:not so: |script: no element )/m
+
 const STRIP_ENV = /^(?:GITHUB_(?:STEP_SUMMARY|OUTPUT|ENV|PATH|STATE|TOKEN)|GH_TOKEN|PR_BODY|TURBO_TOKEN)$/
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[a-zA-Z]`, "g")
 const stripAnsi = (text) => text.replace(ANSI, "")
@@ -372,8 +374,8 @@ export const playOutcome = (files, status, rawOutput) => {
 
   if (status === 0) return files.map((file) => ({ file, result: "passed", detail: "" }))
 
-  if (/^\s*not so: /m.test(output)) {
-    const hits = output.split(/\r?\n/).filter((line) => /^\s*not so: |^failed: /.test(line))
+  if (PLAY_FAILURE.test(output)) {
+    const hits = output.split(/\r?\n/).filter((line) => PLAY_FAILURE.test(line) || line.startsWith("failed: "))
     const detail = bound(hits.slice(-25), true)
 
     return files.map((file) => ({ file, result: "failed", detail }))

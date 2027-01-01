@@ -65,12 +65,18 @@ export const written = (
 }
 
 export const notRecorded = (writing: Writing, messages: readonly Schema.Message[]): Writing => {
-  const message = messages.at(-1)
-  const recorded = message?.role === "assistant" ? message.parts.at(-1) : undefined
+  const from = messages.findLastIndex(({ role }) => role === "user") + 1
 
-  return recorded?.type === "text"
-    ? writing.filter(({ type, text }) => type !== "text" || !recorded.text.trim().startsWith(text.trim()))
-    : writing
+  const recorded = messages
+    .slice(from)
+    .flatMap((message) => (message.role === "assistant" ? message.parts : []))
+    .flatMap((part) => (part.type === "text" ? [part.text.trim()] : []))
+
+  const upto = writing.findLastIndex(
+    ({ type, text }) => type === "text" && text.trim() !== "" && recorded.some((said) => said.startsWith(text.trim())),
+  )
+
+  return upto === -1 ? writing : writing.slice(upto + 1)
 }
 
 const WRITING = "writing/"

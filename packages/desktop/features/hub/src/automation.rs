@@ -4,13 +4,11 @@
 //! The Automation page (herdr-app vibest-hub): every automation, the active ones first, and beside them the selected one
 //! with what it does and how it went.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::BTreeSet;
 
 use rune::{Cx, El, Tx, col, row, spacer, text};
 use rune_kit::Kit;
-use vibest_api::types::{
-    AutomationActor, AutomationInfo, AutomationStatus, AutomationStoredAction, AutomationTarget, AutomationTrigger,
-};
+use vibest_api::types::{AutomationActor, AutomationInfo, AutomationStatus, AutomationStoredAction, AutomationTarget};
 use vibest_api::{Error, Target};
 use vibest_client::live::now;
 use vibest_client::prose_files::scope_hub;
@@ -19,10 +17,10 @@ use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
 use vibest_state::attention::project_of;
 use vibest_state::automations::{
-    AutomationActions, AutomationSection, AutomationSessions, PlacedAutomation, ResolvedSession, ago,
-    automation_actions, automation_now, automation_sections, automation_target_id, creator_of, ends, fenced,
-    has_failed, last_run_text, next_run, output_of, resolve_automation_sessions, resolve_session, resolved_session,
-    run_counts, status_text, target_text, trigger_label, trigger_with_zone,
+    AutomationActions, AutomationSection, AutomationSessions, PlacedAutomation, ago, automation_actions,
+    automation_now, automation_sections, automation_target_id, creator_of, ends, fenced, has_failed, last_run_text,
+    next_run, output_of, resolve_automation_sessions, resolve_session, run_counts, status_text, target_text,
+    trigger_label, trigger_with_zone,
 };
 use vibest_state::confirm_text::confirm_title;
 use vibest_state::model::{HERE, Session, environment_place, is_disconnected, millis};
@@ -58,9 +56,6 @@ pub(crate) struct Automation {
     /// The sections that show all their rows.
     unfolded: BTreeSet<&'static str>,
     sent: Vec<Sent>,
-    past: HashMap<Key, ResolvedSession>,
-    asked: HashSet<Key>,
-    reading: Vec<Job<Option<(Key, ResolvedSession)>>>,
     list_width: ListWidth,
 }
 
@@ -70,9 +65,6 @@ impl Default for Automation {
             selected: None,
             unfolded: BTreeSet::new(),
             sent: vec![],
-            past: HashMap::new(),
-            asked: HashSet::new(),
-            reading: vec![],
             list_width: ListWidth::of(LIST_WIDTH),
         }
     }
@@ -131,34 +123,24 @@ fn take(app: &mut App, step: Step, key: Key, project_id: &str, name: String) {
     app[&AUTOMATION].sent.push(Sent { key, name, step, job });
 }
 
-fn resolve_in_hub(app: &App, environment_id: &str, selector: &str) -> ResolvedSession {
-    let resolved = resolve_session(&app[&STORE].snapshot().state, environment_id, selector);
-    if resolved.name.is_some() {
-        return resolved;
-    }
-    app[&AUTOMATION]
-        .past
-        .get(&(environment_id.into(), selector.into()))
-        .cloned()
-        .unwrap_or(resolved)
-}
-
 fn sessions_in_hub(app: &App, environment_id: &str, info: &AutomationInfo) -> AutomationSessions {
-    resolve_automation_sessions(info, |id| resolve_in_hub(app, environment_id, id))
+    resolve_automation_sessions(info, |id| app[&STORE].resolve_session(environment_id, id))
 }
 
 fn read_missing(app: &mut App) {
     if !matches!(app[&STORE].page(), Page::Automation) {
         return;
     }
-    let snapshot = app[&STORE].snapshot();
+    let store = &app[&STORE];
+    let snapshot = store.snapshot();
     let selected = app[&AUTOMATION].selected.as_ref();
     let mut wanted = vec![];
-    for (env, list) in snapshot
-        .automations
-        .iter()
-        .filter(|(env, _)| !is_disconnected(&snapshot.state, env))
-    {
+    let mut ask = |env: &str, id: &str| {
+        if store.needs_past_session(env, id, false) {
+            wanted.push((env.to_owned(), id.to_owned()));
+        }
+    };
+    for (env, list) in &snapshot.automations {
         for info in list {
             let is_selected = selected.is_some_and(|(at, id)| at == env && id == info.automation_id.as_str());
             if is_selected {
@@ -167,36 +149,27 @@ fn read_missing(app: &mut App) {
                         .name
                         .is_none()
                 {
-                    wanted.push((env.clone(), actor.session_id.to_string()));
+                    ask(env, actor.session_id.as_str());
                 }
                 if let Some(AutomationTarget::Send(send)) = &info.target
                     && resolve_session(&snapshot.state, env, send.session_id.as_str())
                         .name
                         .is_none()
                 {
-                    wanted.push((env.clone(), send.session_id.to_string()));
+                    ask(env, send.session_id.as_str());
                 }
             } else if info.status == AutomationStatus::Active
                 && let Some(target) = automation_target_id(info)
             {
                 let resolved = resolve_session(&snapshot.state, env, target);
                 if resolved.name.is_none() && !resolved.is_archived {
-                    wanted.push((env.clone(), target.to_string()));
+                    ask(env, target);
                 }
             }
         }
     }
-    for key in wanted {
-        if !app[&AUTOMATION].asked.insert(key.clone()) {
-            continue;
-        }
-        let (client, target, selector) = (app[&STORE].client().clone(), Target::environment(&key.0), key.1.clone());
-        let job = app[&STORE].work().start(async move {
-            let session = client.session_get(&target, &selector).await.ok()?.session;
-            let resolved = resolved_session(&session);
-            resolved.is_archived.then_some((key, resolved))
-        });
-        app[&AUTOMATION].reading.push(job);
+    for (env, id) in wanted {
+        app[&STORE].read_past_session(&env, &id, false);
     }
 }
 
@@ -220,13 +193,6 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
             _ => {}
         }
         has_changed = true;
-    }
-    let hub = &mut app[&AUTOMATION];
-    for mut job in hub.reading.extract_if(.., |job| job.is_ready()) {
-        if let Some((key, found)) = job.take().flatten() {
-            hub.past.insert(key, found);
-            has_changed = true;
-        }
     }
     read_missing(app);
     has_changed
@@ -254,7 +220,7 @@ pub(crate) fn view(app: &App, cx: &Cx<App>, k: &Kit, bar: El) -> El {
         ),
         false => {
             let sections = automation_sections(all.iter().copied(), now, |&(environment_id, info)| {
-                sessions_in_hub(app, environment_id, info).target_archived()
+                app[&STORE].automation_target_archived(environment_id, info)
             })
             .into_iter();
             let list = sections.map(|section| section_of(app, section, now, k)).collect();
@@ -325,7 +291,7 @@ fn list_row(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &K
         Some(trigger_label(&info.trigger)),
     ];
     let facts: Vec<String> = facts.into_iter().flatten().collect();
-    let target_archived = sessions_in_hub(app, environment_id, info).target_archived();
+    let target_archived = store.automation_target_archived(environment_id, info);
     let (words, tone) = match is_away {
         true => ("Disconnected".into(), p.muted_foreground),
         false if has_failed(info, now) => (automation_now(info, now, target_archived), p.destructive_foreground),
@@ -390,10 +356,6 @@ fn detail(app: &App, cx: &Cx<App>, (environment_id, info): PlacedAutomation, now
     };
     let when = [
         Some(trigger_with_zone(info)),
-        match &info.trigger {
-            AutomationTrigger::Cron(trigger) => Some(format!("Cron {}", trigger.cron)),
-            _ => None,
-        },
         (is_active && !is_away && !target_archived).then(|| format!("{next} {}", next_run(info, now))),
         ends(info).map(|at| format!("Ends {at}")),
     ];

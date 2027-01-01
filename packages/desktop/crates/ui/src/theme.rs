@@ -46,6 +46,7 @@ impl Palette {
         for (name, value) in theme["colors"].as_object().into_iter().flatten() {
             all.set(name, value)?;
         }
+        all.sidebar = all.sidebar.alpha(1.0);
         // In files from before, `selected` was the ground of a card. What is chosen could not be seen in it.
         if all.selected == all.background {
             all.selected = self.selected;
@@ -134,5 +135,14 @@ mod tests {
             wrong(json!({ "colors": { "text": "#ffffff" } })),
             "text is not a colour of a theme"
         );
+    }
+
+    #[test]
+    fn chrome_opacity_in_a_theme_or_override_gives_a_solid_sidebar() {
+        let theme = json!({ "colors": { "chrome": "#12345680" } });
+        let mine = DARK.with(&theme).unwrap();
+        assert_eq!(mine.sidebar, Color::srgb(0x123456));
+        let overridden = mine.with(&json!({ "colors": { "chrome": "#abcdef40" } })).unwrap();
+        assert_eq!(overridden.sidebar, Color::srgb(0xabcdef));
     }
 }

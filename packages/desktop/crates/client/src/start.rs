@@ -36,6 +36,8 @@ pub struct Started {
     pub place: Option<saved::Place>,
     /// Keeps state.json from now on.
     pub keeper: Option<saved::Keeper>,
+    /// Client data folder (`$VIBEST_HOME/desktop`) in live mode; None in fixtures/plays.
+    pub cache_dir: Option<PathBuf>,
     /// The settings, the keys and the themes.
     pub files: Files,
     /// Starts vibest on this computer; the store hears whether it is installed, and says why when it does not start.
@@ -252,6 +254,7 @@ fn open(parts: Parts, configure: impl FnOnce(&mut Store, &mut Files)) -> Started
     std::thread::spawn(move || runtime.block_on(live.run()));
     let back_up = !saved.is_empty() && !saved.contains_key("sidebar");
     let place = saved::take_place(&mut saved);
+    let cache_dir = folder.clone();
     let mut files = Files::new(folder, &work);
     let mut store = Store::new(snapshots, client, cores, exec, work);
     store.follow_news(news);
@@ -264,6 +267,7 @@ fn open(parts: Parts, configure: impl FnOnce(&mut Store, &mut Files)) -> Started
         store,
         place,
         keeper,
+        cache_dir,
         files,
         start_vibest,
         update_vibest,

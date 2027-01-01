@@ -12,6 +12,13 @@
       "key": "ask-att_00000000001fFixtureFixture"
     }
   ],
+  "frames": {
+    "1.2": [
+      "all(.elements[]; ((.path | contains(\"/attention-qbar/\")) and .text == \"Attention\") | not)",
+      "all(.elements[]; ((.path | contains(\"/ask-att_00000000001fFixtureFixture/\")) and .text == \"Attention\") | not)",
+      "any(.elements[]; (.path | contains(\"/attention-qbar/\")) and .text == \"on this computer\")"
+    ]
+  },
   "expect": [
     "any(.elements[]; .key == \"ask-att_00000000001fFixtureFixture\" and .itemSelected)",
     "any(.elements[]; .key == \"attention-dismiss\" and .label == \"Dismiss\")",
@@ -21,6 +28,8 @@
     "any(.elements[]; .key == \"ask-att_000000000024FixtureFixture\")",
     "all(.elements[]; .key != \"ask-att_000000000021FixtureFixture\")",
     "all(.elements[]; (.text // \"\") | contains(\"Decisions, reviews and blockers\") | not)",
+    "all(.elements[]; ((.path | contains(\"/attention-qbar/\")) and .text == \"Attention\") | not)",
+    "all(.elements[]; ((.path | contains(\"/ask-att_00000000001fFixtureFixture/\")) and .text == \"Attention\") | not)",
     "any(.elements[]; .text == \"No agent asked this, so there is no one to answer. Dismiss it when it is done.\")",
     "any(.elements[]; .key == \"question-body-att_00000000001fFixtureFixture\")"
   ]

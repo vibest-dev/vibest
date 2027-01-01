@@ -62,7 +62,7 @@ function Pages() {
           <Stack.Screen name="changes/[environmentId]/[sessionId]" options={{ title: "Changes" }} />
           <Stack.Screen name="issue/[environmentId]/[projectId]/[issueId]" options={{ title: "" }} />
           <Stack.Screen name="automations/[environmentId]/[automationId]" options={{ title: "" }} />
-          <Stack.Screen name="ask/[environmentId]/[projectId]/[attentionId]" options={{ title: "Answer" }} />
+          <Stack.Screen name="ask/[environmentId]/[projectId]/[attentionId]" options={{ title: "Attention" }} />
           <Stack.Screen name="computer/[environmentId]" options={{ title: "" }} />
           <Stack.Screen name="settings" options={{ title: "Settings" }} />
           <Stack.Screen name="devices" options={{ title: "Your devices" }} />

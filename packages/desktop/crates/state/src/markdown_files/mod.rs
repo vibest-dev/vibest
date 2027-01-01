@@ -10,12 +10,23 @@ use std::ops::{Range, RangeInclusive};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
+use crate::attention_links::{same_site_url, web_origin};
 use crate::file_links::{decoded, meanings};
 use crate::identity::ProjectKey;
 use crate::panel_tabs::FileProject;
 
 pub use html::{HtmlEdit, format_destination, format_markdown_link};
-pub use parse::{DocumentIndex, closed_fences, find_text_paths, index};
+pub use parse::{DocumentIndex, LinkRef, closed_fences, find_text_paths, index};
+
+/// Confirmed state of a written local file link on disk.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum LinkFileState {
+    #[default]
+    Unknown,
+    File,
+    Folder,
+    Missing,
+}
 
 /// Which machine a Markdown scope resolves files on.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -184,14 +195,24 @@ pub fn resolve_in(base: Option<&str>, roots: &[&str], address: &str) -> Vec<Stri
     out
 }
 
-/// Shared Markdown link and file-path resolver: strips optional line marks (`:12`, `:12:5`, `#L5-L12`), then confines
-/// every candidate through [`resolve_in`].
+/// Strips a non-line `#heading` fragment from a file link so existence checks and opens target the same file path
+/// while leaving `#L5` / `#L5-L12` line anchors intact.
+pub fn file_link_path(link: &str) -> &str {
+    let trimmed = link.trim();
+    match trimmed.split_once('#') {
+        Some((path, frag)) if !is_line_anchor(frag) => path,
+        _ => trimmed,
+    }
+}
+
+/// Shared Markdown link and file-path resolver: strips optional heading fragments (`#setup`) and line marks
+/// (`:12`, `:12:5`, `#L5-L12`), then confines every candidate through [`resolve_in`].
 pub fn resolve_file_candidates(
     base: Option<&str>,
     roots: &[&str],
     link: &str,
 ) -> Vec<(String, Option<RangeInclusive<usize>>)> {
-    let link = link.trim();
+    let link = file_link_path(link);
     if link.is_empty() || is_external_url(link) || roots.is_empty() {
         return vec![];
     }
@@ -375,6 +396,95 @@ fn push_unique(out: &mut Vec<String>, value: String) {
     if !out.contains(&value) {
         out.push(value);
     }
+}
+
+/// Picks a declared `<link rel="icon">` (falling back to `apple-touch-icon`, never `mask-icon`) inside `<head>`,
+/// resolved against `page_url` and restricted to `site_origin` (or `data:` URIs, which make no network request).
+pub fn html_icon_href(html: &str, site_origin: &str, page_url: &str) -> Option<String> {
+    let (mut fallback, mut pos) = (None, 0usize);
+    while let Some(rel) = html[pos..].find('<') {
+        pos += rel;
+        let slice = &html[pos..];
+        match html::scan_raw_tag(slice, false) {
+            None => pos += 1,
+            Some(html::RawTag::Comment(len)) => pos += len,
+            Some(html::RawTag::Element {
+                len,
+                name,
+                closing,
+                attrs,
+                ..
+            }) => {
+                pos += len;
+                if closing && name.eq_ignore_ascii_case("head") {
+                    break;
+                }
+                if closing || !name.eq_ignore_ascii_case("link") {
+                    continue;
+                }
+                let Some((_, rel_attr)) = html::attr_span(slice, attrs.clone(), "rel") else {
+                    continue;
+                };
+                let has = |want: &str| rel_attr.split_ascii_whitespace().any(|t| t.eq_ignore_ascii_case(want));
+                if has("mask-icon") || (!has("icon") && !has("apple-touch-icon")) {
+                    continue;
+                }
+                let Some(resolved) = html::attr_span(slice, attrs, "href").and_then(|(_, href)| {
+                    let trimmed = href.trim();
+                    if trimmed.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("data:")) {
+                        Some(trimmed.to_owned())
+                    } else {
+                        resolve_same_site_url(site_origin, page_url, trimmed)
+                    }
+                }) else {
+                    continue;
+                };
+                if has("icon") {
+                    return Some(resolved);
+                }
+                fallback.get_or_insert(resolved);
+            }
+        }
+    }
+    fallback
+}
+
+/// Resolves `href` (from an HTML `<link>` or HTTP `Location` header) against `base_url` and accepts it only when it
+/// stays on `site_origin` (same host or subdomain in either direction).
+pub fn resolve_same_site_url(site_origin: &str, base_url: &str, href: &str) -> Option<String> {
+    let href = href.trim();
+    if href.is_empty() || href.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return None;
+    }
+    let resolved = if href.get(..8).is_some_and(|s| s.eq_ignore_ascii_case("https://"))
+        || href.get(..7).is_some_and(|s| s.eq_ignore_ascii_case("http://"))
+    {
+        href.to_owned()
+    } else if href.starts_with("//") {
+        let scheme = base_url.split_once("://")?.0;
+        format!("{scheme}:{href}")
+    } else if href.starts_with('/') {
+        let base_origin = web_origin(base_url)?;
+        format!("{base_origin}{href}")
+    } else if href.starts_with('?') {
+        let without_qf = base_url.split(['?', '#']).next()?;
+        format!("{without_qf}{href}")
+    } else if !href.starts_with('#') && !has_url_scheme(href) {
+        let base_origin = web_origin(base_url)?;
+        let without_qf = base_url.split(['?', '#']).next()?;
+        let path = without_qf
+            .split_once("://")
+            .and_then(|(_, rest)| rest.find('/').map(|idx| &rest[idx..]))
+            .unwrap_or("/");
+        let dir = match path.rfind('/') {
+            Some(slash) => &path[..=slash],
+            None => "/",
+        };
+        format!("{base_origin}{dir}{href}")
+    } else {
+        return None;
+    };
+    same_site_url(site_origin, &resolved).then_some(resolved)
 }
 
 #[derive(Default)]
