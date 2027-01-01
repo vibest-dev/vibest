@@ -9,29 +9,10 @@ concurrency:
   group: walk-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  app:
-    name: Phone app APK (round 51 Projects row state) · ses_d2ffcfc9dffehUrj5Gio6d2gU5
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          submodules: false
-      - uses: ./.github/actions/setup
-      - run: bash walk51/app.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: android-r51-fix-apk-2
-          path: app/vibest.apk
-          if-no-files-found: error
-          retention-days: 7
-
   walk-projects:
     name: Android emulator Projects two-computer walk · ses_d2ffcfc9dffehUrj5Gio6d2gU5
-    needs: app
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -60,6 +41,8 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: android-r51-fix-apk-2
+          run-id: 53113251291
+          github-token: ${{ github.token }}
           path: kit/after
       - name: Prepare KVM
         run: |
@@ -76,17 +59,7 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
-          script: |
-            APK_MAIN=$(find "$PWD/kit/main" -name '*.apk' | head -n 1)
-            APK_PREV=$(find "$PWD/kit/prev" -name '*.apk' | head -n 1)
-            APK_AFTER=$(find "$PWD/kit/after" -name '*.apk' | head -n 1)
-            ls -lh "$APK_MAIN" "$APK_PREV" "$APK_AFTER"
-            PATH="$PWD/packages/cli/dist:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH" \
-              OUT="$PWD/walk-out" \
-              APK_MAIN="$APK_MAIN" \
-              APK_PREV="$APK_PREV" \
-              APK_AFTER="$APK_AFTER" \
-              sh -c 'adb shell settings put system show_touches 1 && node walk51/walk-projects-two.mjs'
+          script: bash walk51/run-projects-two.sh
       - if: always()
         name: Resize screenshots
         run: |
