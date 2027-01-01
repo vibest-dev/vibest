@@ -92,7 +92,9 @@ export function ProjectsScreen() {
   return (
     <Screen onRefresh={refresh}>
       <HeaderActions demo={useDemoExit()} />
-      <StaleBanner />
+      {state.environments.map(({ environmentId }) => (
+        <StaleBanner environmentId={environmentId} key={environmentId} />
+      ))}
       {groups.length === 0 && state.note === "" ? (
         <EmptyState icon="folder" text={ADD_PROJECT} title="No projects yet" />
       ) : null}

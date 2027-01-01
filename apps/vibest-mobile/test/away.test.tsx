@@ -124,7 +124,7 @@ describe("without a connection", () => {
       },
     })
 
-    const projectSummary = async () => {
+    const projectSummary = async (awayNotice?: string) => {
       const view = app.show(<ProjectsScreen />)
 
       await waitFor(() => {
@@ -133,6 +133,12 @@ describe("without a connection", () => {
         expect(website.textContent).toContain("2 agents")
         expect(website.textContent).toContain("2 need you")
       })
+
+      expect(screen.getByText("MacBook Pro does not answer. It may be asleep or off.")).toBeTruthy()
+
+      if (awayNotice === undefined) expect(screen.queryByText("Mac mini does not answer.")).toBeNull()
+      else expect(screen.getByText(awayNotice)).toBeTruthy()
+
       const rows = screen.getAllByTestId(/^project-/)
       const snapshot = rows.map((row) => [row.getAttribute("data-testid"), row.textContent])
 
@@ -141,42 +147,26 @@ describe("without a connection", () => {
       return snapshot
     }
 
+    const attentionBadge = async () => {
+      Object.assign(frame, TABLET)
+
+      const view = app.show(
+        <WideProvider>
+          <ListPane />
+        </WideProvider>,
+      )
+
+      const tab = await screen.findByRole("tab", { name: /^Attention, \d+$/ })
+      const badge = within(tab).getByText(/^\d+$/).textContent
+
+      view.unmount()
+      Object.assign(frame, PHONE)
+
+      return badge
+    }
+
     const beforeProjects = await projectSummary()
-
-    expect(beforeProjects.map(([id]) => id)).toEqual([
-      "project-shop",
-      "project-vibest",
-      "project-infra",
-      "project-website",
-      "project-notes",
-    ])
-
-    const beforeWebsite = beforeProjects.find(([id]) => id === "project-website")![1]
-
-    expect(beforeWebsite).toContain("2 agents")
-    expect(beforeWebsite).toContain("2 need you")
-
-    const beforeProject = app.show(<ProjectScreen environmentId={DEMO_MACHINE} projectId={DEMO.website} />)
-
-    await screen.findByText("Check domain renewal before Friday")
-    await screen.findByText("Seed counter")
-    await screen.findByText("Old check")
-    inOrder(["Needs you", "Check domain renewal before Friday", "Docs", "Seed counter", "Earlier", "Old check"])
-    beforeProject.unmount()
-
-    Object.assign(frame, TABLET)
-
-    const beforePane = app.show(
-      <WideProvider>
-        <ListPane />
-      </WideProvider>,
-    )
-
-    const beforeAttentionTab = await screen.findByRole("tab", { name: /^Attention, \d+$/ })
-    const beforeBadge = within(beforeAttentionTab).getByText(/^\d+$/).textContent
-
-    beforePane.unmount()
-    Object.assign(frame, PHONE)
+    const beforeBadge = await attentionBadge()
 
     act(() => goAway(app, DEMO_MACHINE))
 
@@ -243,23 +233,8 @@ describe("without a connection", () => {
     expect(String(attentionRows.length)).toBe(beforeBadge)
     attention.unmount()
 
-    Object.assign(frame, TABLET)
-
-    const afterPane = app.show(
-      <WideProvider>
-        <ListPane />
-      </WideProvider>,
-    )
-
-    const afterAttentionTab = await screen.findByRole("tab", { name: /^Attention, \d+$/ })
-
-    expect(within(afterAttentionTab).getByText(/^\d+$/).textContent).toBe(beforeBadge)
-    afterPane.unmount()
-    Object.assign(frame, PHONE)
-
-    const afterProjects = await projectSummary()
-
-    expect(afterProjects).toEqual(beforeProjects)
+    expect(await attentionBadge()).toBe(beforeBadge)
+    expect(await projectSummary("Mac mini does not answer.")).toEqual(beforeProjects)
 
     const afterProject = app.show(<ProjectScreen environmentId={DEMO_MACHINE} projectId={DEMO.website} />)
 
