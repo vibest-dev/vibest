@@ -231,6 +231,12 @@ def main():
     ids = {}
     for name, root in sides:
         ids[name] = json.loads((Path("/tmp/dg") / root.name / "ids.json").read_text())
+        global RUNE
+        RUNE = (root / ".rune-bin").read_text().strip()
+        log(f"smoke {name}")
+        proc = launch_desktop(root)
+        stop_desktop(proc)
+        log(f"smoke {name} started")
     sequence = [a_name, b_name, a_name, b_name, a_name, b_name]
     rounds = []
     for n, name in enumerate(sequence, 1):

@@ -48,13 +48,21 @@ jobs:
             ~/.cargo/git/db
           key: rune-reg-${{ runner.os }}-${{ runner.arch }}
           restore-keys: rune-
+      - uses: ./.github/actions/e2e-tools
       - name: Compare, and bisect only if today's main is clearly slower
         run: |
           set -euo pipefail
+          export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          command -v hc
+          command -v pi
+          hc --version
+          pi --version
+          test -f e2e/src/fake-model.ts
           echo "$(dirname "$(mise which node)")" >> "$GITHUB_PATH"
           echo "$(dirname "$(mise which bun)")" >> "$GITHUB_PATH"
-          export PATH="$HOME/.cargo/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
+          export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
           export ZIG_GLOBAL_CACHE_DIR="$PWD/packages/desktop/target/zig"
           mkdir -p "$ZIG_GLOBAL_CACHE_DIR" walk-out
           git fetch --depth 80 origin main
