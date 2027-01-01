@@ -1,4 +1,4 @@
-name: "Round 51 · verify F282-F284 phone repairs"
+name: "Round 51 · verify Projects two-computer away and phone-offline"
 on:
   push:
     branches: ["walk/round-51-away-fix"]
@@ -9,66 +9,8 @@ concurrency:
   group: walk-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  prove-tests:
-    name: Prove F282-F284 tests pass on branch and fail on main · ses_d2ffcfc9dffehUrj5Gio6d2gU5
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-          submodules: false
-      - uses: ./.github/actions/setup
-      - name: Run typecheck and unit tests on fixed branch
-        run: |
-          set -o pipefail
-          {
-            echo "=== BRANCH HEAD ==="
-            git log -n 4 --oneline
-            echo "=== TYPECHECK AND TESTS ON FIXED BRANCH ==="
-            pnpm exec turbo run typecheck test --filter=@vibest/mobile --filter=@vibest/app-api --filter=@vibest/web
-          } 2>&1 | tee prove-tests-output.txt
-      - name: Prove each repair test fails on origin/main
-        run: |
-          set -o pipefail
-          mkdir -p /tmp/r51-tests
-          cp apps/vibest-mobile/test/away.test.tsx /tmp/r51-tests/
-          cp apps/vibest-mobile/test/chat-pills.test.tsx /tmp/r51-tests/
-          cp apps/vibest-mobile/test/fitting.test.ts /tmp/r51-tests/
-          cp apps/vibest-mobile/test/screens.test.tsx /tmp/r51-tests/
-          git checkout --detach origin/main
-          cp /tmp/r51-tests/away.test.tsx apps/vibest-mobile/test/
-          cp /tmp/r51-tests/chat-pills.test.tsx apps/vibest-mobile/test/
-          cp /tmp/r51-tests/fitting.test.ts apps/vibest-mobile/test/
-          cp /tmp/r51-tests/screens.test.tsx apps/vibest-mobile/test/
-          {
-            echo ""
-            echo "=== MAIN HEAD ==="
-            git log -n 1 --oneline
-            echo "=== F282 AND F283 TESTS ON MAIN (MUST FAIL) ==="
-            set +e
-            pnpm --filter @vibest/mobile exec vitest run test/away.test.tsx
-            away_rc=$?
-            echo "away.test.tsx exit code on main: $away_rc"
-            echo "=== F284 TESTS ON MAIN (MUST FAIL) ==="
-            pnpm --filter @vibest/mobile exec vitest run test/chat-pills.test.tsx test/fitting.test.ts
-            pills_rc=$?
-            echo "chat-pills + fitting exit code on main: $pills_rc"
-            set -e
-            test "$away_rc" -ne 0
-            test "$pills_rc" -ne 0
-          } 2>&1 | tee -a prove-tests-output.txt
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: round51-prove-tests
-          path: prove-tests-output.txt
-          if-no-files-found: ignore
-          retention-days: 7
-
   app:
-    name: Phone app APK (round 51 fixes) · ses_d2ffcfc9dffehUrj5Gio6d2gU5
+    name: Phone app APK (round 51 Projects row state) · ses_d2ffcfc9dffehUrj5Gio6d2gU5
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -80,13 +22,13 @@ jobs:
       - run: bash walk51/app.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: android-r51-fix-apk
+          name: android-r51-fix-apk-2
           path: app/vibest.apk
           if-no-files-found: error
           retention-days: 7
 
-  walk:
-    name: Android emulator walk (F282-F284) · ses_d2ffcfc9dffehUrj5Gio6d2gU5
+  walk-projects:
+    name: Android emulator Projects two-computer walk · ses_d2ffcfc9dffehUrj5Gio6d2gU5
     needs: app
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -96,22 +38,29 @@ jobs:
           persist-credentials: false
           submodules: false
       - uses: ./.github/actions/setup
-      - uses: ./.github/actions/e2e-tools
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends ffmpeg zbar-tools python3-pil lsof jq procps util-linux fonts-dejavu-core
-      - name: Build vibest CLI and server
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg
+      - name: Build vibest CLI
         run: |
           git log -1 --format='%h %s'
-          pnpm exec turbo run build --filter=@vibest/cli --filter=vibest-herdr-app-layout
+          pnpm exec turbo run build --filter=@vibest/cli
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: android-main-apk-49
+          run-id: 53058792002
+          github-token: ${{ github.token }}
+          path: kit/main
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: android-r51-fix-apk
-          path: kit
-      - name: Set up workshop, rides, issues, team & ANSI QR invite
-        run: |
-          export PATH="$PWD/packages/cli/dist:$HOME/.local/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
-          python3 -u walk51/setup-computer.py
+          run-id: 53107284467
+          github-token: ${{ github.token }}
+          path: kit/prev
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: android-r51-fix-apk-2
+          path: kit/after
       - name: Prepare KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -128,36 +77,32 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
           script: |
-            PATH="$PWD/packages/cli/dist:$HOME/.local/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH" PI_SKIP_VERSION_CHECK=1 PI_OFFLINE=1 NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost OUT="$PWD/walk-out" APK="$PWD/kit/vibest.apk" sh -c 'adb shell settings put system show_touches 1 && node walk51/walk-verify.mjs'
+            APK_MAIN=$(find "$PWD/kit/main" -name '*.apk' | head -n 1)
+            APK_PREV=$(find "$PWD/kit/prev" -name '*.apk' | head -n 1)
+            APK_AFTER=$(find "$PWD/kit/after" -name '*.apk' | head -n 1)
+            ls -lh "$APK_MAIN" "$APK_PREV" "$APK_AFTER"
+            PATH="$PWD/packages/cli/dist:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH" \
+              OUT="$PWD/walk-out" \
+              APK_MAIN="$APK_MAIN" \
+              APK_PREV="$APK_PREV" \
+              APK_AFTER="$APK_AFTER" \
+              sh -c 'adb shell settings put system show_touches 1 && node walk51/walk-projects-two.mjs'
       - if: always()
-        name: Resize screenshots and capture final terminal state
+        name: Resize screenshots
         run: |
-          export PATH="$PWD/packages/cli/dist:$HOME/.local/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
           mkdir -p walk-out/sheets
           find walk-out/pics -name '*.png' 2>/dev/null | sort | while read -r f; do
             base=$(basename "$f" .png)
             ffmpeg -y -nostdin -loglevel error -i "$f" -vf scale=540:-2 -q:v 3 "walk-out/sheets/${base}.jpg" || true
           done
-          {
-            echo "=== workshop: vibest ls ==="
-            (cd "$HOME/workshop" && vibest ls) || true
-            echo "=== workshop: vibest ls --stopped ==="
-            (cd "$HOME/workshop" && vibest ls --stopped) || true
-            echo "=== workshop: vibest attention ls ==="
-            (cd "$HOME/workshop" && vibest attention ls) || true
-          } > walk-out/terminal-final.txt 2>&1 || true
-          rm -f walk-out/invite-secret.txt
-          "$HOME/.local/bin/hc" server stop 2>/dev/null || true
-          vibest server stop 2>/dev/null || true
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: round51-away-fix
+          name: round51-projects-two
           path: |
             walk-out/sheets/
             walk-out/pics/
             walk-out/*.txt
             walk-out/*.json
-            walk-out/model.log
           if-no-files-found: ignore
           retention-days: 7
