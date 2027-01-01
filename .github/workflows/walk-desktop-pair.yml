@@ -57,10 +57,7 @@ jobs:
           export PATH="$HOME/.cargo/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
           export ZIG_GLOBAL_CACHE_DIR="$PWD/packages/desktop/target/zig"
           mkdir -p "$ZIG_GLOBAL_CACHE_DIR" walk-out
-          git fetch --depth 1 origin main
-          for sha in 4eb1597b3f 25f887f11 93845d8b2 3b756a674 fbc8475d2 dba0c61ca; do
-            git cat-file -e "$sha^{commit}" 2>/dev/null || git fetch --depth 1 origin "$sha"
-          done
+          git fetch --depth 80 origin main
           NEW=$(git rev-parse origin/main)
           build_tree() {
             local sha=$1 name=$2 dir=/tmp/src/$name
