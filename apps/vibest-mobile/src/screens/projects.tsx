@@ -1,13 +1,13 @@
 import { useGroups } from "@vibest/app-api/project-data"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import type { InboxGroup } from "@vibest/state/project-status"
-import { environmentPlace, type VibestState } from "@vibest/state/vibest-model"
+import { environmentPlace, sessionKey, type VibestState } from "@vibest/state/vibest-model"
 import { StyleSheet, View } from "react-native"
 
 import { INBOX_TONE } from "../agent-row.tsx"
 import { useDemoExit } from "../demo-mark.tsx"
 import { HeaderActions } from "../header-actions"
-import { type Home, inboxOfAgent, needYou, stoppedFinishedIn } from "../home.ts"
+import { askKey, type Home, inboxOfAgent, needYou, stoppedFinishedIn } from "../home.ts"
 import { useListPlace, useRowLink } from "../list-place.ts"
 import { ProjectMark, StatusPill } from "../marks.tsx"
 import { ProjectAgents } from "../project-agents.tsx"
@@ -31,12 +31,8 @@ export const computersOf = (state: VibestState, group: ProjectGroup): string =>
 
 const countOf = (group: ProjectGroup, home: Home, inbox: InboxGroup): number => {
   const asks = home.asks.filter((item) => item.group.key === group.key)
-  const asking = new Set(asks.map(({ ask }) => ask.sessionId))
-  const away = new Set(home.away.map(({ environment }) => environment.environmentId))
-
-  const quiet = group.sessions.filter(
-    ({ session }) => !asking.has(session.sessionId) && !away.has(session.environmentId),
-  )
+  const asking = new Set(asks.map(({ ask }) => askKey(ask)))
+  const quiet = group.sessions.filter(({ session }) => !asking.has(sessionKey(session)))
 
   const count =
     quiet.filter((each) => inboxOfAgent(each) === inbox).length +

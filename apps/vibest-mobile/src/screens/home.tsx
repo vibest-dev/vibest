@@ -5,7 +5,7 @@ import { AgentSearch } from "../agent-search.tsx"
 import { ComputerStrip } from "../computer-strip.tsx"
 import { useDemoExit } from "../demo-mark.tsx"
 import { HeaderActions } from "../header-actions"
-import type { AgentLine } from "../home.ts"
+import type { AgentLine, NeedsYouItem } from "../home.ts"
 import { LastSeen } from "../last-seen-section.tsx"
 import { useNow } from "../now.ts"
 import { IOS } from "../platform.ts"
@@ -26,6 +26,15 @@ function Overview({ now, onStart, connected }: { now: number; onStart: () => voi
   const rows = (lines: readonly AgentLine[], old = false) =>
     lines.map((line) => <AgentRow key={line.session.session.sessionId} line={line} now={now} old={old} />)
 
+  const needsRows = (items: readonly NeedsYouItem[], old = false) =>
+    items.map((entry) =>
+      entry.kind === "ask" ? (
+        <AskRow item={entry.item} key={entry.item.ask.attentionId} now={now} old={old} />
+      ) : (
+        <AgentRow key={entry.line.session.session.sessionId} line={entry.line} now={now} old={old} />
+      ),
+    )
+
   const asked = home.needsYou.length > 0
 
   const empty =
@@ -34,7 +43,9 @@ function Overview({ now, onStart, connected }: { now: number; onStart: () => voi
     !endedLoading &&
     !asked &&
     state.sessions.length === 0 &&
-    home.finished.length === 0
+    home.finished.length === 0 &&
+    home.asks.length === 0 &&
+    home.stoppedFinished.length === 0
 
   return (
     <>
@@ -57,13 +68,7 @@ function Overview({ now, onStart, connected }: { now: number; onStart: () => voi
       ) : null}
       {asked ? (
         <Section inset={MARK_ROW_INSET} title="Needs you">
-          {home.needsYou.map((entry) =>
-            entry.kind === "ask" ? (
-              <AskRow item={entry.item} key={entry.item.ask.attentionId} now={now} />
-            ) : (
-              <AgentRow key={entry.line.session.session.sessionId} line={entry.line} now={now} />
-            ),
-          )}
+          {needsRows(home.needsYou)}
         </Section>
       ) : null}
       {home.working.length === 0 ? null : (
@@ -82,9 +87,9 @@ function Overview({ now, onStart, connected }: { now: number; onStart: () => voi
           {moreEarlier}
         </Section>
       )}
-      {home.away.map(({ environment, agents }) => (
+      {home.away.map(({ environment, needsYou, finished, agents }) => (
         <LastSeen environment={environment} key={environment.environmentId} now={now}>
-          {rows(agents.slice(0, FEW), true)}
+          {[...needsRows(needsYou, true), ...rows(finished, true), ...rows(agents.slice(0, FEW), true)]}
         </LastSeen>
       ))}
     </>
