@@ -159,22 +159,27 @@ shot() {
   echo "shot $1 scale $SCALE"
 }
 # words.swift assumes two pixels per point. Convert to this picture's points.
-words_at() {
-  local file=$1 word=$2 mode=${3:-top} raw a b
-  raw=$(./words "$file" "$word" "$mode" || true)
-  [ -n "$raw" ] || return 1
-  set -- $raw
-  a=$(( $1 * 2 / SCALE ))
-  b=$(( $2 * 2 / SCALE ))
-  echo "$a $b"
+# Six numbers: middle x y, then the box x y w h, in window points.
+# A top hit in the sidebar (x under 400) is ignored; the tab is the rightmost one.
+pick_word() {
+  local file=$1 word=$2 mode=${3:-top} raw try
+  for try in "$mode" right; do
+    raw=$(./words "$file" "$word" "$try" box || true)
+    [ -n "$raw" ] || continue
+    set -- $raw
+    local mx=$(( $1 * 2 / SCALE )) my=$(( $2 * 2 / SCALE ))
+    local bx=$(( $3 * 2 / SCALE )) by=$(( $4 * 2 / SCALE ))
+    local bw=$(( $5 * 2 / SCALE )) bh=$(( $6 * 2 / SCALE ))
+    if [ "$mode" = left ] || [ "$bx" -ge 400 ]; then
+      echo "$mx $my $bx $by $bw $bh"
+      return 0
+    fi
+    [ "$try" = right ] && break
+  done
+  return 1
 }
-words_box() {
-  local file=$1 word=$2 mode=${3:-top} raw
-  raw=$(./words "$file" "$word" "$mode" box || true)
-  [ -n "$raw" ] || return 1
-  set -- $raw
-  echo $(( $1 * 2 / SCALE )) $(( $2 * 2 / SCALE )) $(( $3 * 2 / SCALE )) $(( $4 * 2 / SCALE )) $(( $5 * 2 / SCALE )) $(( $6 * 2 / SCALE ))
-}
+words_at() { pick_word "$@" | awk '{print $1, $2}'; }
+words_box() { pick_word "$@"; }
 same_pic() {
   local out n
   out=$(./cmp "$1" "$2" || true)
@@ -239,8 +244,26 @@ for word in Notes Library Files Changes PRs Attention; do
   open_tab "$word"
 done
 
+reveal() {
+  local word=$1 i
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    shot "reveal-$word-$i"
+    if pick_word "$OUT/reveal-$word-$i.png" "$word" top >/dev/null; then
+      return 0
+    fi
+    if [ $((i % 2)) -eq 1 ]; then
+      $mac scroll $((x + W - 320)) $((y + 28)) 0 -200
+    else
+      $mac scroll $((x + W - 320)) $((y + 28)) 0 200
+    fi
+    sleep 0.35
+  done
+  echo "could not bring $word into the strip"
+  return 1
+}
 echo "== choose Issues, Notes, Library, Files, Changes, PRs"
 for word in Issues Notes Library Files Changes PRs; do
+  reveal "$word" || true
   press_word "$word" top "tab-$word" || true
 done
 
@@ -345,17 +368,23 @@ shot scrolled-back
 echo "== exactly one question"
 W=1500
 place_here
-(cd "$HOME/Projects/shop" && vibest attention resolve --all) | tee "$OUT/resolve-all.txt" || true
+for proj in shop api help; do
+  (cd "$HOME/Projects/$proj" && vibest attention resolve --all) | tee -a "$OUT/resolve-all.txt" || true
+done
 sleep 1
 (cd "$HOME/Projects/shop" && vibest attention open "Nobody asked about the spare pots") | tee "$OUT/att-one.json" || true
 sleep 1
 (cd "$HOME/Projects/shop" && vibest attention ls) | tee "$OUT/att-one-ls.txt" || true
+press_word "Fast checkout" left back-to-shop || true
+reveal Attention || true
 press_word Attention top one-open || true
 shot one-question
 
 echo "== a comment, then commit that file, then a comment that stays"
+press_word "Fast checkout" left comment-shop || true
 printf '\nconst carrierDay = "CARRIERDAY"\n' >> "$HOME/Projects/shop/src/checkout.js"
 printf '\nconst cartNote = "CARTNOTE"\n' >> "$HOME/Projects/shop/src/cart.js"
+reveal Changes || true
 press_word Changes top open-changes || true
 sleep 1
 press_word "checkout.js" top pick-checkout || true
