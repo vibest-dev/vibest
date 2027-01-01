@@ -358,6 +358,7 @@ fn follow_files(app: &mut App, tx: &mut Tx) -> bool {
         mono: settings.terminal_font.clone(),
         light: files.light().clone(),
         dark: files.dark().clone(),
+        sidebar_transparency: settings.sidebar_transparency,
     };
     look::set(app, look, tx);
     let version = app.version(&FILES);
