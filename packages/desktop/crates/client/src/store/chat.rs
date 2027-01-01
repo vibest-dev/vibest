@@ -660,14 +660,14 @@ impl Reading {
         match page {
             Ok(page) => {
                 self.too_old = None;
-                if !matches!(which, Which::Before(_)) {
-                    self.live.settle();
-                }
                 let chat = self.chat.get_or_insert_default();
                 let steps =
                     |chat: &Chat| -> Vec<_> { self.parts.keys().map(|part| chat.step(part).cloned()).collect() };
                 let before = steps(chat);
                 chat.take(which, page);
+                if !matches!(which, Which::Before(_)) {
+                    self.live.settle(&chat.messages);
+                }
                 let is_new = before.into_iter().zip(steps(chat)).map(|(before, now)| before != now);
                 let parts = self.parts.keys().zip(is_new).filter(|(_, is_new)| *is_new);
                 parts.map(|(part, _)| part.clone()).collect()
