@@ -336,3 +336,64 @@ fn archiving_a_project_or_session_or_adding_a_remote_stays_in_store_when_the_edi
     assert!(!app[&DRAFTS].by_pane.contains_key(&start_repo));
     assert!(app[&STORE].unsent().is_empty());
 }
+
+fn layers_view(app: &App, cx: &mut Cx<App>) -> El {
+    vibest_ui::look::wear(app, cx, |cx| el().size(600.0, 400.0).children(app.layers(cx)))
+}
+
+#[test]
+fn open_terminal_after_refused_command_clears_only_that_sole_command() {
+    let (mut app, _tokio, _snapshots) = test_app();
+    let row = RowId::session(ENV, SESSION_ID);
+    let pane = Field::Message { row: row.clone() };
+    let button = format!("chat-to-terminal-{row}");
+    app[&STORE].switch_chat(&row, true);
+    let mut rt = Window::new(app, layers_view, (600.0, 400.0));
+
+    write(&mut rt.state, &pane, " /model ".into());
+    keep_unsent(&mut rt.state);
+    rt.update(|app, tx| commands::refuse(app, &row, "model", tx));
+    rt.advance(0.0);
+    rt.settle();
+    assert!(rt.has_element(&button));
+    rt.click(&button);
+    rt.settle();
+    assert!(!rt.state[&STORE].is_chat(&row));
+    assert_eq!(editor(&mut rt.state, &pane).edit.text, "");
+    keep_unsent(&mut rt.state);
+    assert!(rt.state[&STORE].draft(&pane).is_none());
+
+    rt.state[&STORE].switch_chat(&row, true);
+    write(&mut rt.state, &pane, "/model sonnet".into());
+    rt.update(|app, tx| commands::refuse(app, &row, "model", tx));
+    rt.advance(0.0);
+    rt.settle();
+    rt.click(&button);
+    rt.settle();
+    assert_eq!(editor(&mut rt.state, &pane).edit.text, "/model sonnet");
+
+    rt.state[&STORE].switch_chat(&row, true);
+    write(&mut rt.state, &pane, "/model".into());
+    rt.update(|app, tx| commands::refuse(app, &row, "model", tx));
+    write(&mut rt.state, &pane, "Check the tests".into());
+    rt.advance(0.0);
+    rt.settle();
+    rt.click(&button);
+    rt.settle();
+    assert_eq!(editor(&mut rt.state, &pane).edit.text, "Check the tests");
+
+    rt.state[&STORE].switch_chat(&row, true);
+    write(&mut rt.state, &pane, "/model".into());
+    editor(&mut rt.state, &pane).files.push(Attached {
+        name: "notes.txt".into(),
+        bytes: Arc::default(),
+        path: None,
+    });
+    rt.update(|app, tx| commands::refuse(app, &row, "model", tx));
+    rt.advance(0.0);
+    rt.settle();
+    rt.click(&button);
+    rt.settle();
+    assert_eq!(editor(&mut rt.state, &pane).edit.text, "/model");
+    assert_eq!(editor(&mut rt.state, &pane).files.len(), 1);
+}

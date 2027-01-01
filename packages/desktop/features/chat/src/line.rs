@@ -34,6 +34,7 @@ use crate::commands::REFUSED;
 use crate::conversation::{Page, head_key, toggle};
 use crate::field::{self, DRAFTS};
 use crate::own_blocks::{self, Segment};
+use crate::request;
 use crate::rows::{Line, Row, count, notice_title};
 use crate::turns::{Item, Message, Sender, TurnResult};
 
@@ -553,13 +554,24 @@ impl Drawing<'_> {
                     .child(label.shrink().min_w(0.0))
                     .children(action)
             }
-            Doing::Asks | Doing::WaitsInTerminal => {
+            Doing::Asks if request::is_open(self.app, &pane) => el(),
+            Doing::Asks => {
+                let words = text(words).font(TEXT_SM).color(p.blocked).wrap().shrink().min_w(0.0);
+                row()
+                    .key(format!("chat-now-{}", self.pane))
+                    .w_full()
+                    .min_h(LIST_ROW_HEIGHT)
+                    .px(CONTROL_INSET_X)
+                    .center_y()
+                    .child(words)
+            }
+            Doing::WaitsInTerminal => {
                 let mark = icon(&icons::LOCK, SIZE_ICON).color(p.warning);
-                let action = matches!(does, Doing::WaitsInTerminal).then(|| to_terminal(self.pane, self.k));
+                let action = to_terminal(self.pane, self.k);
                 let words = text(words).font(TEXT_SM).color(p.blocked).wrap().shrink().min_w(0.0);
                 let says = row().gap(INLINE_GAP).center_y();
                 let says = says.child(row().w(SIZE_ICON).center().child(mark)).child(words);
-                side_by_side([says].into_iter().chain(action))
+                side_by_side([says, action])
                     .key(format!("chat-now-{}", self.pane))
                     .w_full()
                     .min_h(LIST_ROW_HEIGHT)
@@ -596,8 +608,20 @@ pub fn framed(el: El, p: &Palette) -> El {
 
 /// Leads from the chat of an agent to its terminal, and takes away what said that a command works only there.
 pub fn to_terminal(pane: &RowId, k: &Kit) -> El {
+    to_terminal_with(pane, None, k)
+}
+
+/// Like [`to_terminal`], emptying the field when it still holds only `command`.
+pub(crate) fn to_terminal_clearing(pane: &RowId, command: String, k: &Kit) -> El {
+    to_terminal_with(pane, Some(command), k)
+}
+
+fn to_terminal_with(pane: &RowId, command: Option<String>, k: &Kit) -> El {
     let of = pane.to_owned();
     let button = pill("Open terminal", false).on_press(move |app: &mut App, tx: &mut Tx| {
+        if let Some(command) = &command {
+            field::clear_if_only(app, &Field::Message { row: of.clone() }, command);
+        }
         app[&STORE].switch_chat(&of, false);
         messages::close(app, REFUSED, tx);
     });
