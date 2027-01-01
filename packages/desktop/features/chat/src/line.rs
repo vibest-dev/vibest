@@ -327,14 +327,14 @@ impl Drawing<'_> {
     fn agents_message(&self, key: &str, message: &Message, (machine, id): (&str, &str), title: &str) -> El {
         let p = self.p;
         let store = &self.app[&STORE];
-        let mut sessions = store.snapshot().state.sessions.iter();
-        let session = sessions.find(|session| session.is(machine, id));
+        let sender = RowId::session(machine, id);
+        let session = store.session_at(&sender);
         let harness = session
             .map(|session| session.session.harness.as_str())
             .or_else(|| store.past_harness(machine, id))
             .unwrap_or("");
         let name = single_line(title).font(TEXT_SM_MEDIUM).color(p.foreground);
-        let is_own = *self.pane == RowId::session(machine, id);
+        let is_own = *self.pane == sender;
         let name = match session {
             Some(session) if !is_own => {
                 let (machine, id) = (session.environment_id().to_owned(), session.id().to_owned());
