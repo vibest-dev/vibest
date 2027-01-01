@@ -39,14 +39,17 @@ case "window":
     guard let place = own.max(by: { $0["Width"]! * $0["Height"]! < $1["Width"]! * $1["Height"]! }) else { fail("no window") }
     said([place["X"]!, place["Y"]!, place["Width"]!, place["Height"]!])
 
-case "windows":
-    let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
+case "windows", "all-windows":
+    let opts: CGWindowListOption = args[1] == "all-windows" ? [.optionAll] : [.optionOnScreenOnly]
+    let all = CGWindowListCopyWindowInfo(opts, kCGNullWindowID) as! [[String: Any]]
     var rows: [[String: Any]] = []
     for one in all where one[kCGWindowOwnerPID as String] as? Int == Int(args[2]) {
         let layer = one[kCGWindowLayer as String] as? Int ?? -1
         let b = one[kCGWindowBounds as String] as! [String: Double]
         let alpha = one[kCGWindowAlpha as String] as? Double ?? 1.0
-        rows.append(["layer": layer, "x": b["X"]!, "y": b["Y"]!, "w": b["Width"]!, "h": b["Height"]!, "alpha": alpha])
+        let onscreen = one[kCGWindowIsOnscreen as String] as? Bool ?? false
+        let name = one[kCGWindowName as String] as? String ?? ""
+        rows.append(["layer": layer, "x": b["X"]!, "y": b["Y"]!, "w": b["Width"]!, "h": b["Height"]!, "alpha": alpha, "onscreen": onscreen, "name": name])
     }
     said(rows)
 

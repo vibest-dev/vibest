@@ -1,5 +1,5 @@
-# Reuses Vibest-new (cce1a4789) built in run 53084894080 to verify all 13 real-window walk steps cleanly. Never merged.
-name: Walk · Rune upgrade (reuse build 53084894080)
+# A/B probe of old (541725757) vs new (cce1a4789) dark-mode menu bar overlay on macOS 26. Never merged.
+name: Probe dark menu bar (old vs new, reuse 53084894080)
 on:
   push:
     branches: [walk/rune-upgrade]
@@ -14,10 +14,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  walk-only:
-    name: Walk real window (new cce1a4789, macOS 26)
+  probe-dark-tray:
+    name: Probe dark menu bar (old vs new, macOS 26)
     runs-on: macos-26-intel
-    timeout-minutes: 45
+    timeout-minutes: 30
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -25,14 +25,15 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          mkdir -p apps/new
+          mkdir -p apps/old apps/new
+          gh run download 53084894080 -n Vibest-old -D apps/old
           gh run download 53084894080 -n Vibest-new -D apps/new
       - uses: ./.github/actions/setup
       - run: bash walk/setup.sh
       - run: |
           export PATH="$HOME/.local/bin:$PATH"
           mkdir -p walk/out
-          caffeinate -d -i -u -t 3600 >/dev/null 2>&1 &
+          caffeinate -d -i -u -t 1800 >/dev/null 2>&1 &
           AWAKE=$!
           ./walk/display 2 > walk/out/display.txt 2>&1 &
           DISPLAY_PID=$!
@@ -42,13 +43,11 @@ jobs:
             sleep 1
           done
           cat walk/out/display.txt
-          ./walk/speed access
-          bun walk/real-walk.ts "$PWD/apps/new/out/Vibest.app"
-          cat walk/out/walk/results.txt
+          bun walk/run-probe-tray.ts "$PWD/apps/old/out/Vibest.app" "$PWD/apps/new/out/Vibest.app"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: walk-only
+          name: probe-tray
           path: walk/out
           if-no-files-found: ignore
           retention-days: 7
