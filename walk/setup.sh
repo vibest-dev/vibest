@@ -38,6 +38,7 @@ packages/cli/dist/vibest --version
 "$bin/pi" --version
 
 for which in old new; do
+  [ -d "apps/$which" ] || continue
   rm -rf "apps/$which/out"
   mkdir -p "apps/$which/out"
   ditto -x -k "apps/$which"/*.zip "apps/$which/out"

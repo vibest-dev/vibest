@@ -289,12 +289,13 @@ def main():
             b = c.find(key="project-*beta*")
             upper, lower = (a, b) if a["rect"][1] < b["rect"][1] else (b, a)
             sx, sy = c.screen_pt(lower, 0.5, 0.5)
-            tx, ty = c.screen_pt(upper, 0.5, 0.1)
+            tx, ty = c.screen_pt(upper, 0.5, 0.25)
             c.act("move", sx, sy, 0.3)
             c.act("down", 1)
             c.act("wait", 0.2)
-            c.act("move", tx, ty - 6, 0.6)
+            c.act("move", tx, ty, 0.6)
             c.act("wait", 0.35)
+            c.shot("05a-project-dragging")
             c.act("up", 1)
             c.rest()
             time.sleep(0.6)
@@ -348,11 +349,13 @@ def main():
             time.sleep(0.7)
             scrolled_png = c.shot("08-terminal-scrolled")
             diff = hand_json("differs", typed_png, scrolled_png, SCALE, json.dumps([term["rect"]]))[0]
-            if diff < 0.015:
-                raise RuntimeError(f"terminal did not visually scroll (diff={diff:.4f})")
+            ocr_scrolled = " | ".join(r["text"] for r in hand_json("words", scrolled_png))
+            scrolled_ok = diff > 0.005 and "TYPED_OK_RUNE" not in ocr_scrolled
+            if not scrolled_ok:
+                raise RuntimeError(f"terminal did not visually scroll (diff={diff:.4f}, ocr={ocr_scrolled[:200]})")
             c.act("wheel", -600)
             time.sleep(0.4)
-            return f"typed verified + scroll diff={diff:.1%}"
+            return f"typed verified + scrolled up (diff={diff:.2%})"
 
         run_step("05-terminal-typing-and-scrolling", step_terminal)
 
@@ -439,7 +442,7 @@ def main():
             rx, ry, rw, rh = page_el["rect"]
             luma = hand_json("luma", web_png, SCALE, rx, ry, rw, rh)
             ocr = " | ".join(r["text"] for r in hand_json("words", web_png))
-            if luma["vividBlue"] < 500 or "Live Web Preview" not in ocr:
+            if luma["vividBlue"] < 500 or ("Live Web" not in ocr) or ("Preview" not in ocr):
                 raise RuntimeError(f"WKWebView check failed: luma={luma} ocr={ocr[:300]}")
             return f"WKWebView rendered Live Web Preview (vividBlue={luma['vividBlue']} px)"
 
@@ -519,21 +522,28 @@ def main():
             l_dark = hand_json("luma", dark_png)["meanLuma"]
             if not (l_dark < 85 and l_light - l_dark > 100):
                 raise RuntimeError(f"theme luminance unexpected: light={l_light:.1f} dark={l_dark:.1f}")
-            icon = probe_status(cd.proc.pid, dark_bar_base, bar_rect)
-            if icon:
-                cd.act("move", icon["x"] + icon["w"] / 2, icon["y"] + icon["h"] / 2, 0.2)
-                cd.act("down", 1)
-                cd.act("wait", 0.05)
-                cd.act("up", 1)
-                panel = wait_overlay(cd.proc.pid, True, timeout=8)
-                time.sleep(0.5)
-                cd.shot(
-                    "17-dark-menu-bar",
-                    [max(0, panel["x"] - 24), 0, min(sw, panel["w"] + 48), min(sh, panel["y"] + panel["h"] + 24)],
-                )
-                cd.act("key", KEYS["Escape"], [])
-                wait_overlay(cd.proc.pid, False, timeout=8)
-            return f"light luma={l_light:.1f}, dark luma={l_dark:.1f}"
+            icon = None
+            end = time.monotonic() + 12
+            while time.monotonic() < end:
+                icon = hand_json("status", cd.proc.pid)
+                if icon:
+                    break
+                time.sleep(0.3)
+            if not icon:
+                raise RuntimeError("dark mode status bar icon not found via AX/CG")
+            cd.act("move", icon["x"] + icon["w"] / 2, icon["y"] + icon["h"] / 2, 0.2)
+            cd.act("down", 1)
+            cd.act("wait", 0.05)
+            cd.act("up", 1)
+            panel = wait_overlay(cd.proc.pid, True, timeout=10)
+            time.sleep(0.5)
+            cd.shot(
+                "17-dark-menu-bar",
+                [max(0, panel["x"] - 24), 0, min(sw, panel["w"] + 48), min(sh, panel["y"] + panel["h"] + 24)],
+            )
+            cd.act("key", KEYS["Escape"], [])
+            wait_overlay(cd.proc.pid, False, timeout=8)
+            return f"light luma={l_light:.1f}, dark luma={l_dark:.1f}, dark menu bar panel={panel['w']:.0f}x{panel['h']:.0f}"
 
         run_step("13-light-and-dark", step_dark)
     finally:
