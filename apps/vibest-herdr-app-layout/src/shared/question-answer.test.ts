@@ -126,7 +126,7 @@ it("keeps the draft open through a failed read and a retry, until a successful r
     const open = waiting(state, [], refs)
     const unlisted = new Set(drafts.unlisted(open))
     const items = [...unlisted, ...open]
-    const shown = selection.sync("page", true, items)
+    const shown = selection.sync("page", items)
 
     return { selected: shown ? askKey(shown) : null, closed: shown !== null && unlisted.has(shown) }
   }
@@ -166,13 +166,13 @@ it("keeps a closed draft apart from the next question in the same session", asyn
 
   const next = waiting(state, [], [{ ...ref, requestId: "r2" }])
   const kept = new Set(drafts.unlisted(next))
-  const shown = selection.sync("page", true, [...kept, ...next])
+  const shown = selection.sync("page", [...kept, ...next])
 
   expect(shown && askKey(shown)).toBe(askKey(ref))
   expect(draft.words.get("where")).toBe("Not sent")
 
   drafts.forget(askKey(ref))
-  const afterForget = selection.sync("page", true, [...drafts.unlisted(next), ...next])
+  const afterForget = selection.sync("page", [...drafts.unlisted(next), ...next])
 
   expect(afterForget && askKey(afterForget)).toBe(askKey({ ...ref, requestId: "r2" }))
 

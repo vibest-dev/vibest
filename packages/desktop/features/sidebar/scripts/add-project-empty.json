@@ -36,6 +36,11 @@
       "t": 0.2,
       "type": "tap",
       "key": "add-first-project"
+    },
+    {
+      "t": 1.0,
+      "type": "type",
+      "text": "nope"
     }
   ],
   "frames": {
@@ -48,8 +53,7 @@
   },
   "expect": [
     "any(.elements[]; .key == \"folder-chooser-input\")",
-    "all(.elements[]; .key != \"chooser-near\")",
-    "all(.elements[]; ((.text // \"\") | contains(\"No other repository\") | not))",
-    "any(.elements[]; .key == \"chooser-row-h:/home/mira/sample-repo\")"
+    "any(.elements[]; .text == \"Nothing found for nope.\")",
+    "any(.elements[]; .text == \"Searched: folders shown in the tree. Enter a path to reach any other folder.\")"
   ]
 }

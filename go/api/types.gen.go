@@ -7814,20 +7814,46 @@ func (v SessionMessagePartType5) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type SessionMessagePartType6Data struct {
-	ToolCallId *string `json:"toolCallId,omitzero"`
-	Path       string  `json:"path"`
-	Added      *int64  `json:"added,omitzero"`
-	Removed    *int64  `json:"removed,omitzero"`
+type SessionMessagePartType6CallProviderMetadataVibest struct {
+	Ref       string           `json:"ref"`
+	Size      int64            `json:"size"`
+	Title     string           `json:"title"`
+	Kind      *SessionStepKind `json:"kind,omitzero"`
+	StartedAt *int64           `json:"startedAt,omitzero"`
+	EndedAt   *int64           `json:"endedAt,omitzero"`
+	ExitCode  *int64           `json:"exitCode,omitzero"`
 }
 
-func (v SessionMessagePartType6Data) MarshalJSON() ([]byte, error) {
+func (v SessionMessagePartType6CallProviderMetadataVibest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType6CallProviderMetadata struct {
+	Vibest SessionMessagePartType6CallProviderMetadataVibest `json:"vibest"`
+}
+
+func (v SessionMessagePartType6CallProviderMetadata) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType6Approval struct {
+	Id       string  `json:"id"`
+	Approved bool    `json:"approved"`
+	Reason   *string `json:"reason,omitzero"`
+}
+
+func (v SessionMessagePartType6Approval) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
 type SessionMessagePartType6 struct {
-	Type string                      `json:"type"`
-	Data SessionMessagePartType6Data `json:"data"`
+	Type                 string                                      `json:"type"`
+	ToolName             string                                      `json:"toolName"`
+	ToolCallId           string                                      `json:"toolCallId"`
+	Input                json.RawMessage                             `json:"input"`
+	CallProviderMetadata SessionMessagePartType6CallProviderMetadata `json:"callProviderMetadata"`
+	State                string                                      `json:"state"`
+	Approval             SessionMessagePartType6Approval             `json:"approval"`
 }
 
 func (v SessionMessagePartType6) MarshalJSON() ([]byte, error) {
@@ -7835,9 +7861,10 @@ func (v SessionMessagePartType6) MarshalJSON() ([]byte, error) {
 }
 
 type SessionMessagePartType7Data struct {
-	SessionId     string  `json:"sessionId"`
-	EnvironmentID *string `json:"environmentId" vibest:"nullable"`
-	Title         *string `json:"title" vibest:"nullable"`
+	ToolCallId *string `json:"toolCallId,omitzero"`
+	Path       string  `json:"path"`
+	Added      *int64  `json:"added,omitzero"`
+	Removed    *int64  `json:"removed,omitzero"`
 }
 
 func (v SessionMessagePartType7Data) MarshalJSON() ([]byte, error) {
@@ -7853,23 +7880,10 @@ func (v SessionMessagePartType7) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type SessionMessagePartType8DataKind string
-
-const SessionMessagePartType8DataKindCompacted SessionMessagePartType8DataKind = "compacted"
-const SessionMessagePartType8DataKindCleared SessionMessagePartType8DataKind = "cleared"
-const SessionMessagePartType8DataKindUnsupported SessionMessagePartType8DataKind = "unsupported"
-
-func (v SessionMessagePartType8DataKind) union() union {
-	return union{variants: []string{"compacted", "cleared", "unsupported"}}
-}
-
-func (v *SessionMessagePartType8DataKind) UnmarshalJSON(data []byte) error {
-	return Decode(data, v)
-}
-
 type SessionMessagePartType8Data struct {
-	Kind SessionMessagePartType8DataKind `json:"kind"`
-	Text string                          `json:"text"`
+	SessionId     string  `json:"sessionId"`
+	EnvironmentID *string `json:"environmentId" vibest:"nullable"`
+	Title         *string `json:"title" vibest:"nullable"`
 }
 
 func (v SessionMessagePartType8Data) MarshalJSON() ([]byte, error) {
@@ -7885,41 +7899,73 @@ func (v SessionMessagePartType8) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
-type SessionMessagePartType9ProviderMetadataVibest struct {
-	Ref  string `json:"ref"`
-	Size int64  `json:"size"`
+type SessionMessagePartType9DataKind string
+
+const SessionMessagePartType9DataKindCompacted SessionMessagePartType9DataKind = "compacted"
+const SessionMessagePartType9DataKindCleared SessionMessagePartType9DataKind = "cleared"
+const SessionMessagePartType9DataKindUnsupported SessionMessagePartType9DataKind = "unsupported"
+
+func (v SessionMessagePartType9DataKind) union() union {
+	return union{variants: []string{"compacted", "cleared", "unsupported"}}
 }
 
-func (v SessionMessagePartType9ProviderMetadataVibest) MarshalJSON() ([]byte, error) {
-	return marshalStruct(v)
+func (v *SessionMessagePartType9DataKind) UnmarshalJSON(data []byte) error {
+	return Decode(data, v)
 }
 
-type SessionMessagePartType9ProviderMetadata struct {
-	Vibest SessionMessagePartType9ProviderMetadataVibest `json:"vibest"`
+type SessionMessagePartType9Data struct {
+	Kind SessionMessagePartType9DataKind `json:"kind"`
+	Text string                          `json:"text"`
 }
 
-func (v SessionMessagePartType9ProviderMetadata) MarshalJSON() ([]byte, error) {
+func (v SessionMessagePartType9Data) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
 type SessionMessagePartType9 struct {
-	Type             string                                  `json:"type"`
-	MediaType        string                                  `json:"mediaType"`
-	Filename         *string                                 `json:"filename,omitzero"`
-	Url              string                                  `json:"url"`
-	ProviderMetadata SessionMessagePartType9ProviderMetadata `json:"providerMetadata"`
+	Type string                      `json:"type"`
+	Data SessionMessagePartType9Data `json:"data"`
 }
 
 func (v SessionMessagePartType9) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
+type SessionMessagePartType10ProviderMetadataVibest struct {
+	Ref  string `json:"ref"`
+	Size int64  `json:"size"`
+}
+
+func (v SessionMessagePartType10ProviderMetadataVibest) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType10ProviderMetadata struct {
+	Vibest SessionMessagePartType10ProviderMetadataVibest `json:"vibest"`
+}
+
+func (v SessionMessagePartType10ProviderMetadata) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type SessionMessagePartType10 struct {
+	Type             string                                   `json:"type"`
+	MediaType        string                                   `json:"mediaType"`
+	Filename         *string                                  `json:"filename,omitzero"`
+	Url              string                                   `json:"url"`
+	ProviderMetadata SessionMessagePartType10ProviderMetadata `json:"providerMetadata"`
+}
+
+func (v SessionMessagePartType10) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionMessagePartType11 struct {
 	Type string      `json:"type"`
 	Data SessionIdle `json:"data"`
 }
 
-func (v SessionMessagePartType10) MarshalJSON() ([]byte, error) {
+func (v SessionMessagePartType11) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -7934,6 +7980,7 @@ type SessionMessagePart struct {
 	Type8  *SessionMessagePartType8
 	Type9  *SessionMessagePartType9
 	Type10 *SessionMessagePartType10
+	Type11 *SessionMessagePartType11
 }
 
 func (v SessionMessagePart) MarshalJSON() ([]byte, error) {
@@ -7958,6 +8005,8 @@ func (v SessionMessagePart) MarshalJSON() ([]byte, error) {
 		return json.Marshal(v.Type9)
 	case v.Type10 != nil:
 		return json.Marshal(v.Type10)
+	case v.Type11 != nil:
+		return json.Marshal(v.Type11)
 	}
 	return nil, emptyEnum("SessionMessagePart")
 }

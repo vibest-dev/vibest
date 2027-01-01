@@ -135,6 +135,14 @@ impl Files {
 
     /// Changes the settings and their file.
     pub fn change(&mut self, edit: impl FnOnce(&mut Settings)) {
+        if let Some(folder) = self.folder.as_deref()
+            && !self.mistakes.contains_key(SETTINGS)
+        {
+            match load(Some(folder), SETTINGS, Settings::parse) {
+                Ok(settings) => self.settings = settings,
+                Err(why) => self.mistake(SETTINGS, Some(why)),
+            }
+        }
         edit(&mut self.settings);
         self.show();
         self.save(SETTINGS, self.settings.text());
@@ -348,6 +356,19 @@ mod tests {
         now.zoom_by(1);
         assert!(now.mistakes()[0].starts_with("settings.json: "));
         assert_eq!(std::fs::read_to_string(folder.join(SETTINGS)).unwrap(), "{ zoom");
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[tokio::test]
+    async fn changing_the_theme_keeps_sidebar_transparency() {
+        let folder = folder("sidebar-transparency");
+        let mut now = files(&folder);
+        now.change(|settings| settings.sidebar_transparency = 35);
+        now.use_theme("ink".into(), true);
+        now.use_theme("moss".into(), false);
+        now.change(|settings| settings.color_mode = crate::settings::ColorMode::Light);
+        assert_eq!(now.settings().sidebar_transparency, 35);
+        assert_eq!(files(&folder).settings().sidebar_transparency, 35);
         std::fs::remove_dir_all(folder).unwrap();
     }
 }

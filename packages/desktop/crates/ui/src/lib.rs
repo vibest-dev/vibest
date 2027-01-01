@@ -17,6 +17,7 @@ pub mod feedback;
 pub mod hover;
 pub mod icons;
 pub mod lines;
+pub mod link_tiles;
 pub mod look;
 pub mod markdown_files;
 mod markdown_story;
@@ -31,6 +32,7 @@ pub mod qr;
 pub mod reading;
 pub mod recovery;
 pub mod split;
+pub mod still;
 pub mod stories;
 pub mod style;
 pub mod tab_row;
@@ -61,6 +63,8 @@ pub fn register(app: &mut Builder) {
         .slot(&tab_row::ROWS)
         .slot(&hover::CARD)
         .on_poll(hover::poll)
+        .slot(&still::STILL)
+        .on_poll(still::poll)
         .slot(&stories::SHOWN)
         .slot(&marks::DRAFTS)
         .slot(&marks::story::DEMO)

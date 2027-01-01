@@ -104,8 +104,8 @@ stopped from its preview sheet (“Look into it”), which names the agents that
 stays until it is closed. One that had ended before it came to the sidebar is put away until it is opened or an
 agent below it runs, on whichever computer. An agent that another one started has a row only while it runs and the chain
 above it has neither one that runs nor the one the person started; the chain ends at an archived one. Archiving a session
-from the menu of its row or its card in Agents asks first, saying that it ends for good while its messages stay readable,
-its branch is kept and unsaved files are saved in Git for 90 days before removal; agents it started keep running, waiting
+from the menu of its row or its card in Agents asks first, saying that it ends for good while its messages and its branch
+are kept and unsaved files are saved in Git for 90 days before removal; agents it started keep running, waiting
 messages ask once more before dropping them, a kept worktree is noted with its path, and the archived session leaves the
 lists.
 
@@ -254,15 +254,17 @@ preview to keep it. Several files or pull requests can be read at once.
 
 Overview shows the project's facts first — name, computer, folder, branch, changes, what is ready to review, and how many
 agents work and issues are open — and puts Attention below them as the last part of the page. When nothing waits, the page
-ends after the facts without an empty section. Overview's icon carries the count of what waits in this project on all its
-machines. Under **N waiting for you** stand every open item of the project and every agent that waits in its terminal. A
-click on a row opens the same [Attention](#attention-and-automation) view for this project in the Overview tab, with a back
-button to Overview (clicking the Overview tab or pressing Escape returns there too). The program never splits a project's
-panel by itself. What you wrote and chose stays when you open a link, fold the question, switch questions, tabs or projects,
-and between Overview and Attention. The same goes for an agent whose conversation stands beside Overview: answer it there,
-and what you wrote here is not lost. Opening the notice that somebody needs you, clicking Overview's waiting count, or
-opening an item from the peek of a session brings Overview up with that question open. A panel saved with an open question
-comes back with that question open, and one saved with the old Attention tab comes back with Overview.
+ends after the facts without an empty section. **Attention** is a page of the side panel beside Agents, Issues and the
+others: not open by default, listed in the plus menu, closable, movable and saved. It stands for all questions of that
+project. The count of what waits in this project on all its machines stands once: on the Attention tab while that tab is
+open, else on Overview's icon. Under **N waiting for you** on Overview stand every open item of the project and every agent
+that waits in its terminal. Pressing a row opens the Attention tab, or selects it when it is open, with that question.
+Opening the notice that somebody needs you or opening an item from the peek of a session leads to that tab too. After the
+last answer, the Attention tab stays open and says that nothing waits right now. The program never splits a project's panel
+by itself. What you wrote and chose stays when you open a link, fold the question, switch questions, tabs or projects, and
+between a project's Attention tab and the all-projects Attention page. The same goes for an agent whose conversation stands
+beside the panel: answer it there, and what you wrote here is not lost. A panel saved with the Attention tab and an open
+question comes back with that tab and question open; closing the Attention tab clears its saved question.
 
 Agents lists the agents under the open conversation, those that wait for you first, then the pinned ones. Beside a
 plain terminal it keeps the agents of the last conversation shown in this project. Expand Earlier to see the last twenty
@@ -370,40 +372,56 @@ refuses, the page says what GitHub said.
 ## Attention and Automation
 
 Attention shows every open item of every project and every agent that waits for you in its terminal, grouped by project on
-the Attention page and without groups inside one project's Overview. From 860 points of view width, the list (300 wide)
-stands beside the open question; below 860 points the question takes the full width and the list sits behind an "N of M"
-button with previous and next arrows beside it (hovering or pressing the button floats the list over the question). Each
-question shows its summary as the title on the first line with **Dismiss** at the right, followed by the agent, its
-computer, its issue number (if any) and age, and then its text and form whole in the agent's own order (at most 648 wide,
-16 from the left). An item without a form shows its summary and the program's own answer box with **Open session** and
-**Send**. Requests for permission, plans and questions from a coding agent itself stand in the same list and view with the
-same controls as in chat.
+the Attention page and without groups inside a project's **Attention** panel tab. On the Attention page of all projects,
+from 860 points of view width, the list (300 wide) stands beside the open question; below 860 points the question takes the
+full width and the list sits behind an "N of M" button with previous and next arrows at the right of the top row (hovering
+or pressing the button floats the list over the question). Inside a project's Attention tab there is never a list beside the
+question at any width — also when the panel fills the window — and switching questions always uses that "N of M" button and
+arrows at the right. One fixed top row stands above every question: at the left while the question itself is shown are who
+asks (icon, agent, computer, issue number if any, and age), and at the right are the "N of M" switcher (when no list stands
+beside), up and down arrows, and **Dismiss**. Below that row stand the question's summary as the title and then its text and
+form whole in the agent's own order (at most 648 wide, 16 from the left). An item without a form shows its summary and the
+program's own answer box with **Open session** and **Send**. Requests for permission, plans and questions from a coding
+agent itself stand in the same list and view with the same controls as in chat.
 
 Markdown links inside a question's text appear as soft chips with an icon chosen from their target (page, picture,
 document, pull request, issue or web address). Pressing a file, web address, pull request or issue link — or the issue
-number in the agent line — opens it in place across the area below the agent line, with its icon, name and a close
-button at the right of the agent line; files use the readers of the Files panel (Markdown, code, pictures, live HTML
+number in the top row — opens it in place directly below the fixed top row. While something is open, the question's title
+and agent line are hidden, and the left of the top row shows a back arrow, the thing's icon and its name (pressing returns
+to the question), followed by **Comment** or **Open in browser** where they apply; there is no close × inside the page (the
+only × is on the tab). Files use the readers of the Files panel (Markdown, code, pictures, live HTML
 pages) searched in the project folder and then the session's worktree on the item's computer, and missing files say so
 in the same area. Web addresses (`http://` and `https://`, including plain HTTP on a local network) open in place in an
-ephemeral private web view with the page's title (or host while loading), **Comment**, **Open in browser**, and close;
+ephemeral private web view with the page's title (or host while loading), **Comment**, and **Open in browser**;
 holding Command opens the address in the browser directly. Same-window links inside the page navigate in place; only the
 reader's own press on a new-window link or a `mailto:`, `tel:` or `sms:` link opens it outside, and nothing a page does by
 itself does; downloads, camera, microphone, location,
 blocking dialogs, and local file access are refused. When a page fails to load or does not answer within ten seconds,
 the area says so with **Try again** and **Open in browser**. While something is open, the question's text and form float over its foot as a card (at most
-640 wide, 16 from foot and sides, radius 16) folded to one line showing the agent's icon, the first words, **Draft** when
+640 wide, 16 from foot and sides, radius 16) folded to one line showing the agent's icon, the question's title, **Draft** when
 something is written or chosen, and an arrow; pressing the bar or pressing Enter unfolds the card upwards (up to four
 fifths of the area), and pressing a link inside it folds it again. When a question links two or more in-place things,
 thumbnails (56 by 40) of all of them stand centred above the folded card — picture files showing themselves and other
-targets showing their icon — with a dark outline on the open one and its name on hover. Escape folds the card, then closes
-the open thing (and then returns to Overview in a project); Left and Right step between links, and Up and Down (or Option
+targets showing their icon — with a dark outline on the open one and its name on hover. Escape folds the card, then returns
+from the open thing to the question, and then does nothing inside a project's Attention tab; Left and Right step between links, and Up and Down (or Option
 with Up and Down) step between questions when no field has the keyboard. Answering or dismissing moves on to the next
 question, and what was written or chosen stays across opening, folding, switching questions, tabs and places.
+
+Keeping the pointer on a link for a moment, in a question, a conversation, a pull request's text or a Markdown
+document, brings up a still beside it (above it when there is no room below) with the link's icon and, under the picture, where the
+link goes (host and path, a file's path and line, or an agent's name, shortened in the middle when long): a web
+address or HTML file as its page scaled down, a Markdown document's first paragraphs, a picture, the lines of code
+around the one the link names, a pull request, an issue, an agent (`ses_…`, showing its program, computer, state and
+last words; pressing opens its conversation, while an unknown session stays plain text and gets no thumbnail), a
+folder's contents, or else a file's size and when it changed.
+A still is only looked at: it takes no press or keyboard, and a page in it makes no sound and, as in place, opens no
+window and downloads nothing. It stays while the pointer rests on it, goes shortly after the pointer leaves both, and
+pressing the link opens it as always.
 
 On a live HTML or web page opened from a question, **Comment** (or `C`) lets you mark parts of the page and keep
 comments on it with Enter — with no separate Send in the comment field or marking bar (only the count and close button).
 Comments on a web page belong to its address without its `#fragment` and reappear when navigating to another page and
-back. The floating answer card shows the total count ("2 comments") beside its first words, both folded and unfolded;
+back. The floating answer card shows the total count ("2 comments") beside the question's title, both folded and unfolded;
 pressing it lists all kept comments across every page opened for that question, pressing one jumps to its page and
 place, and its cross removes it. Pressing any answer button sends all kept comments once below the button's own message as text (file and line for
 project files, or the web address for web pages, with element, quoted words and remark, without pictures), and Dismiss
@@ -432,7 +450,8 @@ something: that it finished or failed goes to the agent that started it.
 
 ## Settings
 
-Look: light, dark or as the system is, themes, fonts, sizes and spacing, and which Option key is Alt in a terminal.
+Look: light, dark or as the system is, themes, sidebar transparency on macOS (0% to 40%, solid at 0% and while macOS
+reduces transparency), fonts, sizes and spacing, and which Option key is Alt in a terminal.
 Alerts: whether the messages sound, and with what. Environments: add one by its address, a host of the ssh settings or
 an invite code, remove it, log in, and update vibest there or herdr-core here; under Devices, connect a phone or tablet
 with a one-time QR code or link (also from "Connect a phone" in the command palette), see every device that came in by

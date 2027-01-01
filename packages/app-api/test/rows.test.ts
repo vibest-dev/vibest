@@ -10,7 +10,13 @@ import { tookOf } from "../src/step.ts"
 import { turnsOf } from "../src/turns.ts"
 import { written } from "../src/writing.ts"
 
-const tool = (id: string, kind: Transcript.ToolKind, title: string, state = "output-available"): Transcript.Part => {
+const tool = (
+  id: string,
+  kind: Transcript.ToolKind,
+  title: string,
+  state = "output-available",
+  reason?: string,
+): Transcript.Part => {
   const part = {
     type: "dynamic-tool" as const,
     toolName: "mcp__github__create_issue",
@@ -20,6 +26,9 @@ const tool = (id: string, kind: Transcript.ToolKind, title: string, state = "out
   }
 
   if (state === "output-error") return { ...part, state, errorText: "failed" }
+
+  if (state === "output-denied")
+    return { ...part, state, approval: { id, approved: false, ...(reason !== undefined && { reason }) } }
 
   return state === "output-available" ? { ...part, state, output: null } : { ...part, state: "input-available" }
 }
@@ -629,5 +638,39 @@ describe("what the agent does now", () => {
 
   it("writes a duration in at most two units", () => {
     expect([12_400, 252_000, 3_780_000].map(duration)).toEqual(["12s", "4m 12s", "1h 3m"])
+  })
+
+  it("shows a refused step's reason on the folded line and keeps it denied when expanded or interrupted", () => {
+    const withWords = turn(
+      [tool("s1", "command", "Make the build folder", "output-denied", "Skip build folder for now.")],
+      ended(2_000),
+    )
+
+    expect(turnRows(withWords, NONE)[1]!.line).toEqual({
+      type: "worked",
+      went: "2s",
+      steps: "1 step",
+      answers: "Skip build folder for now.",
+    })
+    expect(turnRows(withWords, new Set(["turn-1/worked"]))[2]!.line).toMatchObject({
+      type: "item",
+      item: { type: "step", state: "denied", reason: "Skip build folder for now." },
+    })
+
+    const bare = turn(
+      [tool("s2", "command", "Make the build folder", "output-denied")],
+      ended(2_000, { outcome: "interrupted" }),
+    )
+
+    expect(turnRows(bare, NONE)[1]!.line).toEqual({
+      type: "worked",
+      went: "Stopped after 2s",
+      steps: "1 step",
+      answers: "",
+    })
+    expect(turnRows(bare, new Set(["turn-1/worked"]))[2]!.line).toMatchObject({
+      type: "item",
+      item: { type: "step", state: "denied", reason: null },
+    })
   })
 })

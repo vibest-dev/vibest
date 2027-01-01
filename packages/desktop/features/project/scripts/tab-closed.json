@@ -2,6 +2,13 @@
   "fixture": "../state/fixtures/focus.json",
   "events": [
     {
+      "t": 0.05,
+      "type": "resize",
+      "dw": 60,
+      "dh": 0,
+      "dur": 0.05
+    },
+    {
       "t": 0.6,
       "type": "tap",
       "key": "panel-add-button"

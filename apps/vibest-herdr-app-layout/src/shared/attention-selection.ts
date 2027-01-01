@@ -1,6 +1,7 @@
 import type { AgentQuestion, OpenRequest, Request, Waiting } from "@vibest/state/asked"
 import { attentionTarget, oneLine } from "@vibest/state/attention"
 import { attentionLinks, plainLinks } from "@vibest/state/attention-links"
+import type { SavedQuestion } from "@vibest/state/panel-state"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import { sessionKey } from "@vibest/state/vibest-model"
@@ -13,6 +14,12 @@ export const askKey = (
 
   return `${sessionKey(session)}:${item.requestId ?? ""}`
 }
+
+export const savedQuestionOf = (item: Waiting): SavedQuestion =>
+  "agent" in item ? [item.environmentId, item.agent.session.sessionId] : [item.environmentId, item.attentionId]
+
+export const sameSavedQuestion = (a: SavedQuestion | null | undefined, b: SavedQuestion | null | undefined): boolean =>
+  a != null && b != null && a[0] === b[0] && a[1] === b[1]
 
 export const chosenOf = (items: readonly Waiting[], selected: string | null): Waiting | null => {
   if (selected === null) return null

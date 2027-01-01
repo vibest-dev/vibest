@@ -417,4 +417,15 @@ describe("prove runner outcomes, verdicts, waivers, and report", () => {
     expect(waived).toContain("author's reason: moved tests")
     expect(waived).not.toContain("re-run failed jobs")
   })
+
+  test("treats a play waiting in vain for an element as failed with that line in detail", () => {
+    const waited = playOutcome(
+      ["packages/desktop/features/hub/scripts/attention-answered-notice.json"],
+      1,
+      'captures/hub-attention-answered-notice-3.0-light\nrune: running headless\nscript: no element with key "message-1" after 5 s\nfailed: captures/hub-attention-answered-notice-3.0-light\n',
+    )
+
+    expect(waited[0].result).toBe("failed")
+    expect(waited[0].detail).toContain('script: no element with key "message-1" after 5 s')
+  })
 })

@@ -67,5 +67,6 @@ describe("a step", () => {
     expect(tookOf({ ...runningStep, state: "done", startedAt: 0, endedAt: 500 })).toBeNull()
     expect(tookOf({ ...runningStep, state: "done", startedAt: 0, endedAt: 5000 })).toBe("5s")
     expect(tookOf({ ...runningStep, state: "failed", startedAt: 0, endedAt: 3000 })).toBe("3s")
+    expect(tookOf({ ...runningStep, state: "denied", startedAt: 0, endedAt: 3000 })).toBeNull()
   })
 })

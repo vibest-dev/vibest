@@ -186,7 +186,7 @@
     {
       "t": 2.85,
       "type": "tap",
-      "key": "attention-back"
+      "key": "tab-overview"
     },
     {
       "t": 3.25,
@@ -216,11 +216,13 @@
   ],
   "frames": {
     "5.0": [
-      "any(.elements[]; .key == \"tab-overview\" and .itemSelected and .label == \"Overview 1\")",
+      "any(.elements[]; .key == \"tab-overview\" and .itemSelected and .label == \"Overview\")",
+      "any(.elements[]; .key == \"tab-attention\" and .label == \"Attention 1\")",
       "[.elements[] | select(.text == \"closed elsewhere\")] | length == 1 and all(.path | contains(\"/ask-att_000000000002FixtureFixture/\"))"
     ]
   },
   "expect": [
+    "any(.elements[]; .key == \"tab-attention\" and .itemSelected)",
     "any(.elements[]; .key == \"question-body-att_000000000002FixtureFixture\")",
     "any(.elements[]; .text == \"Closed elsewhere. Your answer was not sent.\")",
     "any(.elements[]; .text == \"Take beta.\")",

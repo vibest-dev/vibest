@@ -115,8 +115,17 @@ pub fn turn_rows_with(
         Item::Step(step) if !step.is_own => Some(step),
         _ => None,
     });
-    let cards = steps.clone().filter_map(|step| step.card.as_ref());
-    let answers: Vec<String> = cards.filter_map(Card::answer).collect();
+    let answers: Vec<String> = steps
+        .clone()
+        .filter_map(|step| {
+            let reason = (step.state == StepState::Denied)
+                .then_some(step.reason.as_deref())
+                .flatten()
+                .map(|words| words.split_whitespace().collect::<Vec<_>>().join(" "))
+                .filter(|words| !words.is_empty());
+            reason.or_else(|| step.card.as_ref().and_then(Card::answer))
+        })
+        .collect();
     let steps = steps.count();
     let open_question = (turn.outcome == Outcome::Asked && after_steps > 0).then(|| after_steps - 1);
     let folds = |at: usize| match &items[at] {

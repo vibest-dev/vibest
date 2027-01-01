@@ -55,7 +55,9 @@ import { sessionReads } from "./sql-reads.ts"
 import {
   isLiveSession,
   allocateExecution,
+  conversationStarted,
   currentProcessId,
+  executionStarted,
   markSeen,
   openExecution,
   sessionSql,
@@ -130,6 +132,7 @@ export const make = Effect.gen(function* () {
     liveSessionsAt,
     fromCurrentHarness,
     canResumeConversation,
+    hasStartedOnHarness,
   } = session
 
   const roomFor = (max: number | undefined) =>
@@ -703,6 +706,8 @@ export const make = Effect.gen(function* () {
     ),
 
     canResumeConversation,
+    hasStartedOnHarness,
+    executionStatus: session.executionStatus,
 
     openExecution: Effect.fn("SessionStore.openExecution")((id: string) => openExecution(sql, id).pipe(Effect.orDie)),
     unattended: Effect.fn("SessionStore.unattended")((id: string) => unattended(sql, id).pipe(Effect.orDie)),
@@ -762,7 +767,7 @@ export const make = Effect.gen(function* () {
 
     launchExecution: Effect.fn("SessionStore.launchExecution")((id: string, process: number) =>
       sql<{ id: number }>`SELECT e.id FROM execution e
-        WHERE e.session_id = ${id} AND e.owner = 1 AND e.started_at IS NULL AND e.typed IS NULL
+        WHERE e.session_id = ${id} AND e.owner = 1 AND e.outcome IS NULL AND e.started_at IS NULL AND e.typed IS NULL
           AND e.process_id = ${process}
           AND NOT EXISTS (SELECT 1 FROM execution x WHERE x.session_id = ${id} AND x.process_id = ${process} AND x.id < e.id)`.pipe(
         Effect.map((rows) => rows[0]?.id),
@@ -803,14 +808,15 @@ export const make = Effect.gen(function* () {
     ),
 
     conversationOf: Effect.fn("SessionStore.conversationOf")((id: string, harness: string, provider: string | null) =>
-      sql<{ conversation: string; lastExecution: number }>`SELECT harness_session_id AS conversation,
+      sql<{ conversation: string; lastExecution: number }>`SELECT p.harness_session_id AS conversation,
           (SELECT coalesce(max(e.id), 0) FROM execution e
             JOIN process c ON c.session_id = e.session_id AND c.id = e.process_id
             WHERE e.session_id = p.session_id AND c.harness = p.harness
-              AND c.harness_session_id = p.harness_session_id) AS last_execution
-        FROM process p WHERE session_id = ${id} AND harness = ${harness} AND provider IS ${provider}
-          AND harness_session_id IS NOT NULL
-        ORDER BY id DESC LIMIT 1`.pipe(
+              AND c.harness_session_id = p.harness_session_id AND ${executionStarted(sql, "e")}) AS last_execution
+        FROM process p WHERE p.session_id = ${id} AND p.harness = ${harness} AND p.provider IS ${provider}
+          AND p.harness_session_id IS NOT NULL
+          AND ${conversationStarted(sql, id, sql`p.harness_session_id`)}
+        ORDER BY p.id DESC LIMIT 1`.pipe(
         Effect.map((rows) => rows[0]),
         Effect.orDie,
       ),
@@ -957,7 +963,8 @@ export const make = Effect.gen(function* () {
           if (verdict.kind !== "ended") return undefined
           const wrote = facts.length > 0
 
-          if (wrote) yield* confirmTask(sql, bus, id, verdict.execution)
+          if (wrote && (end.status === "completed" || (yield* wasTaken(sql, id, verdict.execution))))
+            yield* confirmTask(sql, bus, id, verdict.execution)
 
           if (unread) yield* markSeen(sql, publish, id)
 

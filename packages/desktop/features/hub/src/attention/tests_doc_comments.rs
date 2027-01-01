@@ -109,7 +109,6 @@ async fn markdown_and_code_comments_collect_list_and_send_with_answer() {
         Some("Approved.".into()),
         collected,
         false,
-        "Sent".into(),
         None,
     );
     until(&woken, || shown.sent[0].job.is_ready()).await;
@@ -423,7 +422,6 @@ async fn same_name_subpage_reopens_exact_file_disambiguates_answer_and_issue_but
         Some("Checked.".into()),
         collected,
         false,
-        "Sent".into(),
         None,
     );
     until(&woken, || shown.sent[0].job.is_ready()).await;
@@ -483,6 +481,39 @@ async fn no_agent_item_hides_open_session_and_omits_plain_repeated_summary() {
     step_frames(&mut rt, 2);
     assert!(!has_el(&rt, &format!("attention-open-{multi_id}")));
     assert!(has_el(&rt, &format!("attention-summary-{multi_id}")));
+}
+
+#[tokio::test]
+async fn form_less_question_with_agent_link_draws_link_without_thumbnail() {
+    let known_id = "att_000000000002FixtureFixture";
+    let unknown_id = "att_000000000003FixtureFixture";
+    let known_session = "ses_000000000021FixtureFixture";
+    let unknown_session = "ses_999999999999FixtureFixture";
+    let known_item = json!({
+        "attentionId": known_id, "projectId": "prj_00000000000cFixtureFixture",
+        "sessionId": null, "issueId": null,
+        "summary": format!("Ask [Finisher]({known_session})"),
+        "ui": null, "createdAt": 20, "updatedAt": 20, "resolvedAt": null,
+    });
+    let unknown_item = json!({
+        "attentionId": unknown_id, "projectId": "prj_00000000000cFixtureFixture",
+        "sessionId": null, "issueId": null,
+        "summary": format!("Ask [Ghost]({unknown_session})"),
+        "ui": null, "createdAt": 10, "updatedAt": 10, "resolvedAt": null,
+    });
+    let vibestd = focus();
+    let (store, woken) = super::tests::asking(&vibestd, &json!([known_item, unknown_item])).await;
+    let mut rt = make_runtime(store, &woken, page_test_view, (1000.0, 700.0));
+    step_frames(&mut rt, 2);
+
+    assert!(has_el(&rt, &format!("attention-summary-{known_id}")));
+    assert!(has_el(&rt, known_session));
+    assert!(!has_el(&rt, "attention-switch"));
+
+    tap(&mut rt, &format!("ask-{unknown_id}"));
+    step_frames(&mut rt, 2);
+    assert!(!has_el(&rt, &format!("attention-summary-{unknown_id}")));
+    assert!(!has_el(&rt, unknown_session));
 }
 
 #[tokio::test]

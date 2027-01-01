@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { Api } from "@vibest/app-api/api"
 import { DEMO, DEMO_MACHINE } from "@vibest/app-api/demo"
@@ -31,11 +31,16 @@ const ownWait = (id: number, text: string): InboxItem.Info => ({
   time: { created: 1 },
 })
 
-const otherWait = (id: number, title: string, text: string): InboxItem.Info => ({
+const otherWait = (
+  id: number,
+  title: string,
+  text: string,
+  delivery: InboxItem.Info["delivery"] = "queue",
+): InboxItem.Info => ({
   id,
   type: "user",
   payload: { text, files: [] },
-  delivery: "queue",
+  delivery,
   sender: {
     type: "session",
     environmentId: Environment.Id.make(DEMO_MACHINE),
@@ -83,6 +88,8 @@ describe("the row of pills over the chat field", () => {
     expect(screen.getByText("The release notes are ready.")).toBeTruthy()
     expect(screen.getByText("The tests pass on both.")).toBeTruthy()
     expect(getComputedStyle(popover).position).toBe("absolute")
+    expect(getComputedStyle(popover).bottom).not.toBe("100%")
+    expect(row.parentElement?.contains(popover)).toBe(false)
 
     await user.keyboard("{Escape}")
     await waitFor(() => expect(screen.queryByTestId("waiting-popover")).toBeNull())
@@ -165,6 +172,75 @@ describe("the row of pills over the chat field", () => {
     )
 
     expect(screen.queryByTestId("waiting-popover")).toBeNull()
+  })
+
+  it("wraps a colleague's waiting message and lets the person send it now", async () => {
+    const user = userEvent.setup()
+    const steered: number[] = []
+
+    const report =
+      "Handoff complete: Crate Picker logged US mono in crates.txt and Sound Desk updated listening.txt with both booths."
+
+    showAgent(DEMO.release, {
+      inbox: async () => [
+        otherWait(21, "Sound Desk", report),
+        otherWait(22, "Crate Picker", "Already steering.", "steer"),
+      ],
+      steer: async ({ inboxId }) => {
+        steered.push(inboxId)
+      },
+    })
+
+    await user.click(await button("2 messages waiting"))
+
+    const words = await screen.findByText(report)
+
+    expect(getComputedStyle(words).whiteSpace).toBe("pre-wrap")
+    expect(getComputedStyle(words).textOverflow).not.toBe("ellipsis")
+    expect(screen.queryByRole("button", { name: "Edit the waiting message" })).toBeNull()
+
+    const sendNow = screen.getAllByRole("button", { name: "Send the waiting message now" })
+
+    expect(sendNow).toHaveLength(1)
+    await user.click(sendNow[0]!)
+    await waitFor(() => expect(steered).toEqual([21]))
+  })
+
+  it("lets the person edit and send now from a waiting list that sits in its own overlay box", async () => {
+    const user = userEvent.setup()
+    const edited: number[] = []
+    const steered: number[] = []
+
+    showAgent(DEMO.release, {
+      inbox: async () => [
+        ownWait(31, "Earlier own follow-up."),
+        ownWait(32, "Second own follow-up."),
+        ownWait(33, "Third own follow-up."),
+        ownWait(34, "Fourth own follow-up."),
+      ],
+      takeBack: async ({ inboxId }) => {
+        edited.push(inboxId)
+
+        return null
+      },
+      steer: async ({ inboxId }) => {
+        steered.push(inboxId)
+      },
+    })
+
+    await user.click(await button("1 message waiting"))
+
+    const popover = await screen.findByTestId("waiting-popover")
+    const progress = screen.getByTestId("progress")
+
+    expect(progress.parentElement?.contains(popover)).toBe(false)
+    expect(getComputedStyle(popover).bottom).not.toBe("100%")
+
+    await user.click(within(popover).getByRole("button", { name: "Send the waiting message now" }))
+    await waitFor(() => expect(steered).toEqual([31]))
+
+    await user.click(within(popover).getByRole("button", { name: "Edit the waiting message" }))
+    await waitFor(() => expect(edited).toEqual([31]))
   })
 
   it("opens the details sheet from the to-do pill too", async () => {

@@ -218,6 +218,16 @@ export const runningTool = (ref: string, toolName: string, title: string): Part 
   callProviderMetadata: { vibest: { ref, size: 0, title } },
 })
 
+export const deniedTool = (ref: string, toolName: string, title: string, reason?: string): Part => ({
+  type: "dynamic-tool",
+  toolName,
+  toolCallId: ref,
+  input: null,
+  state: "output-denied",
+  approval: { id: ref, approved: false, ...(reason !== undefined && { reason }) },
+  callProviderMetadata: { vibest: { ref, size: 0, title, kind: "command" } },
+})
+
 export const thought = (ref: string): Part => ({
   type: "reasoning",
   text: "",

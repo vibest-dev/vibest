@@ -27,7 +27,7 @@ use vibest_ui::style::{
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
-use crate::{project_attention, ready, scrolls, unread_tone, waiting};
+use crate::{ready, scrolls, unread_tone, waiting};
 
 pub(crate) static CHECKOUT: Slot<Checkout> = Slot::new();
 
@@ -47,9 +47,6 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
-    if let Some(attention) = project_attention(app, cx) {
-        return at_once(attention);
-    }
     let k = cx.kit();
     let p = k.ext::<Palette>();
     let store = &app[&STORE];

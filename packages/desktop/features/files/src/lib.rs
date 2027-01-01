@@ -24,8 +24,10 @@ use rune::{Color, Cx, El, KeyEvent, Tx, col, icon, row, text};
 use rune_kit::{Kit, KitCx as _, Menu, MenuState, SegmentedControl};
 use vibest_client::files_page::FilesPage;
 use vibest_client::folder::Folder;
+use vibest_client::github_links::GITHUB_LINKS;
 use vibest_client::panel_pages::{Frame, PageId, Pages};
 use vibest_client::preview::{Content, Preview, is_html};
+use vibest_client::prose_files::PROSE_FILES;
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Command, Layer, Slot};
 use vibest_state::comments::Place;
@@ -109,6 +111,11 @@ pub fn register(app: &mut Builder) {
         .on_poll(library::poll)
         .slot(&web::WEB)
         .on_start(web::start)
+        .slot(&GITHUB_LINKS)
+        .slot(&PROSE_FILES)
+        .slot(&web::STILLS)
+        .on_poll(web::poll_still)
+        .layer(Layer::Menu, web::draw_still)
         .command(Command::new("file.find", "Find in the file", find::open).when(preview::shows_text))
         .layer(Layer::Menu, menu::menus)
         .layer(Layer::Menu, path::menu)
@@ -179,7 +186,13 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         let item = app[&PAGE].shown(id);
         if app[&PAGE][id].page.has_news(&app[&STORE], item) {
             let item = item.cloned();
-            with_page(app, id, |page, store| page.poll(store, item.as_ref()));
+            let changed_root = with_page(app, id, |page, store| {
+                page.poll(store, item.as_ref());
+                page.changed_root()
+            });
+            if let Some((machine, root)) = changed_root {
+                app[&PROSE_FILES].forget_missing_in(&machine, &root);
+            }
             if item.is_some() {
                 app[&PAGE][id].tree.reveal(tx);
             }
@@ -447,6 +460,7 @@ fn toolbar(app: &App, id: PageId, has_tree: bool, narrow: bool, has_diff_link: b
             .key("files-toggle-tree")
     });
     row()
+        .key("files-toolbar")
         .w_full()
         .h(SIZE_TOOLBAR)
         .pl(SPACING_4)

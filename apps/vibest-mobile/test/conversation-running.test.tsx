@@ -238,9 +238,9 @@ describe("a running turn in the phone conversation", () => {
     recorded = true
     app.push(DEMO_MACHINE, { type: "session.message.updated", data: { sessionId: DEMO.chats.retry } })
 
-    await waitFor(() => expect(screen.getAllByText(/The wait/)).toHaveLength(1), SOON)
+    await waitFor(() => expect(writes.textContent).toBe("The wait is in seconds."), SOON)
+    expect(screen.getAllByText(/The wait/)).toHaveLength(1)
     expect(writes.isConnected).toBe(true)
-    expect(writes.textContent).toBe("The wait is in seconds.")
   })
 
   it("does not duplicate streamed text or hide the running command title when a tool call follows it", async () => {

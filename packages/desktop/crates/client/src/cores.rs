@@ -156,13 +156,18 @@ pub struct Cores {
 }
 
 impl Cores {
-    /// `env` says where the default core listens.
+    /// `env` says where the default core listens, without probing `/run/user`.
     pub fn new(env: Env) -> Self {
+        Self::with_run_user(env, None)
+    }
+
+    /// `env` and `run_user` say where the default core listens, resolved once.
+    pub fn with_run_user(env: Env, run_user: Option<PathBuf>) -> Self {
         Self {
             env,
             shell: None,
             folders: Arc::default(),
-            connections: Connections::new(env),
+            connections: Connections::with_run_user(env, run_user),
             played: Arc::default(),
         }
     }
@@ -309,7 +314,12 @@ impl Cores {
             .iter()
             .map(|(key, value)| (key.to_string(), value.to_string()))
             .collect();
-        let found = place(&terminal.runtime, terminal.environment_id.is_some(), &target, self.env);
+        let found = place(
+            &terminal.runtime,
+            terminal.environment_id.is_some(),
+            &target,
+            self.connections.socket(),
+        );
         Some(found.map_err(out_of_reach))
     }
 
@@ -437,5 +447,46 @@ mod tests {
         std::fs::write(folder().join("hc"), "").unwrap();
         assert_eq!(fix().await, Some(Fix::Start));
         std::fs::remove_dir_all(folder()).unwrap();
+    }
+
+    #[test]
+    fn place_and_at_share_the_resolved_default_socket_and_new_ignores_run_user() {
+        let session: SessionInfo = serde_json::from_value(json!({
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_000000000001FixtureFixture",
+            "projectId": "prj_000000000001FixtureFixture",
+            "parentSessionId": null,
+            "title": "Plan",
+            "agent": "general",
+            "harness": "pi",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/work",
+            "terminal": { "runtime": "hc", "target": { "address": "t7" } },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1,
+            "activeAt": 1,
+        }))
+        .unwrap();
+
+        let isolated = Cores::new(|_| None);
+        let expected_isolated = Place {
+            socket: PathBuf::from("/tmp/.local/state/herdr-core/default/default.sock"),
+            address: "t7".into(),
+        };
+        assert_eq!(isolated.at("t7"), expected_isolated);
+        assert_eq!(isolated.place(&session), Some(Ok(expected_isolated)));
+
+        let with_run = Cores::with_run_user(|_| None, Some(PathBuf::from("/made-up/run")));
+        let expected_run = Place {
+            socket: PathBuf::from("/made-up/run/herdr-core/default.sock"),
+            address: "t7".into(),
+        };
+        assert_eq!(with_run.at("t7"), expected_run);
+        assert_eq!(with_run.place(&session), Some(Ok(expected_run)));
     }
 }

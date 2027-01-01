@@ -3,6 +3,7 @@
 //! The programs people run in a terminal, and the way from a command line to a row.
 
 use rune::Icon;
+use vibest_state::terminal_tabs::command_name;
 
 use super::{ROWS, Row, find, row, row_of};
 
@@ -133,12 +134,6 @@ pub static PROGRAMS: [Row; 107] = [
     row("pacman", "pacman", &["yay", "paru"], glyph!("pacman"), "#1793d1", "#ffffff"),
 ];
 
-/// The name a command is known by: its file, without the dash of a login shell.
-fn name_of(command: &str) -> &str {
-    let file = command.rsplit('/').next().unwrap_or(command);
-    file.trim_start_matches('-')
-}
-
 fn has(list: &[&str], name: &str) -> bool {
     list.iter().any(|word| word.eq_ignore_ascii_case(name))
 }
@@ -146,7 +141,7 @@ fn has(list: &[&str], name: &str) -> bool {
 /// The program that a word after an interpreter is: a command's name, a script's without its extension, or a file of a
 /// row's that has only its path to tell it by.
 fn script(word: &str) -> Option<&'static Row> {
-    let name = name_of(word);
+    let name = command_name(word);
     let stem = [".js", ".mjs", ".cjs", ".ts", ".py", ".rb"]
         .iter()
         .find_map(|extension| name.strip_suffix(extension))
@@ -165,7 +160,7 @@ pub fn program(argv: &[String]) -> &'static Row {
     let [command, args @ ..] = argv else {
         return row_of("shell");
     };
-    let command = name_of(command);
+    let command = command_name(command);
     if has(crate::things::SHELL.commands, command) {
         // herdr-app starts a command in the person's shell: `zsh -lic '"$@"; exec "$0" -li' zsh <command>`, in fish
         // `command $argv[2..]; exec $argv[1] -li`.

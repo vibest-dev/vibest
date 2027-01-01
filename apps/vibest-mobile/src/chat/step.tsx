@@ -165,6 +165,7 @@ function StepEnd({ step }: { step: Step }) {
         </Txt>
       ) : null}
       {step.state === "stopped" ? <Txt kind="small">stopped</Txt> : null}
+      {step.state === "denied" ? <Txt kind="small">not run</Txt> : null}
       {took === null ? null : <Took>{took}</Took>}
     </>
   )
@@ -173,7 +174,11 @@ function StepEnd({ step }: { step: Step }) {
 const stepLabel = (step: Step): string => {
   const { verb, object, folder } = wordsOf(step)
   const what = folder === "" ? object : `${folder}/${object}`
-  const state = { running: "running", done: "", failed: failureOf(step), stopped: "stopped" }[step.state]
+
+  const state = { running: "running", done: "", failed: failureOf(step), stopped: "stopped", denied: "not run" }[
+    step.state
+  ]
+
   const lines = step.added + step.removed === 0 ? "" : `${step.added} added, ${step.removed} removed`
 
   return [[step.kind === "edit" ? "Edited" : verb, what].filter(Boolean).join(" "), lines, state]

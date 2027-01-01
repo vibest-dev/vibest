@@ -1,5 +1,5 @@
-//! The stage while a link or issue is open in place: the viewer filling the area below the agent line, the 56x40
-//! thumbnail switcher for two or more links, and the floating question card over its foot (folded to one line or
+//! The stage while a link or issue is open in place: the viewer filling the area below the top row, the 56x40
+//! thumbnail switcher for two or more links, and the floating question card over its foot (folded to its title or
 //! unfolded up to four fifths of the area).
 
 use rune::{Color, Cx, El, ScrollSpec, SurfaceFit, col, el, icon, row, text};
@@ -22,7 +22,7 @@ use vibest_ui::tile;
 
 use super::ATTENTION;
 use super::comments;
-use super::links::{display_name, first_words, in_place_links, kind_icon};
+use super::links::{display_name, in_place_links, kind_icon};
 use super::list::row_info;
 use super::question;
 use super::state::{OpenTarget, OpenThing, Place, context_of, resolve_issue_ref, waiting_key};
@@ -181,7 +181,9 @@ fn open_content(
                     .filter(|lookup| lookup.key.0 == *ask && lookup.key.1 == link.target);
                 match lookup.and_then(|lookup| lookup.result.as_ref()) {
                     Some(FoundFile::Ready(..)) => (viewers.view_file)(app, cx, bottom_inset),
-                    Some(FoundFile::Missing(why)) => stage_message(why, p.muted_foreground),
+                    Some(FoundFile::Missing(why) | FoundFile::Folder { why, .. }) => {
+                        stage_message(why, p.muted_foreground)
+                    }
                     Some(FoundFile::Unavailable(why)) => stage_message(why, away_tone()),
                     None => stage_message("Loading file…", p.muted_foreground),
                 }
@@ -196,6 +198,7 @@ fn open_content(
                 None => stage_message(&format!("Cannot find {}.", link.name), p.muted_foreground),
             },
             AttentionLinkKind::Web => (viewers.view_file)(app, cx, bottom_inset),
+            AttentionLinkKind::Agent => el(),
         },
     }
 }
@@ -357,11 +360,7 @@ fn floating_card(
     let info = row_info(app, waiting);
     let drafted = app[&ATTENTION].is_text_drafted(ask);
     let kept_comments = comments::count(app, ask);
-    let preview = first_words(app, waiting);
-    let handle_text = match unfolded {
-        true => text(info.asker_name()).font(TEXT_SM_MEDIUM),
-        false => text(if preview.is_empty() { info.title() } else { &preview }).font(TEXT_SM),
-    };
+    let handle_text = text(info.title()).font(TEXT_SM_MEDIUM);
     let chevron = if unfolded {
         &icons::CHEVRON_DOWN
     } else {
@@ -369,11 +368,9 @@ fn floating_card(
     };
     let fold_left = place.clone();
     let handle_label = if unfolded {
-        format!("Fold {}", info.asker_name())
-    } else if preview.is_empty() {
-        info.title().to_owned()
+        format!("Fold {}", info.title())
     } else {
-        preview
+        info.title().to_owned()
     };
     let comments_btn = comments::pill_button(place, kept_comments, comments_open, opens_above, p);
     let handle = match comments_btn {

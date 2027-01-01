@@ -278,7 +278,9 @@ export const linkLate = (
       sql`m.recipient_session_id = ${sessionId} AND m.status = 'delivering' AND m.recipient_execution_id = (
         SELECT missed.id FROM execution missed JOIN execution e ON e.session_id = missed.session_id
           AND e.process_id = missed.process_id AND missed.id = e.id - 1
-        WHERE e.session_id = ${sessionId} AND e.id = ${execution} AND missed.outcome = 'not_started')`,
+        WHERE e.session_id = ${sessionId} AND e.id = ${execution}
+          AND (missed.outcome = 'not_started'
+            OR (missed.outcome = 'failed' AND missed.started_at IS NULL AND missed.typed IS NULL)))`,
     )
 
     if (!holds(prompt, batch)) return
@@ -319,6 +321,8 @@ const answer = (item: Answered, text: string) =>
   `Re: ${item.attentionId} "${item.summary.replace(/\s+/g, " ")}"\n${text}`
 
 const ANSWER = 'Re: att_* "*'
+
+const AUTOMATION_REQUEST = "aut:*"
 
 export const withoutItemId = (text: string) => text.replace(/^Re: att_\w+ (?=")/, "Re: ")
 
@@ -370,7 +374,8 @@ export const lastTalk = (sql: SqlClient.SqlClient, sessionId: string, silentProm
       AND running.placed_at IS NOT NULL AND running.ended_at IS NULL
     WHERE e.session_id = ${sessionId} AND (
       EXISTS (SELECT 1 FROM inbox m WHERE m.recipient_session_id = e.session_id AND m.recipient_execution_id = e.id
-        AND m.sender_type = 'user' AND m.text NOT GLOB ${ANSWER} AND m.text != ${ROOT_FIRST_INPUT})
+        AND m.sender_type = 'user' AND m.text NOT GLOB ${ANSWER} AND m.text != ${ROOT_FIRST_INPUT}
+        AND (m.request_id IS NULL OR m.request_id NOT GLOB ${AUTOMATION_REQUEST}))
       OR (${typedByPerson(sql)} AND instr(e.typed, ${SPILLED}) = 0)
       OR (e.typed IS NULL AND e.started_at IS NOT NULL
         AND EXISTS (SELECT 1 FROM process p WHERE p.session_id = e.session_id AND p.id = e.process_id

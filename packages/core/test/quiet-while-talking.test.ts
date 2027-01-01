@@ -198,6 +198,40 @@ describe("while the person talks with a main agent", () => {
     ),
   )
 
+  it.effect("an automation the person made does not wait, and nothing waits because of it", () =>
+    run(
+      Effect.gen(function* () {
+        const { inbox, takes, send } = yield* setup()
+        yield* inbox.sendOnce(LEAD, "check the queue", { type: "user" }, "aut:auto_1:1")
+        yield* send(from(OTHER), "a report")
+        assert.deepStrictEqual(yield* takes(LEAD), ["check the queue", 1])
+        assert.deepStrictEqual(yield* takes(LEAD), ["a report", 0])
+
+        yield* inbox.sendOnce(LEAD, "gate tripped", { type: "user" }, "aut:auto_1:2:send")
+        assert.deepStrictEqual(yield* takes(LEAD), ["gate tripped", 0])
+        yield* send(from(OTHER), "another report")
+        assert.deepStrictEqual(yield* takes(LEAD), ["another report", 0])
+
+        yield* send({ type: "user" }, "hello")
+        assert.deepStrictEqual(yield* takes(LEAD), ["hello", 0])
+        yield* send(from(OTHER), "after chat")
+        assert.strictEqual(yield* takes(LEAD), "nothing")
+
+        yield* TestClock.adjust("6 minutes")
+        assert.deepStrictEqual(yield* takes(LEAD), ["after chat", 0])
+        yield* inbox.sendOnce(LEAD, "scheduled check", { type: "user" }, "aut:auto_1:3")
+        assert.deepStrictEqual(yield* takes(LEAD), ["scheduled check", 0])
+        yield* send(from(OTHER), "not held")
+        assert.deepStrictEqual(yield* takes(LEAD), ["not held", 0])
+
+        yield* inbox.sendOnce(LEAD, "back again", { type: "user" }, "req-1")
+        assert.deepStrictEqual(yield* takes(LEAD), ["back again", 0])
+        yield* send(from(OTHER), "held again")
+        assert.strictEqual(yield* takes(LEAD), "nothing")
+      }),
+    ),
+  )
+
   it.effect("a subagent and a bot get their messages at once", () =>
     run(
       Effect.gen(function* () {

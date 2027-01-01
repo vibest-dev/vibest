@@ -3,7 +3,9 @@
 //! Going from agent to agent, and where a helper shows: in a tab, in a pane beside others, or only under the session
 //! that started it.
 
+use vibest_api::Target;
 use vibest_state::agents::{agent_after, agent_order, has_ended};
+use vibest_state::chat::{last_assistant_text, page_last_assistant_text};
 use vibest_state::identity::RowId;
 use vibest_state::model::{AgentStatus, Session, environment_down};
 use vibest_state::session_archive::is_archived;
@@ -11,6 +13,7 @@ use vibest_state::split_layout::Side;
 use vibest_terminal::place::Place;
 
 use super::{Store, projects::Leave, session_of};
+use crate::work::Job;
 
 impl Store {
     /// Where the terminal of a pane is; None when it is out of this window's reach.
@@ -103,6 +106,82 @@ impl Store {
     /// The session of a pane, in whichever project it is.
     pub fn session_at(&self, pane: &RowId) -> Option<&Session> {
         self.groups.iter().find_map(|group| session_of(group, pane))
+    }
+
+    /// The session a link (`ses_...`) leads to, preferring `environment_id` when given.
+    /// Only sessions listed in a project group can be opened by [`Store::open_session`].
+    pub fn linked_session(&self, environment_id: Option<&str>, session_id: &str) -> Option<&Session> {
+        if let Some(env_id) = environment_id
+            && let Some(found) = self
+                .groups
+                .iter()
+                .flat_map(|group| group.listed())
+                .find(|session| session.is(env_id, session_id))
+        {
+            return Some(found);
+        }
+        self.groups
+            .iter()
+            .flat_map(|group| group.listed())
+            .find(|session| session.id() == session_id)
+    }
+
+    /// Opens the conversation of the session named by a `ses_...` link, if it is known here.
+    pub fn open_linked_session(&mut self, environment_id: Option<&str>, session_id: &str) -> bool {
+        let Some((env_id, sid)) = self
+            .linked_session(environment_id, session_id)
+            .map(|session| (session.environment_id().to_owned(), session.id().to_owned()))
+        else {
+            return false;
+        };
+        self.open_session(&env_id, &sid);
+        true
+    }
+
+    /// Map of every known session id to its harness id, preferring sessions on `environment_id`.
+    pub fn known_session_harnesses(&self, environment_id: Option<&str>) -> std::collections::HashMap<String, String> {
+        let mut out = std::collections::HashMap::new();
+        for session in self.groups.iter().flat_map(|group| group.listed()) {
+            out.entry(session.id().to_owned())
+                .or_insert_with(|| session.session.harness.clone());
+        }
+        if let Some(env_id) = environment_id {
+            for session in self.groups.iter().flat_map(|group| group.listed()) {
+                if session.environment_id() == env_id {
+                    out.insert(session.id().to_owned(), session.session.harness.clone());
+                }
+            }
+        }
+        out
+    }
+
+    /// The agent's last known words from live replies or its loaded conversation.
+    pub fn session_last_words(&self, session: &Session) -> Option<String> {
+        let reply = self
+            .snapshot
+            .state
+            .replies
+            .iter()
+            .rev()
+            .find(|each| session.is(&each.environment_id, &each.session_id))
+            .map(|each| each.reply.reply.trim())
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned);
+        reply.or_else(|| {
+            self.chat(&session.key())
+                .and_then(|chat| last_assistant_text(&chat.messages))
+        })
+    }
+
+    /// Reads the newest message page for a session to find its last assistant words when not cached locally.
+    pub fn read_session_last_words(&self, environment_id: &str, session_id: &str) -> Job<Option<String>> {
+        let client = self.client.clone();
+        let target = Target::environment(environment_id);
+        let session_id = session_id.to_owned();
+        self.work.start(async move {
+            let page = client.session_message_list(&target, &session_id, None).await.ok()?;
+            page_last_assistant_text(&page)
+        })
     }
 
     /// Whether a session has a tab or a pane.

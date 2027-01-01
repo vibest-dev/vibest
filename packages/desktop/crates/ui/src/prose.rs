@@ -718,11 +718,13 @@ mod tests {
             })
             .collect();
         assert_eq!(quotes.len(), 2);
+        assert!(matches!(&quotes[0][0], Block::Para(p) if p.text == "Budget"));
         assert!(
-            matches!(&quotes[0][0], Block::Para(p) if p.text == "Total: £48.\n40 flyers." && p.spans.iter().any(|&(a, b, s)| s == Style::Strong && &p.text[a as usize..b as usize] == "Total:"))
+            matches!(&quotes[0][1], Block::Para(p) if p.text == "Total: £48.\n40 flyers." && p.spans.iter().any(|&(a, b, s)| s == Style::Strong && &p.text[a as usize..b as usize] == "Total:"))
         );
+        assert!(matches!(&quotes[1][0], Block::Para(p) if p.text == "Notes"));
         assert!(
-            matches!(&quotes[1][0], Block::Para(p) if p.text == "Winter Harbor and Salt & Ink." && p.spans.iter().any(|&(a, b, s)| s == Style::Strong && &p.text[a as usize..b as usize] == "Winter Harbor") && p.spans.iter().any(|&(a, b, s)| s == Style::Em && &p.text[a as usize..b as usize] == "Salt & Ink"))
+            matches!(&quotes[1][1], Block::Para(p) if p.text == "Winter Harbor and Salt & Ink." && p.spans.iter().any(|&(a, b, s)| s == Style::Strong && &p.text[a as usize..b as usize] == "Winter Harbor") && p.spans.iter().any(|&(a, b, s)| s == Style::Em && &p.text[a as usize..b as usize] == "Salt & Ink"))
         );
 
         let rendered = markdown(

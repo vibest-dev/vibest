@@ -81,18 +81,18 @@ pub fn trigger_with_zone(automation: &AutomationInfo) -> String {
     }
 }
 
-pub fn status_text(automation: &AutomationInfo, now: i64, target_archived: bool) -> &'static str {
-    if is_over(automation, now) {
-        return "Finished";
-    }
-    if target_archived {
-        return "Target archived";
-    }
+fn section_of(automation: &AutomationInfo, now: i64, target_archived: impl FnOnce() -> bool) -> &'static str {
     match automation.status {
+        _ if is_over(automation, now) => "Finished",
+        _ if target_archived() => "Target archived",
         AutomationStatus::Active => "Active",
         AutomationStatus::Paused => "Paused",
         AutomationStatus::Done => "Finished",
     }
+}
+
+pub fn status_text(automation: &AutomationInfo, now: i64, target_archived: bool) -> &'static str {
+    section_of(automation, now, || target_archived)
 }
 
 pub fn ago(at: i64, now: i64) -> String {
@@ -119,7 +119,7 @@ fn time_left(at: i64, now: i64) -> String {
         _ => (HOUR_MS, 24, 'd', 'h'),
     };
     let units = remaining / unit;
-    crate::clock::note_change(now.checked_add(remaining % unit + 1));
+    crate::clock::note_change_minute(now.checked_add(remaining % unit + 1));
     [
         (units / major_per_unit, major_suffix),
         (units % major_per_unit, minor_suffix),
@@ -181,11 +181,15 @@ pub fn automation_sections<'a>(
     now: i64,
     target_archived: impl Fn(&PlacedAutomation<'a>) -> bool,
 ) -> Vec<AutomationSection<'a>> {
-    let (mut over, open): (Vec<_>, Vec<_>) = automations.into_iter().partition(|(_, each)| is_over(each, now));
-    let (mut archived, live): (Vec<_>, Vec<_>) = open.into_iter().partition(|item| target_archived(item));
-    let (mut active, mut paused): (Vec<_>, Vec<_>) = live
-        .into_iter()
-        .partition(|(_, each)| each.status == AutomationStatus::Active);
+    let (mut active, mut archived, mut paused, mut over) = (vec![], vec![], vec![], vec![]);
+    for item in automations {
+        match section_of(item.1, now, || target_archived(&item)) {
+            "Active" => active.push(item),
+            "Target archived" => archived.push(item),
+            "Paused" => paused.push(item),
+            _ => over.push(item),
+        }
+    }
     let updated = |each: &AutomationInfo| millis(&each.updated_at) as i64;
     let latest = |each: &AutomationInfo| at(each.last_run_at.as_ref()).unwrap_or_else(|| updated(each));
     active.sort_by_key(|(_, each)| due(each).unwrap_or(i64::MAX));
@@ -204,6 +208,17 @@ pub fn automation_sections<'a>(
     .collect()
 }
 
+pub fn active_automation_count<'a>(
+    automations: impl IntoIterator<Item = PlacedAutomation<'a>>,
+    now: i64,
+    target_archived: impl Fn(&PlacedAutomation<'a>) -> bool,
+) -> usize {
+    automations
+        .into_iter()
+        .filter(|item| section_of(item.1, now, || target_archived(item)) == "Active")
+        .count()
+}
+
 /// A failure matters until the automation is over.
 pub fn has_failed(automation: &AutomationInfo, now: i64) -> bool {
     automation.last_outcome == Some(AutomationOutcome::Failed) && !is_over(automation, now)
@@ -213,7 +228,7 @@ pub fn automation_now(automation: &AutomationInfo, now: i64, target_archived: bo
     if has_failed(automation, now) {
         return "Last run failed".into();
     }
-    if automation.status == AutomationStatus::Active && !target_archived {
+    if section_of(automation, now, || target_archived) == "Active" {
         return match automation.trigger {
             AutomationTrigger::Event(_) => "Waiting for the event".into(),
             _ => format!("Next run {}", next_run(automation, now)),
@@ -263,13 +278,11 @@ pub struct AutomationActions {
 }
 
 pub fn automation_actions(automation: &AutomationInfo, now: i64, target_archived: bool) -> AutomationActions {
-    let over = is_over(automation, now);
-    let active = automation.status == AutomationStatus::Active;
-    let paused = automation.status == AutomationStatus::Paused && !over;
+    let section = section_of(automation, now, || target_archived);
     AutomationActions {
-        pause: active && !target_archived,
-        resume: paused && !target_archived,
-        run_now: !over && !target_archived,
+        pause: section == "Active",
+        resume: section == "Paused",
+        run_now: matches!(section, "Active" | "Paused"),
         remove: true,
     }
 }
@@ -692,24 +705,35 @@ mod tests {
     }
 
     #[test]
-    fn next_run_notes_each_countdown_transition() {
-        use super::{HOUR_MS, next_run};
+    fn next_run_coalesces_to_full_minutes_and_keeps_exact_due_times() {
+        use super::{HOUR_MS, MINUTE_MS, next_run};
 
-        let due_at = 25 * HOUR_MS;
+        let due_at = 25 * HOUR_MS + 35 * MINUTE_MS + 23_456;
         let mut item = automation(json!({ "type": "user" }), None);
         item.next_due_at = Some(serde_json::from_value(json!(due_at)).unwrap());
 
-        for &now in &[0, 1, HOUR_MS + 1, due_at - 90_000, due_at - 30_000] {
+        for &(now, expected_next) in &[
+            (0, 36 * MINUTE_MS),
+            (36 * MINUTE_MS, HOUR_MS + 36 * MINUTE_MS),
+            (HOUR_MS + 36 * MINUTE_MS, HOUR_MS + 37 * MINUTE_MS),
+            (due_at - 90_000, 25 * HOUR_MS + 35 * MINUTE_MS),
+            (due_at - 30_000, due_at),
+        ] {
             let (words, next) = crate::clock::measure(now, || next_run(&item, now));
-            let next = next.expect("active future run has a next change");
-            assert!(next > now, "next={next} must follow now={now}");
-            assert_eq!(next_run(&item, next - 1), words, "unchanged just before {next}");
-            assert_ne!(next_run(&item, next), words, "changes at {next}");
+            assert_eq!(next, Some(expected_next), "at now={now}");
+            assert_ne!(next_run(&item, expected_next), words, "changes at {expected_next}");
         }
         assert_eq!(
             crate::clock::measure(due_at, || next_run(&item, due_at)),
             ("now".into(), None)
         );
+        for offset in [1_000, 17_500, 59_999] {
+            item.next_due_at = Some(serde_json::from_value(json!(15 * MINUTE_MS + offset)).unwrap());
+            assert_eq!(
+                crate::clock::measure(10 * MINUTE_MS, || next_run(&item, 10 * MINUTE_MS)).1,
+                Some(11 * MINUTE_MS)
+            );
+        }
     }
 
     #[test]

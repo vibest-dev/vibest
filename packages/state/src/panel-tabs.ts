@@ -1,6 +1,6 @@
 import { type PanelFile, sameFile } from "./panel-file.ts"
 
-export type InspectorTab = "overview" | "agents" | "issues" | "notes" | "library"
+export type InspectorTab = "overview" | "agents" | "issues" | "notes" | "library" | "attention"
 
 export type PanelTab = InspectorTab | "files" | "changes" | "prs"
 
@@ -17,6 +17,7 @@ export const ALL_TABS: readonly PanelTab[] = [
   "files",
   "changes",
   "prs",
+  "attention",
 ]
 
 export const PANEL_LABELS = {
@@ -28,6 +29,7 @@ export const PANEL_LABELS = {
   files: "Files",
   changes: "Changes",
   prs: "PRs",
+  attention: "Attention",
 } as const satisfies Record<PanelTab, string>
 
 const DEFAULT_OPEN: readonly PanelTab[] = ["overview", "agents", "issues"]

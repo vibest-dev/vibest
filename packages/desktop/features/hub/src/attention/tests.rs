@@ -18,7 +18,6 @@ use vibest_client::prose_files::{FoundFile, PROSE_FILES, find_confined_file, sco
 use vibest_client::store::attention_review_key;
 use vibest_client::work::Work;
 use vibest_kernel::{App, Builder};
-use vibest_state::attention_links::{AttentionLinkKind, attention_links};
 use vibest_state::comments::{Comment, PageElement};
 use vibest_state::panel_tabs::PanelFile;
 use vibest_ui::style::SIZE_BAR;
@@ -29,6 +28,8 @@ use super::*;
 pub(super) const HERE: &str = "00000000-0000-4000-8000-000000000001";
 pub(super) const RESOLVE: &str = "POST /api/attention/resolve";
 const DT: f64 = 1.0 / 60.0;
+const GEIST_REGULAR: &[u8] = include_bytes!("../../../../apps/desktop/assets/fonts/Geist-Regular.ttf");
+const GEIST_MEDIUM: &[u8] = include_bytes!("../../../../apps/desktop/assets/fonts/Geist-Medium.ttf");
 
 pub(super) async fn until(woken: &Notify, mut tick: impl FnMut() -> bool) {
     let ticks = async {
@@ -117,9 +118,13 @@ pub(super) fn page_test_view(app: &App, cx: &mut Cx<App>) -> El {
     wear_test_view(app, cx, |cx| attention_view(app, cx, row().w_full().h(SIZE_BAR)))
 }
 
-fn overview_test_view(app: &App, cx: &mut Cx<App>) -> El {
+fn project_test_view(app: &App, cx: &mut Cx<App>) -> El {
     wear_test_view(app, cx, |cx| {
-        project_attention_view(app, cx).unwrap_or_else(|| overview_section(app, cx).unwrap_or_else(col))
+        if app[&STORE].shows(PanelTab::Attention) {
+            project_attention_view(app, cx)
+        } else {
+            overview_section(app, cx).unwrap_or_else(col)
+        }
     })
 }
 
@@ -134,6 +139,9 @@ pub(super) fn make_runtime(
     app.put(&STORE, store);
     app.start(Arc::new(move || wake.notify_one()));
     let mut rt = Runtime::new(app, view, size, Env::new(false, 1.0));
+    rt.add_static_font(GEIST_REGULAR);
+    rt.add_static_font(GEIST_MEDIUM);
+    rt.set_font_families(vibest_ui::look::SANS, vibest_ui::look::MONO);
     rt.core_mut().reduced_motion = true;
     rt.poll = Some(tick);
     rt.on_key = Some(super::on_key);
@@ -274,7 +282,6 @@ async fn a_form_answers_the_session_that_asks_whether_it_runs_or_not() {
             Some(message),
             vec![],
             false,
-            "Sent".into(),
             None,
         );
         until(&woken, || shown.sent[0].job.is_ready()).await;
@@ -331,8 +338,14 @@ async fn a_request_closed_elsewhere_stays_with_unsent_words_and_auto_advances_wi
     let mut shown = Attention::default();
     shown.scopes.entry(Place::Page).or_default().selected = Some(k2.clone());
     written(&mut shown, &open, &woken, &k2).await;
+    let was = shown.open_question();
     shown.follow(&closed);
     assert_eq!(selected(&shown, &Place::Page), Some(&k3));
+    assert_ne!(
+        shown.open_question(),
+        was,
+        "what was loaded for the question before is kept"
+    );
     assert_ne!(selected(&shown, &Place::Page), Some(&k1));
 }
 
@@ -482,21 +495,25 @@ async fn real_presses_follow_escape_order_return_focus_to_link_and_open_caption_
             { "id": "label", "component": "Text", "text": "Send" }
         ] } });
     let vibestd = focus();
-    let (mut store, woken) = asking_with_form(&vibestd, &json!([ask(id, 10)]), form, Exec::played(&json!([]))).await;
+    let asks = json!([ask(id, 10), ask("att_000000000003FixtureFixture", 5)]);
+    let (mut store, woken) = asking_with_form(&vibestd, &asks, form, Exec::played(&json!([]))).await;
     store.open(Page::Project(project));
     store.show_tab(PanelTab::Overview);
     store.set_in_panel(true);
 
-    let mut rt = make_runtime(store, &woken, overview_test_view, (560.0, 640.0));
+    let mut rt = make_runtime(store, &woken, project_test_view, (560.0, 640.0));
     step_frames(&mut rt, 2);
 
-    // Enter the project's Attention view from Overview by tapping the waiting row.
+    // Pressing the waiting row in Overview opens the project's Attention tab without a Back button.
     tap(&mut rt, &format!("ask-{id}"));
     until(&woken, || {
         step_frames(&mut rt, 1);
         matches!(rt.state[&ATTENTION].forms.get(&key), Some(Form::Filled(_)))
     })
     .await;
+    assert!(rt.state[&STORE].shows(PanelTab::Attention));
+    assert!(has_el(&rt, "attention-view"));
+    assert!(!has_el(&rt, "attention-back"));
     *rt.state[&ATTENTION].forms.get_mut(&key).unwrap().text("note").unwrap() = TextEdit::new("Use the first draft.");
     step_frames(&mut rt, 2);
     assert!(rt.state[&ATTENTION].is_drafted(&rt.state[&STORE], &key));
@@ -509,9 +526,16 @@ async fn real_presses_follow_escape_order_return_focus_to_link_and_open_caption_
         "caption link should render as a clickable link chip"
     );
 
-    // Tap the caption link -> open stage -> unfold card -> open narrow flyout.
+    // Tap the caption link -> open stage with folded card showing the question title -> unfold -> open flyout.
     tap(&mut rt, "artifacts/first-screen.html");
     assert!(has_el(&rt, "attention-stage"));
+    assert!(has_el(&rt, "attention-close-thing"));
+    let handle = rt
+        .elements()
+        .into_iter()
+        .find(|el| !el.exiting && el.key.as_deref() == Some("attention-card-handle"))
+        .expect("folded card handle");
+    assert_eq!(handle.label.as_deref(), Some("Which branch?"));
     tap(&mut rt, "attention-card-handle");
     assert!(has_el(&rt, &format!("attention-card-body-{id}")));
     tap(&mut rt, "attention-list-toggle");
@@ -527,7 +551,7 @@ async fn real_presses_follow_escape_order_return_focus_to_link_and_open_caption_
     assert!(!has_el(&rt, &format!("attention-card-body-{id}")));
     assert!(has_el(&rt, "attention-stage"));
 
-    // Escape step 3: close open thing and return focus to the link it came from (not Dismiss or Back).
+    // Escape step 3: close open thing and return focus to the link it came from (not Dismiss).
     press_key(&mut rt, Key::Escape);
     assert!(!has_el(&rt, "attention-stage"));
     assert_eq!(focused_key(&rt).as_deref(), Some("artifacts/first-screen.html"));
@@ -537,12 +561,13 @@ async fn real_presses_follow_escape_order_return_focus_to_link_and_open_caption_
     assert!(has_el(&rt, "attention-stage"));
     assert!(vibestd.asked(RESOLVE).is_empty());
 
-    // Close open thing again, then Escape step 4 returns to Overview landing with the draft intact.
+    // Close open thing again; another Escape on the question itself does nothing and keeps the draft intact.
     press_key(&mut rt, Key::Escape);
     assert!(!has_el(&rt, "attention-stage"));
     press_key(&mut rt, Key::Escape);
-    assert!(!has_el(&rt, "overview-attention-view"));
-    assert!(has_el(&rt, "overview-needs-you"));
+    assert!(rt.state[&STORE].shows(PanelTab::Attention));
+    assert!(has_el(&rt, "attention-view"));
+    assert!(!has_el(&rt, "overview-needs-you"));
     assert!(rt.state[&ATTENTION].is_drafted(&rt.state[&STORE], &key));
 }
 
@@ -601,22 +626,6 @@ async fn closing_duplicate_link_returns_to_pressed_occurrence_and_thumb_uses_fir
     press_key(&mut rt, Key::Escape);
     assert!(!has_el(&rt, "attention-stage"));
     assert_eq!(focused_path(&rt).as_deref(), Some(first_path.as_str()));
-}
-
-#[test]
-fn in_place_links_include_web_addresses_and_keep_order() {
-    let links = attention_links([
-        "See [v1](artifacts/first-screen.html), [docs](https://example.com/install), [phone](artifacts/phone.png), and [PR](https://github.com/acme/vibest/pull/218).",
-    ]);
-    assert_eq!(
-        links.iter().map(|l| l.kind).collect::<Vec<_>>(),
-        [
-            AttentionLinkKind::Page,
-            AttentionLinkKind::Web,
-            AttentionLinkKind::Picture,
-            AttentionLinkKind::Pull,
-        ]
-    );
 }
 
 #[tokio::test]
@@ -748,7 +757,6 @@ async fn answering_appends_kept_page_comments_from_multiple_pages_once_and_dismi
         Some("Build Apple Pay.".into()),
         collected,
         false,
-        "Sent".into(),
         None,
     );
     until(&woken, || shown.sent[0].job.is_ready()).await;
@@ -781,7 +789,6 @@ async fn answering_appends_kept_page_comments_from_multiple_pages_once_and_dismi
         None,
         vec![],
         true,
-        "Dismissed".into(),
         None,
     );
     until(&woken2, || shown2.sent[0].job.is_ready()).await;

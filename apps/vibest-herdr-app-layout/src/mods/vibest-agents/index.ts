@@ -86,7 +86,7 @@ export default class Agents extends View {
   library: Library
   work: WorkContextState
   issues: IssueState
-  overviewAttention: AttentionView
+  attentionView: AttentionView
   overviewScroll: ScrollHandle
   tiles: ProjectTiles
   handle: FocusHandle
@@ -122,7 +122,7 @@ export default class Agents extends View {
     )
     this.work = new WorkContextState(readWorkContext)
     this.issues = new IssueState(cx)
-    this.overviewAttention = new AttentionView(cx, this.feed, {
+    this.attentionView = new AttentionView(cx, this.feed, {
       isPage: false,
       onFocusChange: (focused) => setPanelFocus("agents", focused || this.handle.is_focused()),
       onFocusContainer: () => this.handle.focus(),
@@ -175,7 +175,7 @@ export default class Agents extends View {
 
   close(): void {
     setPanelFocus("agents", false)
-    this.overviewAttention.close()
+    this.attentionView.close()
     this.overviewScroll.release()
     this.issues.close()
     this.library.close()
@@ -195,7 +195,7 @@ export default class Agents extends View {
       return
     }
 
-    if (this.tab === "overview" && this.overviewAttention.onKeyDown(e, cx)) return
+    if (this.tab === "attention" && this.attentionView.onKeyDown(e, cx)) return
 
     if (e.keystroke !== "cmd-w") return
 
@@ -384,7 +384,7 @@ export default class Agents extends View {
 
     if (!checking()) {
       const focused =
-        this.handle.is_focused() || this.library.focused || this.issues.inputFocused || this.overviewAttention.focused
+        this.handle.is_focused() || this.library.focused || this.issues.inputFocused || this.attentionView.focused
 
       if (showingIssues && bundle && member) {
         this.issues.sync(member, bundle, state, canRead, issueFilter, focused, keptIssue ?? openIssue)
@@ -396,11 +396,19 @@ export default class Agents extends View {
       if (panel.badges.issues !== issues) updatePanel({ badges: { ...panel.badges, issues } }, nextKey)
     }
 
+    const attentionOpen = panel.open.includes("attention")
+    const attentionShown = keptIssue === null && this.tab === "attention" && panelShows("agents")
     const overviewShown = keptIssue === null && this.tab === "overview" && panelShows("agents")
 
-    if (overviewShown) {
-      if (!checking() && chosen) this.tiles.find([chosen.group])
+    if (!checking()) {
+      if (chosen && !attentionOpen) this.attentionView.clearProjectScope(chosen.group.key)
 
+      if (!attentionShown) this.attentionView.leave()
+
+      if ((overviewShown || attentionShown) && chosen) this.tiles.find([chosen.group])
+    }
+
+    if (overviewShown) {
       const focus = focusedVibestSession(groups, sessions, panes())
       const session = focus !== null && focus.group.key === chosen?.group.key ? focus.session : (chosen?.top ?? null)
 
@@ -416,7 +424,6 @@ export default class Agents extends View {
         this.cx,
       )
     } else if (!checking()) {
-      this.overviewAttention.leave()
       this.reviewWork.leave()
     }
 
@@ -560,9 +567,11 @@ export default class Agents extends View {
         .filter((item) => item.projectId === projectId && item.environmentId === member?.environmentId),
       groups,
       projectTile,
-      overviewAttention: this.overviewAttention,
+      attentionView: this.attentionView,
       overviewScroll: this.overviewScroll,
       overviewVisible: overviewShown,
+      attentionVisible: attentionShown,
+      savedAttentionQuestion: panel.openQuestion ?? null,
       panelKey: nextKey,
       ready: {
         ready,

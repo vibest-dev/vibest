@@ -5,6 +5,7 @@
 
 mod banner;
 mod commands;
+mod links;
 mod place;
 mod reveal;
 mod update;
@@ -13,6 +14,8 @@ mod view;
 use std::sync::Arc;
 
 use rune::{CloseResponse, ColorScheme, Key, KeyEvent, Mods, PowerEvent, Tx};
+use vibest_client::favicons::FAVICONS;
+use vibest_client::github_links::GITHUB_LINKS;
 use vibest_client::prose_files::PROSE_FILES;
 use vibest_client::saved::{Keeper, Place};
 use vibest_client::settings::ColorMode;
@@ -59,6 +62,8 @@ static FRAME: Slot<Frame> = Slot::new();
 
 pub fn register(app: &mut Builder) {
     app.slot(&PROSE_FILES)
+        .slot(&FAVICONS)
+        .slot(&GITHUB_LINKS)
         .slot(&banner::STARTING)
         .slot(&reveal::REVEAL)
         .layer(Layer::Dialog, update::draw)
@@ -76,8 +81,6 @@ pub(crate) fn build(started: Started) -> App {
         vibest_feature_project::Others {
             agent_menu: vibest_feature_panes::open_agent_menu,
             waiting: vibest_feature_hub::overview_section,
-            project_attention: vibest_feature_hub::project_attention_view,
-            show_waiting: vibest_feature_hub::show_waiting,
             pulls: vibest_feature_pulls::known,
             show_last_reply: vibest_feature_chat::show_last_reply,
         },
@@ -86,23 +89,10 @@ pub(crate) fn build(started: Started) -> App {
     app.put(&vibest_ui::recovery::GO_ON, |app, session, wanted| {
         app[&STORE].go_on_at_reset(session, wanted);
     });
-    vibest_ui::markdown_files::join(
-        &mut app,
-        vibest_ui::markdown_files::Hooks {
-            image: |app, scope, revision, src| app[&PROSE_FILES].lookup_image(&app[&STORE], scope, revision, src),
-            code_paths: |app, scope, candidates| app[&PROSE_FILES].lookup_code_paths(&app[&STORE], scope, candidates),
-            open_picture: |app, scope, path| {
-                if let Some((file, project_key)) = app[&PROSE_FILES].picture_file(scope, path) {
-                    app[&STORE].open_file_link(file, project_key);
-                }
-            },
-            open_file_link: |app, scope, link| {
-                let scope = app[&PROSE_FILES].resolved_scope(scope);
-                app[&STORE].open_markdown_link(scope, link.to_owned());
-            },
-            open_pull: |app, url| app[&STORE].open_pull(url),
-        },
-    );
+    links::join(&mut app);
+    if let Some(dir) = started.cache_dir {
+        app[&FAVICONS].set_cache_dir(dir.join("favicons"));
+    }
     app.put(&STORE, started.store);
     app.put(&FILES, started.files);
     app.put(
@@ -294,10 +284,12 @@ fn tick(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         hear(app, tx);
     }
     let prose_news = app[&PROSE_FILES].has_news() && app[&PROSE_FILES].poll();
+    let favicon_news = app[&FAVICONS].has_news() && app[&FAVICONS].poll();
+    let github_news = app[&GITHUB_LINKS].has_news() && app[&GITHUB_LINKS].poll();
     let is_new = follow_files(app, tx);
     vibest_feature_chat::follow_unsent(app, now, tx);
     count_in_dock(app);
-    has_news || is_new || prose_news
+    has_news || is_new || prose_news || favicon_news || github_news
 }
 
 #[cfg(feature = "tooling")]
@@ -366,6 +358,7 @@ fn follow_files(app: &mut App, tx: &mut Tx) -> bool {
         mono: settings.terminal_font.clone(),
         light: files.light().clone(),
         dark: files.dark().clone(),
+        sidebar_transparency: settings.sidebar_transparency,
     };
     look::set(app, look, tx);
     let version = app.version(&FILES);
@@ -758,5 +751,35 @@ mod tests {
         assert_eq!(rt.state[&DRAWS].get(), 2);
         assert!(!rt.state[&OFFERED].get());
         assert_eq!(rt.wake_deadline(), None);
+    }
+
+    #[test]
+    fn ninety_eight_ages_under_one_hour_repaint_once_per_minute() {
+        const START_SECS: u64 = 1_768_435_200;
+        const START_MS: i64 = (START_SECS * 1_000) as i64;
+        fn many_ages_view(app: &App, _: &mut Cx<App>) -> El {
+            clock::draw(app, app[&STORE].visible(), || {
+                app[&DRAWS].set(app[&DRAWS].get() + 1);
+                let now_ms = live_now();
+                col().size(100.0, 40.0).children(
+                    (0_i64..98).map(|i| text(relative_time(Some(START_MS - (i * 15_000 + i * 613 + 7)), now_ms))),
+                )
+            })
+        }
+
+        let (app, _tokio, _snapshots) = quiet_app(None);
+        let mut rt = Window::new(app, many_ages_view, (100., 40.))
+            .with_poll(poll)
+            .with_wall_time(UNIX_EPOCH + Duration::from_secs(START_SECS + 12));
+
+        rt.frame(0.0);
+        let initial_draws = rt.state[&DRAWS].get();
+        assert_eq!(rt.wake_deadline(), Some(48.0));
+
+        for _ in 0..180 {
+            rt.frame(1.0);
+        }
+        assert_eq!(rt.state[&DRAWS].get() - initial_draws, 3);
+        assert_eq!(rt.wake_deadline(), Some(228.0));
     }
 }

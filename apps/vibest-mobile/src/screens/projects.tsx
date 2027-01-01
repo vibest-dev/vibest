@@ -1,13 +1,14 @@
 import { useGroups } from "@vibest/app-api/project-data"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import type { InboxGroup } from "@vibest/state/project-status"
-import { environmentPlace, type VibestState } from "@vibest/state/vibest-model"
+import { environmentPlace, sessionKey, type VibestState } from "@vibest/state/vibest-model"
 import { StyleSheet, View } from "react-native"
 
 import { INBOX_TONE } from "../agent-row.tsx"
+import { computerLook, isAway } from "../computer-state.ts"
 import { useDemoExit } from "../demo-mark.tsx"
 import { HeaderActions } from "../header-actions"
-import { type Home, inboxOfAgent, needYou } from "../home.ts"
+import { askKey, type Home, inboxOfAgent, needYou, stoppedFinishedIn } from "../home.ts"
 import { useListPlace, useRowLink } from "../list-place.ts"
 import { ProjectMark, StatusPill } from "../marks.tsx"
 import { ProjectAgents } from "../project-agents.tsx"
@@ -29,26 +30,49 @@ const PILLS: readonly { readonly inbox: InboxGroup; readonly text: (count: numbe
 export const computersOf = (state: VibestState, group: ProjectGroup): string =>
   group.members.flatMap((member) => environmentPlace(state, member.environmentId).label ?? []).join(", ")
 
+const environmentOf = (state: VibestState, environmentId: string) =>
+  state.environments.find((each) => each.environmentId === environmentId)
+
+const rowComputersOf = (state: VibestState, group: ProjectGroup): string =>
+  group.members
+    .flatMap(({ environmentId }) => {
+      const { label } = environmentPlace(state, environmentId)
+
+      if (label === null) return []
+
+      const environment = environmentOf(state, environmentId)
+
+      return environment !== undefined && isAway(environment)
+        ? [`${label} (${computerLook(environment.status).text.toLowerCase()})`]
+        : [label]
+    })
+    .join(", ")
+
 const countOf = (group: ProjectGroup, home: Home, inbox: InboxGroup): number => {
   const asks = home.asks.filter((item) => item.group.key === group.key)
-  const asking = new Set(asks.map(({ ask }) => ask.sessionId))
-  const away = new Set(home.away.map(({ environment }) => environment.environmentId))
+  const asking = new Set(asks.map(({ ask }) => askKey(ask)))
+  const quiet = group.sessions.filter(({ session }) => !asking.has(sessionKey(session)))
 
-  const quiet = group.sessions.filter(
-    ({ session }) => !asking.has(session.sessionId) && !away.has(session.environmentId),
-  )
-
-  const count = quiet.filter((each) => inboxOfAgent(each) === inbox).length
+  const count =
+    quiet.filter((each) => inboxOfAgent(each) === inbox).length +
+    (inbox === "done" ? stoppedFinishedIn(group, home).length : 0)
 
   return inbox === "needs-you" ? count + asks.length : count
 }
 
 function ProjectRow({ group, counts }: { group: ProjectGroup; counts: readonly number[] }) {
-  const { state } = useHome()
+  const { state, home } = useHome()
   const { environmentId, project } = group.members[0]!
   const link = useRowLink(projectHref(environmentId, project.project.projectId))
-  const agents = group.sessions.length === 1 ? "1 agent" : `${group.sessions.length} agents`
+  const total = group.sessions.length + stoppedFinishedIn(group, home).length
+  const agents = total === 1 ? "1 agent" : `${total} agents`
   const pill = PILLS.find((_, i) => counts[i]! > 0)
+
+  const allAway = group.members.every(({ environmentId: id }) => {
+    const environment = environmentOf(state, id)
+
+    return environment !== undefined && isAway(environment)
+  })
 
   return (
     <ListRow
@@ -56,13 +80,15 @@ function ProjectRow({ group, counts }: { group: ProjectGroup; counts: readonly n
       chevron
       label={group.label}
       leading={<ProjectMark name={group.label} />}
-      subtitle={[agents, computersOf(state, group)].filter(Boolean).join(" · ")}
+      subtitle={[agents, rowComputersOf(state, group)].filter(Boolean).join(" · ")}
       testID={`project-${group.label}`}
       title={group.label}
       trailing={
         pill === undefined ? null : (
           <View style={styles.pills}>
-            <StatusPill tone={INBOX_TONE[pill.inbox]}>{pill.text(counts[PILLS.indexOf(pill)]!)}</StatusPill>
+            <StatusPill tone={allAway ? "idle" : INBOX_TONE[pill.inbox]}>
+              {pill.text(counts[PILLS.indexOf(pill)]!)}
+            </StatusPill>
           </View>
         )
       }
@@ -76,7 +102,7 @@ export function ProjectsScreen() {
   const { state, home } = useHome()
   const beside = useListPlace() !== null
   const groups = useGroups()
-  const refresh = useRefresh("lists", "attention")
+  const refresh = useRefresh("lists", "attention", "ended")
   const query = useSearch("Search projects", groups.length > 1)
   const wanted = query.toLowerCase()
 

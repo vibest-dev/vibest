@@ -171,7 +171,7 @@ fn is_drawn(app: &App, id: Target) -> bool {
     }
     match id {
         Target::Page(page_id) => app[&PAGE].visible().any(|visible| visible == page_id),
-        Target::Slot => *app[&STORE].page() == StorePage::Attention || app[&STORE].shows(PanelTab::Overview),
+        Target::Slot => *app[&STORE].page() == StorePage::Attention || app[&STORE].shows(PanelTab::Attention),
     }
 }
 

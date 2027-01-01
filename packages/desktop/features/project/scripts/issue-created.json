@@ -63,6 +63,12 @@
       "name": "Enter"
     }
   ],
+  "frames": {
+    "1.4": [
+      "any(.elements[]; .key == \"question-yes\" and .disabled)",
+      "any(.accessibility | recurse(.children[]?); .placeholder == \"Title\")"
+    ]
+  },
   "expect": [
     "any(.elements[]; .key == \"tab-issues\" and .itemSelected)",
     "all(.elements[]; .key != \"tab-file-:iss_00000000000aFixtureFixture\")",

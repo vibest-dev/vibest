@@ -18,7 +18,7 @@ const POPOVER_MAX_WIDTH = 480
 
 const UNDELIVERED = "Edit the message that was not delivered"
 
-export function popoverRoom({
+export function popoverBox({
   page,
   top,
   keyboard,
@@ -30,10 +30,15 @@ export function popoverRoom({
   readonly keyboard: number
   readonly dock: number | undefined
   readonly pillY: number
-}): number | undefined {
-  if (page === undefined || page <= 0 || dock === undefined || dock <= 0) return undefined
+}) {
+  const bottom = dock === undefined || dock <= 0 ? 0 : Math.max(0, keyboard + dock - pillY)
 
-  return Math.max(0, page - top - keyboard - dock + pillY - space.sm)
+  const maxHeight =
+    page === undefined || page <= 0 || dock === undefined || dock <= 0
+      ? undefined
+      : Math.max(0, page - top - bottom - space.sm)
+
+  return { bottom, maxHeight }
 }
 
 export interface WaitingActions {
@@ -47,6 +52,8 @@ function WaitingMessage({ message, disabled, onEdit, onNow }: WaitingActions & {
   const large = useWindowDimensions().fontScale > LARGE_TYPE
   const { id, text, files, delivery, failed } = message
   const from = waitsFrom(message)
+  const canEdit = id > 0 && from === null
+  const canSendNow = id > 0 && delivery === "queue" && failed === undefined
 
   return (
     <View style={[styles.message, large ? null : styles.across]}>
@@ -56,7 +63,7 @@ function WaitingMessage({ message, disabled, onEdit, onNow }: WaitingActions & {
             {from}
           </Txt>
         )}
-        <Txt numberOfLines={from === null ? 2 : 1}>
+        <Txt numberOfLines={from === null ? 2 : undefined}>
           {[waitingText(message), text === "" ? "" : files.join(", ")].filter(Boolean).join(" · ")}
         </Txt>
         {failed === undefined ? null : (
@@ -68,18 +75,20 @@ function WaitingMessage({ message, disabled, onEdit, onNow }: WaitingActions & {
           </View>
         )}
       </View>
-      {id > 0 && from === null ? (
+      {canEdit || canSendNow ? (
         <View style={styles.actions}>
-          <Button
-            disabled={disabled}
-            kind="plain"
-            label={failed === undefined ? "Edit the waiting message" : UNDELIVERED}
-            onPress={() => onEdit(id)}
-            small
-          >
-            Edit
-          </Button>
-          {delivery === "queue" && failed === undefined ? (
+          {canEdit ? (
+            <Button
+              disabled={disabled}
+              kind="plain"
+              label={failed === undefined ? "Edit the waiting message" : UNDELIVERED}
+              onPress={() => onEdit(id)}
+              small
+            >
+              Edit
+            </Button>
+          ) : null}
+          {canSendNow ? (
             <Button
               disabled={disabled}
               kind="secondary"
@@ -132,8 +141,13 @@ function Rows({
 export function WaitingPopover({
   messages,
   maxHeight,
+  bottom = 0,
   ...actions
-}: WaitingActions & { messages: readonly WaitingItem[]; maxHeight: number | undefined }) {
+}: WaitingActions & {
+  messages: readonly WaitingItem[]
+  maxHeight: number | undefined
+  bottom?: number
+}) {
   const theme = useTheme()
   const { fontScale } = useWindowDimensions()
   const [heights, setHeights] = useState<Readonly<Record<number, number>>>({})
@@ -155,6 +169,7 @@ export function WaitingPopover({
       accessibilityLabel="Waiting messages"
       style={[
         styles.popover,
+        { bottom },
         maxHeight === undefined ? null : { maxHeight },
         {
           backgroundColor: theme.raised,
@@ -183,19 +198,16 @@ export function Waiting({ messages, ...actions }: WaitingActions & { messages: r
 const styles = StyleSheet.create({
   popover: {
     position: "absolute",
-    bottom: "100%",
-    left: 0,
-    right: 0,
+    left: space.md,
+    right: space.md,
     maxWidth: POPOVER_MAX_WIDTH,
-    marginBottom: space.sm,
-    zIndex: 20,
     borderRadius: radius.group,
     borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
     boxShadow: "0 6px 20px rgba(0,0,0,0.14)",
   },
-  message: { gap: space.xs, paddingLeft: space.lg, paddingRight: space.md, paddingVertical: 10 },
+  message: { gap: space.sm, paddingLeft: space.lg, paddingRight: space.md, paddingVertical: 10 },
   across: { flexDirection: "row", alignItems: "center" },
   actions: { flexDirection: "row", alignItems: "center", gap: space.xs },
   words: { flex: 1 },

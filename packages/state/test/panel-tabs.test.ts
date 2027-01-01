@@ -12,10 +12,24 @@ import {
 } from "../src/panel-tabs.ts"
 
 test("only some tabs are open until the user opens more", () => {
-  expect(ALL_TABS.filter((tab) => !openTabs([]).includes(tab))).toEqual(["notes", "library", "files", "changes", "prs"])
+  expect(ALL_TABS.filter((tab) => !openTabs([]).includes(tab))).toEqual([
+    "notes",
+    "library",
+    "files",
+    "changes",
+    "prs",
+    "attention",
+  ])
   expect(openTabs([])).toEqual(["overview", "agents", "issues"])
   expect(openTabs(["files", "bogus", "agents", "files"])).toEqual(["overview", "files", "agents"])
   expect(openTabs(["agents", "overview"])).toEqual(["overview", "agents"])
+  expect(openTabs(["overview", "attention", "agents"])).toEqual(["overview", "attention", "agents"])
+  expect(tabClosable("attention", openTabs(["overview", "attention"]))).toBe(true)
+  expect(moveTab(["overview", "agents", "attention"], "attention", "agents")).toEqual([
+    "overview",
+    "attention",
+    "agents",
+  ])
 })
 
 test("a dragged tab takes the place of the tab it is dragged onto", () => {

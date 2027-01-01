@@ -132,6 +132,8 @@ pub struct Step {
     pub files: Vec<File>,
     /// The agent it started: its machine and its session.
     pub agent: Option<(String, String)>,
+    /// What the person wrote when they refused it.
+    pub reason: Option<String>,
     /// What it says to the person, where it is a question, a plan or a list of to-dos: only such a step opens.
     pub card: Option<Card>,
 }
@@ -143,6 +145,8 @@ pub enum StepState {
     /// Its turn ended while this question had no result.
     Asked,
     Failed,
+    /// The person refused it before it ran.
+    Denied,
     /// Its turn was over first.
     Stopped,
 }
@@ -454,9 +458,9 @@ macro_rules! sender {
 sender!(SessionDeliveredMessageSender);
 sender!(SessionInboxItemSender);
 
-/// The step of a tool part, whose three states are three types.
+/// The step of a tool part, whose four states are four types.
 macro_rules! step {
-    ($part:expr, $output:expr, $harness:expr, $is_own:expr, $state:expr) => {{
+    ($part:expr, $output:expr, $harness:expr, $is_own:expr, $state:expr, $reason:expr) => {{
         let facts = &$part.call_provider_metadata.vibest;
         let card = card($harness, &$part.tool_name, &$part.input, $output);
         Item::Step(Step {
@@ -472,6 +476,7 @@ macro_rules! step {
             lines: (0, 0),
             files: vec![],
             agent: None,
+            reason: $reason,
             card,
         })
     }};
@@ -500,10 +505,19 @@ fn add(turn: &mut Turn, id: String, part: &Part, harness: &str, is_own: bool) {
             match turn.ended_at {
                 None => StepState::Running,
                 Some(_) => StepState::Stopped,
-            }
+            },
+            None
         ),
-        Part::DynamicTool3(step) => step!(step, &step.output, harness, is_own, StepState::Done),
-        Part::DynamicTool4(step) => step!(step, &Value::Null, harness, is_own, StepState::Failed),
+        Part::DynamicTool3(step) => step!(step, &step.output, harness, is_own, StepState::Done, None),
+        Part::DynamicTool4(step) => step!(step, &Value::Null, harness, is_own, StepState::Failed, None),
+        Part::DynamicTool5(step) => step!(
+            step,
+            &Value::Null,
+            harness,
+            is_own,
+            StepState::Denied,
+            step.approval.reason.clone()
+        ),
         Part::File(_) => {
             let files = file(part).into_iter().collect::<Vec<_>>();
             match turn.items.last_mut() {

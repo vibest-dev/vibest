@@ -63,6 +63,8 @@
       "key": "panel-add-item0",
       "wait_s": 2
     },
+    { "t": 1.3, "type": "move", "key": "src/main.rs", "wait_s": 2 },
+    { "t": 2, "type": "move", "x": 5, "y": 5 },
     {
       "t": 2.2,
       "type": "tap",
@@ -74,7 +76,9 @@
     "1.8": [
       "any(.elements[]; .key == \"notes-img-prj_00000000000bFixtureFixture:artifacts/arch.svg\" and .role == \"button\" and (.rect[2] - 180 | fabs) < 2 and (.rect[3] - 90 | fabs) < 2)",
       "any(.elements[]; .key == \"notes-img-prj_00000000000bFixtureFixture:table:artifacts/thumb.svg\" and .role == \"button\" and (.rect[2] - 48 | fabs) < 2 and (.rect[3] - 32 | fabs) < 2)",
-      "any(.elements[]; .role == \"link\" and .key == \"src/main.rs\" and .help == \"src/main.rs\")"
+      "any(.elements[]; .role == \"link\" and .key == \"src/main.rs\")",
+      "any(.elements[]; .key == \"link-still-address\" and .text == \"src/main.rs\")",
+      ".tooltip == null"
     ]
   },
   "expect": ["any(.elements[]; .key == \"file-image\")", "any(.elements[]; (.text // \"\") | contains(\"arch.svg\"))"]

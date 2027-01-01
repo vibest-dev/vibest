@@ -29,7 +29,7 @@ mod select;
 pub(crate) mod tests;
 
 pub use frame::contrast;
-pub use kitty::Placement;
+pub use kitty::{Placement, is_kitty_placeholder_diacritic};
 pub use link_scan::{LinkHit, LinkScan, Spans};
 pub use select::Select;
 

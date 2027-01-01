@@ -16,6 +16,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 use vibest_api::{Client, Socket};
+use vibest_terminal::place::run_user;
 
 use crate::bundled::{BundledVibest, SystemHost, VibestHost, short_reason};
 use crate::cores::Cores;
@@ -36,6 +37,8 @@ pub struct Started {
     pub place: Option<saved::Place>,
     /// Keeps state.json from now on.
     pub keeper: Option<saved::Keeper>,
+    /// Client data folder (`$VIBEST_HOME/desktop`) in live mode; None in fixtures/plays.
+    pub cache_dir: Option<PathBuf>,
     /// The settings, the keys and the themes.
     pub files: Files,
     /// Starts vibest on this computer; the store hears whether it is installed, and says why when it does not start.
@@ -58,7 +61,7 @@ pub fn start(fixture: Option<&Path>, wake: Wake) -> Result<Started, String> {
 
 /// Starts the client against vibestd on this computer, without referencing fixture playback.
 pub fn live(wake: Wake) -> Result<Started, String> {
-    let cores = Cores::new(|name| std::env::var(name).ok()).with_shell(shell);
+    let cores = Cores::with_run_user(|name| std::env::var(name).ok(), run_user()).with_shell(shell);
     let exec = Exec::core(cores.clone());
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -252,6 +255,7 @@ fn open(parts: Parts, configure: impl FnOnce(&mut Store, &mut Files)) -> Started
     std::thread::spawn(move || runtime.block_on(live.run()));
     let back_up = !saved.is_empty() && !saved.contains_key("sidebar");
     let place = saved::take_place(&mut saved);
+    let cache_dir = folder.clone();
     let mut files = Files::new(folder, &work);
     let mut store = Store::new(snapshots, client, cores, exec, work);
     store.follow_news(news);
@@ -264,6 +268,7 @@ fn open(parts: Parts, configure: impl FnOnce(&mut Store, &mut Files)) -> Started
         store,
         place,
         keeper,
+        cache_dir,
         files,
         start_vibest,
         update_vibest,

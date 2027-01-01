@@ -189,26 +189,6 @@ export const overviewBody = (
 
   const group = shown?.group
   const issues = bundle?.issues ?? []
-
-  if (group !== undefined) {
-    const projectAttention = ui.overviewAttention.renderOverviewView(
-      t,
-      state,
-      ui.groups,
-      group,
-      now,
-      ui.overviewVisible,
-      {
-        folder: bundle?.info ?? null,
-        folderMemberKey: bundle?.memberKey ?? null,
-        issues,
-        pulls: ui.ready.knownPulls,
-      },
-    )
-
-    if (projectAttention !== null) return projectAttention
-  }
-
   const working = group ? workingAgentCount(groupAgents(group, shown!.top), ui.attention) : 0
   const openIssues = openIssueCount(issues)
 
@@ -228,7 +208,15 @@ export const overviewBody = (
 
   if (working > 0 || openIssues > 0) addSection(elsewhere(t, working, openIssues))
 
-  const waiting = ui.overviewAttention.renderOverviewLanding(t, state, ui.groups, group, now, ui.overviewVisible)
+  const waiting = ui.attentionView.renderOverviewLanding(
+    t,
+    state,
+    ui.groups,
+    group,
+    now,
+    ui.overviewVisible,
+    ui.panelKey,
+  )
 
   if (waiting !== null) addSection(waiting)
 

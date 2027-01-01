@@ -129,11 +129,13 @@
   "frames": {
     "3.1": [
       "any(.elements[]; .key == \"seen-Unstaged-README.md\")",
-      "any(.elements[]; .key == \"seen-Unstaged-src/film.rs\")"
+      "any(.elements[]; .key == \"seen-Unstaged-src/film.rs\")",
+      "any(.elements[]; .key == \"diff-section\" and .text == \"Unstaged\")"
     ],
     "4.1": [
       "any(.elements[]; .key == \"seen-Staged-README.md\")",
       "any(.elements[]; .key == \"seen-Staged-src/film.rs\")",
+      "any(.elements[]; .key == \"diff-section\" and .text == \"Staged\")",
       "all(.elements[]; .key // \"\" | startswith(\"change-Unstaged-\") | not)"
     ]
   },

@@ -96,7 +96,7 @@ pub fn page(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> Option<El> {
                 PanelTab::Agents => agents::view(app, cx),
                 PanelTab::Issues => issues::view(app, cx),
                 PanelTab::Notes => notes::view(app, cx),
-                PanelTab::Library | PanelTab::Files | PanelTab::Changes | PanelTab::Prs => {
+                PanelTab::Attention | PanelTab::Library | PanelTab::Files | PanelTab::Changes | PanelTab::Prs => {
                     return None;
                 }
             };
@@ -142,17 +142,31 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
     });
     let tabs: Vec<Tab> = conversation.into_iter().chain(shown).collect();
     let placed = Places::new(room, is_tight, &tabs);
-    let waiting = store.group().map_or(0, |group| store.attention_in(&group.key));
+    let strip_key = named(STRIP, id);
+    let (strip, row_unseen) = strip(app, &strip_key, placed, tabs, &p);
+    let attention_item = PanelItem::Tab(PanelTab::Attention);
+    let attention_key = key(&attention_item);
+    let attention_seen = layout.place_of(&attention_item).is_some_and(|at| {
+        if at == id {
+            row_unseen.sees_named(&attention_key)
+        } else {
+            layout.tree.shown().iter().any(|(shown, _)| *shown == at)
+                && unseen(app, &named(STRIP, at)).sees_named(&attention_key)
+        }
+    });
+    let waiting = if attention_seen {
+        0
+    } else {
+        store.group().map_or(0, |group| store.attention_in(&group.key))
+    };
     let overview = place
         .pinned()
         .then(|| overview_tab(waiting, store.shows(PanelTab::Overview), &p));
-    let strip_key = named(STRIP, id);
-    let (strip, unseen) = strip(app, &strip_key, placed, tabs, &p);
     let strip = strip.label("Panel tabs");
     let [before, after] = if combined {
-        [None, unseen.combined_button(&named("panel-tabs-hidden", id), &k)]
+        [None, row_unseen.combined_button(&named("panel-tabs-hidden", id), &k)]
     } else {
-        unseen.buttons(&named("panel-tabs", id), &k)
+        row_unseen.buttons(&named("panel-tabs", id), &k)
     };
     let before = before.map(|button| opens(app, MenuOf::Before(id.into()), button, &k));
     let after = after.map(|button| {
@@ -287,6 +301,7 @@ fn glyph(tab: PanelTab) -> &'static Icon {
         PanelTab::Files => &icons::FOLDER,
         PanelTab::Changes => &icons::GIT_COMPARE,
         PanelTab::Prs => &icons::PULL_REQUEST,
+        PanelTab::Attention => &icons::ATTENTION,
     }
 }
 
@@ -340,11 +355,12 @@ fn label(item: &PanelItem, is_on: bool, store: &Store, k: &Kit) -> Label {
     match item {
         PanelItem::Tab(tab) => {
             let title = tab.label().to_string();
-            let count = store.project().map_or(0, |project| match tab {
-                PanelTab::Agents => project.agents.len(),
-                PanelTab::Issues => project.open_issues,
+            let count = match tab {
+                PanelTab::Attention => store.group().map_or(0, |group| store.attention_in(&group.key)),
+                PanelTab::Agents => store.project().map_or(0, |project| project.agents.len()),
+                PanelTab::Issues => store.project().map_or(0, |project| project.open_issues),
                 _ => 0,
-            });
+            };
             Label {
                 about: match count {
                     0 => title.clone(),
@@ -432,16 +448,17 @@ fn overview_tab(count: usize, is_on: bool, p: &Palette) -> El {
     let card = row().label(about).help(help);
     let square = Tab {
         key: key(&PanelItem::Tab(tab)),
-        card: card.on_press(move |app: &mut App| {
-            crate::show_waiting(app);
+        card: card.on_press(|app: &mut App| {
+            app[&STORE].show_tab(PanelTab::Overview);
         }),
         parts,
         note: None,
+        count: None,
         close: None,
         is_on,
     };
     // Its icon stands on the line on which the pages under it begin.
-    let square = square.draw(width, TAB_HEIGHT, p);
+    let square = square.draw(width, p);
     if is_on { square.fill(p.selected) } else { square }
 }
 
@@ -457,6 +474,7 @@ fn conversation(store: &Store, is_on: bool, p: &Palette) -> Tab {
             name(&title, TAB_TYPOGRAPHY, tone(is_on, p), p),
         ],
         note: None,
+        count: None,
         close: None,
         is_on,
     }
@@ -468,16 +486,20 @@ fn item_tab(app: &App, item: PanelItem, is_on: bool, k: &Kit, p: &Palette) -> Ta
     let bright = is_on && store.panel().focused().active().same(&item);
     let label = label(&item, bright, store, k);
     let key = key(&item);
-    let small = |words: &str| {
-        let drawn = text(words).font(TEXT_XS).color(p.muted_foreground);
+    let small = |words: &str, color: Color| {
+        let drawn = text(words).font(TEXT_XS).color(color);
         (written(words, TEXT_XS), drawn)
     };
     let style = match label.is_preview {
         true => TAB_TYPOGRAPHY.italic(),
         false => TAB_TYPOGRAPHY,
     };
-    let mut parts = vec![label.glyph, name(&label.title, style, tone(bright, p), p)];
-    parts.extend((label.count > 0).then(|| small(&label.count.to_string())));
+    let count_color = match item {
+        PanelItem::Tab(PanelTab::Attention) => p.blocked,
+        _ => p.muted_foreground,
+    };
+    let parts = vec![label.glyph, name(&label.title, style, tone(bright, p), p)];
+    let count = (label.count > 0).then(|| small(&label.count.to_string(), count_color));
     let hint = match &item {
         PanelItem::File(file) if file.is_on_disk() => "Close file",
         _ => "Close tab",
@@ -498,7 +520,8 @@ fn item_tab(app: &App, item: PanelItem, is_on: bool, k: &Kit, p: &Palette) -> Ta
         key,
         card: movable(card, Moved::Tab(item), &label.title),
         parts,
-        note: label.is_preview.then(|| small("Preview")),
+        note: label.is_preview.then(|| small("Preview", p.muted_foreground)),
+        count,
         close: Some(close),
         is_on,
     }
@@ -530,17 +553,21 @@ fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuItem> {
         unseen.after(&tabs)
     };
     let rows = before.iter().chain(after).cloned().map(|item| {
-        let (name, title, glyph) = match &item {
+        let (name, title, glyph, count) = match &item {
             Some(item) => {
                 let label = label(item, false, store, k);
-                (key(item), label.title, label.glyph.1)
+                (key(item), label.title, label.glyph.1, label.count)
             }
             None => {
                 let title = store.group().map(|group| group.full_name()).unwrap_or_default();
-                (CHAT.into(), title, ink(icon(&icons::TERMINAL, SIZE_ICON), false, &p))
+                (CHAT.into(), title, ink(icon(&icons::TERMINAL, SIZE_ICON), false, &p), 0)
             }
         };
         let row = MenuItem::new(title).key(format!("listed-{name}")).lead(glyph);
+        let row = match count {
+            0 => row,
+            count => row.shortcut(count.to_string()),
+        };
         let strip = named(STRIP, id);
         row.on_select_tx(move |app: &mut App, tx: &mut Tx| {
             match item.clone() {

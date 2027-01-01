@@ -24,6 +24,7 @@ mod machine_kinds;
 mod mentions;
 mod needs;
 mod panel;
+mod past;
 mod pins;
 mod project;
 mod project_colors;
@@ -54,7 +55,6 @@ use vibest_state::agents::{Doing, Statuses};
 use vibest_state::chat::Views;
 use vibest_state::comments::TurnTracker;
 use vibest_state::composer::Letter;
-use vibest_state::focus::OpenAsk;
 use vibest_state::groups::{
     ProjectGroup, ProjectMember, active_project_member, by_creation, main_session, project_groups,
 };
@@ -269,6 +269,7 @@ pub struct Store {
     errands_over: usize,
     /// The agents whose going on after a usage limit is being changed, by session key, and to what.
     going_on: HashMap<RowId, bool>,
+    past: past::PastSessions,
 }
 
 impl Store {
@@ -353,6 +354,7 @@ impl Store {
             errands: vec![],
             errands_over: 0,
             going_on: HashMap::new(),
+            past: past::PastSessions::default(),
         };
         store.derive();
         store.follow_snapshots();
@@ -541,13 +543,7 @@ impl Store {
             .retain(|key| asks.iter().any(|a| ask_key(a.ask.environment_id, a.ask.info) == *key));
         self.prune_seen();
         self.follow_waiting();
-        self.automations = self
-            .snapshot
-            .automations
-            .values()
-            .flatten()
-            .filter(|a| serde_json::to_value(a.status).is_ok_and(|s| s == "active"))
-            .count();
+        self.recount_automations();
         let mut numbers = std::mem::take(&mut self.numbers);
         numbers.retain(|pane| self.has_place(pane));
         let live = self.live_sessions(&mut numbers);
@@ -715,18 +711,6 @@ impl Store {
         self.favicons.get(&group.key)?.as_deref()
     }
 
-    /// Open attention in every project, without what was answered here.
-    pub fn open_asks(&self) -> Vec<OpenAsk<'_, '_>> {
-        let mut asks = open_asks(&self.snapshot, &self.groups);
-        asks.retain(|a| !self.answered.contains(&ask_key(a.ask.environment_id, a.ask.info)));
-        asks
-    }
-
-    /// The active automations of every machine.
-    pub fn automation_count(&self) -> usize {
-        self.automations
-    }
-
     /// Whether this computer has vibest: true until it was looked for and not found.
     pub fn is_installed(&self) -> bool {
         self.is_installed
@@ -786,11 +770,5 @@ impl Store {
         let page = self.last_work.take().unwrap_or(Page::Home);
         self.open(page);
         true
-    }
-
-    /// Hides an attention item that was answered here.
-    pub fn answered(&mut self, ask: AskKey) {
-        self.answered.insert(ask);
-        self.derive();
     }
 }

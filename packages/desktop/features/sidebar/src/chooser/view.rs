@@ -49,6 +49,7 @@ pub(super) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
 
     let hosts = current_hosts(app, chooser.story.as_ref());
     let hp = host_projects(app, &chooser.state.host_id, chooser.story.as_ref());
+    let has_projects = !hp.dirs.is_empty();
     let listed = chooser.state.list(&chooser.field.text, &hp.dirs, &hp.parents);
     let kind = listed.kind;
     let action = listed.action.clone();
@@ -60,7 +61,7 @@ pub(super) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .on_key_preview(on_key)
         .child(header(app, chooser, &hosts, &k, &p))
         .child(input_line(chooser, kind, &k))
-        .child(scroll_body(app, chooser, listed, &k, &p))
+        .child(scroll_body(app, chooser, listed, has_projects, &k, &p))
         .child(status_line(chooser, action.as_ref(), &p))
         .child(footer(chooser, kind, action.as_ref(), &k, &p));
 
@@ -200,7 +201,7 @@ fn input_line(chooser: &Chooser, kind: InputKind, k: &Kit) -> El {
         .child(col().grow(1.0).shrink().min_w(0.0).child(field))
 }
 
-fn scroll_body(app: &App, chooser: &Chooser, listed: ChooserList, k: &Rc<Kit>, p: &Palette) -> El {
+fn scroll_body(app: &App, chooser: &Chooser, listed: ChooserList, has_projects: bool, k: &Rc<Kit>, p: &Palette) -> El {
     let body = if let Some(cloning) = &chooser.cloning {
         let headline = match &cloning.target_dir {
             Some(dir) => format!("Cloning into {}…", display_path(dir, chooser.state.home())),
@@ -256,7 +257,7 @@ fn scroll_body(app: &App, chooser: &Chooser, listed: ChooserList, k: &Rc<Kit>, p
             quiet_note("chooser-browse-unsupported", &note, p)
         } else {
             match listed.kind {
-                InputKind::Find => find_section(&chooser.field.text, listed.matches, k, p),
+                InputKind::Find => find_section(&chooser.field.text, listed.matches, has_projects, k, p),
                 _ => tree_section(listed.tree, k),
             }
         };
@@ -385,7 +386,7 @@ fn tree_section(lines: Vec<TreeLine>, k: &Rc<Kit>) -> El {
     )
 }
 
-fn find_section(query: &str, hits: Vec<Row>, k: &Rc<Kit>, p: &Palette) -> El {
+fn find_section(query: &str, hits: Vec<Row>, has_projects: bool, k: &Rc<Kit>, p: &Palette) -> El {
     let rows_box = if hits.is_empty() {
         col()
             .w_full()
@@ -417,6 +418,11 @@ fn find_section(query: &str, hits: Vec<Row>, k: &Rc<Kit>, p: &Palette) -> El {
             },
         )
     };
+    let searched = if has_projects {
+        "Searched: repositories next to your projects, and folders shown in the tree. Enter a path to reach any other folder."
+    } else {
+        "Searched: folders shown in the tree. Enter a path to reach any other folder."
+    };
     let explain = col()
         .w_full()
         .pt(SPACING_2)
@@ -427,13 +433,7 @@ fn find_section(query: &str, hits: Vec<Row>, k: &Rc<Kit>, p: &Palette) -> El {
                 .pl(tree::note_left(0))
                 .pr(LIST_ROW_PADDING)
                 .py(SPACING_2)
-                .child(
-                    text("Searched: repositories next to your projects, and folders shown in the tree. Enter a path to reach any other folder.")
-                        .font(TEXT_XS)
-                        .color(p.muted_foreground)
-                        .wrap()
-                        .w_full(),
-                ),
+                .child(text(searched).font(TEXT_XS).color(p.muted_foreground).wrap().w_full()),
         );
     col()
         .key("chooser-find")

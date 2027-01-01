@@ -20,6 +20,13 @@ const linesIn = (name: string) => linesOf(new Uint8Array(recording(name)), "key"
 
 const opened = (sql: SqlClient.SqlClient) => () => Layer.succeed(SqlClient.SqlClient, sql)
 
+const TOOL_OUTCOME: Readonly<Record<T.ToolPart["state"], string>> = {
+  "input-available": "ended",
+  "output-available": "ended",
+  "output-error": "failed",
+  "output-denied": "denied",
+}
+
 const shown = (part: T.Part) => {
   switch (part.type) {
     case "text":
@@ -31,7 +38,7 @@ const shown = (part: T.Part) => {
     case "dynamic-tool": {
       const { kind, title, exitCode } = part.callProviderMetadata.vibest
 
-      return `${kind} ${title} ${part.state === "output-error" ? "failed" : "ended"} ${exitCode ?? ""}`.trim()
+      return `${kind} ${title} ${TOOL_OUTCOME[part.state]} ${exitCode ?? ""}`.trim()
     }
 
     case "data-vibest-edit":
