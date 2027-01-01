@@ -60,7 +60,8 @@ jobs:
           git fetch --depth 80 origin main
           NEW=$(git rev-parse origin/main)
           build_tree() {
-            local sha=$1 name=$2 dir=/tmp/src/$name
+            local sha=$1 name=$2
+            local dir=/tmp/src/$name
             mkdir -p /tmp/src /tmp/by-sha
             if [ -d "/tmp/by-sha/$sha" ]; then
               ln -sfn "/tmp/by-sha/$sha" "$dir"
