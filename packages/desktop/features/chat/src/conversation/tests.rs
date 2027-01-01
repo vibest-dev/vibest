@@ -21,6 +21,7 @@ fn a_line_that_was_being_written_stays_the_same_when_the_conversation_has_it() {
         id,
         is_thought,
         text: text.into(),
+        extends: None,
     };
     let live = |words| [writing(1, true, "Hm"), writing(2, false, words)];
     let works = || {
@@ -179,6 +180,7 @@ fn a_line_being_written_with_a_leading_empty_line_stays_once_and_keeps_its_key()
         id: 2,
         is_thought: false,
         text: "\nThe wait".into(),
+        extends: None,
     }];
     let works = || {
         Some(Doing::Works {
@@ -311,4 +313,64 @@ fn ending_a_running_turn_keeps_its_layout_when_scrolled_up_or_open_and_folds_at_
     foot_page.lay(&chat, &[], None, None);
     assert_eq!(keys(&foot_page), ["u1", "turn-1/worked", "a1/5", "turn-1/end"]);
     assert_eq!(foot_page.rows[1].line, Line::Worked("20s · 4 steps".into()));
+}
+
+#[test]
+fn a_partial_page_keeps_growing_in_place_without_duplicating_or_losing_words() {
+    let take = |chat: &mut Chat, text: &str| {
+        let metadata = json!({ "harness": "opencode", "time": 5, "executionId": 1 });
+        let page = json!({
+            "data": [{ "id": "a", "role": "assistant", "metadata": metadata, "parts": [{ "type": "text", "text": text }] }],
+            "cursor": { "previous": null, "next": null }
+        });
+        chat.take(&Which::Newest, serde_json::from_value(page).unwrap());
+    };
+    let works = || {
+        Some(Doing::Works {
+            since: None,
+            at: Work::Any,
+        })
+    };
+    let (mut chat, mut page) = (Chat::default(), Page::default());
+    let first = [Writing {
+        id: 2,
+        is_thought: false,
+        text: "The wait is".into(),
+        extends: None,
+    }];
+    page.lay(&chat, &first, works(), None);
+    assert_eq!(keys(&page), ["live-2", NOW]);
+    let Line::Writes(_, epoch) = page.rows[0].line else {
+        panic!("expected live writes row");
+    };
+
+    take(&mut chat, "The wait");
+    let extended = [Writing {
+        id: 2,
+        is_thought: false,
+        text: "The wait is in".into(),
+        extends: Some("a/0".into()),
+    }];
+    page.lay(&chat, &extended, works(), None);
+    assert_eq!(keys(&page), ["live-2", NOW]);
+    assert_eq!(page.rows[0].line, Line::Writes("The wait is in".into(), epoch));
+
+    let version = page.version;
+    let more = [Writing {
+        id: 2,
+        is_thought: false,
+        text: "The wait is in seconds.".into(),
+        extends: Some("a/0".into()),
+    }];
+    assert!(page.lay(&chat, &more, works(), None));
+    assert_eq!(page.version, version, "growing in place keeps virtual row keys");
+    assert_eq!(page.rows[0].line, Line::Writes("The wait is in seconds.".into(), epoch));
+
+    take(&mut chat, "The wait is in seconds.");
+    page.lay(&chat, &[], works(), None);
+    assert_eq!(keys(&page), ["live-2", NOW]);
+    assert!(matches!(
+        &page.rows[0].line,
+        Line::Item(Item::Text { text, .. }) if text == "The wait is in seconds."
+    ));
 }

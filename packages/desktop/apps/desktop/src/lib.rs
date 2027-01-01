@@ -218,6 +218,8 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
 #[cfg(test)]
 mod attention_tests;
 #[cfg(test)]
+mod chat_tests;
+#[cfg(test)]
 mod testing;
 #[cfg(test)]
 mod workflow_tests;

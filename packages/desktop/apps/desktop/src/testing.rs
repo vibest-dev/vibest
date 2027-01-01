@@ -146,6 +146,11 @@ impl Client {
         self.vibestd.say(events);
     }
 
+    /// Emits one event onto an open session event stream such as `"GET /api/event?sessionId=<id>"`.
+    pub fn stream(&self, route: &str, event: &Value) {
+        self.vibestd.stream(route, event);
+    }
+
     /// Delivers a system power/lock event through the window's `App::on_power` hook.
     pub fn power(&mut self, event: PowerEvent) {
         if let Some(hook) = self.on_power {

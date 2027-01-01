@@ -69,7 +69,7 @@ pub(super) struct Reading {
     sending: usize,
     /// Hears what changes, while the conversation is on screen.
     pub(super) hears: Option<Job<()>>,
-    was_working: bool,
+    was_working: Option<bool>,
 }
 
 impl Store {
@@ -181,6 +181,9 @@ impl Store {
     pub fn show_chat(&mut self, pane: &RowId) {
         let at = self.chats.iter().position(|(key, _)| key == pane);
         let mut reading = at.map(|at| self.chats.remove(at).1).unwrap_or_default();
+        if let Some(chat) = &reading.chat {
+            reading.live.settle(&chat.messages);
+        }
         reading.hears = Some(self.hear_chat(pane));
         self.chats.push((pane.clone(), reading));
         if self.chat(pane).is_some() {
@@ -204,6 +207,7 @@ impl Store {
         if let Some(reading) = self.reading_mut(pane) {
             reading.hears = None;
             reading.writes = None;
+            reading.was_working = None;
             reading.live.stop();
         }
         // What the person wrote there and the agent does not get stays until they see it.
@@ -271,7 +275,12 @@ impl Store {
         let command = command.map(|(name, text)| (name.to_string(), text.to_string()));
         // The row of a command comes from vibestd.
         let is_message = command.is_none();
-        let sent = is_message.then(|| reading.chat.get_or_insert_default().send(letter.clone(), now(), rests));
+        let sent = is_message.then(|| {
+            if rests {
+                reading.live.start_turn();
+            }
+            reading.chat.get_or_insert_default().send(letter.clone(), now(), rests)
+        });
         let (id, request) = sent.unzip();
         reading.sending += 1;
         let back = letter.clone();
@@ -571,8 +580,11 @@ impl Store {
         }
         let works = agent_status(&self.groups, pane) == Some(AgentStatus::Working);
         let has_more = |reading: &mut Reading| {
-            let was_working = std::mem::replace(&mut reading.was_working, works);
-            was_working && !works && reading.live.end_all()
+            let was_working = reading.was_working.replace(works);
+            if was_working == Some(false) && works {
+                reading.live.start_turn();
+            }
+            was_working == Some(true) && !works && reading.live.end_all()
         };
         if self.reading_mut(pane).is_some_and(has_more) {
             self.read_newer_chat(pane);
@@ -660,14 +672,14 @@ impl Reading {
         match page {
             Ok(page) => {
                 self.too_old = None;
-                if !matches!(which, Which::Before(_)) {
-                    self.live.settle();
-                }
                 let chat = self.chat.get_or_insert_default();
                 let steps =
                     |chat: &Chat| -> Vec<_> { self.parts.keys().map(|part| chat.step(part).cloned()).collect() };
                 let before = steps(chat);
                 chat.take(which, page);
+                if !matches!(which, Which::Before(_)) {
+                    self.live.settle(&chat.messages);
+                }
                 let is_new = before.into_iter().zip(steps(chat)).map(|(before, now)| before != now);
                 let parts = self.parts.keys().zip(is_new).filter(|(_, is_new)| *is_new);
                 parts.map(|(part, _)| part.clone()).collect()

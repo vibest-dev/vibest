@@ -67,9 +67,9 @@ pub fn worked_key(turn: &str) -> String {
 }
 
 /// Keeps a live writing's stream epoch across append-only updates and allocates a fresh one on any rewrite or new row.
-pub fn writes_epoch(was: &[Row], key: &str, next: &str) -> u64 {
+pub fn writes_epoch<'a>(was: impl IntoIterator<Item = &'a Row>, key: &str, next: &str) -> u64 {
     static NEXT: AtomicU64 = AtomicU64::new(1);
-    was.iter()
+    was.into_iter()
         .find_map(|row| match &row.line {
             Line::Writes(text, epoch) if row.key == key && next.starts_with(text.as_str()) => Some(*epoch),
             _ => None,

@@ -34,7 +34,7 @@ use self::live::live_rows;
 use crate::file::shown_in;
 use crate::line::{Drawing, to_terminal};
 use crate::progress::{self, Todo};
-use crate::rows::{Line, NOW, Row, running_work, turn_rows_with};
+use crate::rows::{Line, NOW, Row, running_work, turn_rows_with, writes_epoch};
 use crate::step::Shown;
 use crate::turns::{Item, Sender, turns};
 use crate::{field, request, waiting};
@@ -80,6 +80,8 @@ pub struct Page {
     /// The version of the conversation those were laid out of, and whether the agent worked; None once a line was
     /// opened or folded since.
     laid: Option<(u64, bool)>,
+    /// True while a live writing is extending a partial text part already in `rows[..told]`.
+    extending: bool,
     /// Goes up when the lines are other ones, for the list.
     pub(crate) version: u64,
     /// It follows the store. A story has pages of its own.
@@ -251,16 +253,42 @@ impl Page {
         doing: Option<Doing>,
         session_id: Option<&str>,
     ) -> bool {
+        let live: Vec<&Writing> = live.into_iter().collect();
+        let has_extends = live
+            .iter()
+            .any(|writing| !writing.is_thought && writing.extends.is_some());
         let last = |rows: &[Row]| rows.iter().rev().find(|row| row.key != NOW).map(|row| row.key.clone());
         let was_last = last(&self.rows);
         let was = self.rows.split_off(self.told);
         let mut is_new = false;
+        let mut structure_changed = false;
         let laid = Some((chat.version(), doing.is_some() || self.is_cut_off));
-        if self.laid != laid {
+        if self.laid != laid || self.extending || has_extends {
             let todo = self.todo.take();
-            let rows = self.told_rows(chat, laid.is_some_and(|laid| laid.1), &was, session_id);
+            let mut rows = self.told_rows(chat, laid.is_some_and(|laid| laid.1), &was, session_id);
+            for writing in live.iter().filter(|writing| !writing.is_thought) {
+                let Some(part_id) = writing.extends.as_deref() else {
+                    continue;
+                };
+                if let Some(row) = rows
+                    .iter_mut()
+                    .find(|row| matches!(&row.line, Line::Item(Item::Text { id, .. }) if id == part_id))
+                {
+                    let key = format!("live-{}", writing.id);
+                    self.kept.insert(part_id.to_owned(), key.clone());
+                    let epoch = writes_epoch(was.iter().chain(&self.rows), &key, &writing.text);
+                    row.key = key;
+                    row.line = Line::Writes(writing.text.clone(), epoch);
+                }
+            }
+            let only_live_grew = todo == self.todo
+                && rows.len() == self.rows.len()
+                && rows.iter().zip(&self.rows).all(|(a, b)| {
+                    a == b || (a.key == b.key && matches!((&a.line, &b.line), (Line::Writes(_, _), Line::Writes(_, _))))
+                });
             is_new = rows != self.rows || todo != self.todo;
-            (self.laid, self.told, self.rows) = (laid, rows.len(), rows);
+            structure_changed = is_new && !only_live_grew;
+            (self.laid, self.told, self.rows, self.extending) = (laid, rows.len(), rows, has_extends);
         }
         let (mut now, work) = live_rows(live, &self.rows, &was, &self.work);
         now.extend(doing.map(|doing| Row {
@@ -269,7 +297,7 @@ impl Page {
             line: Line::Now(doing.with_work(work)),
         }));
         let has_same_keys = now.iter().map(|row| &row.key).eq(was.iter().map(|row| &row.key));
-        if is_new || !has_same_keys {
+        if structure_changed || !has_same_keys {
             self.version += 1;
         }
         is_new |= now != was;

@@ -541,6 +541,7 @@ fn writes(app: &mut App) {
         id,
         is_thought,
         text: text.into(),
+        extends: None,
     };
     let live = [
         writing(1, true, "The test waits for two seconds. The code may count in **milli"),

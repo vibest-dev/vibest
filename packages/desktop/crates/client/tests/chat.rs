@@ -11,6 +11,8 @@
 mod asked;
 #[path = "chat/commands.rs"]
 mod commands;
+#[path = "chat/live.rs"]
+mod live;
 #[path = "chat/models.rs"]
 mod models;
 #[path = "chat/old.rs"]
@@ -707,6 +709,9 @@ async fn what_the_agent_writes_shows_until_the_conversation_has_it() {
     store.poll();
     assert_eq!(written(&store, &pane), None, "nobody sees it");
 
+    let next_delta = writes("delta", json!({ "delta": "Next line" }));
+    let next_begun = format!("data: {}\n\ndata: {next_delta}\n\n", writes("started", json!({})));
+    vibestd.data().answers.insert(live, json!(next_begun));
     store.show_chat(&pane);
     shows(&mut store, &woken, |store| written(store, &pane).is_some()).await;
     let again = store.chat_live(&pane).next().map(|writing| writing.id);
