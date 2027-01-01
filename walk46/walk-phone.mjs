@@ -182,7 +182,7 @@ const autoRes = await vcmd([
   "automation", "create", "Floor cross-check",
   "Cross-check crate tags and listening sheet.",
   "--at", "in 3 minutes",
-  "--send-to", leadId,
+  "--session", leadId,
 ])
 timings.automation_create_ms = Date.now() - autoCreateT0
 const autoId = (autoRes.out.match(/aut_[0-9A-Za-z]{26}/) ?? [])[0] ?? ""

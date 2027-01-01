@@ -266,7 +266,7 @@ vcmd([
     "automation", "create", "Weekend flyer check",
     "Verify flyer print count.",
     "--at", "in 40 minutes",
-    "--send-to", lead_id,
+    "--session", lead_id,
 ], cwd=SHOP)
 
 # Save pre-emulator terminal snapshot

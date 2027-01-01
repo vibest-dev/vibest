@@ -91,7 +91,7 @@ const decide = (messages) => {
             'SOUND_ID=$(grep -oE "ses_[0-9A-Za-z]{26}" /tmp/shop-sound.json | head -n1) && ' +
             'echo "$CRATE_ID" > /tmp/shop-crate && echo "$SOUND_ID" > /tmp/shop-sound && ' +
             'vibest issue update 3 --add-session "$CRATE_ID" --add-session "$SOUND_ID" > /dev/null && ' +
-            'vibest automation create "Bin restock check" "Check front jazz crate stock." --at "in 18 minutes" --send-to "$CRATE_ID" > /dev/null && ' +
+            'vibest automation create "Bin restock check" "Check front jazz crate stock." --at "in 18 minutes" --session "$CRATE_ID" > /dev/null && ' +
             'echo "sound_done crate=$CRATE_ID sound=$SOUND_ID"',
           words: "Start Sound Desk agent and schedule Bin restock check",
         }
