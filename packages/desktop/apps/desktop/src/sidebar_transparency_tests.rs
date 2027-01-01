@@ -167,6 +167,7 @@ fn reduced_transparency_floating_drawer_and_theme_change_keep_rules() {
     client.click("toggle-sidebar");
     client.settle();
     client.pointer_move(2.0, 400.0);
+    client.advance(0.0);
     client.advance(0.2);
     client.settle();
     assert!(client.has_element("sidebar-face"));

@@ -160,17 +160,35 @@ it("secondary text and unchecked controls stand out", () => {
 it("text on the frame is readable across the sidebar transparency range", () => {
   const all = tokens(read("DESIGN.md"))
   const { min, max, step } = sidebarTransparencyRange()
+  const darkChosenAlpha = Number.parseFloat(all.get("opacity.sidebar_active_dark")?.text ?? "")
+  const lightGroupAlpha = Number.parseFloat(all.get("opacity.sidebar_group_light")?.text ?? "")
 
   const measuredBehind = {
-    light: ["#f4f4f4", "#a8aaa6"],
-    dark: ["#696b70", "#111111"],
+    light: ["#f4f4f4", "#c7d3db"],
+    dark: ["#111111", "#5f5f40"],
   } as const
+
+  const measuredRowExtremes = {
+    light: { ground: "#e2e7ea", row: "#dcd9dd" },
+    dark: { ground: "#333329", row: "#52514c" },
+  } as const
+
+  const blendOver = (topHex: string, topAlpha: number, bottomHex: string) => {
+    const top = parseHex(topHex)
+    const bottom = parseHex(bottomHex)
+    const mix = (a: number, b: number) => Math.round(a * topAlpha + b * (1 - topAlpha))
+    const hex = (byte: number) => byte.toString(16).padStart(2, "0")
+
+    return `#${hex(mix(top.r, bottom.r))}${hex(mix(top.g, bottom.g))}${hex(mix(top.b, bottom.b))}`
+  }
 
   for (const mode of ["light", "dark"] as const) {
     const color = (name: string) => paletteColor(all, mode, name)
     const sidebar = color("sidebar")
     const foreground = color("foreground")
     const muted = color("muted_foreground")
+    const maxShare = max / 100
+    const maxMuted = maxShare === 0 ? muted : mixLinear(muted, foreground, maxShare)
 
     for (let percent = min; percent <= max; percent += step) {
       const share = percent / 100
@@ -178,16 +196,45 @@ it("text on the frame is readable across the sidebar transparency range", () => 
       const sidebarMuted = share === 0 ? muted : mixLinear(muted, foreground, share)
 
       for (const behind of measuredBehind[mode]) {
-        expect(
-          contrast(foreground, sidebar, cover, behind),
-          `${mode} foreground at ${percent}% over ${behind}`,
-        ).toBeGreaterThanOrEqual(4.5)
+        const bareGround = blendOver(sidebar, cover, behind)
 
         expect(
-          contrast(sidebarMuted, sidebar, cover, behind),
+          contrast(foreground, bareGround, 1, bareGround),
+          `${mode} foreground at ${percent}% over ${behind}`,
+        ).toBeGreaterThanOrEqual(7)
+
+        expect(
+          contrast(sidebarMuted, bareGround, 1, bareGround),
           `${mode} muted_foreground at ${percent}% over ${behind}`,
-        ).toBeGreaterThanOrEqual(3)
+        ).toBeGreaterThanOrEqual(4.5)
+
+        const stateGround =
+          mode === "dark"
+            ? blendOver("#ffffff", darkChosenAlpha, blendOver("#ffffff", 0.04, bareGround))
+            : blendOver("#000000", lightGroupAlpha, bareGround)
+
+        for (const state of ["working", "blocked", "done"] as const) {
+          expect(
+            contrast(color(state), stateGround, 1, stateGround),
+            `${mode} ${state} at ${percent}% over ${behind}`,
+          ).toBeGreaterThanOrEqual(3)
+        }
       }
+    }
+
+    const { ground, row } = measuredRowExtremes[mode]
+
+    expect(contrast(foreground, ground, 1, ground), `${mode} foreground on measured ${ground}`).toBeGreaterThanOrEqual(
+      7,
+    )
+
+    expect(
+      contrast(maxMuted, ground, 1, ground),
+      `${mode} muted_foreground on measured ${ground}`,
+    ).toBeGreaterThanOrEqual(4.5)
+
+    for (const state of ["working", "blocked", "done"] as const) {
+      expect(contrast(color(state), row, 1, row), `${mode} ${state} on measured ${row}`).toBeGreaterThanOrEqual(3)
     }
   }
 })
