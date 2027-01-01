@@ -732,7 +732,7 @@ async fn sent_changes_comments_leave_only_when_their_file_is_gone() {
         .unwrap()
         .id;
     changes.edit_comment(&mut store, d_id);
-    changes.keep_words(&store, "Edited after it was sent.");
+    changes.keep_words(&mut store, "Edited after it was sent.");
     changes.keep_writing(&mut store);
 
     let file_c = pick("src/c.rs");
