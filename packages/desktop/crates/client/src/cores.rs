@@ -16,7 +16,7 @@ use vibest_terminal::cores::{
     Cores as Connections, Env, INSTALL_URL, NOT_INSTALLED, NOT_RUNNING, START, UPDATE, install,
 };
 use vibest_terminal::hc::Core;
-use vibest_terminal::place::{Place, Unreachable, place};
+use vibest_terminal::place::{Host, Place, Unreachable, place};
 
 use crate::bundled::path_with_local_bin;
 use crate::exec::{Command, Exec};
@@ -309,7 +309,13 @@ impl Cores {
             .iter()
             .map(|(key, value)| (key.to_string(), value.to_string()))
             .collect();
-        let found = place(&terminal.runtime, terminal.environment_id.is_some(), &target, self.env);
+        let found = place(
+            &terminal.runtime,
+            terminal.environment_id.is_some(),
+            &target,
+            self.env,
+            Host::current(),
+        );
         Some(found.map_err(out_of_reach))
     }
 

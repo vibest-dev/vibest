@@ -1,4 +1,4 @@
-import { DEFAULT_SESSION, defaultSocketPath, Hc, SocketConnector } from "@vibest/herdr-core-sdk"
+import { DEFAULT_SESSION, defaultSocketPath, Hc, SocketConnector, SocketHost } from "@vibest/herdr-core-sdk"
 import * as VibestPlugin from "@vibest/plugin/builtin"
 import { Config, Effect, FileSystem, Option, Path, Stream } from "effect"
 
@@ -21,6 +21,7 @@ const hcSession = Effect.gen(function* () {
 
 export const plugin = Effect.gen(function* () {
   const connector = yield* SocketConnector
+  const host = yield* SocketHost
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
 
@@ -28,7 +29,12 @@ export const plugin = Effect.gen(function* () {
     id: "vibest.runtime-herdr-core",
     effect: (context) =>
       Effect.gen(function* () {
-        const socket = yield* defaultSocketPath().pipe(Effect.provideService(Path.Path, path), Effect.orDie)
+        const socket = yield* defaultSocketPath().pipe(
+          Effect.provideService(Path.Path, path),
+          Effect.provideService(SocketHost, host),
+          Effect.orDie,
+        )
+
         const session = yield* hcSession.pipe(Effect.orDie)
 
         const connect = (socketPath: string) =>

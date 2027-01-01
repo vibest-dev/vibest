@@ -49,6 +49,7 @@ export const services = Layer.mergeAll(
   Layer.succeed(FetchHttpClient.Fetch, globalThis.fetch),
   HerdrBun.layerSocketConnector,
   HcBun.layerSocketConnector,
+  HcBun.layerSocketHost,
   RexNode.layer,
   Layer.succeed(SocketConnector.Service, (endpoint) => BunSocket.makeNet({ path: endpoint })),
   Layer.succeed(UserUid, process.getuid?.()),
