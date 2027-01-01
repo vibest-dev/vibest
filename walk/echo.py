@@ -37,6 +37,6 @@ while True:
     if not data:
         break
     for _ in range(data.count(b"a")):
-        log.write("%.4f\n" % time.time())
+        log.write("%.6f\n" % time.time())
         n += 1
         block()

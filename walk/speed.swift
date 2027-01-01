@@ -232,8 +232,62 @@ case "start":
     func since(_ at: Double?) -> Double { at.map { ($0 - began) * 1000 } ?? .nan }
     print(String(format: "START pid %d: window %.0f ms, terminal %.0f, letter %.0f, complete %.0f (letters sent %d)", pid, first, since(shown), since(letter), last, letters))
 
+case "heard":
+    // heard <pid> <letters> <ms between two> [skip]: measures only program-received latency, ZERO screen recording.
+    guard let (_, place) = window(Int(args[2])!) else { fail("no window of \(args[2])") }
+    let totalKeys = Int(args[3])!
+    let gapMs = number(4)
+    let skipKeys = args.count > 5 ? Int(args[5])! : 0
+    try await Task.sleep(nanoseconds: 1_500_000_000)
+    var clock: [Double] = []
+    for _ in 0..<totalKeys {
+        clock.append(Date().timeIntervalSince1970)
+        post(0, true, []); post(0, false, [])
+        try await Task.sleep(nanoseconds: UInt64(gapMs * 1e6) + UInt64.random(in: 0..<17_000_000))
+    }
+    try await Task.sleep(nanoseconds: 1_000_000_000)
+    let heardAll = ((try? String(contentsOfFile: "/tmp/speed/heard.txt", encoding: .utf8)) ?? "")
+        .split(separator: "\n").compactMap { Double($0) }.filter { $0 >= clock[0] - 0.002 }
+    var matchedAll: [Double] = []
+    var usedDeltas: [Double] = []
+    if heardAll.count == clock.count {
+        matchedAll = zip(clock, heardAll).map { ($1 - $0) * 1000 }
+        usedDeltas = Array(matchedAll.dropFirst(skipKeys))
+    } else {
+        var idx = 0
+        for (n, at) in clock.enumerated() {
+            let next = n + 1 < clock.count ? clock[n + 1] : .infinity
+            while idx < heardAll.count && heardAll[idx] < at - 0.002 { idx += 1 }
+            if idx < heardAll.count && heardAll[idx] < next {
+                let ms = (heardAll[idx] - at) * 1000
+                matchedAll.append(ms)
+                if n >= skipKeys { usedDeltas.append(ms) }
+                idx += 1
+            }
+        }
+    }
+    let sorted = usedDeltas.sorted()
+    let usedTotal = max(0, totalKeys - skipKeys)
+    let payload: [String: Any] = [
+        "heard_all_n": heardAll.count,
+        "total_keys": totalKeys,
+        "skip_keys": skipKeys,
+        "used_n": sorted.count,
+        "used_total": usedTotal,
+        "median_ms": sorted.isEmpty ? -1.0 : (middle(sorted) * 10).rounded() / 10,
+        "p95_ms": sorted.isEmpty ? -1.0 : (p95(sorted) * 10).rounded() / 10,
+        "worst_ms": sorted.isEmpty ? -1.0 : (sorted.last! * 10).rounded() / 10,
+        "window": "\(Int(place.width))x\(Int(place.height))",
+        "samples_ms": usedDeltas.map { ($0 * 10).rounded() / 10 },
+    ]
+    let json = String(data: try! JSONSerialization.data(withJSONObject: payload), encoding: .utf8)!
+    print("HEARD_JSON \(json)")
+
 case "seen":
     let (stream, watch, place) = try await followWindow(Int(args[2])!)
+    let totalKeys = Int(args[3])!
+    let gapMs = number(4)
+    let skipKeys = args.count > 5 ? Int(args[5])! : 0
     try await Task.sleep(nanoseconds: 1_500_000_000)
     guard watch.read({ $0.colours.last!.kind }) != 0 else {
         print("SEEN nothing: the block of echo.py is not in the window (\(Int(place.width))x\(Int(place.height)))")
@@ -242,36 +296,59 @@ case "seen":
     let frames = watch.read { $0.frames }, began = now()
     watch.forget()
     var pressed: [Double] = [], clock: [Double] = []
-    for _ in 0..<Int(args[3])! {
+    for _ in 0..<totalKeys {
         pressed.append(now())
         clock.append(Date().timeIntervalSince1970)
         post(0, true, []); post(0, false, [])
-        try await Task.sleep(nanoseconds: UInt64(number(4) * 1e6) + UInt64.random(in: 0..<17_000_000))
+        try await Task.sleep(nanoseconds: UInt64(gapMs * 1e6) + UInt64.random(in: 0..<17_000_000))
     }
     let rate = Double(watch.read { $0.frames } - frames) / (now() - began)
     let wide = Double(watch.read { $0.large() }) / (now() - began)
     try await Task.sleep(nanoseconds: 1_000_000_000)
     try await stream.stopCapture()
-    var late: [Double] = []
-    for (n, at) in pressed.enumerated() {
+    var lateUsed: [Double] = []
+    for (n, at) in pressed.enumerated() where n >= skipKeys {
         let next = n + 1 < pressed.count ? pressed[n + 1] : .infinity
         if let change = watch.colours.first(where: { $0.at > at && $0.at < next && $0.kind != 0 }) {
-            late.append((change.at - at) * 1000)
+            lateUsed.append((change.at - at) * 1000)
         }
     }
-    late.sort()
-    guard !late.isEmpty else { print("SEEN none of \(pressed.count)"); exit(0) }
-    print(String(format: "SEEN %d of %d: middle %.1f ms, 95th %.1f, worst %.1f | window %dx%d | %.0f fps, %.0f large",
-                 late.count, pressed.count, middle(late), p95(late), late.last!, Int(place.width), Int(place.height), rate, wide))
-    let heard = ((try? String(contentsOfFile: "/tmp/speed/heard.txt", encoding: .utf8)) ?? "")
-        .split(separator: "\n").compactMap { Double($0) }.filter { $0 >= clock[0] - 0.001 }
-    if heard.count == clock.count {
-        let way = zip(clock, heard).map { ($1 - $0) * 1000 }.sorted()
-        print(String(format: "HEARD %d of %d: middle %.1f ms, 95th %.1f, worst %.1f",
-                     heard.count, clock.count, middle(way), p95(way), way.last!))
+    lateUsed.sort()
+    let heardAll = ((try? String(contentsOfFile: "/tmp/speed/heard.txt", encoding: .utf8)) ?? "")
+        .split(separator: "\n").compactMap { Double($0) }.filter { $0 >= clock[0] - 0.002 }
+    var heardUsed: [Double] = []
+    if heardAll.count == clock.count {
+        heardUsed = Array(zip(clock, heardAll).map { ($1 - $0) * 1000 }.dropFirst(skipKeys))
     } else {
-        print("HEARD \(heard.count) of \(clock.count)")
+        var idx = 0
+        for (n, at) in clock.enumerated() {
+            let next = n + 1 < clock.count ? clock[n + 1] : .infinity
+            while idx < heardAll.count && heardAll[idx] < at - 0.002 { idx += 1 }
+            if idx < heardAll.count && heardAll[idx] < next {
+                if n >= skipKeys { heardUsed.append((heardAll[idx] - at) * 1000) }
+                idx += 1
+            }
+        }
     }
+    heardUsed.sort()
+    let usedTotal = max(0, totalKeys - skipKeys)
+    let payload: [String: Any] = [
+        "seen_n": lateUsed.count,
+        "seen_total": usedTotal,
+        "seen_median_ms": lateUsed.isEmpty ? -1.0 : (middle(lateUsed) * 10).rounded() / 10,
+        "seen_p95_ms": lateUsed.isEmpty ? -1.0 : (p95(lateUsed) * 10).rounded() / 10,
+        "seen_worst_ms": lateUsed.isEmpty ? -1.0 : (lateUsed.last! * 10).rounded() / 10,
+        "heard_n": heardUsed.count,
+        "heard_total": usedTotal,
+        "heard_median_ms": heardUsed.isEmpty ? -1.0 : (middle(heardUsed) * 10).rounded() / 10,
+        "heard_p95_ms": heardUsed.isEmpty ? -1.0 : (p95(heardUsed) * 10).rounded() / 10,
+        "heard_worst_ms": heardUsed.isEmpty ? -1.0 : (heardUsed.last! * 10).rounded() / 10,
+        "window": "\(Int(place.width))x\(Int(place.height))",
+        "fps": (rate * 10).rounded() / 10,
+        "large_fps": (wide * 10).rounded() / 10,
+    ]
+    let json = String(data: try! JSONSerialization.data(withJSONObject: payload), encoding: .utf8)!
+    print("SEEN_JSON \(json)")
 
 default:
     fail("no such command: \(args[1])")

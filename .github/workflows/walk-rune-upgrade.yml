@@ -1,5 +1,7 @@
-# A/B probe of old (541725757) vs new (cce1a4789) dark-mode menu bar overlay on macOS 26. Never merged.
-name: Probe dark menu bar (old vs new, reuse 53084894080)
+# Paired quiet typing (heard only, 10 rounds), start (10 rounds), and conditional seen (6 rounds)
+# using the exact x64 Vibest-old (541725757) and Vibest-new (cce1a4789) bundles from run 53084894080.
+# Runs alone on one macos-26-intel runner without the walk. Never merged.
+name: Retest typing and start speed (old vs new, reuse 53084894080)
 on:
   push:
     branches: [walk/rune-upgrade]
@@ -14,10 +16,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  probe-dark-tray:
-    name: Probe dark menu bar (old vs new, macOS 26)
+  retest-speed:
+    name: Retest quiet typing & start (old vs new, macOS 26)
     runs-on: macos-26-intel
-    timeout-minutes: 30
+    timeout-minutes: 90
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -33,7 +35,7 @@ jobs:
       - run: |
           export PATH="$HOME/.local/bin:$PATH"
           mkdir -p walk/out
-          caffeinate -d -i -u -t 1800 >/dev/null 2>&1 &
+          caffeinate -d -i -u -t 5400 >/dev/null 2>&1 &
           AWAKE=$!
           ./walk/display 2 > walk/out/display.txt 2>&1 &
           DISPLAY_PID=$!
@@ -43,11 +45,12 @@ jobs:
             sleep 1
           done
           cat walk/out/display.txt
-          bun walk/run-probe-tray.ts "$PWD/apps/old/out/Vibest.app" "$PWD/apps/new/out/Vibest.app"
+          ./walk/speed access
+          bun walk/retest-speed.ts "$PWD/apps/old/out/Vibest.app" "$PWD/apps/new/out/Vibest.app"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: probe-tray
+          name: retest-speed
           path: walk/out
           if-no-files-found: ignore
           retention-days: 7
