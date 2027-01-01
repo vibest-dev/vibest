@@ -115,12 +115,16 @@ mod tests {
     use vibest_client::live::Snapshot;
     use vibest_client::store::{STORE, Store};
     use vibest_client::work::Work;
+    use vibest_kernel::testing::Window;
     use vibest_kernel::{App, Slot};
-    use vibest_state::identity::RowId;
+    use vibest_state::asked::Ask;
+    use vibest_state::chat::Doing;
+    use vibest_state::identity::{Field, RowId};
     use vibest_ui::{clock, look};
 
     use crate::conversation::{CHATS, page_of};
-    use crate::rows::{Line, Row};
+    use crate::request;
+    use crate::rows::{Line, NOW, Row};
     use crate::turns::{Item, Message, Sender, TurnResult};
 
     static TEST_PANE: Slot<RowId> = Slot::new();
@@ -244,5 +248,90 @@ mod tests {
         });
         rt.frame(0.0);
         assert_eq!(rt.wake_deadline(), None);
+    }
+
+    #[test]
+    fn asks_line_hides_while_card_is_shown_and_has_no_padlock_without_a_card() {
+        let rt_tokio = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let (snapshots_tx, snapshots) = watch::channel(Arc::new(Snapshot::default()));
+        let work = Work::new(rt_tokio.handle().clone(), Arc::new(|| {}));
+        let store = Store::new(
+            snapshots,
+            FakeVibestd::default().client(),
+            Cores::new(|_| None),
+            Exec::played(&json!([])),
+            work,
+        );
+        let env = "00000000-0000-4000-8000-000000000001";
+        let pane = RowId::session(env, "ses_000000000001FixtureFixture");
+        let field = Field::Message { row: pane.clone() };
+        let now_key = format!("chat-now-{pane}");
+        let mut app = App::new(&[vibest_ui::register, crate::register]);
+        app.put(&STORE, store);
+        app.put(&TEST_PANE, pane.clone());
+        let set_now = |app: &mut App, doing: Doing, version: u64| {
+            let page = page_of(app, &pane);
+            page.rows = vec![Row {
+                key: NOW.into(),
+                is_inside: false,
+                line: Line::Now(doing),
+            }];
+            page.version = version;
+        };
+        set_now(&mut app, Doing::Asks, 1);
+        let _keep = (rt_tokio, snapshots_tx);
+        let mut rt = Window::new(app, chat_view, (600.0, 400.0));
+
+        rt.advance(0.0);
+        let now_el = rt.element(&now_key).expect("fallback asking line");
+        let prefix = format!("{}/", now_el.path);
+        let children: Vec<_> = rt
+            .elements()
+            .into_iter()
+            .filter(|el| !el.exiting && el.path.starts_with(&prefix))
+            .collect();
+        assert_eq!(children.len(), 1);
+        assert_eq!(children[0].text.as_deref(), Some("Waits for your answer"));
+
+        let ask = Ask::Form(
+            serde_json::from_value(json!({
+                "id": "r1",
+                "title": "Questions",
+                "metadata": { "kind": "question" },
+                "facts": [],
+                "fields": [{
+                    "key": "q0",
+                    "type": "string",
+                    "description": "Where should the delivery day show?",
+                    "options": [{ "value": "cart", "label": "In the cart" }],
+                    "custom": true
+                }]
+            }))
+            .unwrap(),
+        );
+        rt.update(|app, _| request::put(app, &field, ask, 1));
+        rt.settle();
+        assert!(rt.has_element(&request::key(&field)));
+        assert!(!rt.has_element(&now_key));
+        assert!(!rt.has_text("Waits for your answer"));
+
+        rt.update(|app, _| {
+            request::let_go(app, &field);
+            set_now(app, Doing::WaitsInTerminal, 2);
+        });
+        rt.settle();
+        let terminal_now = rt.element(&now_key).expect("terminal waiting line");
+        let terminal_prefix = format!("{}/", terminal_now.path);
+        let terminal_children = rt
+            .elements()
+            .into_iter()
+            .filter(|el| !el.exiting && el.path.starts_with(&terminal_prefix))
+            .count();
+        assert!(terminal_children > 2);
+        assert!(rt.has_text("waits for you in its terminal"));
+        assert!(rt.has_element(&format!("chat-to-terminal-{pane}")));
     }
 }
