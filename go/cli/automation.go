@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	"github.com/vibest-dev/vibest/go/api"
 	"github.com/vibest-dev/vibest/go/sock"
@@ -12,19 +13,38 @@ type automationCreateOptions struct {
 	name                                           string
 	at, every, cron, eventServer, event, eventArgs *string
 	timeZone, expires, prompt, codeFile, codeArgs  *string
-	sendTo, runAgent                               *string
+	session, agent                                 *string
 }
 
-func automationInvalid(m *Matches, message string) int {
-	return localUsage(m, "InvalidAutomation: "+message)
+type targetUsageError struct{ message string }
+
+func (e targetUsageError) Error() string { return e.message }
+
+func automationInvalid(m *Matches, err error) int {
+	var usage targetUsageError
+	if errors.As(err, &usage) {
+		return localUsage(m, "Error: "+usage.message)
+	}
+	return localUsage(m, "InvalidAutomation: "+err.Error())
 }
 
-func automationTarget(sendTo, runAgent *string) (*api.AutomationTarget, error) {
-	switch {
-	case sendTo != nil:
-		return &api.AutomationTarget{Send: &api.AutomationTargetSendVariant{SessionId: *sendTo}}, nil
-	case runAgent != nil:
-		return &api.AutomationTarget{Run: &api.AutomationTargetRunVariant{Agent: *runAgent}}, nil
+func automationTarget(session, agent *string) (*api.AutomationTarget, error) {
+	if agent != nil {
+		if session == nil || *session == string(api.AutomationRunSessionSame) {
+			mode := api.AutomationRunSessionSame
+			return &api.AutomationTarget{Run: &api.AutomationTargetRunVariant{Agent: *agent, Session: &mode}}, nil
+		}
+		if *session == string(api.AutomationRunSessionNew) {
+			mode := api.AutomationRunSessionNew
+			return &api.AutomationTarget{Run: &api.AutomationTargetRunVariant{Agent: *agent, Session: &mode}}, nil
+		}
+		return nil, targetUsageError{fmt.Sprintf("--session %s names a session that exists: write it without --agent", *session)}
+	}
+	if session != nil {
+		if *session == string(api.AutomationRunSessionSame) || *session == string(api.AutomationRunSessionNew) {
+			return nil, targetUsageError{fmt.Sprintf("--session %s needs --agent: write --agent <agent> --session %s", *session, *session)}
+		}
+		return &api.AutomationTarget{Send: &api.AutomationTargetSendVariant{SessionId: *session}}, nil
 	}
 	return nil, nil
 }
@@ -100,7 +120,7 @@ func buildCreateInput(opts automationCreateOptions) (api.AutomationCreateInput, 
 	if err != nil {
 		return input, err
 	}
-	target, err := automationTarget(opts.sendTo, opts.runAgent)
+	target, err := automationTarget(opts.session, opts.agent)
 	if err != nil {
 		return input, err
 	}
@@ -135,11 +155,11 @@ func automationCreate(m *Matches) int {
 		eventServer: m.Optional("event_server"), event: m.Optional("event"), eventArgs: m.Optional("event_args"),
 		timeZone: m.Optional("time_zone"), expires: m.Optional("expires"), prompt: prompt,
 		codeFile: m.Optional("code_file"), codeArgs: m.Optional("code_args"),
-		sendTo: m.Optional("send_to"), runAgent: m.Optional("run_agent"),
+		session: m.Optional("session"), agent: m.Optional("agent"),
 	}
 	payload, err := buildCreateInput(opts)
 	if err != nil {
-		return automationInvalid(m, err.Error())
+		return automationInvalid(m, err)
 	}
 	return runVibest(m, func(client *api.Client, _ api.PingResult) (int, error) {
 		return printAnswered(client.Answer("POST", api.EndpointAutomationCreate.Path, nil, payload))
@@ -147,7 +167,7 @@ func automationCreate(m *Matches) int {
 }
 
 type automationUpdateOptions struct {
-	at, every, cron, timeZone, prompt, codeFile, codeArgs, sendTo, runAgent *string
+	at, every, cron, timeZone, prompt, codeFile, codeArgs, session, agent *string
 }
 
 func scheduleTrigger(opts automationUpdateOptions) (*api.AutomationScheduleTrigger, error) {
@@ -172,7 +192,7 @@ func buildUpdateInput(opts automationUpdateOptions) (api.AutomationUpdateInput, 
 	if err != nil {
 		return input, err
 	}
-	target, err := automationTarget(opts.sendTo, opts.runAgent)
+	target, err := automationTarget(opts.session, opts.agent)
 	if err != nil {
 		return input, err
 	}
@@ -191,11 +211,11 @@ func automationUpdate(m *Matches) int {
 	opts := automationUpdateOptions{
 		at: m.Optional("at"), every: m.Optional("every"), cron: m.Optional("cron"), timeZone: m.Optional("time_zone"),
 		prompt: prompt, codeFile: m.Optional("code_file"), codeArgs: m.Optional("code_args"),
-		sendTo: m.Optional("send_to"), runAgent: m.Optional("run_agent"),
+		session: m.Optional("session"), agent: m.Optional("agent"),
 	}
 	payload, err := buildUpdateInput(opts)
 	if err != nil {
-		return automationInvalid(m, err.Error())
+		return automationInvalid(m, err)
 	}
 	id, _ := m.Value("id")
 	route := "/api/automation/" + sock.EncodeURIComponent(id)

@@ -5,6 +5,7 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, type Path } from "effect"
 import type { ChildProcessSpawner } from "effect/process"
 
+import { AutomationStore } from "../automation/store.ts"
 import { Bus, SessionGitChanged } from "../bus.ts"
 import { archived, executionStateOf, exitedAt, harnessIdOf, type SessionRow, terminalOf } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
@@ -80,6 +81,7 @@ export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
   const issueStore = yield* IssueStore.Service
+  const automationStore = yield* AutomationStore.Service
   const workflowStore = yield* WorkflowStore.Service
   const projectStore = yield* ProjectStore.Service
   const self = yield* Identity.Service
@@ -298,6 +300,7 @@ export const make = Effect.gen(function* () {
     sentIn: inboxStore.sentIn,
     workflowStatus: workflowStore.newestStatus,
     issuesOf: issueStore.statesOf,
+    keptByAutomation: automationStore.keptSessions,
   }
 })
 
@@ -318,6 +321,7 @@ export const node = LayerNode.make({
     SessionStore.node,
     InboxStore.node,
     IssueStore.node,
+    AutomationStore.node,
     WorkflowStore.node,
     ProjectStore.node,
     Identity.node,

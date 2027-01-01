@@ -158,6 +158,14 @@ fn read_missing(app: &mut App) {
                 {
                     ask(env, send.session_id.as_str());
                 }
+                if let Some(AutomationTarget::Run(_)) = &info.target
+                    && let Some(session_id) = &info.agent_session_id
+                    && resolve_session(&snapshot.state, env, session_id.as_str())
+                        .name
+                        .is_none()
+                {
+                    ask(env, session_id.as_str());
+                }
             } else if info.status == AutomationStatus::Active
                 && let Some(target) = automation_target_id(info)
             {

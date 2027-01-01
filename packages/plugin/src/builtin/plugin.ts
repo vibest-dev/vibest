@@ -51,6 +51,7 @@ export interface SessionDomain {
   readonly issuesOf: (
     ids: ReadonlyArray<Session.Id>,
   ) => Effect.Effect<ReadonlyMap<string, ReadonlyArray<Pick<Issue.Info, "status" | "updatedAt">>>>
+  readonly keptByAutomation: (ids: ReadonlyArray<Session.Id>) => Effect.Effect<ReadonlySet<string>>
   readonly get: (id: string) => Effect.Effect<Session.Info | undefined>
   readonly status: (id: string) => Effect.Effect<Session.Status | undefined>
   readonly sentIn: (sessionId: string, executionId: number) => Effect.Effect<number>

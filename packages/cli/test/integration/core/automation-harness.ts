@@ -41,6 +41,7 @@ interface FakeSentMessage {
 }
 
 interface FakeRunCall {
+  readonly sessionId: Session.Id
   readonly agent: string | undefined
   readonly root: string
   readonly prompt: string
@@ -58,6 +59,7 @@ interface HarnessOptions {
   readonly missing?: ReadonlyArray<string>
   readonly failRun?: boolean
   readonly onSend?: (sent: FakeSentMessage) => Effect.Effect<void>
+  readonly onRun?: (ran: FakeRunCall) => Effect.Effect<void>
 }
 
 export const makeHarness = (options: HarnessOptions = {}) => {
@@ -116,12 +118,24 @@ export const makeHarness = (options: HarnessOptions = {}) => {
     run: (input) =>
       options.failRun
         ? Effect.fail(new SessionNotFound({ sessionId: "", message: "the run failed" }))
-        : Effect.sync(() => {
-            ran.push({ agent: input.agent, root: input.root, prompt: input.prompt, request: input.request })
+        : Effect.gen(function* () {
+            const sessionId = Session.Id.make(`ses_0000000000aaChildRun${String(ran.length + 1).padStart(6, "0")}`)
+
+            const record: FakeRunCall = {
+              sessionId,
+              agent: input.agent,
+              root: input.root,
+              prompt: input.prompt,
+              request: input.request,
+            }
+
+            ran.push(record)
+
+            if (options.onRun) yield* options.onRun(record)
 
             return {
-              sessionId: Session.Id.make(`ses_0000000000aaChildRun${String(ran.length).padStart(6, "0")}`),
-              harness: "claude",
+              sessionId,
+              harness: "claude" as const,
               provider: undefined,
               model: undefined,
               runtime: "herdr",

@@ -155,6 +155,8 @@ const ENTITIES = new Set([
   "attempt",
 ])
 
+const NOT_ENTITY_REF = new Set(["AutomationTargetRun.session"])
+
 const RULES = ".agents/rules/http-api-and-naming.md"
 
 const AI_SDK_SCHEMAS = ["VibestUIMessage.", "SessionMessagePart."]
@@ -331,7 +333,7 @@ describe("one spelling per concept", () => {
     for (const { name, object } of everywhere)
       for (const [field, value] of Object.entries(object.properties ?? {}))
         assert.isFalse(
-          ENTITIES.has(field) && isReference(value),
+          ENTITIES.has(field) && isReference(value) && !NOT_ENTITY_REF.has(`${name}.${field}`),
           `${name}.${field} refers to a ${field} by its id or number; spell it ${field}Id`,
         )
 

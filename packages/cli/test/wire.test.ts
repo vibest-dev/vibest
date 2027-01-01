@@ -313,7 +313,7 @@ const cases: ReadonlyArray<Case> = [
       "nightly",
       "--every",
       "1 hour",
-      "--send-to",
+      "--session",
       ids.entry,
       "--",
       "check the build",

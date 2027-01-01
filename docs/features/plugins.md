@@ -149,6 +149,8 @@ prevents archiving. The archive is permanent and follows the same worktree rules
 
 A subagent started from another computer is stopped but never archived, because this computer does not receive the
 issue it may have on the other one ([M16](environments.md#m16-a-session-belongs-to-the-environment-that-runs-it)).
+The lasting session of an automation that is not done (`--agent <agent>`, [AUTO3](automation.md)) is also stopped when
+idle, never archived.
 
 The plugin neither stops nor archives a session that no agent started, with a running or queued turn, with a message
 waiting to or from it, or with an open workflow step ([WF2](workflow.md)). It checks for activity again before acting.

@@ -83,7 +83,9 @@ const preserved = (sql: SqlClient.SqlClient) =>
     sql`SELECT * FROM event ORDER BY position`,
     sql`SELECT * FROM event_sequence ORDER BY aggregate_id`,
     sql`SELECT * FROM sqlite_sequence`,
-    sql`SELECT * FROM automation`,
+    sql`SELECT id, project_id, actor_type, actor_session_id, name, trigger, time_zone, action, target, status,
+      next_due_at, expires_at, run_count, failures, last_run_at, last_message_id, last_outcome, last_output,
+      retry_at, state, event_position, time_created, time_updated FROM automation`,
     sql`SELECT * FROM kv WHERE key <> 'environment_id'`,
     sql`SELECT * FROM migration WHERE ${sql.in("id", BASELINE_MIGRATIONS)} ORDER BY id`,
     sql`SELECT name, sql FROM sqlite_schema WHERE type = 'trigger' ORDER BY name`,
@@ -112,7 +114,7 @@ describe("environment migration", () => {
         const db = yield* SqlClient.SqlClient
         yield* open(L)
         assert.deepStrictEqual(yield* db`SELECT value FROM kv WHERE key = 'environment_id'`, [{ value: L }])
-        assert.strictEqual((yield* db`SELECT id FROM migration`).length, 26)
+        assert.strictEqual((yield* db`SELECT id FROM migration`).length, 27)
 
         return yield* schema(db)
       }).pipe(Effect.provide(Layer.fresh(memorySqlite)))

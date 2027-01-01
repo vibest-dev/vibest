@@ -349,7 +349,7 @@ describe("Automation targets", () => {
             ({ sql }) => sql<{ summary: string }>`SELECT summary FROM attention WHERE project_id = ${PROJECT_ID}`,
           )
 
-          assert.include(notice, `vibest automation update ${created.automationId} --send-to <session>`)
+          assert.include(notice, `vibest automation update ${created.automationId} --session <session>`)
           assert.include(notice, `vibest automation resume ${created.automationId}`)
           assert.notInclude(notice, "--code-file")
 
@@ -632,5 +632,155 @@ describe("Automation targets", () => {
         assert.deepStrictEqual(created.target, sendTarget(OTHER_PREFIX))
       }).pipe(Effect.provide(harness.layer))
     }),
+  )
+
+  it.effect(
+    "same keeps one lasting session across runs even after creator is archived, replaces it when archived or another agent is named, and skips scheduled runs (scripts too) while busy",
+    () =>
+      Effect.gen(function* () {
+        const createdRuns: Array<{ readonly sessionId: string; readonly agent: string }> = []
+        let scriptCalls = 0
+
+        const harness = makeHarness({
+          executeCode: (request) => {
+            scriptCalls += 1
+            const input = request.bindings?.input as { readonly state: { n?: number } | null }
+            const n = (input.state?.n ?? 0) + 1
+
+            return Effect.succeed({
+              outcome: "succeeded",
+              value: { state: { n }, send: { prompt: `gate round ${n}` } },
+              logs: [],
+              calls: [],
+              storeWrites: { set: {}, delete: [] },
+            })
+          },
+          onRun: (record) =>
+            Effect.sync(() => {
+              createdRuns.push({ sessionId: record.sessionId, agent: record.agent ?? "general" })
+            }),
+        })
+
+        yield* Effect.gen(function* () {
+          const automation = yield* Automation.Service
+          const bus = yield* Bus.Service
+          const { sql } = yield* Database.Service
+
+          const recordCreatedSessions = Effect.gen(function* () {
+            for (const entry of createdRuns.splice(0)) {
+              yield* bus.transaction(
+                bus.publish(SessionEvent.Created, {
+                  sessionId: entry.sessionId,
+                  projectId: PROJECT_ID,
+                  parentSessionId: SESSION_ID,
+                  agent: entry.agent,
+                  title: "nightly",
+                  directory: "/tmp/worktree",
+                  harness: "claude",
+                  runtime: "herdr",
+                }),
+              )
+            }
+          })
+
+          yield* twoProjects
+
+          const job = yield* automation.create({
+            name: "nightly",
+            projectId: PROJECT_ID,
+            actor: creator,
+            trigger: { type: "every", every: "1 minute" },
+            action: { type: "prompt", prompt: "check" },
+            target: { type: "run", agent: "general", session: "same" },
+          })
+
+          assert.isUndefined(job.agentSessionId)
+
+          const round1 = yield* automation.runNow(job.automationId)
+          yield* recordCreatedSessions
+          assert.strictEqual(harness.ran.length, 1)
+          const firstSession = harness.ran[0]!.sessionId
+          assert.strictEqual(round1.agentSessionId, firstSession)
+          assert.deepStrictEqual(round1.target, { type: "run", agent: "general", session: "same" })
+
+          const round2 = yield* automation.runNow(job.automationId)
+          assert.strictEqual(harness.ran.length, 1)
+          assert.strictEqual(round2.agentSessionId, firstSession)
+          assert.deepStrictEqual(harness.sent.at(-1), {
+            id: firstSession,
+            message: "check",
+            request: `aut:${job.automationId}:2`,
+            sender: creator,
+          })
+
+          yield* sql`INSERT INTO execution (session_id, id, allocated_at, owner) VALUES (${firstSession}, 1, 1, 1)`
+          yield* TestClock.adjust(Duration.minutes(1))
+          const skippedPrompt = yield* automation.get(job.automationId)
+          assert.strictEqual(skippedPrompt.lastOutcome, "skipped")
+          assert.strictEqual(skippedPrompt.runCount, 2)
+          assert.strictEqual(harness.sent.length, 1)
+
+          const manualWhileBusy = yield* automation.runNow(job.automationId)
+          assert.strictEqual(manualWhileBusy.lastOutcome, "fired")
+          assert.strictEqual(manualWhileBusy.runCount, 3)
+          assert.strictEqual(harness.sent.length, 2)
+          assert.strictEqual(harness.sent.at(-1)?.id, firstSession)
+
+          yield* sql`UPDATE execution SET owner = 0, outcome = 'completed', ended_at = 2 WHERE session_id = ${firstSession} AND id = 1`
+
+          const scriptJob = yield* automation.create({
+            name: "gated",
+            projectId: PROJECT_ID,
+            actor: creator,
+            trigger: { type: "every", every: "1 minute" },
+            action: { type: "code", code: "return { send: { prompt: 'hi' } }" },
+            target: { type: "run", agent: "general", session: "same" },
+          })
+
+          const gate1 = yield* automation.runNow(scriptJob.automationId)
+          yield* recordCreatedSessions
+          const gateSession = gate1.agentSessionId!
+          assert.strictEqual(scriptCalls, 1)
+          assert.deepStrictEqual(gate1.state, { n: 1 })
+
+          yield* sql`INSERT INTO execution (session_id, id, allocated_at, owner) VALUES (${gateSession}, 1, 1, 1)`
+          yield* TestClock.adjust(Duration.minutes(1))
+          const skippedGate = yield* automation.get(scriptJob.automationId)
+          assert.strictEqual(skippedGate.lastOutcome, "skipped")
+          assert.strictEqual(scriptCalls, 1)
+          assert.deepStrictEqual(skippedGate.state, { n: 1 })
+
+          yield* sql`UPDATE execution SET owner = 0, outcome = 'completed', ended_at = 2 WHERE session_id = ${gateSession} AND id = 1`
+
+          yield* bus.transaction(bus.publish(SessionEvent.Archived, { sessionId: firstSession }))
+          const replaced = yield* automation.runNow(job.automationId)
+          yield* recordCreatedSessions
+          assert.strictEqual(harness.ran.length, 3)
+          const secondSession = harness.ran[2]!.sessionId
+          assert.notStrictEqual(secondSession, firstSession)
+          assert.strictEqual(replaced.agentSessionId, secondSession)
+
+          const retargetedAgent = yield* automation.update(job.automationId, {
+            target: { type: "run", agent: "reviewer", session: "same" },
+          })
+
+          assert.isUndefined(retargetedAgent.agentSessionId)
+          const reviewerRound = yield* automation.runNow(job.automationId)
+          yield* recordCreatedSessions
+          assert.strictEqual(harness.ran.length, 4)
+          assert.strictEqual(harness.ran[3]!.agent, "reviewer")
+          const reviewerSession = harness.ran[3]!.sessionId
+          assert.strictEqual(reviewerRound.agentSessionId, reviewerSession)
+
+          yield* bus.transaction(bus.publish(SessionEvent.Archived, { sessionId: SESSION_ID }))
+          const afterCreatorArchived = yield* automation.runNow(job.automationId)
+          assert.strictEqual(afterCreatorArchived.status, "active")
+          assert.strictEqual(afterCreatorArchived.lastOutcome, "fired")
+          assert.strictEqual(harness.sent.at(-1)?.id, reviewerSession)
+
+          const clearedBySend = yield* automation.update(job.automationId, { target: sendTarget(OTHER) })
+          assert.isUndefined(clearedBySend.agentSessionId)
+        }).pipe(Effect.provide(harness.layer))
+      }),
   )
 })

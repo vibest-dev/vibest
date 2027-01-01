@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { useNavigate } from "@tanstack/react-router"
+import type { VibestAutomation } from "@vibest/app-api/api"
 import { useApp } from "@vibest/app-api/context"
 import { useAutomations, useDisconnected, useGroups, usePause } from "@vibest/app-api/project-data"
 import { automationsKey } from "@vibest/app-api/queries"
-import type { Automation } from "@vibest/schema/automation"
 import { nextRun } from "@vibest/state/automations"
 import { relativeTime } from "@vibest/state/vibest-model"
 import {
@@ -33,10 +33,19 @@ import { NotFound } from "./common.tsx"
 
 const STATUS_TONE = { active: "info", paused: "warning", done: "muted" } as const
 
-const targetText = (target: typeof Automation.Target.Encoded | undefined, title: (id: string) => string): string => {
+const targetText = (item: VibestAutomation, title: (id: string) => string): string => {
+  const target = item.target
+
   if (target === undefined) return "No target: the result is kept"
 
-  return target.type === "send" ? `Sends to ${title(target.sessionId)}` : `Starts a ${target.agent} agent`
+  if (target.type === "send") return `Sends to ${title(target.sessionId)}`
+
+  if (target.session === "same")
+    return item.agentSessionId === undefined
+      ? `Keeps one ${target.agent} session`
+      : `Keeps ${title(item.agentSessionId)} (${target.agent})`
+
+  return `Starts a ${target.agent} agent`
 }
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
@@ -167,7 +176,7 @@ export function AutomationDetailView({
       </Stack>
       <List>
         <Fact label="Trigger">{triggerText(item.trigger)}</Fact>
-        <Fact label="Target">{item.invalidTarget ?? targetText(item.target, titleOf)}</Fact>
+        <Fact label="Target">{item.invalidTarget ?? targetText(item, titleOf)}</Fact>
         <Fact label="Runs">
           {item.runCount}
           {item.failures > 0 ? `, ${item.failures} failed` : ""}

@@ -198,6 +198,10 @@ export const automations = () => [
     automation: automation({ target: { type: "run", agent: "reviewer" } }),
     creator,
   }),
+  target("or keeps one session across runs", {
+    automation: automation({ target: { type: "run", agent: "reviewer", session: "same" } }),
+    creator,
+  }),
   target("an unknown send target does not show its id", {
     automation: automation({ target: { type: "send", sessionId: id("ses", 99) } }),
     creator: null,

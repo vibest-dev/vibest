@@ -96,6 +96,7 @@ const sessionsFor = (
   hook,
   list: (options) => (options?.stopped ? infos.list({ stopped: true, archived: false }) : infos.list()),
   issuesOf: infos.issuesOf,
+  keptByAutomation: infos.keptByAutomation,
   get: (id) =>
     isLocalSessionId(id)
       ? infos.get(id).pipe(Effect.catchTag("SessionNotFound", () => Effect.succeed(undefined)))

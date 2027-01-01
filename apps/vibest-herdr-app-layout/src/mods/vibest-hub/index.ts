@@ -1,7 +1,7 @@
 import { projectFinder } from "@vibest/state/attention"
 import {
   automationSections,
-  automationSessionRefs,
+  resolveAutomationSessions,
   type HubAutomation,
   matchSession,
   type ResolvedSession,
@@ -201,10 +201,7 @@ export default class Hub extends View {
   activeTargetArchived(state: VibestState, item: HubAutomation): boolean {
     if (item.status !== "active") return false
 
-    const refs = automationSessionRefs(item)
-    const target = refs.recipient ?? refs.creator
-
-    return target !== null && this.resolveSession(state, target).archived
+    return resolveAutomationSessions(item, (ref) => this.resolveSession(state, ref)).target?.archived ?? false
   }
 
   step(step: HubStep, automation: HubAutomation, cx: Context): void {

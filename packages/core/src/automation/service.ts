@@ -86,6 +86,7 @@ export const make = Effect.gen(function* () {
   const tickRunning = yield* Ref.make(false)
 
   const { pauseWith, executeRow, kept, checkSavedTarget, checkTarget, withRunLock } = yield* AutomationExecutor.Service
+
   const { syncWatches, hasWatch } = yield* AutomationWatch.make(timers)
 
   const tickCore = Effect.fn("Automation.tick")(function* () {
@@ -167,28 +168,34 @@ export const make = Effect.gen(function* () {
     ),
   )
 
-  const pauseMisfit = Effect.fn("Automation.pauseMisfit")(function* (info: Automation.Info) {
-    const target = yield* Effect.result(checkSavedTarget(info))
+  const pauseMisfit = Effect.fn("Automation.pauseMisfit")((info: Automation.Info) =>
+    withRunLock(info.automationId)(
+      Effect.gen(function* () {
+        const row = yield* store.getRow(info.automationId)
 
-    if (Result.isFailure(target)) {
-      const row = yield* store.getRow(info.automationId)
+        if (row === undefined || row.status !== "active") return
+        const fresh = toInfo(row)
+        const target = yield* Effect.result(checkSavedTarget(fresh))
 
-      if (row !== undefined)
-        yield* pauseWith(row, yield* Clock.currentTimeMillis, target.failure.message, undefined, "target")
+        if (Result.isFailure(target)) {
+          yield* pauseWith(row, yield* Clock.currentTimeMillis, target.failure.message, undefined, "target")
 
-      return
-    }
+          return
+        }
 
-    if (info.action.type !== "code") return
-    const checked = yield* AutomationCode.validateCode(codemode, info.action.code)
+        if (fresh.action.type !== "code") return
+        const checked = yield* AutomationCode.validateCode(codemode, fresh.action.code)
 
-    if (Result.isSuccess(checked)) return
-    const row = yield* store.getRow(info.automationId)
+        if (Result.isSuccess(checked)) return
 
-    if (row === undefined) return
-
-    yield* pauseWith(row, yield* Clock.currentTimeMillis, yield* kept(row, `Paused: ${misfitReason(checked.failure)}`))
-  })
+        yield* pauseWith(
+          row,
+          yield* Clock.currentTimeMillis,
+          yield* kept(row, `Paused: ${misfitReason(checked.failure)}`),
+        )
+      }),
+    ),
+  )
 
   const pauseMisfits = store
     .list({ status: "active" })
@@ -399,7 +406,13 @@ export const make = Effect.gen(function* () {
         return yield* refuse("Select a valid local target before editing this automation")
       const target = input.target ?? info.target
 
-      if (target !== undefined) yield* checkTarget(Automation.actorSessionId(info.actor), info.projectId, target)
+      const checked =
+        target === undefined
+          ? undefined
+          : yield* checkTarget(Automation.actorSessionId(info.actor), info.projectId, target, info.agentSessionId)
+
+      const agentSessionId =
+        input.target === undefined ? row.agentSessionId : checked?.type === "run" ? (checked.sessionId ?? null) : null
 
       const action: Automation.StoredAction =
         info.action.type === "code"
@@ -419,6 +432,7 @@ export const make = Effect.gen(function* () {
           timeZone: schedule?.timeZone ?? info.timeZone,
           action,
           target: target ?? null,
+          agentSessionId,
           nextDueAt: schedule === undefined ? row.nextDueAt : schedule.nextDueAt,
           failures: repaired ? 0 : row.failures,
           retryAt: repaired ? null : row.retryAt,

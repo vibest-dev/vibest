@@ -69,7 +69,10 @@ func TestMcpGetTypesInputErrorsAndRemoveMatchContract(t *testing.T) {
 		{[]string{"mcp", "exec", "return 1", "--code-file", "a.js"}, "Error: [code] cannot be used with --code-file\n"},
 		{[]string{"session", "link", firstSessionID, secondSessionID, "--chain", "--to", firstSessionID}, "Error: --chain cannot be used with --to\n"},
 		{[]string{"automation", "create", "job", "--every", "5m", "--cron", "0 9 * * *", "--", "go"}, "Error: --every cannot be used with --cron\n"},
-		{[]string{"automation", "update", "aut_1", "--send-to", "ses_1", "--run-agent", "general"}, "Error: --send-to cannot be used with --run-agent\n"},
+		{[]string{"automation", "create", "job", "--every", "5m", "--session", "same", "--", "go"}, "Error: --session same needs --agent: write --agent <agent> --session same\n"},
+		{[]string{"automation", "update", "aut_1", "--session", "ses_1", "--agent", "general"}, "Error: --session ses_1 names a session that exists: write it without --agent\n"},
+		{[]string{"automation", "create", "job", "--every", "5m", "--send-to", "ses_1", "--", "go"}, "Error: unknown flag: --send-to\n"},
+		{[]string{"automation", "create", "job", "--every", "5m", "--run-agent", "general", "--", "go"}, "Error: unknown flag: --run-agent\n"},
 		{[]string{"--resume", "ses_a", "--continue"}, "Error: --resume cannot be used with --continue\n"},
 		{[]string{"mcp", "call", "fs", "read", "not json"}, "Error: tool arguments must be a JSON object\n"},
 	} {
