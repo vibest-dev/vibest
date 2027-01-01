@@ -422,7 +422,7 @@ export class AttentionView {
       id,
       title: plainTitleOf(item),
       asker,
-      askerName: asker?.title.trim() ? asker.title : "Attention",
+      askerName: asker?.title.trim() ? asker.title : null,
       subagent: subagentOf(item, request),
       sessionDir: asker?.directory ?? null,
       disconnected,
@@ -523,7 +523,7 @@ export class AttentionView {
     if (droppedClosed !== null) asks.forget(droppedClosed)
 
     const info = this.rowInfo(state, group, shown, closed)
-    const agentName = info.asker?.title.trim() ? info.asker.title : null
+    const agentName = info.askerName
     const draft = "agent" in shown ? asks.questions.drafts.get(selectedKey) : undefined
 
     const shownUi =

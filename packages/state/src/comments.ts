@@ -402,6 +402,18 @@ export const followSeen = (review: Review, judged: readonly Seen[], now: readonl
   }),
 })
 
+export const forgetSentGone = (review: Review, files: ReadonlySet<string>, folder: boolean): Review => ({
+  ...review,
+  comments: review.comments.filter(
+    (comment) =>
+      comment.anchor.kind !== "line" ||
+      isUnsent(comment) ||
+      review.writing?.id === comment.id ||
+      !(folder || comment.anchor.group === "commits") ||
+      files.has(comment.anchor.path),
+  ),
+})
+
 export const chosenAgent = (sessions: readonly VibestSession[], chosen: string | null): VibestSession | null =>
   chosen === null ? null : (sessions.find((session) => sessionKey(session.session) === chosen) ?? null)
 

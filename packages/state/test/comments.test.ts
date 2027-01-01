@@ -27,6 +27,7 @@ import {
   documentOwner,
   editComment,
   followSeen,
+  forgetSentGone,
   isSeen,
   isUnsent,
   keepWriting,
@@ -304,6 +305,20 @@ describe("writing, editing, removing, and sending", () => {
     expect(unsentComments(edited)).toHaveLength(1)
     expect(reviewSummaryLabel(edited.comments)).toBe("1 comment")
     expect(isUnsent(markSent(edited, went).comments[0]!)).toBe(true)
+  })
+})
+
+describe("files that left the changes", () => {
+  it("takes their sent comments, not the unsent ones, and not working ones on a branch read without a folder", () => {
+    const first = keepWriting(startWriting(NO_REVIEW, on(1, "Why?")))
+    const review = keepWriting(startWriting(markSent(first, first.comments), on(2, "Still open")))
+
+    const texts = (folder: boolean, files: string[]) =>
+      forgetSentGone(review, new Set(files), folder).comments.map((comment) => comment.text)
+
+    expect(texts(true, [])).toEqual(["Still open"])
+    expect(texts(true, ["a.rs"])).toHaveLength(2)
+    expect(texts(false, [])).toHaveLength(2)
   })
 })
 

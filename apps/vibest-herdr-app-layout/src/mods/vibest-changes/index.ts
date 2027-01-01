@@ -284,6 +284,10 @@ export default class Changes extends View {
         this.shown = shown
         this.commenting.show(this.reviewKey())
         this.commenting.followSeen(judged, now)
+        this.commenting.forgetSentGone(
+          new Set(groups.flatMap((group) => group.files.map((file) => file.path))),
+          working,
+        )
         this.setGroups(groups)
         this.base = base
 

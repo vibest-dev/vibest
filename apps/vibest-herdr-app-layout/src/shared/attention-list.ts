@@ -28,7 +28,7 @@ export interface RowInfo {
   readonly id: string
   readonly title: string
   readonly asker: AskContext | null
-  readonly askerName: string
+  readonly askerName: string | null
   readonly subagent: string | null
   readonly sessionDir: string | null
   readonly disconnected: boolean
@@ -64,7 +64,9 @@ export const questionRow = (
     .w_full()
     .gap(6)
     .items_center()
-    .child(div().flex_initial().min_w(0).truncate().text_size(META).text_color(t.muted).child(info.askerName))
+    .when(info.askerName !== null, (el) =>
+      el.child(div().flex_initial().min_w(0).truncate().text_size(META).text_color(t.muted).child(info.askerName!)),
+    )
     .when(info.subagent !== null, (el) =>
       el.child(div().flex_initial().min_w(0).truncate().text_size(META).text_color(t.muted).child(info.subagent!)),
     )
@@ -244,33 +246,37 @@ const whoLeft = (t: Theme, props: TopBarProps): Element => {
   const place = environmentPlace(state, item.environmentId)
   const machine = place.label === null ? "this computer" : environmentName(place)
 
+  const name = info.askerName
+
   const who =
-    openSession !== null
-      ? button("attention-open-session", info.askerName)
-          .flex_initial()
-          .min_w(0)
-          .px(4)
-          .rounded(4)
-          .items_center()
-          .text_size(META)
-          .font_medium()
-          .text_color(t.foreground)
-          .hover((el) => el.bg(t.hover))
-          .cursor_pointer()
-          .tooltip("Open session")
-          .on_click((_e, cx) => {
-            cx.stop_propagation()
-            openSession(cx)
-          })
-          .child(div().min_w(0).truncate().child(info.askerName))
-      : div()
-          .flex_initial()
-          .min_w(0)
-          .truncate()
-          .text_size(META)
-          .font_medium()
-          .text_color(info.asker && !info.disconnected ? t.foreground : t.muted)
-          .child(info.askerName)
+    name === null
+      ? null
+      : openSession !== null
+        ? button("attention-open-session", name)
+            .flex_initial()
+            .min_w(0)
+            .px(4)
+            .rounded(4)
+            .items_center()
+            .text_size(META)
+            .font_medium()
+            .text_color(t.foreground)
+            .hover((el) => el.bg(t.hover))
+            .cursor_pointer()
+            .tooltip("Open session")
+            .on_click((_e, cx) => {
+              cx.stop_propagation()
+              openSession(cx)
+            })
+            .child(div().min_w(0).truncate().child(name))
+        : div()
+            .flex_initial()
+            .min_w(0)
+            .truncate()
+            .text_size(META)
+            .font_medium()
+            .text_color(info.asker && !info.disconnected ? t.foreground : t.muted)
+            .child(name)
 
   const issueButton =
     !("agent" in item) && linkedIssue !== null
@@ -314,7 +320,7 @@ const whoLeft = (t: Theme, props: TopBarProps): Element => {
         .items_center()
         .gap(6)
         .child(iconPlace(leadGlyph(t, info, TILE_XS)))
-        .child(who),
+        .when(who !== null, (el) => el.child(who!)),
     )
     .when(info.subagent !== null, (el) =>
       el.child(div().flex_initial().min_w(0).truncate().text_size(META).text_color(t.muted).child(info.subagent!)),
@@ -328,72 +334,75 @@ export const topBar = (t: Theme, props: TopBarProps): Element => {
   const { isPage, isPair, sidebarHidden, inset, openLeft } = props
   const dismiss = dismissButton(t, props.item, props.info, props.onDismiss)
 
-  const navRight = !isPair
-    ? ((): Element => {
-        const listLabel = `${props.index + 1} of ${props.total}`
-        const atStart = props.index === 0
-        const atEnd = props.index + 1 >= props.total
+  const navRight =
+    !isPair && props.total > 1
+      ? ((): Element => {
+          const listLabel = `${props.index + 1} of ${props.total}`
+          const atStart = props.index === 0
+          const atEnd = props.index + 1 >= props.total
 
-        const trigger = button("attention-list-toggle", `Questions, ${listLabel}`)
-          .flex_none()
-          .h(BUTTON_SM_HEIGHT)
-          .px(8)
-          .gap(6)
-          .items_center()
-          .rounded(RADIUS)
-          .cursor_pointer()
-          .when(props.flyoutOpen, (el) => el.bg(t.selected).text_color(t.foreground))
-          .when(!props.flyoutOpen, (el) => el.text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)))
-          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .on_click((_e, cx) => {
-            cx.stop_propagation()
-            props.onToggleFlyout(cx)
-          })
-          .child(svg(icon("view-list")).size(CHROME_ICON).flex_none())
-          .child(div().text_size(META).font_medium().child(listLabel))
+          const trigger = button("attention-list-toggle", `Questions, ${listLabel}`)
+            .flex_none()
+            .h(BUTTON_SM_HEIGHT)
+            .px(8)
+            .gap(6)
+            .items_center()
+            .rounded(RADIUS)
+            .cursor_pointer()
+            .when(props.flyoutOpen, (el) => el.bg(t.selected).text_color(t.foreground))
+            .when(!props.flyoutOpen, (el) =>
+              el.text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)),
+            )
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .on_click((_e, cx) => {
+              cx.stop_propagation()
+              props.onToggleFlyout(cx)
+            })
+            .child(svg(icon("view-list")).size(CHROME_ICON).flex_none())
+            .child(div().text_size(META).font_medium().child(listLabel))
 
-        const popover = Popover.new("attention-flyout")
-          .anchor("top_right")
-          .open(props.flyoutOpen)
-          .on_open_change((next, cx) => props.onSetFlyout(next, cx))
-          .trigger(trigger)
-          .when(props.flyoutOpen, (el) =>
-            el.content(
-              v_flex()
-                .id("attention-flyout-list")
-                .w(props.listWidth)
-                .max_h(props.flyoutMaxH)
-                .p(8)
-                .rounded(PANE_RADIUS)
-                .border(1)
-                .border_color(t.border)
-                .bg(t.popover)
-                .shadow_lg()
-                .overflow_y_scrollbar()
-                .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-                .child(props.listContent()),
-            ),
-          )
+          const popover = Popover.new("attention-flyout")
+            .anchor("top_right")
+            .open(props.flyoutOpen)
+            .on_open_change((next, cx) => props.onSetFlyout(next, cx))
+            .trigger(trigger)
+            .when(props.flyoutOpen, (el) =>
+              el.content(
+                v_flex()
+                  .id("attention-flyout-list")
+                  .w(props.listWidth)
+                  .max_h(props.flyoutMaxH)
+                  .p(8)
+                  .rounded(PANE_RADIUS)
+                  .border(1)
+                  .border_color(t.border)
+                  .bg(t.popover)
+                  .shadow_lg()
+                  .overflow_y_scrollbar()
+                  .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+                  .child(props.listContent()),
+              ),
+            )
 
-        return h_flex()
-          .flex_none()
-          .items_center()
-          .gap(INLINE_GAP_TIGHT)
-          .child(popover)
-          .child(
-            inlineIconButton(t, "attention-prev", "chevron-up", "Previous question", (cx) => props.onStep(-1, cx))
-              .disabled(atStart)
-              .when(atStart, (el) => el.opacity(0.4))
-              .tooltip("Previous question  ⌥↑"),
-          )
-          .child(
-            inlineIconButton(t, "attention-next", "chevron-down", "Next question", (cx) => props.onStep(1, cx))
-              .disabled(atEnd)
-              .when(atEnd, (el) => el.opacity(0.4))
-              .tooltip("Next question  ⌥↓"),
-          )
-      })()
-    : null
+          return h_flex()
+            .flex_none()
+            .items_center()
+            .gap(INLINE_GAP_TIGHT)
+            .child(popover)
+            .child(
+              inlineIconButton(t, "attention-prev", "chevron-up", "Previous question", (cx) => props.onStep(-1, cx))
+                .disabled(atStart)
+                .when(atStart, (el) => el.opacity(0.4))
+                .tooltip("Previous question  ⌥↑"),
+            )
+            .child(
+              inlineIconButton(t, "attention-next", "chevron-down", "Next question", (cx) => props.onStep(1, cx))
+                .disabled(atEnd)
+                .when(atEnd, (el) => el.opacity(0.4))
+                .tooltip("Next question  ⌥↓"),
+            )
+        })()
+      : null
 
   const leftPad =
     isPage && !isPair

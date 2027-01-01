@@ -140,6 +140,8 @@ export class AttentionState {
     scope.selected = nextKey
     scope.lastOrder = keys
 
+    if (keys.length <= 1) scope.flyoutOpen = false
+
     if (nextKey === null) {
       scope.open = null
       scope.flyoutOpen = false
