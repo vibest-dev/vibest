@@ -44,9 +44,19 @@ pub fn or_mono(family: &str) -> String {
     format!("\"{family}\", {MONO}")
 }
 
-/// How much of what is behind the window its frame covers with its own colour. Only a hint shows: over pure white and over
-/// pure black, text in the foreground colour keeps a contrast of 7:1 on it, and muted text 3:1.
-pub const FRAME_COVER: f32 = 0.93;
+/// Whether this build can show what lies behind the sidebar (macOS, or the developer-tools stand-in elsewhere).
+pub const fn sidebar_transparency_available() -> bool {
+    cfg!(any(target_os = "macos", feature = "tooling"))
+}
+
+/// Muted ink on the see-through sidebar: at `share` (0..=1), that share of the way toward `foreground`.
+pub fn sidebar_muted(muted: Color, foreground: Color, share: f32) -> Color {
+    if share <= 0.0 {
+        muted
+    } else {
+        muted.mix(foreground, share)
+    }
+}
 
 /// How the interface looks, as the person set it.
 #[derive(Clone, PartialEq)]
@@ -57,6 +67,7 @@ pub struct Look {
     pub mono: String,
     pub light: Palette,
     pub dark: Palette,
+    pub sidebar_transparency: u8,
 }
 
 impl Default for Look {
@@ -68,6 +79,7 @@ impl Default for Look {
             mono: MONO.into(),
             light: LIGHT.clone(),
             dark: DARK.clone(),
+            sidebar_transparency: 0,
         }
     }
 }
@@ -77,7 +89,10 @@ pub(crate) static LOOK: Slot<Worn> = Slot::new();
 /// The look, and the kit made from it.
 pub(crate) struct Worn {
     look: Look,
+    /// Temporary sidebar transparency while its slider is dragged; `None` outside a drag.
+    sidebar_preview: Option<u8>,
     theme: KitTheme,
+    sidebar_theme: KitTheme,
 }
 
 impl Default for Worn {
@@ -89,7 +104,17 @@ impl Default for Worn {
 impl Worn {
     fn new(look: Look) -> Self {
         let theme = kit_theme(&look);
-        Self { look, theme }
+        let sidebar_theme = sidebar_kit_theme(&theme, look.sidebar_transparency);
+        Self {
+            look,
+            sidebar_preview: None,
+            theme,
+            sidebar_theme,
+        }
+    }
+
+    fn shown_sidebar_transparency(&self) -> u8 {
+        self.sidebar_preview.unwrap_or(self.look.sidebar_transparency)
     }
 }
 
@@ -107,15 +132,74 @@ pub fn kit_theme(look: &Look) -> KitTheme {
     })
 }
 
+fn sidebar_kit_theme(base: &KitTheme, percent: u8) -> KitTheme {
+    if percent == 0 {
+        return base.clone();
+    }
+    let base = base.clone();
+    let share = f32::from(percent) / 100.0;
+    KitTheme::new(move |env| for_sidebar(&base.kit(env), share))
+}
+
 pub fn look(app: &App) -> &Look {
     &app[&LOOK].look
+}
+
+/// The sidebar transparency being shown: the running slider drag while one exists, otherwise the saved setting.
+pub fn sidebar_transparency(app: &App) -> u8 {
+    app[&LOOK].shown_sidebar_transparency()
+}
+
+/// Temporary sidebar transparency while its slider is dragged; `None` outside a drag.
+pub fn sidebar_transparency_preview(app: &App) -> Option<u8> {
+    app[&LOOK].sidebar_preview
+}
+
+/// Previews a sidebar transparency while its slider is dragged, or drops the preview (`None`).
+pub fn preview_sidebar_transparency(app: &mut App, percent: Option<u8>) {
+    let worn = &mut app[&LOOK];
+    if worn.sidebar_preview == percent {
+        return;
+    }
+    let before = worn.shown_sidebar_transparency();
+    worn.sidebar_preview = percent;
+    let after = worn.shown_sidebar_transparency();
+    if before != after {
+        worn.sidebar_theme = sidebar_kit_theme(&worn.theme, after);
+    }
 }
 
 /// Draws the interface with this look from now on.
 pub fn set(app: &mut App, look: Look, tx: &mut Tx) {
     tx.set_color_scheme(look.mode);
     tx.set_font_families(look.sans.as_str(), or_mono(&look.mono).as_str());
-    app[&LOOK] = Worn::new(look);
+    let prev = &app[&LOOK];
+    let sidebar_preview = prev.sidebar_preview;
+    let same_palette = prev.look.mode == look.mode && prev.look.light == look.light && prev.look.dark == look.dark;
+    let prev_shown = prev.shown_sidebar_transparency();
+    let next_shown = sidebar_preview.unwrap_or(look.sidebar_transparency);
+    let same_sidebar = same_palette && prev_shown == next_shown;
+    let theme = if same_palette {
+        prev.theme.clone()
+    } else {
+        kit_theme(&look)
+    };
+    let sidebar_theme = if same_sidebar {
+        prev.sidebar_theme.clone()
+    } else {
+        sidebar_kit_theme(&theme, next_shown)
+    };
+    app[&LOOK] = Worn {
+        look,
+        sidebar_preview,
+        theme,
+        sidebar_theme,
+    };
+}
+
+/// Draws what stands on the see-through sidebar with its greys and state colours shifted toward `foreground`.
+pub fn wear_sidebar(app: &App, cx: &mut Cx<App>, part: impl FnOnce(&mut Cx<App>) -> El) -> El {
+    cx.with_kit(&app[&LOOK].sidebar_theme, part)
 }
 
 /// Draws any surface (the main window or an overlay) in `theme`.
@@ -157,6 +241,46 @@ pub fn for_menu(k: &Kit) -> Kit {
 pub fn for_tooltip(k: &Kit) -> Kit {
     let mut k = k.clone();
     k.elevation.md = shadow_tooltip().to_vec();
+    k
+}
+
+/// The kit for what stands on the see-through sidebar, moving its greys toward `foreground` by `share` and its four
+/// state colours by half as much.
+pub fn for_sidebar(k: &Kit, share: f32) -> Kit {
+    if share <= 0.0 {
+        return k.clone();
+    }
+    let state = share * 0.5;
+    let mut p = k.ext::<Palette>().into_owned();
+    p.muted_foreground = sidebar_muted(p.muted_foreground, p.foreground, share);
+    p.dim = sidebar_muted(p.dim, p.foreground, share);
+    p.working = sidebar_muted(p.working, p.foreground, state);
+    p.blocked = sidebar_muted(p.blocked, p.foreground, state);
+    p.done = sidebar_muted(p.done, p.foreground, state);
+    p.destructive_foreground = sidebar_muted(p.destructive_foreground, p.foreground, state);
+    let mut k = k.clone();
+    (k.c.text_muted, k.c.text_weak, k.c.text_faint) = (p.muted_foreground, p.muted_foreground, p.dim);
+    (k.c.icon_muted, k.c.std_icon) = (p.muted_foreground, p.muted_foreground);
+    (k.c.icon_faint, k.c.icon_weaker) = (p.dim, p.dim);
+    (k.c.info.fg, k.c.info.icon) = (p.working, p.working);
+    k.c.warning.fg = p.blocked;
+    k.c.success.fg = p.done;
+    k.c.danger.fg = p.destructive_foreground;
+    k.extensions.insert(p);
+    k
+}
+
+/// The kit for a slider: a clear knob in both modes, leaving switches with their own.
+pub fn for_slider(k: &Kit) -> Kit {
+    let p = k.ext::<Palette>();
+    let (knob, border_base) = if k.dark {
+        (p.foreground, p.border)
+    } else {
+        (p.background, p.control_border)
+    };
+    let mut k = k.clone();
+    k.c.knob = knob;
+    k.c.border_base = border_base;
     k
 }
 
@@ -501,5 +625,79 @@ mod tests {
             assert_eq!(kit.metrics.popup_row.unwrap().selected_fill, Some(p.selected));
             assert_eq!(for_list(&kit).c.hover, p.selected);
         }
+    }
+
+    #[test]
+    fn sidebar_greys_and_state_colours_stay_put_at_zero_and_shift_at_thirty_five() {
+        for p in [&*LIGHT, &*DARK] {
+            assert_eq!(sidebar_muted(p.muted_foreground, p.foreground, 0.0), p.muted_foreground);
+            let shifted = sidebar_muted(p.muted_foreground, p.foreground, 0.35);
+            assert_eq!(shifted, p.muted_foreground.mix(p.foreground, 0.35));
+            assert_ne!(shifted, p.muted_foreground);
+            assert_ne!(shifted, p.foreground);
+
+            let base = kit(p);
+            let at_zero = for_sidebar(&base, 0.0);
+            assert_eq!(*at_zero.ext::<Palette>(), *p);
+            assert_eq!(
+                [
+                    at_zero.c.info.fg,
+                    at_zero.c.info.icon,
+                    at_zero.c.warning.fg,
+                    at_zero.c.success.fg,
+                    at_zero.c.danger.fg,
+                ],
+                [p.working, p.working, p.blocked, p.done, p.destructive_foreground]
+            );
+
+            let on_glass = for_sidebar(&base, 0.35);
+            let shifted_palette = on_glass.ext::<Palette>();
+            assert_eq!(shifted_palette.muted_foreground, shifted);
+            assert_eq!(shifted_palette.dim, sidebar_muted(p.dim, p.foreground, 0.35));
+            assert_eq!(shifted_palette.foreground, p.foreground);
+            assert_eq!(shifted_palette.sidebar, p.sidebar);
+            assert_eq!(on_glass.c.text_muted, shifted);
+            assert_eq!(on_glass.c.icon_muted, shifted);
+
+            let state_share = 0.175;
+            let working = sidebar_muted(p.working, p.foreground, state_share);
+            let blocked = sidebar_muted(p.blocked, p.foreground, state_share);
+            let done = sidebar_muted(p.done, p.foreground, state_share);
+            let error = sidebar_muted(p.destructive_foreground, p.foreground, state_share);
+            assert_eq!(
+                [
+                    shifted_palette.working,
+                    shifted_palette.blocked,
+                    shifted_palette.done,
+                    shifted_palette.destructive_foreground,
+                ],
+                [working, blocked, done, error]
+            );
+            assert_eq!(
+                [
+                    on_glass.c.info.fg,
+                    on_glass.c.info.icon,
+                    on_glass.c.warning.fg,
+                    on_glass.c.success.fg,
+                    on_glass.c.danger.fg,
+                ],
+                [working, working, blocked, done, error]
+            );
+            assert_ne!(working, p.working);
+            assert_ne!(blocked, p.blocked);
+            assert_ne!(done, p.done);
+            assert_ne!(error, p.destructive_foreground);
+            assert_eq!(*base.ext::<Palette>(), *p);
+        }
+
+        let main = kit_theme(&Look::default());
+        assert_eq!(sidebar_kit_theme(&main, 0).id(), main.id());
+        let shifted = sidebar_kit_theme(&main, 35);
+        assert_ne!(shifted.id(), main.id());
+        let dark_env = rune_kit::KitEnv::new(true);
+        assert_eq!(
+            shifted.kit(&dark_env).ext::<Palette>().muted_foreground,
+            sidebar_muted(DARK.muted_foreground, DARK.foreground, 0.35)
+        );
     }
 }

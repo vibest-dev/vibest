@@ -280,6 +280,7 @@ const TOOL_STATE = {
   "input-available": { label: "running", tone: "info" },
   "output-available": { label: "done", tone: "muted" },
   "output-error": { label: "failed", tone: "destructive" },
+  "output-denied": { label: "not run", tone: "muted" },
 } as const
 
 const OUTCOME = {
@@ -418,6 +419,7 @@ function PartView({ part, role }: { part: Part; role: "user" | "assistant" }) {
       const { title, kind } = part.callProviderMetadata.vibest
       const whole = kind === "other" && title !== ""
       const state = TOOL_STATE[part.state]
+      const reason = part.state === "output-denied" ? part.approval.reason : undefined
 
       return (
         <ChatLine data-kind="step">
@@ -431,6 +433,11 @@ function PartView({ part, role }: { part: Part; role: "user" | "assistant" }) {
           <Text size="xs" tone={state.tone}>
             {state.label}
           </Text>
+          {reason ? (
+            <Text size="xs" tone="muted" truncate>
+              {reason}
+            </Text>
+          ) : null}
         </ChatLine>
       )
     }

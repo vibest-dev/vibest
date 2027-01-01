@@ -33,7 +33,7 @@ export const wordsOf = ({ kind, title }: Step): StepWords => {
 }
 
 export const tookOf = ({ startedAt, endedAt, state }: Step): string | null => {
-  if (state === "running" || startedAt === null || endedAt === null) return null
+  if (state === "running" || state === "denied" || startedAt === null || endedAt === null) return null
 
   const took = endedAt - startedAt
 

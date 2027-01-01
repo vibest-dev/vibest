@@ -13,6 +13,7 @@ use rune_kit::{
 };
 use vibest_api::types::{EnvironmentInfoKind, IssueStatus};
 use vibest_kernel::App;
+use vibest_state::attention_links::AttentionLinkKind;
 use vibest_state::focus::issue_label;
 use vibest_state::model::{AgentStatus, status_label_of};
 use vibest_state::panel_tabs::file_name;
@@ -588,6 +589,17 @@ pub fn file_words(path: &str, p: &Palette) -> [El; 2] {
 }
 
 /// An issue status's icon in its colour.
+pub fn link_icon(kind: AttentionLinkKind) -> &'static Icon {
+    match kind {
+        AttentionLinkKind::Page | AttentionLinkKind::Web => &icons::GLOBE,
+        AttentionLinkKind::Picture => &icons::IMAGE,
+        AttentionLinkKind::Document => &icons::FILE_TEXT,
+        AttentionLinkKind::Pull => &icons::PULL_REQUEST,
+        AttentionLinkKind::Issue => &icons::CIRCLE_CHECK,
+        AttentionLinkKind::Agent => &icons::MESSAGE_SQUARE,
+    }
+}
+
 pub fn status_icon(status: IssueStatus, size: f32, p: &Palette) -> El {
     let (glyph, tone) = status_look(status, p);
     icon(glyph, size).color(tone)
@@ -629,7 +641,7 @@ pub fn written(words: &str, style: TextStyle) -> f32 {
     advance(words, style).ceil()
 }
 
-fn pull_thing(state: PullState) -> &'static apps::Row {
+pub(crate) fn pull_thing(state: PullState) -> &'static apps::Row {
     match state {
         PullState::Open => &things::PULL_REQUEST_OPEN,
         PullState::Draft => &things::PULL_REQUEST_DRAFT,

@@ -122,9 +122,15 @@ pub fn diff_view(
                 fit_line(&mut row, meta, plus_room, wraps);
                 select_by_numbers(&mut row, edit);
             }
-            // The hunk header after the expand buttons stays on one line.
             DiffRowKind::Gap(_) if wraps => {
                 row.expand_memo();
+                if let Some(inner) = row
+                    .children
+                    .iter_mut()
+                    .find(|child| child.key.as_deref() == Some("inner"))
+                {
+                    inner.children.retain(|child| child.key.as_deref() != Some("header"));
+                }
                 row = row.clip_x();
             }
             _ => {}
@@ -289,5 +295,39 @@ mod tests {
         let cursor_plus = plus_el("df0.n2");
         assert_eq!(cursor_plus.role, "button");
         assert_eq!(cursor_plus.label.as_deref(), Some("Comment on line 2"));
+    }
+
+    #[test]
+    fn gap_hunk_header_hides_while_wrapping_and_stays_when_unwrapped() {
+        static DIFF: Slot<DiffState> = Slot::new();
+        fn register(app: &mut Builder) {
+            app.slot(&DIFF);
+        }
+        fn view(app: &App, _: &mut Cx<App>) -> El {
+            let k = Kit::neutral(false);
+            col().w_full().h_full().child(diff_view(
+                app,
+                &k,
+                |app| &app[&DIFF],
+                |app| &mut app[&DIFF],
+                |view| view,
+            ))
+        }
+
+        let patch = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -4,2 +4,2 @@\n keep\n-old\n+new\n";
+        let mut app = App::new(&[register]);
+        app[&DIFF].set_files(parse(patch));
+
+        let mut rt = Window::new(app, view, (640.0, 320.0));
+        rt.settle();
+        rt.settle();
+        assert!(rt.has_text("3 unchanged lines"));
+        assert!(!rt.has_text("@@ -4"));
+
+        rt.set_viewport((100.0, 320.0), 1.0);
+        rt.settle();
+        rt.settle();
+        assert!(rt.has_text("3 unchanged lines"));
+        assert!(rt.has_text("@@ -4"));
     }
 }

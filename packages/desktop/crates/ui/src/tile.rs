@@ -4,6 +4,7 @@
 //! The card of an app icon, and a project's. And a picture that fills a page.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -19,6 +20,7 @@ pub(crate) const CORNER: f32 = 0.28;
 const LETTERS: f32 = 0.46;
 /// Pixels of a picture for each point: as many as the finest screen has.
 const SCALE: f32 = 2.0;
+const RGBA_CAP: usize = 256;
 
 pub(crate) static PICTURES: Slot<Pictures> = Slot::new();
 
@@ -29,6 +31,8 @@ pub(crate) struct Pictures {
     blank: Option<Image>,
     /// Those of files that are not decoded yet.
     decoding: RefCell<Vec<Image>>,
+    /// Retained RGBA image handles (such as site favicons) keyed by monotonic id.
+    rgba: RefCell<HashMap<u64, Image>>,
 }
 
 pub(crate) fn start(app: &mut App, waker: Waker) {
@@ -38,7 +42,26 @@ pub(crate) fn start(app: &mut App, waker: Waker) {
         read: Some(read),
         blank: Some(blank.clone()),
         decoding: RefCell::new(vec![blank]),
+        rgba: RefCell::new(HashMap::new()),
     };
+}
+
+/// Decoded RGBA image handed to Rune's picture cache and retained across redraws by `id`.
+pub fn rgba_image(app: &App, id: u64, width: u32, height: u32, rgba: Arc<[u8]>) -> Option<Image> {
+    let pictures = &app[&PICTURES];
+    if let Some(image) = pictures.rgba.borrow().get(&id) {
+        return Some(image.clone());
+    }
+    let image = pictures.read.as_ref()?.rgba(width, height, rgba);
+    if !image.is_ready() {
+        pictures.decoding.borrow_mut().push(image.clone());
+    }
+    let mut cache = pictures.rgba.borrow_mut();
+    if cache.len() >= RGBA_CAP {
+        cache.clear();
+    }
+    cache.insert(id, image.clone());
+    Some(image)
 }
 
 /// A picture with nothing on it, for a place that wants one before it is there.

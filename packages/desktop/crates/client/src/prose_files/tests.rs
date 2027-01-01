@@ -29,7 +29,7 @@ use crate::pulls_page::Asked;
 use crate::store::{Page, Store};
 use crate::work::Work;
 
-fn work() -> (Work, Arc<Notify>) {
+pub(super) fn work() -> (Work, Arc<Notify>) {
     let woken = Arc::new(Notify::new());
     let wake = {
         let woken = woken.clone();
@@ -38,7 +38,7 @@ fn work() -> (Work, Arc<Notify>) {
     (Work::new(tokio::runtime::Handle::current(), wake), woken)
 }
 
-async fn settle(files: &mut ProseFiles, woken: &Notify) {
+pub(super) async fn settle(files: &mut ProseFiles, woken: &Notify) {
     while !files.ready() {
         if files.has_news() {
             files.poll();
@@ -49,7 +49,7 @@ async fn settle(files: &mut ProseFiles, woken: &Notify) {
     }
 }
 
-fn split_args(argv: &[String]) -> (&[String], &[String]) {
+pub(super) fn split_args(argv: &[String]) -> (&[String], &[String]) {
     let rest = &argv[4..];
     let Some(sep) = rest.iter().position(|arg| arg == "--") else {
         panic!("missing -- separator");
@@ -327,11 +327,11 @@ async fn code_paths_are_checked_in_one_batch() {
     let candidates = vec!["src/main.rs:12".into(), "src/nope.rs".into()];
     assert!(
         files
-            .lookup_code_paths_with(&client, &exec, &work, &scope, &candidates)
+            .lookup_code_paths_with(&client, &exec, &work, &scope, "doc:1", &candidates)
             .is_empty()
     );
     settle(&mut files, &woken).await;
-    let found = files.lookup_code_paths_with(&client, &exec, &work, &scope, &candidates);
+    let found = files.lookup_code_paths_with(&client, &exec, &work, &scope, "doc:1", &candidates);
     assert!(found.contains("src/main.rs:12"));
     assert!(!found.contains("src/nope.rs"));
 }
@@ -361,7 +361,7 @@ async fn unavailable_machine_and_escaping_paths_run_no_commands() {
     ));
     assert!(
         files
-            .lookup_code_paths_with(&client, &exec, &work, &away, &["src/main.rs".into()])
+            .lookup_code_paths_with(&client, &exec, &work, &away, "doc:1", &["src/main.rs".into()])
             .is_empty()
     );
     assert!(files.picture_file(&away, "/work/chart.svg").is_none());
@@ -383,6 +383,7 @@ async fn unavailable_machine_and_escaping_paths_run_no_commands() {
                 &exec,
                 &work,
                 &local,
+                "doc:1",
                 &["/etc/passwd".into(), "~/secret.rs".into(), "../outside.rs".into()],
             )
             .is_empty()

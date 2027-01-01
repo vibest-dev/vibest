@@ -6,6 +6,7 @@ use vibest_client::store::{AskKey, STORE};
 use vibest_kernel::App;
 use vibest_state::attention_links::{AttentionLink, AttentionLinkKind, same_attention_link};
 use vibest_state::panel_tabs::PanelFile;
+use vibest_ui::still;
 
 use super::ATTENTION;
 use super::comments;
@@ -23,16 +24,14 @@ pub(crate) fn enter_question(app: &mut App, place: Place, ask: AskKey) {
 
 pub(crate) fn pick_question(app: &mut App, place: Place, ask: AskKey, close_flyout: bool) {
     let project = match &place {
-        Place::Overview(project) => Some(project.clone()),
+        Place::Project(project) => Some(project.clone()),
         Place::Page => None,
     };
-    app[&ATTENTION].said = None;
     app[&ATTENTION].hold_until = None;
     app[&ATTENTION].pending_reveal = None;
     let is_another = {
         let scope = app[&ATTENTION].scopes.entry(place).or_default();
         let is_another = scope.selected.as_ref() != Some(&ask);
-        scope.inside = true;
         scope.selected = Some(ask);
         scope.open = None;
         scope.comments_list_open = false;
@@ -43,6 +42,7 @@ pub(crate) fn pick_question(app: &mut App, place: Place, ask: AskKey, close_flyo
         is_another
     };
     if is_another {
+        still::forget(app);
         let dropped = app[&ATTENTION].leave();
         clear_dropped_comments(app, dropped);
     }
@@ -50,25 +50,6 @@ pub(crate) fn pick_question(app: &mut App, place: Place, ask: AskKey, close_flyo
     if let Some(project) = project {
         sync_saved_question(app, &project);
     }
-    sync_viewers(app);
-}
-
-pub(crate) fn go_back(app: &mut App, place: &Place) {
-    let Place::Overview(project) = place else { return };
-    let project = project.clone();
-    if let Some(scope) = app[&ATTENTION].scopes.get_mut(place) {
-        scope.inside = false;
-        scope.open = None;
-        scope.comments_list_open = false;
-        scope.reveal_link = None;
-        scope.close_flyout();
-    }
-    app[&ATTENTION].said = None;
-    app[&ATTENTION].hold_until = None;
-    app[&ATTENTION].pending_reveal = None;
-    let dropped = app[&ATTENTION].leave();
-    clear_dropped_comments(app, dropped);
-    sync_saved_question(app, &project);
     sync_viewers(app);
 }
 
@@ -124,7 +105,6 @@ fn open_with_link(
     among_link: Option<AttentionLink>,
     return_to: Option<ReturnLink>,
 ) {
-    app[&ATTENTION].said = None;
     let scope = app[&ATTENTION].scopes.entry(place.clone()).or_default();
     scope.selected = Some(ask.clone());
     scope.reveal_link = None;
@@ -331,8 +311,8 @@ fn handle_file_key(app: &mut App, place: &Place, event: &KeyEvent, tx: &mut Tx) 
 }
 
 /// Preview-phase keys inside an Attention view: `Alt+Up`/`Alt+Down` step questions, `Escape` closes the flyout,
-/// comment list, floating card, page comment mode, open thing, or returns to Overview, and page shortcuts (`C`) work
-/// from anywhere in the view outside text fields.
+/// comment list, floating card, page comment mode, or open thing, and page shortcuts (`C`) work from anywhere in the
+/// view outside text fields.
 pub(crate) fn on_key_preview(app: &mut App, place: &Place, event: &KeyEvent, tx: &mut Tx) -> bool {
     if event.mods == Mods::ALT {
         return match event.key {
@@ -368,33 +348,18 @@ fn handle_escape(app: &mut App, place: &Place, tx: &mut Tx) -> bool {
     {
         return true;
     }
-    if close_open(app, place, tx) {
-        return true;
-    }
-    if matches!(place, Place::Overview(_)) {
-        let row = app[&ATTENTION]
-            .scopes
-            .get(place)
-            .and_then(|s| s.selected.as_ref())
-            .map(|k| format!("ask-{}", k.1));
-        go_back(app, place);
-        if let Some(row) = row {
-            tx.focus(row, tx.by_keys());
-        }
-        return true;
-    }
-    false
+    close_open(app, place, tx)
 }
 
-/// Unhandled window keys when Attention is active (on `Page::Attention`, or inside a project's Overview tab).
+/// Unhandled window keys when Attention is active (on `Page::Attention`, or in a project's Attention tab).
 /// Runs after focused inputs/radiogroups have had first chance to consume arrows and Enter.
 pub fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let store = &app[&STORE];
-    let Some(place) = app[&ATTENTION].active_place(store) else {
+    let Some(place) = Place::on_screen(store) else {
         return false;
     };
     // Inside a project, only handle bare arrows/Enter/Escape when focus is in the panel (not a terminal beside it).
-    if matches!(place, Place::Overview(_)) && !store.in_panel() {
+    if matches!(place, Place::Project(_)) && !store.in_panel() {
         return false;
     }
     if event.mods == Mods::ALT {

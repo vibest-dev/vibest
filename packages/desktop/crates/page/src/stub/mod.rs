@@ -399,6 +399,10 @@ impl Page {
         Self::create(slot, script, wake, Mode::Web)
     }
 
+    pub fn new_still(slot: &NativeView, wake: Waker, mode: Mode) -> Option<Self> {
+        Self::create(slot, "", wake, mode)
+    }
+
     fn create(_: &NativeView, _: &str, wake: Waker, mode: Mode) -> Option<Self> {
         Some(Self {
             state: Arc::new(Mutex::new(State {

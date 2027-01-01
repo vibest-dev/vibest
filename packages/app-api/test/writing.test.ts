@@ -78,6 +78,42 @@ describe("the text while it is written", () => {
     expect(writingRows(leadingBlank, [])[0]?.line).toMatchObject({ item: { text: "\nThe page asks" } })
   })
 
+  it("hides recorded text and earlier thoughts after a turn end or step, but not across turns", () => {
+    const writing = hear(hear([], "session.reasoning.started"), "session.text.delta", { ordinal: 1, delta: "Done" })
+    const user: Transcript.Message = { id: "u", role: "user", metadata: { harness: "pi" }, parts: [] }
+
+    const idle: Transcript.Message = {
+      id: "idle:1",
+      role: "system",
+      metadata: { harness: "pi", executionId: 1 },
+      parts: [
+        {
+          type: "data-vibest-idle",
+          data: { outcome: "completed", allocatedAt: 1, endedAt: 2, files: [], commands: { total: 0, failed: 0 } },
+        },
+      ],
+    }
+
+    const withStep: Transcript.Message = {
+      ...answer("Done."),
+      parts: [
+        { type: "text", text: "Done." },
+        {
+          type: "dynamic-tool",
+          toolName: "read",
+          toolCallId: "t1",
+          input: null,
+          state: "input-available",
+          callProviderMetadata: { vibest: { ref: "s1", size: 1, title: "a.ts", kind: "read" } },
+        },
+      ],
+    }
+
+    expect(notRecorded(writing, [user, answer("Done."), idle])).toEqual([])
+    expect(notRecorded(writing, [user, withStep])).toEqual([])
+    expect(notRecorded(writing, [user, answer("Done."), idle, { ...user, id: "u2" }])).toEqual(writing)
+  })
+
   it("never takes the place of a text that was written before it and skips reasoning rows", () => {
     let next = 0
     const nextId = () => next++

@@ -1,5 +1,6 @@
 {
   "fixture": "crates/state/fixtures/chat.json",
+  "splits": "terminal",
   "answers": {
     "GET /api/experimental/session/ses_2ab7c01f4001Kq8ZtW3nXcVbLm/message": {
       "data": [],

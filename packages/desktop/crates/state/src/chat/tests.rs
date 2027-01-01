@@ -71,6 +71,24 @@ fn the_first_page_has_the_messages_and_how_a_turn_ended() {
 }
 
 #[test]
+fn finds_a_denied_step_by_its_ref() {
+    let denied = json!({
+        "type": "dynamic-tool",
+        "toolName": "Bash",
+        "toolCallId": "toolu_denied",
+        "input": null,
+        "state": "output-denied",
+        "approval": { "id": "toolu_denied", "approved": false, "reason": "Skip build folder for now." },
+        "callProviderMetadata": { "vibest": { "ref": "c41:99", "size": 0, "title": "Make the build folder", "kind": "command" } }
+    });
+    let mut page = page(&["m1"], None, None);
+    page.data[0].parts = serde_json::from_value(json!([denied])).unwrap();
+    let mut chat = Chat::default();
+    chat.take(&Which::Newest, page);
+    assert_eq!(chat.message_with_step("c41:99"), Some("m1"));
+}
+
+#[test]
 fn a_newer_page_takes_the_place_of_all_from_its_first_message_on() {
     let mut chat = Chat::default();
     assert_eq!(chat.newer(), Which::Newest);

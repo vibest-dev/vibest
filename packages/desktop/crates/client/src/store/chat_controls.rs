@@ -77,7 +77,10 @@ impl Store {
         let chosen = self.reading(pane)?.running.chosen.as_ref();
         let chosen = chosen.filter(|(was, _)| *was == now).map(|(_, to)| to.clone());
         let models = self.models.get(&self.models_key(pane)?);
-        let switches = self.harness_in(pane).and_then(|harness| harness.switch_model);
+        let switches = self
+            .harness_in(pane)
+            .filter(|_| session.is_live())
+            .and_then(|harness| harness.switch_model);
         Some((
             chosen.or(now),
             models.map_or(&[], |known| known.list.as_slice()),

@@ -135,10 +135,15 @@
       "(first(.elements[] | select(.path | endswith(\"df0.n41/gutter/nn\")) | .rect) as $nn | first(.elements[] | select(.path | endswith(\"df0.n41/gutter/plus\")) | .rect) as $plus | first(.elements[] | select(.path | endswith(\"df0.n41/gutter\")) | .rect) as $gutter | first(.elements[] | select(.path | endswith(\"df0.n41/code/text\")) | .rect) as $code | ($nn[0] + $nn[2] <= $plus[0]) and ($plus[0] + $plus[2] <= $gutter[0] + $gutter[2]) and ($plus[0] + $plus[2] <= $code[0]))",
       "(first(.elements[] | select(.path | endswith(\"df0.n41/gutter/nn\")) | .rect[0]) == first(.elements[] | select(.path | endswith(\"df0.c40/gutter/nn\")) | .rect[0])) and (first(.elements[] | select(.path | endswith(\"df0.n41/code/text\")) | .rect[0]) == first(.elements[] | select(.path | endswith(\"df0.c40/code/text\")) | .rect[0]))",
       "any(.elements[]; .path | endswith(\"df0.g1/inner/expand/All\"))"
+    ],
+    "4.0": [
+      "any(.elements[]; .text == \"19 unchanged lines\")",
+      "all(.elements[]; (.text // \"\") | startswith(\"@@ -\") | not)"
     ]
   },
   "expect": [
     "any(.elements[]; .text // \"\" | test(\"line_(2|3)[0-9]\"))",
-    "any(.elements[]; .text == \"19 unchanged lines\")"
+    "any(.elements[]; .text == \"19 unchanged lines\")",
+    "all(.elements[]; (.text // \"\") | startswith(\"@@ -\") | not)"
   ]
 }

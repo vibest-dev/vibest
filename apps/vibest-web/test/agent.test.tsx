@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest"
 
 import {
   connected,
+  deniedTool,
   edited,
   environmentUpdated,
   notice,
@@ -200,6 +201,33 @@ describe("Agent view", () => {
     expect((await screen.findByText("done")).closest("[data-kind=step]")?.textContent).toBe("bashpnpm checkdone")
     expect(screen.queryByRole("button", { name: /bash/ })).toBeNull()
     expect(messageReads(app)).toEqual(["", "?cursor=a1"])
+  })
+
+  it("shows a refused step as not run with the user's words", async () => {
+    const map = answers([])
+
+    map.set(
+      MESSAGES,
+      messagePage(
+        [
+          say(
+            "m7",
+            "assistant",
+            deniedTool("t10", "Bash", "Make the build folder", "Skip build folder for now."),
+            deniedTool("t11", "Bash", "Clean cache"),
+          ),
+        ],
+        { previous: "a1" },
+      ),
+    )
+    await open([], undefined, map)
+
+    await waitFor(() => expect(screen.getAllByText("not run")).toHaveLength(2))
+    expect([...document.querySelectorAll<HTMLElement>("[data-kind=step]")].map((el) => el.textContent)).toEqual([
+      "BashMake the build foldernot runSkip build folder for now.",
+      "BashClean cachenot run",
+    ])
+    expect(screen.queryByText("failed")).toBeNull()
   })
 
   it("sends from the composer through session.send and echoes the message until the transcript has it", async () => {

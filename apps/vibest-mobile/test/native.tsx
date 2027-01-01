@@ -1,5 +1,5 @@
 import { createContext, type ReactNode, useContext } from "react"
-import { Image as WebImage, type ImageProps, ScrollView, View } from "react-native"
+import { type ColorValue, Image as WebImage, type ImageProps, ScrollView, View } from "react-native"
 
 export const SymbolView = () => null
 
@@ -67,7 +67,54 @@ export const Gesture = {
 
 export const Svg = ({ children }: { children?: ReactNode }) => <View>{children}</View>
 
-export const SvgXml = () => null
+export interface MockSvgAst {
+  readonly xml: string
+}
+
+export const svgParses: string[] = []
+
+export const svgDraws: Array<{
+  readonly ast: MockSvgAst
+  readonly color?: ColorValue
+  readonly height?: number
+  readonly width?: number
+}> = []
+
+export const parse = (xml: string): MockSvgAst => {
+  svgParses.push(xml)
+
+  return { xml }
+}
+
+export const SvgAst = ({
+  ast,
+  override,
+}: {
+  ast: MockSvgAst | null
+  override?: { readonly color?: ColorValue; readonly height?: number; readonly width?: number }
+}) => {
+  if (ast !== null) {
+    svgDraws.push({ ast, color: override?.color, height: override?.height, width: override?.width })
+  }
+
+  return null
+}
+
+export const SvgXml = ({
+  xml,
+  color,
+  height,
+  width,
+}: {
+  xml: string | null
+  color?: ColorValue
+  height?: number
+  width?: number
+}) => {
+  const ast = xml === null ? null : parse(xml)
+
+  return <SvgAst ast={ast} override={{ color, height, width }} />
+}
 
 export const Path = () => null
 

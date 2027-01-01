@@ -1,5 +1,5 @@
-//! Attention state, actions, keyboard navigation, and polling — shared by `Page::Attention` and a project's `Overview`
-//! tab.
+//! Attention state, actions, keyboard navigation, and polling — shared by `Page::Attention` and a project's
+//! `Attention` tab.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
@@ -7,26 +7,29 @@ use std::collections::{BTreeMap, HashMap};
 use rune::{Image, Tx, WakeKey};
 use vibest_api::types::{AttentionInfo, AttentionResolveInput, AttentionResolvePage};
 use vibest_api::{Error, Target};
+use vibest_client::model::asker;
 use vibest_client::store::{AskKey, Next, Page, STORE, Store};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Slot};
+use vibest_state::attention::one_line;
 use vibest_state::comments::{Comment, append_attention_comments};
 use vibest_state::focus::{OpenAsk, Waiting};
 use vibest_state::identity::ProjectKey;
 use vibest_state::model::{HERE, environment_place, is_disconnected};
+use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::PanelTab;
 use vibest_state::pulls::PullRow;
-use vibest_ui::{messages, reading as scroll_memory};
+use vibest_ui::messages::{self, Kind, Message};
+use vibest_ui::still;
 
 pub use self::nav::on_key;
 use self::nav::step_flyout_timer;
 pub(crate) use self::nav::{
-    close_comments_list, close_flyout, close_open, enter_question, flyout_hover, fold_card_if_open, go_back,
-    on_key_preview, open_file, open_target, open_web, pick_question, step_question, toggle_card, toggle_comments_list,
-    toggle_flyout,
+    close_comments_list, close_flyout, close_open, enter_question, flyout_hover, fold_card_if_open, on_key_preview,
+    open_file, open_target, open_web, pick_question, step_question, toggle_card, toggle_comments_list, toggle_flyout,
 };
 use self::state::{
-    FileLookup, Known, OwnDraft, Place, ScopeState, find, neighbor_after_removal, still_loading, sync_viewers,
+    FileLookup, Known, OwnDraft, Place, ScopeState, find, key_of, neighbor_after_removal, still_loading, sync_viewers,
     waiting_key,
 };
 use crate::form::Form;
@@ -56,10 +59,8 @@ mod view;
 pub use view::{attention_view, overview_section, project_attention_view};
 
 const TITLE: &str = "Attention";
-const SAID_WAKE: WakeKey = WakeKey::new(0x6174_745f_7361_6964);
 const HOLD_WAKE: WakeKey = WakeKey::new(0x6174_745f_686f_6c64);
 pub(crate) const REVEAL_WAKE: WakeKey = WakeKey::new(0x6174_745f_7265_766c);
-const SAID_DURATION: f64 = 3.0;
 /// Guard after dismissing or answering a question so a double click never hits the next question that takes its place.
 const HOLD_DURATION: f64 = 0.5;
 
@@ -92,8 +93,6 @@ pub(crate) struct Attention {
     pub(crate) drawing_ask: Option<AskKey>,
     /// Decoded picture thumbnails keyed by `PROSE_FILES` image id.
     pub(crate) thumbnails: RefCell<HashMap<u64, Image>>,
-    /// Brief "Sent" / "Dismissed" note shown at the right of the agent line until timeout or next navigation.
-    pub(crate) said: Option<(String, f64)>,
     /// Clock deadline while the next question's pane is held inert after a question resolves.
     pub(crate) hold_until: Option<f64>,
     /// Last store version followed.
@@ -103,10 +102,34 @@ pub(crate) struct Attention {
 struct Sent {
     ask: AskKey,
     what: &'static str,
-    said: String,
+    title: String,
+    detail: String,
     sent_comments: Vec<(String, Vec<Comment>)>,
     clear_all_comments: bool,
     job: Job<Result<AttentionResolvePage, Error>>,
+}
+
+fn notice_for(store: &Store, ask: &AskKey, is_dismiss: bool) -> (String, String) {
+    let found = store.open_asks().into_iter().find(|open| key_of(open) == *ask);
+    let title = found
+        .as_ref()
+        .map(|open| one_line(open.ask.info.summary.as_str()))
+        .filter(|summary| !summary.is_empty())
+        .unwrap_or_else(|| TITLE.to_owned());
+    let detail = if is_dismiss {
+        "Dismissed".to_owned()
+    } else {
+        match found
+            .as_ref()
+            .and_then(|open| asker(open.group, open.ask.info, open.ask.environment_id))
+            .map(|session| session.session.title.trim())
+            .filter(|name| !name.is_empty())
+        {
+            Some(name) => format!("Sent to {name}"),
+            None => "Sent".to_owned(),
+        }
+    };
+    (title, detail)
 }
 
 impl Attention {
@@ -131,8 +154,7 @@ impl Attention {
     }
 
     pub(crate) fn open_story(&mut self, project: ProjectKey, ask: AskKey) {
-        let scope = self.scopes.entry(Place::Overview(project)).or_default();
-        scope.inside = true;
+        let scope = self.scopes.entry(Place::Project(project)).or_default();
         scope.selected = Some(ask);
         scope.open = None;
         scope.close_flyout();
@@ -172,14 +194,6 @@ impl Attention {
         self.sent.iter().any(|sent| sent.ask == *ask)
     }
 
-    fn active_place(&self, store: &Store) -> Option<Place> {
-        let place = Place::on_screen(store)?;
-        if matches!(place, Place::Overview(_)) && !self.scopes.get(&place).is_some_and(|s| s.inside) {
-            return None;
-        }
-        Some(place)
-    }
-
     pub(crate) fn listed<'a>(
         &'a self,
         place: &Place,
@@ -202,6 +216,12 @@ impl Attention {
                         self.has_unsent_comments(store, key),
                     )
             })
+    }
+
+    /// Which list is on screen and the question open in it; an answered one gives way to the next by itself.
+    fn open_question(&self) -> (Option<Place>, Option<AskKey>) {
+        let selected = self.at.as_ref().and_then(|at| self.scopes.get(at)?.selected.clone());
+        (self.at.clone(), selected)
     }
 
     fn follow(&mut self, store: &Store) -> Vec<AskKey> {
@@ -239,16 +259,25 @@ impl Attention {
         self.drafts
             .retain(|key, draft| known.contains_key(key) || draft.is_filled());
 
+        if let Some(group) = store.group()
+            && store
+                .panel()
+                .layout
+                .place_of(&PanelItem::Tab(PanelTab::Attention))
+                .is_none()
+        {
+            self.scopes.remove(&Place::Project(group.key.clone()));
+        }
+
         let Some(at) = self.at.clone() else { return dropped };
         let listed = at.listed(store, waiting, &self.known);
 
-        if let Place::Overview(_) = &at
+        if let Place::Project(_) = &at
             && !self.scopes.contains_key(&at)
             && let Some(saved) = store.panel().open_question.clone()
         {
             if find(&listed, Some(&saved)).is_some() {
                 let scope = self.scopes.entry(at.clone()).or_default();
-                scope.inside = true;
                 scope.selected = Some(saved);
             } else if still_loading(&store.snapshot().state, &saved) {
                 return dropped;
@@ -256,10 +285,6 @@ impl Attention {
         }
 
         let scope = self.scopes.entry(at.clone()).or_default();
-        if matches!(at, Place::Overview(_)) && !scope.inside {
-            scope.last_order = listed.iter().map(waiting_key).collect();
-            return dropped;
-        }
 
         let current_keys: Vec<AskKey> = listed.iter().map(waiting_key).collect();
         let prev_selected = scope.selected.clone();
@@ -306,7 +331,6 @@ impl Attention {
         message: Option<String>,
         collected: Vec<comments::CollectedPage>,
         clear_all_comments: bool,
-        said: String,
         tx: Option<&mut Tx>,
     ) {
         if self.is_sent(ask) || self.is_holding() {
@@ -318,6 +342,7 @@ impl Attention {
             tx.wake_at_key(HOLD_WAKE, until);
         }
         let what = if clear_all_comments { "resolve" } else { "answer" };
+        let (title, detail) = notice_for(store, ask, clear_all_comments);
         let sent_comments: Vec<(String, Vec<Comment>)> = collected
             .iter()
             .map(|page| {
@@ -348,7 +373,8 @@ impl Attention {
         self.sent.push(Sent {
             ask: ask.clone(),
             what,
-            said,
+            title,
+            detail,
             sent_comments,
             clear_all_comments,
             job,
@@ -357,11 +383,19 @@ impl Attention {
 }
 
 pub(crate) fn sync_saved_question(app: &mut App, project: &ProjectKey) {
-    let Some(scope) = app[&ATTENTION].scopes.get(&Place::Overview(project.clone())) else {
+    let Some(scope) = app[&ATTENTION].scopes.get(&Place::Project(project.clone())) else {
         return;
     };
-    let wanted = scope.inside.then(|| scope.selected.clone()).flatten();
-    if app[&STORE].group().is_some_and(|group| group.key == *project) && app[&STORE].panel().open_question != wanted {
+    let wanted = scope.selected.clone();
+    let store = &app[&STORE];
+    if store.group().is_some_and(|group| group.key == *project)
+        && store
+            .panel()
+            .layout
+            .place_of(&PanelItem::Tab(PanelTab::Attention))
+            .is_some()
+        && store.panel().open_question != wanted
+    {
         app[&STORE].update_panel(project, |panel| panel.open_question = wanted);
     }
 }
@@ -373,7 +407,7 @@ pub fn ready(app: &App) -> bool {
 
 /// Where toast notifications must not sit on top of Attention's answer area or floating card.
 pub(crate) fn answers(app: &App) -> Vec<String> {
-    let Some(place) = app[&ATTENTION].active_place(&app[&STORE]) else {
+    let Some(place) = Place::on_screen(&app[&STORE]) else {
         return vec![];
     };
     let Some(scope) = app[&ATTENTION].scopes.get(&place) else {
@@ -412,41 +446,16 @@ pub(crate) fn is_closed(app: &App, ask: &AskKey) -> bool {
     app[&ATTENTION].known.get(ask).is_some_and(|known| known.is_closed) && !sending(app, ask)
 }
 
-pub(crate) fn resolve(
-    app: &mut App,
-    ask: &AskKey,
-    project_id: &str,
-    message: Option<String>,
-    said: impl Into<String>,
-    tx: &mut Tx,
-) {
+pub(crate) fn resolve(app: &mut App, ask: &AskKey, project_id: &str, message: Option<String>, tx: &mut Tx) {
     let collected = comments::collect_for_answer(app, ask);
     let mut page = std::mem::take(&mut app[&ATTENTION]);
-    page.send(
-        &app[&STORE],
-        ask,
-        project_id,
-        message,
-        collected,
-        false,
-        said.into(),
-        Some(tx),
-    );
+    page.send(&app[&STORE], ask, project_id, message, collected, false, Some(tx));
     app[&ATTENTION] = page;
 }
 
 pub(crate) fn resolve_dismiss(app: &mut App, ask: &AskKey, project_id: &str, tx: &mut Tx) {
     let mut page = std::mem::take(&mut app[&ATTENTION]);
-    page.send(
-        &app[&STORE],
-        ask,
-        project_id,
-        None,
-        vec![],
-        true,
-        "Dismissed".into(),
-        Some(tx),
-    );
+    page.send(&app[&STORE], ask, project_id, None, vec![], true, Some(tx));
     app[&ATTENTION] = page;
 }
 
@@ -456,21 +465,23 @@ pub(crate) fn clear_dropped_comments(app: &mut App, dropped: Vec<AskKey>) {
     }
 }
 
-/// Shows an item in its project's Attention view while in that project, else on the page Attention.
+/// Shows an item in its project's Attention tab while in that project, else on the page Attention.
 pub fn show_ask(app: &mut App, ask: AskKey) {
-    let store = &app[&STORE];
-    let overview = store.group().map(|group| Place::Overview(group.key.clone()));
-    let is_there = |place: &Place| {
-        store
-            .waiting()
-            .into_iter()
-            .any(|each| place.has(&each) && waiting_key(&each) == ask)
+    let place = {
+        let store = &app[&STORE];
+        let project = store.group().map(|group| Place::Project(group.key.clone()));
+        let is_there = |place: &Place| {
+            app[&ATTENTION]
+                .listed(place, store)
+                .0
+                .iter()
+                .any(|each| waiting_key(each) == ask)
+        };
+        project.filter(is_there).unwrap_or(Place::Page)
     };
-    let place = overview.filter(is_there).unwrap_or(Place::Page);
     match &place {
-        Place::Overview(project) => {
-            scroll_memory::forget(app, Some(project.clone()), "overview");
-            app[&STORE].show_tab(PanelTab::Overview);
+        Place::Project(_) => {
+            app[&STORE].show_tab(PanelTab::Attention);
         }
         Place::Page => {
             app[&STORE].open(Page::Attention);
@@ -479,25 +490,13 @@ pub fn show_ask(app: &mut App, ask: AskKey) {
     enter_question(app, place, ask);
 }
 
-/// Clicking the Overview tab: returns to Overview's landing page when already showing a project's Attention view,
-/// otherwise switches to Overview.
-pub fn show_waiting(app: &mut App) {
-    let is_showing = app[&STORE].shows(PanelTab::Overview);
-    let project = app[&STORE].group().map(|group| group.key.clone());
-    if is_showing
-        && let Some(project) = project
-        && app[&ATTENTION]
-            .scopes
-            .get(&Place::Overview(project.clone()))
-            .is_some_and(|scope| scope.inside)
-    {
-        go_back(app, &Place::Overview(project));
-        return;
-    }
-    app[&STORE].show_tab(PanelTab::Overview);
+/// Opens the project's Attention tab with `ask` selected.
+pub(crate) fn open_project_ask(app: &mut App, project: ProjectKey, ask: AskKey) {
+    app[&STORE].show_tab(PanelTab::Attention);
+    enter_question(app, Place::Project(project), ask);
 }
 
-/// Opens the newest waiting item or request of a session in its project's Attention view (or `Page::Attention`).
+/// Opens the newest waiting item or request of a session in its project's Attention tab (or `Page::Attention`).
 pub fn show_session_ask(app: &mut App, environment_id: &str, session_id: &str) {
     let ask = app[&STORE]
         .waiting()
@@ -540,7 +539,8 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         let Sent {
             ask,
             what,
-            said,
+            title,
+            detail,
             sent_comments,
             clear_all_comments,
             mut job,
@@ -556,8 +556,7 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
                     app[&STORE].mark_attention_comments_sent(&sent_comments);
                 }
                 comments::reconcile(app, &ask);
-                app[&ATTENTION].said = Some((said, now + SAID_DURATION));
-                tx.wake_at_key(SAID_WAKE, now + SAID_DURATION);
+                messages::show(app, Message::new(Kind::Done, title).text(detail), tx);
                 app[&STORE].answered(ask);
             }
             Some(Err(error)) => {
@@ -566,13 +565,6 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
             }
             None => {}
         }
-        has_changed = true;
-    }
-
-    if let Some((_, until)) = &app[&ATTENTION].said
-        && now >= *until
-    {
-        app[&ATTENTION].said = None;
         has_changed = true;
     }
 
@@ -612,7 +604,9 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         }
     }
 
-    if Place::on_screen(&app[&STORE]).is_some() && app[&STORE].has_unread_asked() {
+    if (Place::on_screen(&app[&STORE]).is_some() || app[&STORE].shows(PanelTab::Overview))
+        && app[&STORE].has_unread_asked()
+    {
         app[&STORE].read_asked();
     }
 
@@ -627,10 +621,14 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         agent::follow_cards(app, tx);
         let mut page = std::mem::take(&mut app[&ATTENTION]);
         page.followed = Some(version);
+        let was = page.open_question();
         let dropped = page.follow(&app[&STORE]);
         app[&ATTENTION] = page;
+        if was != app[&ATTENTION].open_question() {
+            still::forget(app);
+        }
         clear_dropped_comments(app, dropped);
-        if let Some(Place::Overview(project)) = app[&ATTENTION].at.clone() {
+        if let Some(Place::Project(project)) = app[&ATTENTION].at.clone() {
             sync_saved_question(app, &project);
         }
         agent::follow_cards(app, tx);
@@ -644,7 +642,7 @@ pub(crate) fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         .is_some_and(|viewers| (viewers.file_captures_keys)(app));
     if page_marking
         && !app[&ATTENTION].was_page_marking
-        && let Some(place) = app[&ATTENTION].active_place(&app[&STORE])
+        && let Some(place) = Place::on_screen(&app[&STORE])
     {
         fold_card_if_open(app, &place);
         close_comments_list(app, &place);

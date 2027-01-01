@@ -17,6 +17,10 @@ use rune::{AppSpec, Chrome, Cx, El, GpuBackend, KeyboardDispatch, Titlebar, Tx, 
 #[cfg(feature = "tooling")]
 use rune_kit::KitCx as _;
 #[cfg(feature = "tooling")]
+use vibest_client::favicons::FAVICONS;
+#[cfg(feature = "tooling")]
+use vibest_client::github_links::GITHUB_LINKS;
+#[cfg(feature = "tooling")]
 use vibest_client::prose_files::PROSE_FILES;
 use vibest_client::store::STORE;
 use vibest_client::{saved, start};
@@ -129,6 +133,8 @@ pub fn run() {
         terminal::panes::ready(app)
             && tile::ready(app)
             && app[&PROSE_FILES].ready()
+            && app[&FAVICONS].ready()
+            && app[&GITHUB_LINKS].ready()
             && hub::ready(app)
             && vibest_feature_chat::ready(app)
             && vibest_feature_files::ready(app)
@@ -210,6 +216,10 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
 }
 
 #[cfg(test)]
+mod attention_tests;
+#[cfg(test)]
+mod sidebar_transparency_tests;
+#[cfg(test)]
 mod testing;
 #[cfg(test)]
 mod workflow_tests;
@@ -224,6 +234,10 @@ mod tests {
         assert_eq!(!scenes().is_empty(), cfg!(feature = "tooling"));
         assert_eq!(
             vibest_feature_files::live_pages_available(),
+            cfg!(any(target_os = "macos", feature = "tooling"))
+        );
+        assert_eq!(
+            vibest_ui::look::sidebar_transparency_available(),
             cfg!(any(target_os = "macos", feature = "tooling"))
         );
     }

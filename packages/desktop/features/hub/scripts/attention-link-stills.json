@@ -1,0 +1,339 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "answers": {
+    "GET /api/session/status 00000000-0000-4000-8000-000000000001": {},
+    "GET /api/project/current": {
+      "directory": "/home/project",
+      "preferences": "/home/project/preferences.md",
+      "notes": "/home/project/notes.md",
+      "memory": "/home/project/memory",
+      "artifacts": "/home/project/artifacts"
+    },
+    "GET /api/issue 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "issueId": "iss_000000000004FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "number": 13,
+          "title": "Pay with Apple Pay",
+          "status": "blocked",
+          "sessions": [
+            {
+              "environmentId": "00000000-0000-4000-8000-000000000001",
+              "sessionId": "ses_00000000001fFixtureFixture"
+            }
+          ],
+          "artifacts": [],
+          "createdAt": 1,
+          "updatedAt": 1799999900000
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/attention 00000000-0000-4000-8000-000000000001": {
+      "data": [
+        {
+          "attentionId": "att_000000000003FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": "iss_000000000004FixtureFixture",
+          "summary": "Add Apple Pay to checkout?",
+          "ui": {
+            "type": "a2ui",
+            "source": ""
+          },
+          "createdAt": 1799999990000,
+          "updatedAt": 1799999990000,
+          "resolvedAt": null
+        },
+        {
+          "attentionId": "att_000000000002FixtureFixture",
+          "projectId": "prj_00000000000cFixtureFixture",
+          "sessionId": "ses_00000000001fFixtureFixture",
+          "issueId": null,
+          "summary": "How long should a customer stay signed in on mobile?",
+          "ui": null,
+          "createdAt": 1799999985000,
+          "updatedAt": 1799999985000,
+          "resolvedAt": null
+        },
+        {
+          "attentionId": "att_000000000004FixtureFixture",
+          "projectId": "prj_00000000000bFixtureFixture",
+          "sessionId": "ses_000000000015FixtureFixture",
+          "issueId": null,
+          "summary": "Keep shuffled deck between rounds?",
+          "ui": null,
+          "createdAt": 1799999980000,
+          "updatedAt": 1799999980000,
+          "resolvedAt": null
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_000000000021FixtureFixture/message": {
+      "data": [
+        {
+          "id": "m1",
+          "role": "assistant",
+          "metadata": {
+            "harness": "pi"
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "The checkout sheet is ready to review."
+            }
+          ]
+        }
+      ],
+      "cursor": {
+        "previous": null,
+        "next": null
+      }
+    },
+    "GET /api/experimental/attention/att_000000000003FixtureFixture/ui": {
+      "type": "a2ui",
+      "messages": [
+        {
+          "version": "v1.0",
+          "createSurface": {
+            "surfaceId": "main",
+            "dataModel": {
+              "where": ["checkout"],
+              "phone": true,
+              "note": ""
+            },
+            "components": [
+              {
+                "id": "root",
+                "component": "Column",
+                "children": ["text", "where", "phone", "note", "row"]
+              },
+              {
+                "id": "text",
+                "component": "Text",
+                "text": "Review [the rollout plan](artifacts/plan.md) and [the checkout screen](artifacts/checkout.svg) before we turn it on.\n\nThe flag is read in [the pay button](artifacts/pay.ts:12); the sheets are in [the folder](artifacts/sheets). Tracked in [I-13](issue:13), follows [the earlier change](https://github.com/acme/shop/pull/7). Built by [Finisher](ses_000000000021FixtureFixture), handed off from [Ghost](ses_999999999999FixtureFixture)."
+              },
+              {
+                "id": "where",
+                "component": "ChoicePicker",
+                "label": "Where should the button stand?",
+                "value": {
+                  "@path": "/where"
+                },
+                "options": [
+                  {
+                    "label": "Only at checkout",
+                    "value": "checkout"
+                  },
+                  {
+                    "label": "On the cart page too",
+                    "value": "cart"
+                  }
+                ]
+              },
+              {
+                "id": "phone",
+                "component": "CheckBox",
+                "label": "Ask for a phone number for the carrier",
+                "value": {
+                  "@path": "/phone"
+                }
+              },
+              {
+                "id": "note",
+                "component": "TextField",
+                "label": "Reply",
+                "value": {
+                  "@path": "/note"
+                },
+                "placeholder": "Any adjustment"
+              },
+              {
+                "id": "row",
+                "component": "Row",
+                "children": ["build", "skip"]
+              },
+              {
+                "id": "build-label",
+                "component": "Text",
+                "text": "Build it"
+              },
+              {
+                "id": "build",
+                "component": "Button",
+                "child": "build-label",
+                "variant": "primary",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Build Apple Pay."
+                  }
+                }
+              },
+              {
+                "id": "skip-label",
+                "component": "Text",
+                "text": "Not now"
+              },
+              {
+                "id": "skip",
+                "component": "Button",
+                "child": "skip-label",
+                "action": {
+                  "event": {
+                    "name": "reply",
+                    "userMessage": "Not now."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "programs": [
+    {
+      "words": ["markdown-image", "/home/project/artifacts/checkout.svg"],
+      "stdout": "/home/project/artifacts/checkout.svg\u0000<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 200\" width=\"320\" height=\"200\"><rect width=\"320\" height=\"200\" rx=\"12\" fill=\"#f4f4f5\"/><rect x=\"24\" y=\"24\" width=\"272\" height=\"44\" rx=\"8\" fill=\"#18181b\"/><rect x=\"108\" y=\"40\" width=\"104\" height=\"12\" rx=\"6\" fill=\"#ffffff\"/><rect x=\"24\" y=\"88\" width=\"272\" height=\"32\" rx=\"6\" fill=\"#e4e4e7\"/><rect x=\"24\" y=\"136\" width=\"180\" height=\"32\" rx=\"6\" fill=\"#2563eb\"/></svg>"
+    },
+    {
+      "words": ["files", "/home/project/artifacts/plan.md"],
+      "stdout": "# Payments rollout plan\n\nApple Pay uses the existing Stripe merchant account and keeps cards and SEPA intact.\n\n## Steps\n\n1. Serve the domain verification file under `public/.well-known`.\n2. Enable the express sheet for 10% of Safari sessions.\n3. Watch checkout completion and carrier address lookup errors for 24 hours.\n4. Roll out to 100% of Safari sessions.\n\n## Rollback\n\nFlip the feature flag off; no schema or cookie changes are required.\n"
+    },
+    {
+      "words": ["files", "/home/project/artifacts/checkout.svg"],
+      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 320 200\" width=\"320\" height=\"200\"><rect width=\"320\" height=\"200\" rx=\"12\" fill=\"#f4f4f5\"/><rect x=\"24\" y=\"24\" width=\"272\" height=\"44\" rx=\"8\" fill=\"#18181b\"/><rect x=\"108\" y=\"40\" width=\"104\" height=\"12\" rx=\"6\" fill=\"#ffffff\"/><rect x=\"24\" y=\"88\" width=\"272\" height=\"32\" rx=\"6\" fill=\"#e4e4e7\"/><rect x=\"24\" y=\"136\" width=\"180\" height=\"32\" rx=\"6\" fill=\"#2563eb\"/></svg>"
+    },
+    {
+      "words": ["markdown-link", "/home/project/artifacts/plan.md"],
+      "stdout": "1\u0000text\u0000/home/project/artifacts/plan.md"
+    },
+    {
+      "words": ["markdown-link", "/home/project/artifacts/checkout.svg"],
+      "stdout": "1\u0000file\u0000/home/project/artifacts/checkout.svg"
+    },
+    {
+      "words": ["markdown-link", "/home/project/artifacts/pay.ts"],
+      "stdout": "1\u0000text\u0000/home/project/artifacts/pay.ts"
+    },
+    {
+      "words": ["files", "/home/project/artifacts/pay.ts"],
+      "stdout": "  const line1 = true;\n  const line2 = true;\n  const line3 = true;\n  const line4 = true;\n  const line5 = true;\n  const line6 = true;\n  const line7 = true;\n  const line8 = true;\n  const line9 = true;\n  const line10 = true;\n  const line11 = true;\n  if (flags.applePay) showSheet();\n  const line13 = true;\n  const line14 = true;\n  const line15 = true;\n  const line16 = true;\n  const line17 = true;\n  const line18 = true;\n  const line19 = true;\n  const line20 = true;\n  const line21 = true;\n  const line22 = true;\n  const line23 = true;\n  const line24 = true;\n  const line25 = true;\n  const line26 = true;\n  const line27 = true;\n  const line28 = true;\n  const line29 = true;\n  const line30 = true;"
+    },
+    {
+      "words": ["markdown-link", "/home/project/artifacts/sheets"],
+      "stdout": "1\u0000folder\u0000/home/project/artifacts/sheets"
+    },
+    {
+      "words": ["still", "/home/project/artifacts/sheets"],
+      "stdout": "cart.svg\ncheckout.svg\nnotes/\n"
+    },
+    {
+      "words": ["pr", "acme/shop", "7"],
+      "stdout": "{\"title\":\"Add the express sheet\",\"state\":\"closed\",\"merged\":true,\"body\":\"Shows the sheet on Safari.\"}\u0000[{\"filename\":\"src/sheet.ts\",\"patch\":\"@@ -1 +1,2 @@\\n+export const sheet = true;\"}]"
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "resize",
+      "dw": 240,
+      "dh": 140,
+      "dur": 0.1
+    },
+    {
+      "t": 0.35,
+      "type": "tap",
+      "key": "attention",
+      "wait_s": 2
+    },
+    {
+      "t": 1,
+      "type": "move",
+      "key": "artifacts/plan.md",
+      "wait_s": 2
+    },
+    {
+      "t": 2,
+      "type": "move",
+      "key": "artifacts/checkout.svg",
+      "wait_s": 2
+    },
+    {
+      "t": 3,
+      "type": "move",
+      "key": "artifacts/pay.ts:12",
+      "wait_s": 2
+    },
+    {
+      "t": 4,
+      "type": "move",
+      "key": "artifacts/sheets",
+      "wait_s": 2
+    },
+    {
+      "t": 5,
+      "type": "move",
+      "key": "issue:13",
+      "wait_s": 2
+    },
+    {
+      "t": 6,
+      "type": "move",
+      "key": "https://github.com/acme/shop/pull/7",
+      "wait_s": 2
+    },
+    {
+      "t": 7,
+      "type": "move",
+      "key": "ses_000000000021FixtureFixture",
+      "wait_s": 2
+    },
+    {
+      "t": 7.4,
+      "type": "wait",
+      "key": "link-still-agent-words",
+      "wait_s": 5
+    },
+    {
+      "t": 8,
+      "type": "move",
+      "key": "attention-dismiss",
+      "wait_s": 2
+    },
+    {
+      "t": 9,
+      "type": "tap",
+      "key": "ses_000000000021FixtureFixture",
+      "wait_s": 2
+    }
+  ],
+  "frames": {
+    "1.7": [
+      "any(.elements[]; .key == \"link-still\")",
+      "any(.elements[]; .key == \"link-still-address\" and .text == \"artifacts/plan.md\")"
+    ],
+    "2.7": ["any(.elements[]; .key == \"link-still\")"],
+    "3.7": ["any(.elements[]; .key == \"link-still\")"],
+    "4.7": ["any(.elements[]; .key == \"link-still\")"],
+    "5.7": ["any(.elements[]; .key == \"link-still\")"],
+    "6.7": ["any(.elements[]; .key == \"link-still\")"],
+    "7.7": [
+      "any(.elements[]; .key == \"link-still\")",
+      "any(.elements[]; .key == \"link-still-address\" and .text == \"Finisher\")",
+      "any(.elements[]; (.path | contains(\"link-still\")) and .text == \"Pi\")",
+      "any(.elements[]; (.path | contains(\"link-still\")) and .text == \"Working\")",
+      "any(.elements[]; (.path | contains(\"link-still\")) and .text == \"The checkout sheet is ready to review.\")",
+      "any(.elements[]; .key == \"ses_999999999999FixtureFixture\") | not"
+    ],
+    "8.5": ["any(.elements[]; .key == \"link-still\") | not"]
+  },
+  "expect": [
+    "any(.elements[]; .key == \"link-still\") | not",
+    "any(.elements[]; .key == \"pane-session:00000000-0000-4000-8000-000000000001:ses_000000000021FixtureFixture\")",
+    "all(.elements[]; .key != \"attention-list\")"
+  ]
+}

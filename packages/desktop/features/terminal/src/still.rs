@@ -4,6 +4,8 @@
 //! What a pane shows while its terminal is not live: the session's screen as vibestd read it last, why that is, and what
 //! helps.
 
+use std::borrow::Cow;
+
 use rune::{Color, Cx, El, ScrollSpec, col, icon, row, text};
 use rune_kit::KitCx as _;
 use vibest_api::Target;
@@ -15,6 +17,7 @@ use vibest_state::identity::RowId;
 use vibest_state::model::{Session, environment_down, hidden_terminal_note, shown_status};
 use vibest_state::watch::pending_environments;
 use vibest_terminal::session::Status;
+use vibest_terminal::vt::is_kitty_placeholder_diacritic;
 use vibest_ui::icons;
 use vibest_ui::style::{BORDER_LINE, EDGE, INLINE_GAP, SIZE_TILE_LG, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM};
 use vibest_ui::theme::Palette;
@@ -25,6 +28,28 @@ use crate::panes::Pane;
 use crate::{TERMINALS, panes};
 
 const WORDS: f32 = 360.0;
+const KITTY_PLACEHOLDER: char = '\u{10eeee}';
+
+/// Replaces kitty graphics placeholder cells (U+10EEEE and their trailing diacritics) with empty spaces, matching
+/// the live view.
+fn clear_placeholders(words: &str) -> Cow<'_, str> {
+    if !words.contains(KITTY_PLACEHOLDER) {
+        return Cow::Borrowed(words);
+    }
+    let mut out = String::with_capacity(words.len());
+    let mut chars = words.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == KITTY_PLACEHOLDER {
+            out.push(' ');
+            while chars.peek().is_some_and(|&next| is_kitty_placeholder_diacritic(next)) {
+                chars.next();
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    Cow::Owned(out)
+}
 
 /// The screen of a session, read again when the session's activity or status changes.
 #[derive(Default)]
@@ -170,7 +195,7 @@ pub(crate) fn screen(app: &App, cx: &mut Cx<App>, read: &str, why: Option<&Refus
         .children(
             read.trim_end()
                 .lines()
-                .map(|words| line(words, &metrics, p.terminal_foreground)),
+                .map(|words| line(&clear_placeholders(words), &metrics, p.terminal_foreground)),
         );
     let why = why.map(|why| {
         col()
@@ -215,4 +240,21 @@ pub(crate) fn placeholder(app: &App, cx: &mut Cx<App>, why: &Refusal, size: (f32
 /// It lies over the terminal, which keeps its size and the keyboard.
 fn over(size: (f32, f32)) -> El {
     col().key("still").absolute(0.0, 0.0).size(size.0, size.1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn still_picture_clears_kitty_placeholder_cells_to_spaces() {
+        let row_with_marks = format!("\u{2502}\u{10eeee}\u{305}{}\u{2502}", "\u{10eeee}".repeat(15));
+        assert_eq!(clear_placeholders(&row_with_marks), "\u{2502}                \u{2502}");
+
+        let with_three_diacritics = "before \u{10eeee}\u{305}\u{30d}\u{1d244}\u{10eeee}\u{30e} after";
+        assert_eq!(clear_placeholders(with_three_diacritics), "before    after");
+
+        let plain = "caf\u{65}\u{301} 你好 $ git status";
+        assert_eq!(clear_placeholders(plain), plain);
+    }
 }

@@ -104,6 +104,9 @@ export interface TranscriptReader {
   readonly attachment?: (file: string, url: string) => Effect.Effect<Uint8Array | undefined>
 }
 
+export const NOBODY_HERE =
+  "Nobody is here to answer: this run was scheduled.\nGo on without it, and say in your result what you left out."
+
 export type HarnessAsks =
   | {
       readonly type: "permission"

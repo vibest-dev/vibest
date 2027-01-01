@@ -537,6 +537,7 @@ mod tests {
                 lines: (0, 0),
                 files: vec![],
                 agent: None,
+                reason: None,
                 card,
             })
         };

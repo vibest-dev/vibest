@@ -40,7 +40,7 @@ const checks: ReadonlyArray<Check> = [
         await fs.mkdir(a2.VIBEST_HOME, { recursive: true })
         const added = await w.run(w.repository, [binary, "environment", "add", "mb", "b-host"], { env: a2 })
         expect(added.code === 0, `second A environment add: ${added.stderr}`)
-        const remotes = s.bDb<{ n: number }>("SELECT count(*) AS n FROM remote")?.n
+        const remotes = s.bDb<{ n: number }>("SELECT count(*) AS n FROM environment WHERE calls_me IS NOT NULL")?.n
         expect(remotes === 2, `B's remote rows: ${remotes}`)
         const outside = await fs.mkdtemp(path.join(w.root, "m3-outside-"))
         const onB = ["--environment", s.bId]

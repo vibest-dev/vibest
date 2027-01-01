@@ -1,5 +1,6 @@
 {
   "fixture": "crates/state/fixtures/remote-joined.json",
+  "splits": "terminal",
   "settings": {
     "colorMode": "light"
   },

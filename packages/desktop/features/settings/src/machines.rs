@@ -3,8 +3,8 @@
 //!
 //! The Machines page: the machines whose projects are shown here. A machine is an environment of vibestd.
 
-use rune::{El, Tx, row};
-use rune_kit::{Kit, Menu, MenuItem, MenuState};
+use rune::{Cx, El, Tx, row};
+use rune_kit::{Kit, KitCx as _, Menu, MenuItem, MenuState};
 use serde_json::{Value, json};
 use vibest_api::Error;
 use vibest_api::types::{EnvironmentInfo, EnvironmentInfoKind, EnvironmentInfoStatus};
@@ -77,14 +77,15 @@ struct Asked {
     job: Job<Result<Option<EnvironmentInfo>, Error>>,
 }
 
-pub fn page(app: &App, k: &Kit) -> Vec<Group> {
+pub fn page(app: &App, cx: &Cx<App>) -> Vec<Group> {
+    let k = cx.kit();
     let state = &app[&STORE].snapshot().state;
     let mut links = machine_link_rows(&state.environments);
     let core = app[&MACHINES].core.as_ref();
     let version = core.and_then(|(version, _)| version.as_deref().ok());
     let known = core.map_or(&[][..], |(_, known)| known);
     let here = state.local_environment_id.as_ref();
-    let here = here.map(|id| here_row(app, id, k));
+    let here = here.map(|id| here_row(app, id, &k));
     let machines = state.environments.iter().flat_map(|environment| {
         let id = environment.environment_id.as_str();
         let at = links.iter().position(|link| link.environment_id == id);
@@ -92,18 +93,18 @@ pub fn page(app: &App, k: &Kit) -> Vec<Group> {
         let core = core_of(environment, known, version);
         let stops = core
             .as_ref()
-            .and_then(|core| stops(app, core, environment.name.as_str(), k));
-        std::iter::once(machine_row(app, environment, link.as_ref(), core.as_ref(), k)).chain(stops)
+            .and_then(|core| stops(app, core, environment.name.as_str(), &k));
+        std::iter::once(machine_row(app, environment, link.as_ref(), core.as_ref(), &k)).chain(stops)
     });
     let add = pill("Add…", false).on_press(add_machine::open);
     let add = Row::own(
         "another-machine",
         "Another environment",
-        add.build(k).key("add-machine"),
+        add.build(&k).key("add-machine"),
     );
     let add = add.about("Over SSH, or with an invite code from it.");
     let mut groups = vec![(NAME, here.into_iter().chain(machines).chain([add]).collect())];
-    if let Some(devices) = crate::devices::group(app, k) {
+    if let Some(devices) = crate::devices::group(app, &k) {
         groups.push(devices);
     }
     groups

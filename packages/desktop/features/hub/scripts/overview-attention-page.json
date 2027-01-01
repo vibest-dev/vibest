@@ -206,28 +206,31 @@
       "any(.elements[]; .key == \"overview-context\")",
       "any(.elements[]; .key == \"overview-needs-you\")",
       "any(.elements[]; .key == \"ask-att_000000000003FixtureFixture\")",
-      "all(.elements[]; .key != \"overview-attention-view\")"
+      "all(.elements[]; .key != \"attention-view\" and .key != \"tab-attention\")"
     ],
     "1.2": [
-      "any(.elements[]; .key == \"overview-attention-view\")",
-      "any(.elements[]; .key == \"attention-back\")",
+      "any(.elements[]; .key == \"tab-attention\" and .itemSelected and .label == \"Attention 2\")",
+      "any(.elements[]; .key == \"tab-overview\" and .label == \"Overview\")",
+      "any(.elements[]; .key == \"attention-view\")",
       "any(.elements[]; .key == \"attention-list-toggle\" and .label == \"Questions, 1 of 2\")",
       "any(.elements[]; .key == \"question-body-att_000000000003FixtureFixture\")",
-      "all(.elements[]; .key != \"overview-context\")"
+      "all(.elements[]; .key != \"overview-context\" and .key != \"attention-back\")"
     ],
     "1.9": [
-      "any(.elements[]; .key == \"overview-attention-view\")",
+      "any(.elements[]; .key == \"attention-view\")",
       "any(.elements[]; .key == \"attention-stage\")",
+      "any(.elements[]; .key == \"attention-close-thing\")",
       "any(.elements[]; .key == \"attention-switch\")",
       "any(.elements[]; .key == \"attention-card\")",
+      "any(.elements[]; .key == \"attention-card-handle\" and .label == \"Add Apple Pay to checkout?\")",
       "any(.elements[]; (.text // \"\") | contains(\"Payments rollout plan\"))"
     ]
   },
   "expect": [
-    "any(.elements[]; .key == \"overview-context\")",
-    "any(.elements[]; .key == \"overview-needs-you\")",
-    "any(.elements[]; .key == \"ask-att_000000000003FixtureFixture\")",
-    "any(.elements[]; .text == \"Draft\")",
-    "all(.elements[]; .key != \"overview-attention-view\")"
+    "any(.elements[]; .key == \"tab-attention\" and .itemSelected)",
+    "any(.elements[]; .key == \"attention-view\")",
+    "any(.elements[]; .key == \"question-body-att_000000000003FixtureFixture\")",
+    "any(.elements[]; .text == \"Use Stripe.\")",
+    "all(.elements[]; .key != \"attention-stage\" and .key != \"overview-context\" and .key != \"attention-back\")"
   ]
 }

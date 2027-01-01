@@ -5,7 +5,7 @@ import { statusLabel, type VibestSession } from "@vibest/state/vibest-model"
 import { AgentRow, LineRow } from "../agent-row.tsx"
 import { useDemoExit } from "../demo-mark.tsx"
 import { HeaderActions } from "../header-actions"
-import { askKey } from "../home.ts"
+import { askKey, waitingIn } from "../home.ts"
 import { LastSeen } from "../last-seen-section.tsx"
 import { useRowLink } from "../list-place.ts"
 import { HarnessIcon, ProjectMark } from "../marks.tsx"
@@ -62,7 +62,10 @@ export function AttentionScreen() {
   const { state, home, loading } = useHome()
   const refresh = useRefresh("lists", "attention")
   const now = useNow()
-  const nothing = home.asks.length + home.waiting.length === 0
+  const awayIds = new Set(home.away.map(({ environment }) => environment.environmentId))
+  const liveAsks = home.asks.filter(({ ask }) => !awayIds.has(ask.environmentId))
+  const liveWaiting = home.waiting.filter(({ session }) => !awayIds.has(session.session.environmentId))
+  const nothing = waitingIn(home) === 0
 
   const rows = (asks: readonly OpenAsk[], old = false) =>
     asks.map((item) => <AskRow item={item} key={item.ask.attentionId} now={now} old={old} />)
@@ -80,15 +83,20 @@ export function AttentionScreen() {
           title="Nothing needs you"
         />
       ) : null}
-      <Section inset={MARK_ROW_INSET}>
-        {rows(home.asks)}
-        {home.waiting.map((line) => (
-          <AgentRow key={line.session.session.sessionId} line={line} now={now} />
-        ))}
-      </Section>
-      {home.away.map(({ environment, asks }) => (
+      {liveAsks.length + liveWaiting.length === 0 ? null : (
+        <Section inset={MARK_ROW_INSET}>
+          {rows(liveAsks)}
+          {liveWaiting.map((line) => (
+            <AgentRow key={line.session.session.sessionId} line={line} now={now} />
+          ))}
+        </Section>
+      )}
+      {home.away.map(({ environment, asks, waiting }) => (
         <LastSeen environment={environment} key={environment.environmentId} now={now}>
-          {rows(asks, true)}
+          {[
+            ...rows(asks, true),
+            ...waiting.map((line) => <AgentRow key={line.session.session.sessionId} line={line} now={now} old />),
+          ]}
         </LastSeen>
       ))}
     </Screen>

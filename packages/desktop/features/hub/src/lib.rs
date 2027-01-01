@@ -1,7 +1,7 @@
 //! From the present client, apps/vibest-desktop/crates/app/src/ui/hub/mod.rs at aa0908a79; changed: Rune's elements.
 //!
 //! The pages that go over every project: Attention, with what the agents wait for, and Automation, with what runs by
-//! itself. Overview of a project shares the same Attention view in place.
+//! itself. A project's Attention tab shares the same Attention view.
 
 #![forbid(unsafe_code)]
 
@@ -19,7 +19,8 @@ use vibest_state::groups::ProjectGroup;
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::markdown_files::Scope;
 use vibest_state::panel_data::LOADING;
-use vibest_state::panel_tabs::IssueRef;
+use vibest_state::panel_state::PanelItem;
+use vibest_state::panel_tabs::{IssueRef, PanelTab};
 use vibest_state::pulls::PullRow;
 use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::beside::{ListWidth, Side, beside};
@@ -36,7 +37,7 @@ use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
 pub use attention::{
-    attention_view, on_key, overview_section, project_attention_view, ready, show_ask, show_session_ask, show_waiting,
+    attention_view, on_key, overview_section, project_attention_view, ready, show_ask, show_session_ask,
 };
 
 const PAGE_X: f32 = SPACING_4;
@@ -48,9 +49,12 @@ const TILE: f32 = SIZE_TILE;
 /// The pages of this feature, for `--scene`.
 pub const STORIES: &[Story] = &[
     ("attention", |app| app[&STORE].open(Page::Attention)),
-    ("overview-attention", |app| {
+    ("project-attention", |app| {
         let project = ProjectKey::repository("h/focus");
         app[&STORE].open(Page::Project(project.clone()));
+        app[&STORE].update_panel(&project, |panel| {
+            panel.open_item(PanelItem::Tab(PanelTab::Attention), true)
+        });
         app[&attention::ATTENTION].open_story(
             project,
             (

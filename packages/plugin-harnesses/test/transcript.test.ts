@@ -2,6 +2,7 @@ import fs from "node:fs"
 
 import { assert, describe, it } from "@effect/vitest"
 import { fileInfo, textFiles } from "@vibest/core/fakes/files"
+import { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { type UIMessage, validateUIMessages } from "ai"
 import { ByteSize, Effect, FileSystem, Schema, Stream } from "effect"
@@ -535,6 +536,152 @@ describe("transcript decoders", () => {
       exitCode: 2,
     })
     assert.lengthOf(await validated(messages), messages.length)
+  })
+
+  it("Claude: a refused tool call is output-denied with or without the user's words, while an interrupted or failed call stays output-error", async () => {
+    let parent: string | null = null
+
+    const record = (second: number, type: string, content: Schema.Json, extra: Schema.JsonObject = {}) => {
+      const uuid = `d${second}`
+      const timestamp = `2026-12-31T12:00:${String(second).padStart(2, "0")}.000Z`
+      const text = JSON.stringify({ uuid, parentUuid: parent, type, timestamp, message: { content }, ...extra })
+      parent = uuid
+
+      return { ref: `k:${second}`, text }
+    }
+
+    const call = (second: number, id: string, command: string, description: string) =>
+      record(second, "assistant", [{ type: "tool_use", id, name: "Bash", input: { command, description } }])
+
+    const result = (second: number, id: string, content: string, extra: Schema.JsonObject = {}) =>
+      record(second, "user", [{ type: "tool_result", tool_use_id: id, content, is_error: true }], extra)
+
+    const REJECTED_BARE =
+      "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed."
+
+    const REJECTED_WORDS =
+      "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). To tell you how to proceed, the user said:\nUse dist instead."
+
+    const INTERRUPTED_DURING = `${REJECTED_BARE} Correction to the text above: this call was stopped while running, not refused before it ran.`
+
+    const lines = [
+      record(1, "user", "Set up the build"),
+      call(2, "t1", "mkdir build", "Make the build folder"),
+      result(3, "t1", "Skip build folder for now.", {
+        toolUseResult: "Error: Skip build folder for now.",
+        toolDenialKind: "permission-rule",
+        permissionDecision: {
+          decision: "reject",
+          reasonType: "hook",
+          reasonCode: "hook:PermissionRequest",
+        },
+      }),
+      call(4, "t2", "mkdir auto", "Make the auto folder"),
+      result(5, "t2", Harness.NOBODY_HERE, {
+        toolUseResult: `Error: ${Harness.NOBODY_HERE}`,
+        toolDenialKind: "permission-rule",
+        permissionDecision: {
+          decision: "reject",
+          reasonType: "hook",
+          reasonCode: "hook:PermissionRequest",
+        },
+      }),
+      call(6, "t3", "mkdir cache", "Make the cache folder"),
+      result(7, "t3", "Permission denied by hook", {
+        toolUseResult: "Error: Permission denied by hook",
+        toolDenialKind: "permission-rule",
+        permissionDecision: {
+          decision: "reject",
+          reasonType: "hook",
+          reasonCode: "hook:PermissionRequest",
+          hookFraming: { standIn: "Permission denied by hook" },
+        },
+      }),
+      call(8, "t4", "mkdir tmp", "Make the temp folder"),
+      result(9, "t4", REJECTED_BARE, {
+        toolUseResult: "User rejected tool use",
+        toolDenialKind: "user-rejected",
+        toolDenialBeforeRun: true,
+      }),
+      call(10, "t5", "mkdir out", "Make the out folder"),
+      result(11, "t5", REJECTED_WORDS, {
+        toolUseResult: `Error: ${REJECTED_WORDS}`,
+        toolDenialKind: "user-rejected",
+        userFeedback: "Use dist instead.",
+        permissionDecision: { decision: "reject" },
+      }),
+      call(12, "t6", "sleep 30", "Wait thirty seconds"),
+      result(13, "t6", INTERRUPTED_DURING, {
+        toolUseResult: "User rejected tool use",
+        toolDenialKind: "user-rejected",
+        toolCallEnded: "stopped_during_run",
+      }),
+      call(14, "t7", "echo oops; exit 1", "Fail with exit 1"),
+      result(15, "t7", "Exit code 1\noops", {
+        toolUseResult: "Error: Exit code 1\noops",
+        permissionDecision: { decision: "accept" },
+      }),
+    ]
+
+    const whole = claudeMessages(lines, true)
+    const listed = claudeMessages(lines, false).map((m) => ({ ...m, parts: m.parts.map(T.summary) }))
+
+    assert.deepStrictEqual(
+      whole.map((m) => ({ ...m, parts: m.parts.map(T.summary) })),
+      listed,
+    )
+    assert.deepStrictEqual(conversation(whole), [
+      ["user", ["text:Set up the build"]],
+      [
+        "assistant",
+        [
+          "tool:Bash:output-denied:Skip build folder for now.:Make the build folder",
+          "tool:Bash:output-denied::Make the auto folder",
+          "tool:Bash:output-denied::Make the cache folder",
+          "tool:Bash:output-denied::Make the temp folder",
+          "tool:Bash:output-denied:Use dist instead.:Make the out folder",
+          "tool:Bash:output-error:failed:Wait thirty seconds",
+          "tool:Bash:output-error:failed:Fail with exit 1",
+        ],
+      ],
+    ])
+    assert.deepStrictEqual(whole[1]!.parts[0], {
+      type: "dynamic-tool",
+      toolName: "Bash",
+      toolCallId: "t1",
+      input: null,
+      state: "output-denied",
+      approval: { id: "t1", approved: false, reason: "Skip build folder for now." },
+      callProviderMetadata: {
+        vibest: {
+          ref: "k:2",
+          size: 0,
+          title: "Make the build folder",
+          kind: "command",
+          startedAt: Date.parse("2026-12-31T12:00:02.000Z"),
+          endedAt: Date.parse("2026-12-31T12:00:03.000Z"),
+        },
+      },
+    })
+    assert.deepStrictEqual(
+      whole[1]!.parts[1]?.type === "dynamic-tool" &&
+        whole[1]!.parts[1].state === "output-denied" &&
+        whole[1]!.parts[1].approval,
+      {
+        id: "t2",
+        approved: false,
+      },
+    )
+    assert.deepStrictEqual(
+      whole[1]!.parts[2]?.type === "dynamic-tool" &&
+        whole[1]!.parts[2].state === "output-denied" &&
+        whole[1]!.parts[2].approval,
+      {
+        id: "t3",
+        approved: false,
+      },
+    )
+    assert.lengthOf(await validated(whole), whole.length)
   })
 
   it("Claude: a real conversation shows its steps, the messages vibest brought in, work that ended behind it, a command the person ran and a turn they stopped", async () => {

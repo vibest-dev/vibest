@@ -33,6 +33,14 @@ faults+=' + [.elements as $all | $all[] | select(.key == "rows") | .path as $men
       or any(.[]; .after < .before - 0.5 or (.filled and .after > .before + 0.5)))
   | { menu: $menu, rows: . }]'
 
+# Pane counts: [terminal panes, panel panes], counting a zoomed split as at least 2.
+pane_counts='def panes:
+  ([ ([.elements[] | select((.key // "") | startswith("terminal-panel-"))] | length),
+     (if any(.elements[]; (.key // "") | startswith("pane-zoom-")) then 2 else 0 end) ] | max) as $t |
+  ([ ([.elements[] | select((.key // "") | startswith("panel-place-"))] | length),
+     (if any(.elements[]; (.key // "") | test("^panel-zoom($|-)")) then 2 else 0 end) ] | max) as $p |
+  [$t, $p];'
+
 make_fixture() {
   local file=$1 kept=$2 dest=$3
   jq -s --arg kept "$kept" '.[0] + (if .[1].restart then { kept: $kept } else {} end) + {
@@ -81,35 +89,106 @@ run_task() {
       fi
     done
   }
+  unsplit() {
+    local file=$1 start_tree=$2 end_tree=$3
+    local err
+    err=$(jq -r -n --slurpfile a "$start_tree" --slurpfile b "$end_tree" --slurpfile script "$file" "$pane_counts"'
+      ($script[0].splits // "") as $allow |
+      ($a[0] | panes) as $s | ($b[0] | panes) as $e |
+      def ok($side; $from; $to):
+        ($allow == $side or $allow == "both") or $to <= (if $from > 1 then $from else 1 end);
+      if ($allow | IN("", "terminal", "panel", "both") | not) then
+        "  bad splits value: \($allow)"
+      elif (ok("terminal"; $s[0]; $e[0]) | not) or (ok("panel"; $s[1]; $e[1]) | not) then
+        "  panes split without asking: terminal \($s[0]) -> \($e[0]), panel \($s[1]) -> \($e[1])"
+      else empty end
+    ')
+    if [ -n "$err" ]; then
+      printf '%s\n' "$err"
+      fail
+    fi
+  }
+  stayed() {
+    local file=$1 times_json=$2
+    jq -e '(.stay.pairs // []) | length > 0' "$file" > /dev/null || return 0
+    local n i errs
+    local tree_files=("$out.tree.json")
+    n=$(jq 'length' <<< "$times_json")
+    for ((i = 0; i < n; i++)); do
+      tree_files+=("$out.tree.$i.json")
+    done
+    errs=$(jq -r -s --slurpfile script "$file" --argjson times "$times_json" '
+      map(reduce .elements[] as $e ({}; if $e.key != null then .[$e.key] += [$e.rect] else . end)) as $trees |
+      def tree($t):
+        if $t == null then $trees[0]
+        else $trees[($times | index($t | tostring)) + 1] end;
+      def same($r1; $r2):
+        ($r1 | length) == ($r2 | length)
+        and all(range($r1 | length); . as $i | all(range(4); (($r1[$i][.] - $r2[$i][.]) | fabs) <= 0.1));
+      ($script[0].stay.keys // []) as $shared |
+      ($script[0].stay.pairs // [])[] as $p |
+      ($p.from | tostring) as $from |
+      (if $p.to == null then "end" else ($p.to | tostring) end) as $to |
+      tree($p.from) as $a |
+      tree($p.to) as $b |
+      ($shared + ($p.keys // []))[] as $k |
+      ($a[$k] // []) as $r1 |
+      ($b[$k] // []) as $r2 |
+      if ($r1 | length) == 0 then
+        "  stay (\($from) -> \($to)): \($k) missing at \($from)"
+      elif ($r2 | length) == 0 then
+        "  stay (\($from) -> \($to)): \($k) disappeared at \($to) (was \($r1))"
+      elif (same($r1; $r2) | not) then
+        "  stay (\($from) -> \($to)): \($k) moved \($r1) -> \($r2)"
+      else empty end
+    ' "${tree_files[@]}")
+    if [ -n "$errs" ]; then
+      printf '%s\n' "$errs"
+      fail
+    fi
+  }
 
   local log="$tmpdir/log.$$.$RANDOM"
   {
     case "$kind" in
       script)
-        local file=$arg1 folder scene at
+        local file=$arg1 folder scene at times_json tree_at start_tree
         folder=$(dirname "$(dirname "$file")")
         out=captures/$(basename "$folder")-$(basename "$file" .json)
         echo "$file"
-        rm -rf "$out.state.json" "$out.state.pictures"
+        rm -rf "$out.state.json" "$out.state.pictures" "$out.tree."[0-9]*.json
         if ! make_fixture "$file" "$out.state.json" "$out.fixture.json"; then
           fail
         else
           scene=$(jq -r '.scene // empty' "$file")
           at=$(jq -r '.at // empty' "$file")
-          if drawn --fixture "$out.fixture.json" ${scene:+--scene "$scene"} ${at:+--at "$at"} --script "$file"; then
+          times_json=$(jq -c '["0"] + ([(.stay.pairs // [])[] | .from, (.to // empty) | tostring] | unique - ["0"])' "$file")
+          tree_at=$(jq -r 'join(",")' <<< "$times_json")
+          if drawn --fixture "$out.fixture.json" ${scene:+--scene "$scene"} ${at:+--at "$at"} --tree-at "$tree_at" --script "$file"; then
             if jq -e .restart "$file" > /dev/null; then
+              start_tree="$tmpdir/$(basename "$out").start.tree.json"
+              cp "$out.tree.0.json" "$start_tree"
+              unsplit "$file" "$start_tree" "$out.tree.json"
+              stayed "$file" "$times_json"
+              rm -f "$out.tree."[0-9]*.json
               jq '{ events: .restart }' "$file" > "$out.restart.json"
               if drawn --fixture "$out.fixture.json" --script "$out.restart.json"; then
                 expected "$out.tree.json" < <(jq -r '(.expect // [])[]' "$file")
+                unsplit "$file" "$start_tree" "$out.tree.json"
                 faultless "$out.tree.json"
               else
                 fail
               fi
+              rm -f "$start_tree"
             else
               expected "$out.tree.json" < <(jq -r '(.expect // [])[]' "$file")
+              stayed "$file" "$times_json"
+              unsplit "$file" "$out.tree.0.json" "$out.tree.json"
               faultless "$out.tree.json"
+              rm -f "$out.tree."[0-9]*.json
             fi
           else
+            rm -f "$out.tree."[0-9]*.json
             fail
           fi
         fi
@@ -125,12 +204,14 @@ run_task() {
           fail
         else
           scene=$(jq -r '.scene // empty' "$file")
-          if drawn --fixture "$tmp_fixture" ${scene:+--scene "$scene"} --at "$frame" --theme "$theme" --script "$file"; then
+          if drawn --fixture "$tmp_fixture" ${scene:+--scene "$scene"} --at "$frame" --tree-at 0 --theme "$theme" --script "$file"; then
             expected "$out.tree.json" < <(jq -r --arg frame "$frame" '.frames[$frame][]' "$file")
+            unsplit "$file" "$out.tree.0.json" "$out.tree.json"
             faultless "$out.tree.json"
           else
             fail
           fi
+          rm -f "$out.tree."[0-9]*.json
         fi
         ;;
       story)

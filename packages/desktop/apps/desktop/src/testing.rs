@@ -175,4 +175,7 @@ fn merge_fixture(base: &mut Value, overrides: Value) {
             }
         }
     }
+    if let Some(programs) = extra.get("programs").filter(|value| value.is_array()) {
+        base.insert("programs".into(), programs.clone());
+    }
 }

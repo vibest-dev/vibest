@@ -107,9 +107,13 @@
       "key": "automation-aut_000000000002FixtureFixture"
     }
   ],
+  "frames": {
+    "1.2": ["any(.elements[]; .text == \"At 03:00, every day · UTC\")", "all(.elements[]; .text != \"Cron 0 3 * * *\")"]
+  },
   "expect": [
     "any(.elements[]; .key == \"automation-resume-aut_000000000002FixtureFixture\")",
-    "any(.elements[]; .text == \"Cron 0 3 * * *\")",
+    "any(.elements[]; .text == \"At 03:00, every day · UTC\")",
+    "all(.elements[]; .text != \"Cron 0 3 * * *\")",
     "any(.elements[]; .text == \"Starts a new general session each time\")",
     "all(.elements[]; .key != \"automation-open-aut_000000000002FixtureFixture\")"
   ]

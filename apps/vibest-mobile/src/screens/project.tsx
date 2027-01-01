@@ -10,7 +10,7 @@ import { StyleSheet, View } from "react-native"
 import { AgentRow } from "../agent-row.tsx"
 import { useEnded } from "../ended.ts"
 import { HeaderActions } from "../header-actions"
-import { askKey } from "../home.ts"
+import { askKey, stoppedFinishedIn } from "../home.ts"
 import { ProjectMark, StatusDot, TILE_LG } from "../marks.tsx"
 import { Nothing } from "../nothing.tsx"
 import { useNow } from "../now.ts"
@@ -57,12 +57,13 @@ function Agents({ place, onStart, connected }: { place: ProjectPlace; onStart: (
   const { state, home } = useHome()
   const now = useNow()
   const { group } = place
-  const ended = useEnded([group])
+  const stopped = stoppedFinishedIn(group, home)
+  const ended = useEnded([group], home.stoppedFinished)
   const [earlier, moreEarlier] = useSome(ended.lines, FEW_EARLIER)
   const liveIds = new Set(group.sessions.map(({ session }) => sessionKey(session)))
   const loose = home.asks.filter((item) => item.group.key === group.key && !liveIds.has(askKey(item.ask)))
 
-  if (group.sessions.length + ended.lines.length + loose.length === 0) {
+  if (group.sessions.length + stopped.length + ended.lines.length + loose.length === 0) {
     return (
       <Nothing
         computers={computersIn(group)}
@@ -89,7 +90,7 @@ function Agents({ place, onStart, connected }: { place: ProjectPlace; onStart: (
           ))}
         </Section>
       )}
-      {group.sessions.length === 0 ? null : <ProjectAgents few={FEW} group={group} />}
+      {group.sessions.length + stopped.length === 0 ? null : <ProjectAgents few={FEW} group={group} />}
       {ended.lines.length === 0 ? null : (
         <Section inset={MARK_ROW_INSET} title="Earlier">
           {earlier.map((line) => (

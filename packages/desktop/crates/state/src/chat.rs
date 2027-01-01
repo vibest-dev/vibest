@@ -523,8 +523,39 @@ fn step_ref(part: &Part) -> Option<&str> {
         Part::DynamicTool(step) => Some(&step.call_provider_metadata.vibest.ref_),
         Part::DynamicTool3(step) => Some(&step.call_provider_metadata.vibest.ref_),
         Part::DynamicTool4(step) => Some(&step.call_provider_metadata.vibest.ref_),
+        Part::DynamicTool5(step) => Some(&step.call_provider_metadata.vibest.ref_),
         _ => None,
     }
+}
+
+/// Last non-empty assistant text in `messages` (oldest first), skipping empty or tool-only messages.
+pub fn last_assistant_text(messages: &[VibestUiMessage]) -> Option<String> {
+    messages.iter().rev().find_map(assistant_text)
+}
+
+/// Last non-empty assistant text in a newest-first `SessionMessagePage`.
+pub fn page_last_assistant_text(page: &SessionMessagePage) -> Option<String> {
+    if unsupported(&page.data).is_some() {
+        return None;
+    }
+    page.data.iter().find_map(assistant_text)
+}
+
+fn assistant_text(message: &VibestUiMessage) -> Option<String> {
+    if message.role != Role::Assistant {
+        return None;
+    }
+    let joined = message
+        .parts
+        .iter()
+        .filter_map(|part| match part {
+            Part::Text(part) => Some(part.text.trim()),
+            _ => None,
+        })
+        .filter(|text| !text.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
+    (!joined.is_empty()).then_some(joined)
 }
 
 /// Why vibestd cannot read a conversation at all: then its one message has one notice that says so.

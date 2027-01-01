@@ -57,12 +57,11 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"tab-overview\" and .itemSelected)",
-    "any(.elements[]; .key == \"overview-attention-view\")",
-    "any(.elements[]; .key == \"attention-back\")",
+    "any(.elements[]; .key == \"tab-attention\" and .itemSelected)",
+    "any(.elements[]; .key == \"attention-view\")",
     "any(.elements[]; .key == \"question-body-att_000000000003FixtureFixture\")",
     "any(.elements[]; .text == \"Which colour do the cards get?\")",
     "all(.elements[]; .text != \"Which branch?\")",
-    "all(.elements[]; .key != \"peek-close\")"
+    "all(.elements[]; .key != \"peek-close\" and .key != \"attention-back\")"
   ]
 }

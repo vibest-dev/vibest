@@ -19,6 +19,7 @@ use vibest_client::store::{Event, Page};
 use vibest_state::composer::Unsent;
 use vibest_state::identity::{Field, ProjectKey, RowId};
 use vibest_state::project_tabs::TabEntry;
+use vibest_state::watch::List;
 
 use playing::{store_running, until};
 
@@ -325,4 +326,84 @@ async fn archiving_a_remote_session_targets_its_environment() {
             .all_tabs(&ProjectKey::repository("github.com/acme/vibest"))
             .all(|tab| tab.key() != pane)
     );
+}
+
+#[tokio::test]
+async fn archiving_a_target_drops_its_automation_from_the_sidebar_count() {
+    let focus = fixture("focus");
+    let vibestd = FakeVibestd::from_state_fixture(&focus);
+    let archive_b = format!("POST /api/session/{HELPER_B}/archive");
+    let automation = |id: &str, name: &str, target: &str, status: &str| {
+        json!({
+            "automationId": id,
+            "name": name,
+            "projectId": PROJECT_ID,
+            "actor": { "type": "user" },
+            "trigger": { "type": "every", "every": "5m" },
+            "timeZone": "UTC",
+            "action": { "type": "prompt", "prompt": "Check." },
+            "target": { "type": "send", "sessionId": target },
+            "status": status,
+            "runCount": 0,
+            "failures": 0,
+            "createdAt": 1,
+            "updatedAt": 1,
+        })
+    };
+    {
+        let mut data = vibestd.data();
+        data.answers.insert(
+            format!("GET /api/automation {LOCAL}"),
+            json!({
+                "data": [
+                    automation("aut_000000000001FixtureFixture", "Live", HELPER_B, "active"),
+                    automation(
+                        "aut_000000000002FixtureFixture",
+                        "Archived",
+                        "ses_000000000099FixtureFixture",
+                        "active",
+                    ),
+                    automation("aut_000000000003FixtureFixture", "Paused", HELPER_B, "paused"),
+                ],
+                "cursor": {},
+            }),
+        );
+        data.answers.insert(archive_b.clone(), archive_answer(LOCAL, HELPER_B));
+        data.after.insert(
+            archive_b.clone(),
+            vec![json!({
+                "type": "session.removed",
+                "eventId": "evt_0000000000a5FixtureFixture",
+                "createdAt": 1800000005000i64,
+                "environmentId": LOCAL,
+                "data": { "sessionId": HELPER_B, "projectId": PROJECT_ID },
+            })],
+        );
+    }
+    let (mut store, woken) = store_running(&vibestd, Exec::played(&json!([]))).await;
+    until(&woken, || {
+        store.poll();
+        let lists = &store.snapshot().state.lists;
+        [List::Sessions, List::Earlier, List::Automations]
+            .into_iter()
+            .all(|list| matches!(lists.get(&(LOCAL.into(), list)), Some(Ok(()))))
+    })
+    .await;
+    assert_eq!(store.automation_count(), 1);
+
+    let input = SessionArchiveInput {
+        keep_worktree: None,
+        yes: None,
+    };
+    store
+        .client()
+        .session_archive(&Target::environment(LOCAL), HELPER_B, &input)
+        .await
+        .unwrap();
+    until(&woken, || {
+        store.poll();
+        store.is_archived(LOCAL, HELPER_B)
+    })
+    .await;
+    assert_eq!(store.automation_count(), 0);
 }

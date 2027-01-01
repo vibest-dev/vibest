@@ -9,7 +9,7 @@ describe("archiving a session", () => {
     const prompt = archivePrompt(session, hasOwnWorktree(session, "/repo", true), true, [sessionOf({ title: "Look" })])
 
     expect(prompt.title).toBe("Archive Fix?")
-    expect(prompt.detail).toContain("branch is kept")
+    expect(prompt.detail).toContain("Its messages and its branch are kept.")
     expect(prompt.detail).toContain("saves unsaved files")
     expect(prompt.detail).toContain("1 agent it started keeps running: Look.")
   })
@@ -29,8 +29,12 @@ describe("archiving a session", () => {
   it("calls it an agent only while a terminal or an open turn is there", () => {
     const open = { executionId: 1, outcome: null, summary: "", endedAt: null }
 
-    expect(archivePrompt(sessionOf({}), false, false, []).detail).toContain("The session ends for good")
-    expect(archivePrompt(sessionOf({ execution: open }), false, false, []).detail).toContain("The agent ends for good")
+    expect(archivePrompt(sessionOf({}), false, false, []).detail).toContain(
+      "The session ends for good and leaves the lists. Its messages are kept.",
+    )
+    expect(archivePrompt(sessionOf({ execution: open }), false, false, []).detail).toContain(
+      "The agent ends for good and leaves the lists. Its messages are kept.",
+    )
   })
 
   it("warns when the answer says something is still there", () => {

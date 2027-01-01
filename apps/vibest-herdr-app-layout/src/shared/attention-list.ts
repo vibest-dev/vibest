@@ -8,7 +8,6 @@ import { h_flex, Popover, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
 import { answerFor, askKey } from "./attention-selection.ts"
-import type { OpenThing } from "./attention-state.ts"
 import { iconPlace, sectionLabel } from "./card.ts"
 import { environmentName } from "./control-name.ts"
 import { button } from "./controls.ts"
@@ -116,7 +115,7 @@ export const questionRow = (
     .child(body)
 }
 
-export const dismissButton = (
+const dismissButton = (
   t: Theme,
   item: Waiting,
   info: RowInfo,
@@ -144,147 +143,34 @@ export const dismissButton = (
     .child("Dismiss")
 }
 
-export const backButton = (t: Theme, label: string, onBack: (cx: Context) => void): Element =>
-  button("attention-back", label)
-    .flex_none()
-    .h(BUTTON_SM_HEIGHT)
-    .pl(4)
-    .pr(8)
-    .gap(INLINE_GAP_TIGHT)
-    .items_center()
-    .rounded(RADIUS)
-    .text_size(BODY)
-    .font_medium()
-    .text_color(t.muted)
-    .hover((el) => el.bg(t.hover).text_color(t.foreground))
-    .cursor_pointer()
-    .tooltip("Back  Esc")
-    .on_click((_e, cx) => onBack(cx))
-    .child(svg(icon("chevron-left")).size(CHROME_ICON).flex_none())
-    .child(label)
-
 export const listHeadBar = (
   t: Theme,
   opts: {
-    readonly isPage: boolean
-    readonly from: string | null
     readonly sidebarHidden: boolean
     readonly inset: number
-    onBack(cx: Context): void
   },
 ): Element =>
   h_flex()
     .flex_none()
     .w_full()
     .h(BAR_HEIGHT)
-    .pl(opts.from !== null ? 6 : opts.inset > 0 ? opts.inset : 16)
+    .pl(opts.inset > 0 ? opts.inset : 16)
     .pr(8)
     .py(BAR_PAD)
     .items_center()
     .gap(INLINE_GAP)
-    .when(opts.isPage && opts.sidebarHidden, (el) => el.child(showSidebarButton(t, "hub-toggle-sidebar")))
-    .when(opts.from !== null, (el) => el.child(backButton(t, opts.from!, opts.onBack)))
-    .when(opts.from === null, (el) =>
-      el.child(
-        div().flex_1().min_w(0).truncate().text_size(TITLE).font_semibold().text_color(t.foreground).child("Attention"),
-      ),
+    .when(opts.sidebarHidden, (el) => el.child(showSidebarButton(t, "hub-toggle-sidebar")))
+    .child(
+      div().flex_1().min_w(0).truncate().text_size(TITLE).font_semibold().text_color(t.foreground).child("Attention"),
     )
 
-export const narrowQuestionBar = (
-  t: Theme,
-  opts: {
-    readonly isPage: boolean
-    readonly from: string | null
-    readonly sidebarHidden: boolean
-    readonly inset: number
-    readonly index: number
-    readonly total: number
-    readonly flyoutOpen: boolean
-    readonly listWidth: number
-    readonly flyoutMaxH: number
-    readonly listContent: () => Element
-    readonly dismiss: Element | null
-    readonly windowButtons: Element | null
-    onBack(cx: Context): void
-    onToggleFlyout(cx: Context): void
-    onSetFlyout(open: boolean, cx: Context): void
-    onStep(delta: -1 | 1, cx: Context): void
-  },
-): Element => {
-  const listLabel = `${opts.index + 1} of ${opts.total}`
-  const atStart = opts.index === 0
-  const atEnd = opts.index + 1 >= opts.total
-
-  const trigger = button("attention-list-toggle", `Questions, ${listLabel}`)
-    .flex_none()
-    .h(BUTTON_SM_HEIGHT)
-    .px(8)
-    .gap(6)
-    .items_center()
-    .rounded(RADIUS)
-    .cursor_pointer()
-    .when(opts.flyoutOpen, (el) => el.bg(t.selected).text_color(t.foreground))
-    .when(!opts.flyoutOpen, (el) => el.text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)))
-    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-    .on_click((_e, cx) => {
-      cx.stop_propagation()
-      opts.onToggleFlyout(cx)
-    })
-    .child(svg(icon("view-list")).size(CHROME_ICON).flex_none())
-    .child(div().text_size(META).font_medium().child(listLabel))
-
-  const popover = Popover.new("attention-flyout")
-    .anchor("top_left")
-    .open(opts.flyoutOpen)
-    .on_open_change((next, cx) => opts.onSetFlyout(next, cx))
-    .trigger(trigger)
-    .when(opts.flyoutOpen, (el) =>
-      el.content(
-        v_flex()
-          .id("attention-flyout-list")
-          .w(opts.listWidth)
-          .max_h(opts.flyoutMaxH)
-          .p(8)
-          .rounded(PANE_RADIUS)
-          .border(1)
-          .border_color(t.border)
-          .bg(t.popover)
-          .shadow_lg()
-          .overflow_y_scrollbar()
-          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .child(opts.listContent()),
-      ),
-    )
-
-  return h_flex()
-    .id("attention-qbar")
-    .flex_none()
+export const questionTitle = (t: Theme, id: string, title: string): Element =>
+  div()
     .w_full()
-    .h(BAR_HEIGHT)
-    .pl(opts.inset > 0 ? opts.inset : 6)
-    .pr(8)
-    .py(BAR_PAD)
-    .items_center()
-    .gap(INLINE_GAP_TIGHT)
-    .when(opts.isPage && opts.sidebarHidden, (el) => el.child(showSidebarButton(t, "hub-toggle-sidebar")))
-    .when(opts.from !== null, (el) => el.child(backButton(t, opts.from!, opts.onBack)))
-    .child(popover)
-    .child(div().flex_1())
-    .child(
-      inlineIconButton(t, "attention-prev", "chevron-up", "Previous question", (cx) => opts.onStep(-1, cx))
-        .disabled(atStart)
-        .when(atStart, (el) => el.opacity(0.4))
-        .tooltip("Previous question  ⌥↑"),
-    )
-    .child(
-      inlineIconButton(t, "attention-next", "chevron-down", "Next question", (cx) => opts.onStep(1, cx))
-        .disabled(atEnd)
-        .when(atEnd, (el) => el.opacity(0.4))
-        .tooltip("Next question  ⌥↓"),
-    )
-    .when(opts.dismiss !== null, (el) => el.child(opts.dismiss!))
-    .when(opts.windowButtons !== null, (el) => el.child(opts.windowButtons!))
-}
+    .text_size(TITLE)
+    .font_semibold()
+    .text_color(t.foreground)
+    .child(plain(`attention-title-${id}`, title))
 
 export const listContents = (
   t: Theme,
@@ -327,24 +213,34 @@ export const listContents = (
     .children(opts.listed.map((item) => drawRow(item, null)))
 }
 
-export interface QuestionHeadProps {
+export interface TopBarProps {
   readonly state: VibestState
   readonly item: Waiting
   readonly info: RowInfo
+  readonly isPage: boolean
   readonly isPair: boolean
-  readonly open: OpenThing | null
+  readonly sidebarHidden: boolean
+  readonly inset: number
+  readonly index: number
+  readonly total: number
+  readonly flyoutOpen: boolean
+  readonly listWidth: number
+  readonly flyoutMaxH: number
+  readonly listContent: () => Element
+  readonly openLeft: Element | null
   readonly linkedIssue: VibestIssue | null
   readonly openSession: ((cx: Context) => void) | null
-  readonly statusRight: Element
   readonly now: number
   readonly windowButtons: Element | null
+  onToggleFlyout(cx: Context): void
+  onSetFlyout(open: boolean, cx: Context): void
+  onStep(delta: -1 | 1, cx: Context): void
   onDismiss(item: VibestAttention, cx: Context): void
   onOpenIssue(ref: FileIssue, cx: Context): void
 }
 
-export const questionHead = (t: Theme, props: QuestionHeadProps): Element => {
-  const { state, item, info, isPair, open, linkedIssue, openSession } = props
-  const dismiss = isPair ? dismissButton(t, item, info, props.onDismiss) : null
+const whoLeft = (t: Theme, props: TopBarProps): Element => {
+  const { state, item, info, linkedIssue, openSession } = props
   const place = environmentPlace(state, item.environmentId)
   const machine = place.label === null ? "this computer" : environmentName(place)
 
@@ -385,7 +281,6 @@ export const questionHead = (t: Theme, props: QuestionHeadProps): Element => {
             environmentId: item.environmentId,
           }
 
-          const isOpen = open?.target.kind === "issue" && open.target.issue.issueId === ref.issueId
           const label = `I-${ref.number}`
 
           return button("attention-issue-link", label)
@@ -394,9 +289,8 @@ export const questionHead = (t: Theme, props: QuestionHeadProps): Element => {
             .rounded(4)
             .items_center()
             .text_size(META)
-            .text_color(isOpen ? t.foreground : t.muted)
-            .when(isOpen, (el) => el.bg(t.selected))
-            .when(!isOpen, (el) => el.hover((s) => s.bg(t.hover).text_color(t.foreground)))
+            .text_color(t.muted)
+            .hover((s) => s.bg(t.hover).text_color(t.foreground))
             .cursor_pointer()
             .tooltip(`${label} ${linkedIssue.title}`)
             .on_click((_e, cx) => {
@@ -407,65 +301,132 @@ export const questionHead = (t: Theme, props: QuestionHeadProps): Element => {
         })()
       : null
 
-  return v_flex()
-    .id("attention-head")
-    .w_full()
-    .flex_none()
-    .pl(16)
-    .pr(8)
-    .py(8)
-    .gap(2)
+  return h_flex()
+    .flex_1()
+    .min_w(0)
+    .overflow_hidden()
+    .items_center()
+    .gap(8)
     .child(
       h_flex()
-        .w_full()
-        .min_h(24)
-        .items_start()
-        .gap(12)
-        .child(
-          div()
-            .flex_1()
-            .min_w(0)
-            .text_size(TITLE)
-            .font_semibold()
-            .text_color(t.foreground)
-            .child(plain(`attention-title-${info.id}`, info.title)),
-        )
-        .when(dismiss !== null, (el) => el.child(dismiss!))
-        .when(isPair && props.windowButtons !== null, (el) => el.child(props.windowButtons!)),
-    )
-    .child(
-      h_flex()
-        .w_full()
-        .min_h(24)
+        .flex_initial()
+        .min_w(0)
         .items_center()
-        .gap(12)
-        .child(
-          h_flex()
-            .flex_wrap()
-            .flex_initial()
-            .min_w(0)
-            .items_center()
-            .gap(8)
-            .child(
-              h_flex()
-                .flex_initial()
-                .min_w(0)
-                .items_center()
-                .gap(6)
-                .child(iconPlace(leadGlyph(t, info, TILE_XS)))
-                .child(who),
-            )
-            .when(info.subagent !== null, (el) =>
-              el.child(
-                div().flex_initial().min_w(0).truncate().text_size(META).text_color(t.muted).child(info.subagent!),
-              ),
-            )
-            .child(div().flex_none().text_size(META).text_color(t.muted).child(`on ${machine}`))
-            .when(issueButton !== null, (el) => el.child(issueButton!))
-            .child(
-              div().flex_none().text_size(META).text_color(t.muted).child(relativeTime(item.updatedAt, props.now)),
+        .gap(6)
+        .child(iconPlace(leadGlyph(t, info, TILE_XS)))
+        .child(who),
+    )
+    .when(info.subagent !== null, (el) =>
+      el.child(div().flex_initial().min_w(0).truncate().text_size(META).text_color(t.muted).child(info.subagent!)),
+    )
+    .child(div().flex_none().text_size(META).text_color(t.muted).child(`on ${machine}`))
+    .when(issueButton !== null, (el) => el.child(issueButton!))
+    .child(div().flex_none().text_size(META).text_color(t.muted).child(relativeTime(item.updatedAt, props.now)))
+}
+
+export const topBar = (t: Theme, props: TopBarProps): Element => {
+  const { isPage, isPair, sidebarHidden, inset, openLeft } = props
+  const dismiss = dismissButton(t, props.item, props.info, props.onDismiss)
+
+  const navRight = !isPair
+    ? ((): Element => {
+        const listLabel = `${props.index + 1} of ${props.total}`
+        const atStart = props.index === 0
+        const atEnd = props.index + 1 >= props.total
+
+        const trigger = button("attention-list-toggle", `Questions, ${listLabel}`)
+          .flex_none()
+          .h(BUTTON_SM_HEIGHT)
+          .px(8)
+          .gap(6)
+          .items_center()
+          .rounded(RADIUS)
+          .cursor_pointer()
+          .when(props.flyoutOpen, (el) => el.bg(t.selected).text_color(t.foreground))
+          .when(!props.flyoutOpen, (el) => el.text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)))
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => {
+            cx.stop_propagation()
+            props.onToggleFlyout(cx)
+          })
+          .child(svg(icon("view-list")).size(CHROME_ICON).flex_none())
+          .child(div().text_size(META).font_medium().child(listLabel))
+
+        const popover = Popover.new("attention-flyout")
+          .anchor("top_right")
+          .open(props.flyoutOpen)
+          .on_open_change((next, cx) => props.onSetFlyout(next, cx))
+          .trigger(trigger)
+          .when(props.flyoutOpen, (el) =>
+            el.content(
+              v_flex()
+                .id("attention-flyout-list")
+                .w(props.listWidth)
+                .max_h(props.flyoutMaxH)
+                .p(8)
+                .rounded(PANE_RADIUS)
+                .border(1)
+                .border_color(t.border)
+                .bg(t.popover)
+                .shadow_lg()
+                .overflow_y_scrollbar()
+                .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+                .child(props.listContent()),
             ),
-        )
-        .child(props.statusRight),
+          )
+
+        return h_flex()
+          .flex_none()
+          .items_center()
+          .gap(INLINE_GAP_TIGHT)
+          .child(popover)
+          .child(
+            inlineIconButton(t, "attention-prev", "chevron-up", "Previous question", (cx) => props.onStep(-1, cx))
+              .disabled(atStart)
+              .when(atStart, (el) => el.opacity(0.4))
+              .tooltip("Previous question  ⌥↑"),
+          )
+          .child(
+            inlineIconButton(t, "attention-next", "chevron-down", "Next question", (cx) => props.onStep(1, cx))
+              .disabled(atEnd)
+              .when(atEnd, (el) => el.opacity(0.4))
+              .tooltip("Next question  ⌥↓"),
+          )
+      })()
+    : null
+
+  const leftPad =
+    isPage && !isPair
+      ? inset > 0
+        ? inset
+        : sidebarHidden
+          ? 8
+          : openLeft !== null
+            ? 12
+            : 16
+      : openLeft !== null
+        ? 12
+        : 16
+
+  return h_flex()
+    .id("attention-qbar")
+    .flex_none()
+    .w_full()
+    .h(BAR_HEIGHT)
+    .pl(leftPad)
+    .pr(8)
+    .py(BAR_PAD)
+    .items_center()
+    .gap(INLINE_GAP)
+    .when(isPage && !isPair && sidebarHidden, (el) => el.child(showSidebarButton(t, "hub-toggle-sidebar")))
+    .child(openLeft !== null ? openLeft : whoLeft(t, props))
+    .child(
+      h_flex()
+        .flex_none()
+        .items_center()
+        .gap(INLINE_GAP_TIGHT)
+        .when(navRight !== null, (el) => el.child(navRight!))
+        .when(dismiss !== null, (el) => el.child(dismiss!))
+        .when(props.windowButtons !== null, (el) => el.child(props.windowButtons!)),
     )
 }

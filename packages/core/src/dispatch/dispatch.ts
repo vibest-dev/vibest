@@ -255,6 +255,8 @@ export const make = Effect.gen(function* () {
     session.process.placedAt !== null &&
     session.process.harness === session.choice.harness &&
     harnesses.find(session.choice.harness)?.ownHarnessSessionId !== true
+      ? sessionStore.hasStartedOnHarness(session.id, session.choice.harness, session.choice.provider)
+      : Effect.succeed(false)
 
   type Now = { readonly id: Session.Id; readonly routing: Routing; readonly start: StartNow }
 
@@ -265,7 +267,7 @@ export const make = Effect.gen(function* () {
       if (session === undefined) return "gone" as const
       const start = yield* startOf(session, now?.id === id ? now.routing : undefined)
 
-      if (unresumable(session, start.resume)) {
+      if (yield* unresumable(session, start.resume)) {
         yield* failStart(
           id,
           undefined,

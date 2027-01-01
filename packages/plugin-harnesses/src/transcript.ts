@@ -176,6 +176,7 @@ interface End {
   readonly at: At
   readonly output: () => string
   readonly failed?: boolean
+  readonly denied?: { readonly reason?: string | undefined } | undefined
   readonly detail?: Schema.Json | undefined
   readonly exitCode?: number | undefined
   readonly files?: ReadonlyArray<T.Attached>
@@ -248,7 +249,7 @@ export const transcriptBuilder = (dialect: Dialect) => {
   }
 
   const resolve = (toolCallId: string, end: End) => {
-    const { at, output, detail, exitCode = 0, files = [] } = end
+    const { at, output, denied, detail, exitCode = 0, files = [] } = end
     const found = open.get(toolCallId)
 
     if (found === undefined) return
@@ -258,18 +259,20 @@ export const transcriptBuilder = (dialect: Dialect) => {
     const { parts, part, input } = found
     const { toolName } = part
     const { ref } = part.callProviderMetadata.vibest
-    const failed = end.failed === true || exitCode !== 0
-    const edits = failed ? [] : editsOf({ toolName, input, detail, output })
-    const launch = failed ? undefined : launchOf(input, output)
-    const todos = failed ? undefined : (todosIn(toolName, detail) ?? todosIn(toolName, input))
+    const failed = denied === undefined && (end.failed === true || exitCode !== 0)
+    const ran = denied === undefined && !failed
+    const edits = ran ? editsOf({ toolName, input, detail, output }) : []
+    const launch = ran ? launchOf(input, output) : undefined
+    const todos = ran ? (todosIn(toolName, detail) ?? todosIn(toolName, input)) : undefined
     const tool = HarnessTools.toolOf(harness, toolName)
 
     const ended = {
       failed,
-      output: failed ? undefined : recordedBy(tool, detail),
+      ...(denied !== undefined && { denied }),
+      output: ran ? recordedBy(tool, detail) : undefined,
       errorText: failed && tool !== undefined ? output() : undefined,
       endedAt: timeOf(at),
-      ...(exitCode !== 0 && { exitCode }),
+      ...(denied === undefined && exitCode !== 0 && { exitCode }),
       ...(todos !== undefined && { title: todoTitle(todos) }),
     }
 

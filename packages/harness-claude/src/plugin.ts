@@ -18,7 +18,7 @@ declare const VIBEST_VERSION: string
 export const RETRY_MS = 1000
 export const WAIT_TRY_MS = 28_000
 export const QUEUED_START_MS = 5000
-export const LAUNCH_START_MS = 60_000
+export const LAUNCH_START_MS = 45_000
 export const POLL_FAILURES_SHOWN = 5
 export const GUARD_TRY_MS = 2000
 export const GUARD_BACKOFF_MS = [100, 300, 900] as const
@@ -26,7 +26,7 @@ export const REPORT_BACKOFF_MS = [1000, 2000, 4000, 8000, 15_000, 30_000] as con
 export const REPORT_TRY_MS = 10_000
 export const UNREACHABLE = "vibestd unreachable; the tool call is refused."
 const ANSWERED = "Answered in a Vibest client."
-const LAUNCH_NOT_SENT = "Claude Code did not start its first message within 60 s; it may still stand in its input field"
+const LAUNCH_NOT_SENT = `Claude Code did not start its first message within ${LAUNCH_START_MS / 1000} s; it may still stand in its input field`
 
 const WAKE = /vibest: you have new messages \[([a-z0-9]{6})\]$/
 
@@ -51,16 +51,7 @@ const toolInput = (event: ToolCallInput) =>
 const timeout = <T>(promise: Promise<T>, ms: number, after: Host["after"]) =>
   new Promise<T>((resolve, reject) => {
     const timer = after(ms, () => reject(new Error(`no answer in ${ms} ms`)))
-    promise.then(
-      (value) => {
-        timer.cancel()
-        resolve(value)
-      },
-      (cause: unknown) => {
-        timer.cancel()
-        reject(cause)
-      },
-    )
+    promise.finally(() => timer.cancel()).then(resolve, reject)
   })
 
 const LAUNCH_TURN = "launch"
@@ -114,6 +105,17 @@ export function register(on: On) {
     return Predicate.isNumber(execution) ? execution : undefined
   }
 
+  const acceptLaunch = (host: Host, ordered = false) => {
+    launchTimer?.cancel()
+    const executionId = initialPending
+    initialPending = undefined
+
+    if (executionId === undefined) return Promise.resolve()
+    const send = () => report(host, hookRoute("claude", "prompt"), { type: "accepted", executionId })
+
+    return ordered ? send() : inOrder(send)
+  }
+
   const launch = async (host: Host, execution: number | undefined) => {
     if (!launchOpen || execution === undefined || bound !== undefined) return
     launchOpen = false
@@ -122,34 +124,30 @@ export function register(on: On) {
     initialPending = execution
 
     if (running === undefined && !turnSeen) running = LAUNCH_TURN
-    await report(host, hookRoute("claude", "prompt"), { type: "accepted", executionId: execution })
-    launchTimer = host.after(LAUNCH_START_MS, () =>
-      endLaunch(host, execution, commandRan ? undefined : LAUNCH_NOT_SENT),
-    )
+
+    if (turnSeen || commandRan) await acceptLaunch(host, true)
+    const failure = commandRan ? undefined : LAUNCH_NOT_SENT
+
+    if (!turnSeen) launchTimer = host.after(LAUNCH_START_MS, () => endLaunch(host, execution, failure))
     void abortInterrupted(host)
   }
 
-  const endLaunch = (host: Host, executionId: number, failure: string | undefined) => {
+  const endLaunch = (host: Host, executionId: number, failure?: string) => {
     if (running !== LAUNCH_TURN) return
+    launchTimer?.cancel()
     running = undefined
     initialPending = undefined
-
     void inOrder(() => {
       bound = undefined
       begun = undefined
+      const end = { type: "execution.end", reply: "", executionId, ...(failure !== undefined && { failure }) }
 
-      return report(host, hookRoute("claude", "execution-end"), {
-        type: "execution.end",
-        reply: "",
-        ...(failure !== undefined && { failure }),
-        executionId,
-      })
+      return report(host, hookRoute("claude", "execution-end"), end)
     })
   }
 
   const announce = (host: Host) => {
-    let tried = () => {}
-    const first = new Promise<void>((resolve) => (tried = resolve))
+    const { promise: first, resolve: tried } = Promise.withResolvers<void>()
 
     void inOrder(async () => {
       if (!(await identity(host).catch(() => undefined))) return tried()
@@ -219,26 +217,20 @@ export function register(on: On) {
     answered?: (body: Json | undefined) => void,
     missed?: () => void,
   ) => {
-    const attempt = async (n: number): Promise<void> => {
-      let retry = true
+    for (const pause of [...REPORT_BACKOFF_MS, undefined]) {
+      const r = await post(host, path, body, REPORT_TRY_MS).catch(() => undefined)
 
-      try {
-        const r = await post(host, path, body, REPORT_TRY_MS)
-        retry = r.status >= 500
-
+      if (r !== undefined && r.status < 500) {
         if (r.status < 300) answered?.(r.body)
-      } catch {}
 
-      const pause = REPORT_BACKOFF_MS[n]
+        return
+      }
 
-      if (retry) missed?.()
+      missed?.()
 
-      if (!retry || pause === undefined) return
+      if (pause === undefined) return
       await new Promise<void>((resolve) => host.after(pause, resolve))
-      await attempt(n + 1)
     }
-
-    await attempt(0)
   }
 
   const tellState = async (host: Host, switched?: { readonly switchId: Json; readonly failure: string | null }) => {
@@ -482,11 +474,7 @@ export function register(on: On) {
       if (!(await identity(host).catch(() => undefined))) return
       launchOpen = false
 
-      if (origin === "composer" && initialPending !== undefined) {
-        initialPending = undefined
-
-        return
-      }
+      if (origin === "composer" && initialPending !== undefined) return acceptLaunch(host, true)
 
       bound = undefined
       begun = "prompted"
@@ -633,7 +621,19 @@ export function register(on: On) {
   })
 
   on("command.run", async ($, e, next) => {
-    if (e.origin.kind === "composer") commandRan = true
+    if (e.origin.kind === "composer") {
+      commandRan = true
+      await launched
+
+      if (running === LAUNCH_TURN) {
+        const host = nativeHost($)
+        const execution = bound
+        void acceptLaunch(host)
+
+        if (e.command !== "compact" && execution !== undefined)
+          launchTimer = host.after(LAUNCH_START_MS, () => endLaunch(host, execution))
+      }
+    }
 
     if (e.command === "compact") {
       await launched
@@ -684,6 +684,9 @@ export function register(on: On) {
     if (e.agentId !== undefined) return next(e)
     const host = nativeHost($)
     turnSeen = true
+
+    if (running === LAUNCH_TURN) void acceptLaunch(host)
+
     running = e.turnId
     writtenError = undefined
     void abortInterrupted(host)
@@ -766,6 +769,7 @@ export function register(on: On) {
       const host = nativeHost($)
       const written = writtenError
       writtenError = undefined
+      launchTimer?.cancel()
       running = undefined
       live?.clear()
 
@@ -777,8 +781,7 @@ export function register(on: On) {
 
       void inOrder(async () => {
         if (!(await identity(host).catch(() => undefined))) return
-        const executionId = bound
-        const own = begun === "own"
+        const [executionId, own] = [bound, begun === "own"]
         bound = undefined
         begun = undefined
         initialPending = undefined
@@ -854,7 +857,7 @@ export function register(on: On) {
       }
 
       if (event.origin.kind === "composer" && initialPending !== undefined) {
-        initialPending = undefined
+        void acceptLaunch(host)
 
         return next(event)
       }
@@ -986,9 +989,7 @@ export function register(on: On) {
       return undefined
     }
 
-    if (next.called) return next(event)
-
-    return { deny: UNREACHABLE }
+    return next.called ? next(event) : { deny: UNREACHABLE }
   })
 }
 

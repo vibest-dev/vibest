@@ -118,7 +118,6 @@ export const SIGNAL = {
   archivePending: "vibest.archive-pending",
   switcherSteps: "vibest.switcher-steps",
   hubPage: "vibest.hub-page",
-  hubItem: "vibest.hub-item",
   panelIssue: "vibest.environment.panel-issue",
   changesTarget: "vibest.environment.changes-target",
   homeEnvironment: "vibest.environment.home-environment",

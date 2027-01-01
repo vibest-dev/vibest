@@ -502,7 +502,7 @@ describe("phone app", () => {
     DRAFTS.write(DEMO.specWriter, "")
   })
 
-  it("does not count what a sleeping computer asked before", async () => {
+  it("keeps what a sleeping computer asked in its own away section on Agents and Attention", async () => {
     const [ask] = demoAsks(Date.now())
     const old = { ...ask!, environmentId: DEMO_LAPTOP, projectId: DEMO.notes, sessionId: null, summary: "Old question" }
 
@@ -511,12 +511,21 @@ describe("phone app", () => {
     app.show(<AttentionScreen />)
     await screen.findByText("Old question")
     expect(screen.getByRole("heading", { name: "MacBook Pro" })).toBeTruthy()
+    expect(screen.queryByText("Nothing needs you")).toBeNull()
     inOrder(["Old question", /^Offline\. Last seen/])
     cleanup()
 
     app.show(<HomeScreen />)
     await screen.findByText("Needs you")
-    expect(screen.queryByText("Old question")).toBeNull()
+    await screen.findByText("Old question")
+
+    const laptop = screen.getByRole("heading", { name: "MacBook Pro" })
+
+    expect(screen.getByText("Finished").compareDocumentPosition(laptop) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(
+      laptop.compareDocumentPosition(screen.getByText("Old question")) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    inOrder(["Needs you", "Working", "Finished", "Old question", "Sync conflicts", /^Offline\. Last seen/])
   })
 
   it("shows a banner when an agent begins to need the person", async () => {
@@ -971,5 +980,19 @@ describe("phone app", () => {
       dismiss.mockRestore()
       addListener.mockRestore()
     }
+  })
+
+  it("omits a bare program line on a single-computer project while keeping it for screen readers, and keeps computer names on multi-computer projects", async () => {
+    const app = open()
+    const single = app.show(<ProjectScreen environmentId={DEMO_MACHINE} projectId={DEMO.website} />)
+    const docs = await button("Docs")
+
+    expect(screen.queryByText("Grok Build")).toBeNull()
+    expect(docs.getAttribute("aria-valuetext")).toBe("Idle, Grok Build, The install page is live.")
+    single.unmount()
+
+    app.show(<ProjectScreen environmentId={DEMO_MACHINE} projectId={DEMO.vibest} />)
+    expect((await button("Ship 1.4")).textContent).toContain("Mac mini")
+    expect((await button("Benchmarks")).textContent).toContain("Build server")
   })
 })

@@ -36,6 +36,7 @@ pub mod focus;
 pub mod folder_chooser;
 pub mod fresh;
 pub mod git_refs;
+pub mod github_links;
 pub mod groups;
 pub mod handoff;
 pub mod harness;
