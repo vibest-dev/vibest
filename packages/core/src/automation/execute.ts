@@ -11,6 +11,7 @@ import { CodeMode } from "../codemode.ts"
 import { archived } from "../database/rows.ts"
 import { Session } from "../session.ts"
 import { SessionStore } from "../session/store.ts"
+import { Transcript } from "../session/transcript.ts"
 import { ToolOutput } from "../tool-output.ts"
 import { AutomationCode } from "./code.ts"
 import { AutomationEventStream } from "./event.ts"
@@ -64,6 +65,7 @@ export const make = Effect.gen(function* () {
   const toolOutput = yield* ToolOutput.Service
   const sessions = yield* Session.Service
   const sessionStore = yield* SessionStore.Service
+  const transcript = yield* Transcript.Service
   const agents = yield* Agents.Service
   const runLocks = yield* KeyedMutex.make<Automation.ID>()
   const notifyPaused = notice.paused
@@ -192,12 +194,63 @@ export const make = Effect.gen(function* () {
     })
   })
 
+  const archivePreviousRun = Effect.fn("Automation.archivePreviousRun")(function* (
+    info: Automation.Info,
+    previousMessageId: string | null,
+    startedSessionId: SessionSchema.Id,
+  ): Effect.fn.Return<string | undefined> {
+    if (previousMessageId === null) return undefined
+    const previousId = yield* store.previousRunSession(info.projectId, previousMessageId)
+
+    if (previousId === undefined || previousId === startedSessionId || previousId === info.agentSessionId)
+      return undefined
+    const previous = yield* sessionStore.getSession(previousId)
+
+    if (
+      previous === undefined ||
+      archived(previous) ||
+      previous.openExecution !== null ||
+      previous.asks ||
+      previous.status === "blocked"
+    )
+      return undefined
+
+    if (yield* store.isPreviousRunRetained(info.projectId, previousId, previousMessageId)) return undefined
+    const userMessages = yield* transcript.userMessageCount(previousId)
+    const ownMessages = yield* store.ownRunMessageCount(info.projectId, previousId, previousMessageId)
+
+    if (userMessages === undefined || userMessages > ownMessages) return undefined
+
+    const outcome = yield* sessions
+      .archive(previousId, { actor: { type: "vibest" }, idleSinceAt: previous.lastActiveAt })
+      .pipe(
+        Effect.catchTags({
+          SessionBusy: () => Effect.succeed(undefined),
+          SessionArchiveRefused: () => Effect.succeed(undefined),
+          SessionNotFound: () => Effect.succeed(undefined),
+        }),
+        Effect.catch((error) =>
+          Effect.logWarning("failed to archive previous automation session", {
+            automationId: info.automationId,
+            sessionId: previousId,
+            error: messageOf(error),
+          }).pipe(Effect.as(undefined)),
+        ),
+      )
+
+    if (outcome === undefined) return undefined
+    const saved = outcome.reasons.filter((reason) => reason.includes("refs/vibest/"))
+
+    return saved.length === 0 ? undefined : `Archived ${previousId}: ${saved.join("; ")}`
+  })
+
   const deliverChecked = Effect.fn("Automation.deliverChecked")(function* (
     info: Automation.Info,
     promptText: string,
     checked: CheckedTarget,
     run: number,
     isCodeAction: boolean,
+    previousMessageId: string | null,
   ): Effect.fn.Return<DeliveryOutcome, Automation.InvalidError> {
     const messageId = isCodeAction ? `aut:${info.automationId}:${run}:send` : `aut:${info.automationId}:${run}`
 
@@ -232,10 +285,14 @@ export const make = Effect.gen(function* () {
       })
       .pipe(Effect.mapError((error) => new Automation.InvalidError({ message: messageOf(error) })))
 
+    const same = runSessionMode(checked) === "same"
+    const archivedNote = same ? undefined : yield* archivePreviousRun(info, previousMessageId, ran.sessionId)
+    const baseSummary = deliverySummary(ran.sessionId, true)
+
     return {
-      summary: deliverySummary(ran.sessionId, true),
+      summary: archivedNote === undefined ? baseSummary : `${baseSummary}\n${archivedNote}`,
       messageId,
-      ...(runSessionMode(checked) === "same" && { agentSessionId: ran.sessionId }),
+      ...(same && { agentSessionId: ran.sessionId }),
     }
   })
 
@@ -406,7 +463,7 @@ export const make = Effect.gen(function* () {
         return
       }
 
-      const delivered = yield* Effect.result(deliverChecked(info, promptText, target, run, false))
+      const delivered = yield* Effect.result(deliverChecked(info, promptText, target, run, false, row.lastMessageId))
 
       if (Result.isFailure(delivered)) {
         yield* pauseWith(row, now, delivered.failure.message, { lastRunAt: now }, "target")
@@ -484,7 +541,9 @@ export const make = Effect.gen(function* () {
         return
       }
 
-      const delivered = yield* Effect.result(deliverChecked(info, send.prompt, checked.success, run, true))
+      const delivered = yield* Effect.result(
+        deliverChecked(info, send.prompt, checked.success, run, true, row.lastMessageId),
+      )
 
       if (Result.isFailure(delivered)) {
         yield* recordCodeFailure(
@@ -564,6 +623,7 @@ export const node = LayerNode.make({
     ToolOutput.node,
     Session.node,
     SessionStore.node,
+    Transcript.node,
     Agents.node,
   ],
 })

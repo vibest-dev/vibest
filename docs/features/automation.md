@@ -128,6 +128,12 @@ Each agent run starts one child with the run’s request id. Without a free slot
 Restarting vibestd neither loses it nor starts it twice. A refused start, for example an unknown agent, pauses the
 automation with the reason in `lastOutput` and leaves no session.
 
+With `new`, once a run has started its session, the automation archives the session of the round before, keeping
+branches, replies and any unsaved files in `refs/vibest/<session id>` (named in `lastOutput`). It leaves that session
+alone for good if it is working, queued, has an unread message, an open question, Attention item, open issue or running
+workflow step, if anyone other than the automation wrote to it by message or in its terminal (including a prompt typed
+inside a running turn), or if its conversation record cannot be read.
+
 ## AUTO12. Any session of the automation's project, or the user, changes an automation
 
 The user and any session in the project can `pause`, `resume`, `update`, `remove` or `run-now`, regardless of who created
