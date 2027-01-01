@@ -518,15 +518,14 @@ describe("phone app", () => {
     app.show(<HomeScreen />)
     await screen.findByText("Needs you")
     await screen.findByText("Old question")
-    inOrder([
-      "Needs you",
-      "Working",
-      "Finished",
-      "MacBook Pro",
-      "Old question",
-      "Sync conflicts",
-      /^Offline\. Last seen/,
-    ])
+
+    const laptop = screen.getByRole("heading", { name: "MacBook Pro" })
+
+    expect(screen.getByText("Finished").compareDocumentPosition(laptop) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(
+      laptop.compareDocumentPosition(screen.getByText("Old question")) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    inOrder(["Needs you", "Working", "Finished", "Old question", "Sync conflicts", /^Offline\. Last seen/])
   })
 
   it("shows a banner when an agent begins to need the person", async () => {

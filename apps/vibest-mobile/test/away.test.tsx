@@ -183,22 +183,33 @@ describe("without a connection", () => {
     const home = app.show(<HomeScreen />)
 
     await screen.findByText("Needs you")
-    await screen.findByText("Mac mini")
+    const miniHeading = await screen.findByRole("heading", { name: "Mac mini" })
+
     await screen.findByText("Seed counter")
+    expect(
+      screen.getByText("Benchmarks").compareDocumentPosition(miniHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      miniHeading.compareDocumentPosition(screen.getByText("Approve the new homepage copy?")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     inOrder([
       "Needs you",
       "Where should the nightly backups go?",
       "Flaky test hunt",
       "Working",
       "Benchmarks",
-      "Mac mini",
       "Approve the new homepage copy?",
       "Check domain renewal before Friday",
       "Spec writer",
       "Seed counter",
       "Ship 1.4",
-      /^Offline\. Last seen/,
     ])
+    expect(
+      screen.getByText("Ship 1.4").compareDocumentPosition(screen.getByRole("heading", { name: "MacBook Pro" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(screen.getAllByText(/^Offline\. Last seen/)).toHaveLength(2)
     home.unmount()
 
     const attention = app.show(<AttentionScreen />)
@@ -208,9 +219,19 @@ describe("without a connection", () => {
     await screen.findByText("Check domain renewal before Friday")
     expect(screen.getAllByText("Approve the new homepage copy?")).toHaveLength(1)
     expect(screen.getAllByText("Check domain renewal before Friday")).toHaveLength(1)
+
+    const attentionMini = screen.getByRole("heading", { name: "Mac mini" })
+
+    expect(
+      screen.getByText("Where should the nightly backups go?").compareDocumentPosition(attentionMini) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      attentionMini.compareDocumentPosition(screen.getByText("Approve the new homepage copy?")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     inOrder([
       "Where should the nightly backups go?",
-      "Mac mini",
       "Approve the new homepage copy?",
       "Check domain renewal before Friday",
       "Spec writer",
@@ -284,14 +305,13 @@ describe("without a connection", () => {
     await screen.findByText("Laptop question 1")
     await screen.findByText("Laptop question 6")
     await screen.findByText("Notes audit")
-    inOrder([
-      "MacBook Pro",
-      "Laptop question 1",
-      "Laptop question 6",
-      "Notes audit",
-      "Sync conflicts",
-      /^Offline\. Last seen/,
-    ])
+
+    const laptopHeading = screen.getByRole("heading", { name: "MacBook Pro" })
+
+    expect(
+      laptopHeading.compareDocumentPosition(screen.getByText("Laptop question 1")) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    inOrder(["Laptop question 1", "Laptop question 6", "Notes audit", "Sync conflicts", /^Offline\. Last seen/])
     cleanup()
   })
 
