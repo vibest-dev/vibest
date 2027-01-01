@@ -22,9 +22,10 @@ list, the open page, its place and words that were not sent stay.
 ## Agents, the first page
 
 It shows the agents of all its environments in this order: who needs the person, who works, what is finished and not
-opened yet, then earlier ones. An agent stands on one row with its last words, its project and its environment; the agents
-it started are counted there and get a row of their own only while they need the person or hold words the person has not sent. Such
-words stand in the row after _Draft:_, here and in the project, unless the agent needs the person. An open request
+opened yet, then earlier ones. Finished and earlier agents begin with five rows, then _Show more_. An agent stands on
+one row with its last words, its project and its environment; the agents it started are counted there and get a row of
+their own only while they need the person or hold words the person has not sent. Such words stand in the row after
+_Draft:_, here and in the project, unless the agent needs the person. An open request
 without an agent stands under _Needs you_ too. A tap opens the conversation, which marks a finished agent as seen on
 every client. VoiceOver and TalkBack read a row out with its title, its state, its project and its last words.
 
