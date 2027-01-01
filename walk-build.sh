@@ -8,11 +8,15 @@ pnpm --filter @vibest/ui test 2>&1 | tee "$out/ui-test.txt"
 
 cd "$repo/packages/desktop"
 export ZIG_GLOBAL_CACHE_DIR=$repo/packages/desktop/target/zig
+export CARGO_NET_RETRY=10
 rev=$(grep -m1 -oE 'rev = "[0-9a-f]+"' Cargo.toml | cut -d'"' -f2)
 head_rev=$(git rev-parse --short=9 HEAD)
 
 cargo build --locked -p vibest-desktop
-[ -x ~/rune-cli/bin/rune ] || cargo install --locked --debug --root ~/rune-cli --target-dir target/rune-cli --git https://github.com/anomalyco/rune --rev "$rev" rune-cli
+if [ ! -x ~/rune-cli/bin/rune ] || [ "$(cat ~/rune-cli/.rev 2>/dev/null || true)" != "$rev" ]; then
+  cargo install --locked --debug --root ~/rune-cli --target-dir target/rune-cli --git https://github.com/anomalyco/rune --rev "$rev" rune-cli
+  printf '%s\n' "$rev" > ~/rune-cli/.rev
+fi
 
 dest=/tmp/walk-bundles/vibest
 rm -rf "$dest"

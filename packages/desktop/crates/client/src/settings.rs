@@ -285,8 +285,10 @@ mod tests {
     fn sidebar_transparency_is_read_written_and_limited() {
         assert_eq!(Settings::default().sidebar_transparency, 0);
         for value in [28, 35, 40] {
-            let mut settings = Settings::default();
-            settings.sidebar_transparency = value;
+            let settings = Settings {
+                sidebar_transparency: value,
+                ..Settings::default()
+            };
             let text = settings.text();
             assert_eq!(text, format!("{{\n  \"sidebarTransparency\": {value}\n}}\n"));
             assert_eq!(Settings::parse(&text), Ok(settings));
