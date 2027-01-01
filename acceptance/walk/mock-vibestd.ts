@@ -91,7 +91,7 @@ const gitKnown = (branch: string, saved = true) => ({
 })
 
 const statuses = {
-  [SES_CHOSEN]: { environmentId: ENV_ID, sessionId: SES_CHOSEN, status: "working", git: gitKnown("feat/see-through") },
+  [SES_CHOSEN]: { environmentId: ENV_ID, sessionId: SES_CHOSEN, status: "error", git: gitKnown("feat/see-through") },
   ses_000000000002FixtureFixture: {
     environmentId: ENV_ID,
     sessionId: "ses_000000000002FixtureFixture",

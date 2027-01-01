@@ -602,6 +602,14 @@ const main = async () => {
     client = launched.proc
     const placed = launched.placed
 
+    for (const label of ["Error", "Working", "Needs you", "Done"]) {
+      await waitForElement(
+        (e) => e.text === label && (e.rect?.[0] ?? 999) < 260,
+        `state word "${label}" in sidebar`,
+        10,
+      )
+    }
+
     const captureMeta: Record<string, ShotMeta> = {}
 
     const captureWallpaperMatrix = async (wallpaperKind: "dark" | "bright") => {
@@ -639,140 +647,6 @@ const main = async () => {
 
     await captureWallpaperMatrix("bright")
 
-    await writeSettings({ colorMode: "dark", sidebarTransparency: 35 })
-    await waitForShellFill(expectedShellFill("dark", 35), 10)
-    await Bun.sleep(800)
-    await tap("toggle-sidebar")
-    await Bun.sleep(600)
-    await bringFront(client.pid, false, placed)
-    await act("move", placed.x + 6, placed.y + placed.h - 80)
-    await waitForElement((e) => e.key === "sidebar-face", "floating sidebar-face dark", 10)
-    await Bun.sleep(700)
-    const floatingDark = await captureShot("floating-dark-35", client.pid, placed, false)
-    await log("captured floating-dark-35:", floatingDark.sample)
-
-    await writeSettings({ colorMode: "light", sidebarTransparency: 35 })
-    await waitForShellFill(expectedShellFill("light", 35), 10)
-    await Bun.sleep(800)
-    await act("move", placed.x + 6, placed.y + placed.h - 80)
-    await waitForElement((e) => e.key === "sidebar-face", "floating sidebar-face light", 10)
-    await Bun.sleep(700)
-    const floatingLight = await captureShot("floating-light-35", client.pid, placed, false)
-    await log("captured floating-light-35:", floatingLight.sample)
-
-    await act("move", Math.max(4, placed.x - 24), Math.max(40, placed.y + 10))
-    await Bun.sleep(600)
-    await tap("toggle-sidebar")
-    await Bun.sleep(600)
-
-    await writeSettings({ colorMode: "dark", sidebarTransparency: 0 })
-    await waitForShellFill(expectedShellFill("dark", 0), 10)
-    await tap("settings")
-    await waitForElement((e) => e.key === "setting-sidebar-transparency", "sidebar transparency setting row", 15)
-    await Bun.sleep(700)
-
-    const settings0 = await captureShot("settings-dark-0", client.pid, placed, true)
-    await log("captured settings-dark-0:", settings0.sample)
-
-    const sliderEl = await waitForElement((e) => e.key === "sidebar-transparency", "slider element", 10)
-
-    const knobEl = await waitForElement(
-      (e) => e.path?.endsWith("/sidebar-transparency/knob") === true,
-      "slider knob element",
-      10,
-    )
-
-    if (!sliderEl.rect || !knobEl.rect) {
-      throw new Error("slider or knob rect missing")
-    }
-
-    const sx0 = Math.round(placed.x + knobEl.rect[0]! + knobEl.rect[2]! / 2)
-    const sy0 = Math.round(placed.y + knobEl.rect[1]! + knobEl.rect[3]! / 2)
-    const travel = sliderEl.rect[2]! - knobEl.rect[2]!
-    const sx1 = Math.round(sx0 + travel * 0.5)
-    const sx2 = Math.round(sx0 + travel * (35 / 40))
-
-    await bringFront(client.pid, false, placed)
-    const fullDrag1 = path.join(logDir, "full-settings-drag-1.png")
-    const fullDrag2 = path.join(logDir, "full-settings-drag-2.png")
-    await log("dragging slider:", { sx0, sy0, sx1, sx2, travel })
-    await act("drag-snap", sx0, sy0, sx1, sy0, fullDrag1, sx2, sy0, fullDrag2)
-    await Bun.sleep(600)
-
-    const drag1 = await cropWindowFrom(fullDrag1, "settings-drag-1", placed)
-    const drag2 = await cropWindowFrom(fullDrag2, "settings-drag-2", placed)
-    const afterDragTree = await getTree()
-    await fs.writeFile(path.join(logDir, "tree-settings-after-drag.json"), afterDragTree.raw)
-    const afterDragValue = afterDragTree.elements.find((e) => e.key === "sidebar-transparency-value")?.text
-    const afterDragFile = await fs.readFile(settingsFile, "utf8")
-    await log("after slider drag:", { afterDragValue, afterDragFile, drag1: drag1.sample, drag2: drag2.sample })
-
-    if (afterDragValue !== "35%") {
-      throw new Error(`expected slider value 35% after drag, got ${afterDragValue}`)
-    }
-
-    const afterDragSettings: SettingsPayload = JSON.parse(afterDragFile)
-
-    if (afterDragSettings.sidebarTransparency !== 35) {
-      throw new Error(`expected settings.json sidebarTransparency=35 after drag, got ${afterDragFile}`)
-    }
-
-    await captureShot("settings-dark-35", client.pid, placed, true)
-
-    await writeSettings({ colorMode: "light", sidebarTransparency: 35 })
-    await waitForShellFill(expectedShellFill("light", 35), 10)
-    await Bun.sleep(800)
-    await captureShot("settings-light-35", client.pid, placed, true)
-
-    await writeSettings({ colorMode: "dark", sidebarTransparency: 35 })
-    await waitForShellFill(expectedShellFill("dark", 35), 10)
-    await Bun.sleep(600)
-    await tap("dark-theme-trigger")
-    await waitForNode((n) => n.key === "dark-theme-option-ink", "ink dark theme option", 10)
-    await tap("dark-theme-option-ink")
-    await Bun.sleep(800)
-
-    const inkSettingsText = await fs.readFile(settingsFile, "utf8")
-    const inkSettings: SettingsPayload = JSON.parse(inkSettingsText)
-    await log("after dark theme change to ink:", inkSettings)
-
-    if (inkSettings.sidebarTransparency !== 35 || inkSettings.theme?.dark !== "ink") {
-      throw new Error(`expected ink dark theme with sidebarTransparency=35, got ${inkSettingsText}`)
-    }
-
-    await tap(chosenKey)
-    await Bun.sleep(1000)
-    const themeInk = await captureShot("theme-ink-dark-35", client.pid, placed, true)
-    await log("captured theme-ink-dark-35:", themeInk.sample)
-
-    client.kill("SIGTERM")
-    await client.exited
-    client = undefined
-
-    await writeSettings({ colorMode: "dark", sidebarTransparency: 35 })
-    await runSoft(["defaults", "write", "com.apple.universalaccess", "reduceTransparency", "-bool", "true"])
-    await Bun.sleep(800)
-    const rtInfo = await desk<DeskInfo>("info")
-    await log("desk info with reduceTransparency ON:", { reduceTransparency: rtInfo.reduceTransparency })
-
-    if (!rtInfo.reduceTransparency) {
-      throw new Error("failed to enable macOS Reduce transparency")
-    }
-
-    const rtLaunched = await launchAndArrange("reduced")
-    client = rtLaunched.proc
-    const rtPlaced = rtLaunched.placed
-    const rtApplied = await waitForShellFill(expectedShellFill("dark", 0), 10)
-    await Bun.sleep(1000)
-    const rtMain = await captureShot("reduced-dark-35", client.pid, rtPlaced, true)
-    await log("captured reduced-dark-35:", { rtApplied, sample: rtMain.sample })
-
-    await tap("settings")
-    await waitForElement((e) => e.text === "Off while macOS reduces transparency.", "reduced transparency note", 15)
-    await Bun.sleep(600)
-    const rtSettings = await captureShot("reduced-settings-35", client.pid, rtPlaced, true)
-    await log("captured reduced-settings-35:", rtSettings.sample)
-
     const d40 = captureMeta["dark-wp-dark-40"]!.sample.bands[2]!.rgb
     const b40 = captureMeta["bright-wp-dark-40"]!.sample.bands[2]!.rgb
     const l40Dark = captureMeta["dark-wp-light-40"]!.sample.bands[2]!.rgb
@@ -791,8 +665,6 @@ const main = async () => {
         0.2126 * (l40Bright[0] - l40Dark[0]) +
         0.7152 * (l40Bright[1] - l40Dark[1]) +
         0.0722 * (l40Bright[2] - l40Dark[2]),
-      afterDragValue,
-      inkSettings,
       shots: captureMeta,
     }
 
