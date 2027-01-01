@@ -103,6 +103,7 @@ const factsOf = (messages: Messages, execution: Execution): Pick<T.Idle, "files"
     }
 
     if (part.type === "dynamic-tool" && part.callProviderMetadata.vibest.kind === "command") {
+      if (part.state === "output-denied") continue
       const { exitCode } = part.callProviderMetadata.vibest
       const stopped = execution.outcome === "interrupted" && exitCode === undefined
       commands.total++

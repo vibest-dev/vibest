@@ -155,6 +155,7 @@ impl Drawing<'_> {
             (StepState::Failed, Some(code)) => Some(say(format!("exit {code}"), p.destructive_foreground)),
             (StepState::Failed, None) => Some(say("failed".into(), p.destructive_foreground)),
             (StepState::Stopped, _) => Some(say("stopped".into(), p.muted_foreground)),
+            (StepState::Denied, _) => Some(say("not run".into(), p.muted_foreground)),
             _ => None,
         };
         let came: Vec<El> = came
@@ -176,14 +177,17 @@ impl Drawing<'_> {
         let read = self.page.shown.get(&step.part).filter(|shown| shown.is_read());
         Some(match step.card.as_ref()? {
             Card::Questions { asked, response } => {
-                let is_over = matches!(step.state, StepState::Failed | StepState::Stopped);
+                let is_over = matches!(step.state, StepState::Failed | StepState::Stopped | StepState::Denied);
                 let asked = asked.iter().map(|asked| {
                     let below = below(asked, is_over);
                     let below = (!below.is_empty()).then(|| line::words(&below).color(p.foreground));
                     let question = line::words(&asked.words).color(p.muted_foreground);
                     col().w_full().child(question).children(below)
                 });
-                let response = response.as_ref().or(read.and_then(|read| read.text.as_ref()));
+                let response = response
+                    .as_ref()
+                    .or(step.reason.as_ref())
+                    .or(read.and_then(|read| read.text.as_ref()));
                 let response = response.map(|words| line::words(words).color(p.foreground));
                 col().w_full().gap(INLINE_GAP).children(asked).children(response)
             }
@@ -263,7 +267,7 @@ impl Drawing<'_> {
 
 /// How long a finished step took, once it is worth saying.
 fn step_took(step: &Step) -> Option<i64> {
-    if step.state == StepState::Running {
+    if matches!(step.state, StepState::Running | StepState::Denied) {
         return None;
     }
     step.started_at
@@ -379,10 +383,12 @@ mod tests {
             lines: (0, 0),
             files: vec![],
             agent: None,
+            reason: None,
             card: None,
         };
         assert_eq!(step_took(&step(StepState::Running, Some(0), None)), None);
         assert_eq!(step_took(&step(StepState::Running, Some(0), Some(5_000))), None);
+        assert_eq!(step_took(&step(StepState::Denied, Some(0), Some(3_000))), None);
         assert_eq!(step_took(&step(StepState::Done, Some(0), Some(500))), None);
         assert_eq!(step_took(&step(StepState::Done, Some(0), Some(5_000))), Some(5_000));
         assert_eq!(step_took(&step(StepState::Failed, Some(0), Some(3_000))), Some(3_000));

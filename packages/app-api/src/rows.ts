@@ -134,10 +134,17 @@ const wentOf = ({ outcome }: Turn, took: string | null) =>
 
 const isWork = (item: Item): item is Step => item.type === "step" && !item.own
 
-const answersOf = ({ state, content }: Step): readonly string[] =>
-  state === "done" && content?.type === "answers"
+const answersOf = ({ state, content, reason }: Step): readonly string[] => {
+  if (state === "denied") {
+    const line = reason?.trim().replace(/\s+/g, " ") ?? ""
+
+    return line === "" ? [] : [line]
+  }
+
+  return state === "done" && content?.type === "answers"
     ? content.answers.flatMap(({ answer }) => (answer === "" ? [] : [answer]))
     : []
+}
 
 const groupKey = ({ id }: Item) => `${id}/group`
 

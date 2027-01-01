@@ -1,4 +1,4 @@
-import type { Harness } from "@vibest/plugin/builtin"
+import { Harness } from "@vibest/plugin/builtin"
 import { Form } from "@vibest/schema/form"
 import { Permission } from "@vibest/schema/permission"
 import { Session, type SessionNotFound } from "@vibest/schema/session"
@@ -13,8 +13,7 @@ import { requireSession, SessionStore } from "./store.ts"
 
 export * as SessionRequests from "./requests.ts"
 
-export const NOBODY_HERE =
-  "Nobody is here to answer: this run was scheduled.\nGo on without it, and say in your result what you left out."
+export const NOBODY_HERE = Harness.NOBODY_HERE
 
 const refusal = (asks: Harness.HarnessAsks) =>
   asks.type === "permission" ? asks.answer({ decision: "reject", message: NOBODY_HERE }) : asks.cancelled(NOBODY_HERE)

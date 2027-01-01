@@ -52,6 +52,42 @@ fn decodes_recorded_answers() {
 }
 
 #[test]
+fn decodes_denied_tool_part_with_and_without_reason() {
+    let with_reason: SessionMessagePart = decode(&serde_json::json!({
+        "type": "dynamic-tool",
+        "toolName": "Bash",
+        "toolCallId": "toolu_1",
+        "input": null,
+        "state": "output-denied",
+        "approval": { "id": "toolu_1", "approved": false, "reason": "Skip build folder for now." },
+        "callProviderMetadata": {
+            "vibest": { "ref": "k:1", "size": 0, "title": "Make the build folder", "kind": "command" }
+        }
+    }));
+    let SessionMessagePart::DynamicTool5(part) = with_reason else {
+        panic!("expected DynamicTool5, got {with_reason:?}");
+    };
+    assert_eq!(part.approval.id, "toolu_1");
+    assert_eq!(part.approval.reason.as_deref(), Some("Skip build folder for now."));
+
+    let bare: SessionMessagePart = decode(&serde_json::json!({
+        "type": "dynamic-tool",
+        "toolName": "Bash",
+        "toolCallId": "toolu_2",
+        "input": null,
+        "state": "output-denied",
+        "approval": { "id": "toolu_2", "approved": false },
+        "callProviderMetadata": {
+            "vibest": { "ref": "k:2", "size": 0, "title": "Make the build folder", "kind": "command" }
+        }
+    }));
+    let SessionMessagePart::DynamicTool5(part) = bare else {
+        panic!("expected DynamicTool5, got {bare:?}");
+    };
+    assert_eq!(part.approval.reason, None);
+}
+
+#[test]
 fn decodes_recorded_events() {
     let events: Vec<Event> = decode(&samples()["events"]);
     assert!(matches!(&events[0], Event::ServerConnected(e) if e.data.stream == "s1"));

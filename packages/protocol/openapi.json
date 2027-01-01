@@ -51516,6 +51516,113 @@
               "type": {
                 "type": "string",
                 "enum": [
+                  "dynamic-tool"
+                ]
+              },
+              "toolName": {
+                "type": "string"
+              },
+              "toolCallId": {
+                "type": "string"
+              },
+              "input": {
+                "description": "What the harness's own tool was given, for a question, a plan and a to-do list; the schemas named after the harness and the tool say its form, by metadata.harness and toolName. Null for every other step, and for a plan in a list: experimental.session.message.get answers the message with it"
+              },
+              "callProviderMetadata": {
+                "type": "object",
+                "properties": {
+                  "vibest": {
+                    "type": "object",
+                    "properties": {
+                      "ref": {
+                        "type": "string"
+                      },
+                      "size": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "$ref": "#/components/schemas/SessionStepKind"
+                      },
+                      "startedAt": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "endedAt": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
+                      "exitCode": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "ref",
+                      "size",
+                      "title"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "vibest"
+                ],
+                "additionalProperties": false
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "output-denied"
+                ]
+              },
+              "approval": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "approved": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ]
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "approved"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type",
+              "toolName",
+              "toolCallId",
+              "input",
+              "callProviderMetadata",
+              "state",
+              "approval"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
                   "data-vibest-edit"
                 ]
               },

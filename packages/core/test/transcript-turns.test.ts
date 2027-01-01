@@ -856,4 +856,43 @@ describe("Transcript turns", () => {
         ])
       }).pipe(Effect.provide(layer)),
   )
+
+  it.effect("a command the person refused is not counted as run or failed", () =>
+    Effect.gen(function* () {
+      const { store, list, execution } = yield* start
+
+      const denied = (toolCallId: string, reason?: string): T.Part =>
+        T.toolResult(
+          T.toolCall({
+            ref: toolCallId,
+            toolCallId,
+            toolName: "Bash",
+            kind: "command",
+            title: "Make the build folder",
+          }),
+          { failed: false, denied: { reason } },
+        )
+
+      say("user", 100_500, text("Set up the build"))
+      say(
+        "assistant",
+        101_000,
+        denied("t1", "Skip build folder for now."),
+        denied("t2"),
+        text("Okay, I will skip the build folder for now."),
+      )
+      yield* TestClock.setTime(102_000)
+      yield* store.closeExecution(S, execution, "completed")
+
+      assert.deepStrictEqual(idlesIn(yield* list())[0]?.commands, { total: 0, failed: 0 })
+
+      const { execution: second } = yield* store.startExecution(S, 110_000)
+      say("user", 110_500, text("Run it"))
+      say("assistant", 111_000, denied("t3", "Not that one"), command("t4", true))
+      yield* TestClock.setTime(112_000)
+      yield* store.closeExecution(S, second, "completed")
+
+      assert.deepStrictEqual(idlesIn(yield* list())[1]?.commands, { total: 1, failed: 1 })
+    }).pipe(Effect.provide(layer)),
+  )
 })

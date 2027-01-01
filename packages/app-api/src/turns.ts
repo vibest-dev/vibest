@@ -42,7 +42,7 @@ export interface Files {
   readonly files: readonly Attached[]
 }
 
-export type StepState = "running" | "done" | "failed" | "stopped"
+export type StepState = "running" | "done" | "failed" | "stopped" | "denied"
 
 export interface Step {
   readonly type: "step"
@@ -62,6 +62,7 @@ export interface Step {
   readonly removed: number
   readonly files: readonly Attached[]
   readonly agent: { readonly environmentId: string | null; readonly sessionId: string } | null
+  readonly reason: string | null
 }
 
 export type Item =
@@ -192,6 +193,8 @@ const stateOf = (state: Schema.ToolPart["state"], ended: boolean): StepState => 
       return "done"
     case "output-error":
       return "failed"
+    case "output-denied":
+      return "denied"
     case "input-available":
       return ended ? "stopped" : "running"
   }
@@ -219,6 +222,7 @@ const stepOf = (part: Schema.ToolPart, { id: messageId, metadata, role }: Schema
     removed: 0,
     files: [],
     agent: null,
+    reason: part.state === "output-denied" ? (part.approval.reason ?? null) : null,
   }
 }
 
