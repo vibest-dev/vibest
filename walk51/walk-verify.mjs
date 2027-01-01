@@ -274,9 +274,9 @@ try {
   nodes = await snap("05-project-workshop-offline")
 
   const offNeedYou = findNode(nodes, (n) => /Check spare floor pump/i.test(txt(n)))
-  const offTire = findNode(nodes, (n) => /Tire Check/i.test(txt(n)))
+  const offTire = findNode(nodes, (n) => n.rid === "agent-Tire Check" || /^Tire Check$/i.test(n.text.trim()))
   const offEarlier = findNode(nodes, (n) => /^Earlier$/i.test(txt(n)))
-  const offRack = findNode(nodes, (n) => /Rack Audit/i.test(txt(n)))
+  const offRack = findNode(nodes, (n) => n.rid === "agent-Rack Audit" || /^Rack Audit$/i.test(n.text.trim()))
 
   note("f282_project_offline", {
     looseAskY: offNeedYou?.bounds[1] ?? null,
@@ -322,14 +322,31 @@ try {
   await sleep(500)
   nodes = await snap("08-home-offline")
 
-  const homeParts = findNode(nodes, (n) => /\bParts\b/.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2050)
-  const homeFD = findNode(nodes, (n) => /\bFront Desk\b/.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2050)
+  const homeParts = findNode(
+    nodes,
+    (n) => (n.rid === "agent-Parts" || /^Parts$/i.test(n.text.trim())) && n.bounds[1] > 200 && n.bounds[1] < 2050,
+  )
+  const homeFD = findNode(
+    nodes,
+    (n) =>
+      (n.rid === "agent-Front Desk" || /^Front Desk$/i.test(n.text.trim())) && n.bounds[1] > 200 && n.bounds[1] < 2050,
+  )
   const homeWS = findNode(
     nodes,
     (n) => /Check spare floor pump/i.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2050,
   )
-  const homeTire = findNode(nodes, (n) => /Tire Check/i.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2050)
-  const homeLead = findNode(nodes, (n) => /Weekend Bench/i.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2050)
+  const homeTire = findNode(
+    nodes,
+    (n) =>
+      (n.rid === "agent-Tire Check" || /^Tire Check$/i.test(n.text.trim())) && n.bounds[1] > 200 && n.bounds[1] < 2050,
+  )
+  const homeLead = findNode(
+    nodes,
+    (n) =>
+      (n.rid === "agent-Weekend Bench" || /^Weekend Bench$/i.test(n.text.trim())) &&
+      n.bounds[1] > 200 &&
+      n.bounds[1] < 2050,
+  )
   const offBadge = bottomBarNodes(nodes)
 
   note("f282_home_offline", {
@@ -379,7 +396,13 @@ try {
 
   const finSection = findNode(nodes, (n) => /^Finished$/i.test(txt(n)))
   const earlierSection = findNode(nodes, (n) => /^Earlier$/i.test(txt(n)))
-  const leadAfterRead = findNode(nodes, (n) => /Weekend Bench/i.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2050)
+  const leadAfterRead = findNode(
+    nodes,
+    (n) =>
+      (n.rid === "agent-Weekend Bench" || /^Weekend Bench$/i.test(n.text.trim())) &&
+      n.bounds[1] > 200 &&
+      n.bounds[1] < 2050,
+  )
 
   note("f283_home_after_read", {
     finishedY: finSection?.bounds[1] ?? null,
@@ -392,7 +415,10 @@ try {
   )
 
   const leadForCheckin = await findOrScroll(
-    (n) => /Weekend Bench/i.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2050,
+    (n) =>
+      (n.rid === "agent-Weekend Bench" || /^Weekend Bench$/i.test(n.text.trim())) &&
+      n.bounds[1] > 200 &&
+      n.bounds[1] < 2050,
     "Weekend Bench for check-in",
   )
 
@@ -428,7 +454,10 @@ try {
   nodes = await returnToTabs()
   nodes = await tapTab(nodes, "Agents")
   const leadWait = await findOrScroll(
-    (n) => /Weekend Bench/i.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2050,
+    (n) =>
+      (n.rid === "agent-Weekend Bench" || /^Weekend Bench$/i.test(n.text.trim())) &&
+      n.bounds[1] > 200 &&
+      n.bounds[1] < 2050,
     "Weekend Bench for waiting pill",
   )
 

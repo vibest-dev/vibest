@@ -22,6 +22,7 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Run typecheck and unit tests on fixed branch
         run: |
+          set -o pipefail
           {
             echo "=== BRANCH HEAD ==="
             git log -n 4 --oneline
@@ -30,6 +31,7 @@ jobs:
           } 2>&1 | tee prove-tests-output.txt
       - name: Prove each repair test fails on origin/main
         run: |
+          set -o pipefail
           mkdir -p /tmp/r51-tests
           cp apps/vibest-mobile/test/away.test.tsx /tmp/r51-tests/
           cp apps/vibest-mobile/test/chat-pills.test.tsx /tmp/r51-tests/
