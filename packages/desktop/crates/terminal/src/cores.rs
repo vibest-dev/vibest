@@ -51,20 +51,30 @@ type Installed = Arc<dyn Fn() -> bool + Send + Sync>;
 /// The window's connections to herdr-core, one for each socket.
 #[derive(Clone)]
 pub struct Cores {
-    env: Env,
+    socket: PathBuf,
     /// Whether herdr-core is on this computer; None where nobody looks.
     installed: Option<Installed>,
     open: Arc<Mutex<HashMap<PathBuf, Arc<Core>>>>,
 }
 
 impl Cores {
-    /// `env` says where the default core listens.
+    /// `env` says where the default core listens, without probing `/run/user`.
     pub fn new(env: Env) -> Self {
+        Self::with_run_user(env, None)
+    }
+
+    /// `env` and `run_user` say where the default core listens, resolved once.
+    pub fn with_run_user(env: Env, run_user: Option<PathBuf>) -> Self {
         Self {
-            env,
+            socket: default_socket(env, run_user),
             installed: None,
             open: Arc::default(),
         }
+    }
+
+    /// Where the core of this computer listens.
+    pub fn socket(&self) -> &Path {
+        &self.socket
     }
 
     /// `installed` is asked when no core answers, whether there is one to start. It can take its time.
@@ -86,14 +96,14 @@ impl Cores {
     /// Where the core of this computer has a terminal.
     pub fn at(&self, address: &str) -> Place {
         Place {
-            socket: default_socket(self.env),
+            socket: self.socket.clone(),
             address: address.into(),
         }
     }
 
     /// The core of this computer. Blocks, as `open` does.
     pub fn local(&self) -> Result<Arc<Core>, Refusal> {
-        self.open(&default_socket(self.env))
+        self.open(&self.socket)
     }
 
     /// The core at `socket`, connecting when there is no connection yet. Blocks, so not on the window's thread.
@@ -173,5 +183,26 @@ mod tests {
         assert!(!missing.why.contains(".sock"));
         assert!(!missing.why.contains("/nowhere"));
         assert_eq!(missing.fix, Some(expected.as_str()));
+    }
+
+    #[test]
+    fn default_socket_is_resolved_once_with_optional_run_user() {
+        let isolated = Cores::new(|_| None);
+        assert_eq!(
+            isolated.socket(),
+            Path::new("/tmp/.local/state/herdr-core/default/default.sock")
+        );
+        assert_eq!(isolated.at("t1").socket.as_path(), isolated.socket());
+
+        let with_run = Cores::with_run_user(|_| None, Some(PathBuf::from("/made-up/run")));
+        assert_eq!(with_run.socket(), Path::new("/made-up/run/herdr-core/default.sock"));
+        assert_eq!(with_run.at("t1").socket.as_path(), with_run.socket());
+        assert_eq!(with_run.local().err().unwrap().why, NOT_RUNNING);
+
+        let with_xdg = Cores::with_run_user(
+            |name| (name == "XDG_RUNTIME_DIR").then(|| "/run/me".into()),
+            Some(PathBuf::from("/made-up/run")),
+        );
+        assert_eq!(with_xdg.socket(), Path::new("/run/me/herdr-core/default.sock"));
     }
 }

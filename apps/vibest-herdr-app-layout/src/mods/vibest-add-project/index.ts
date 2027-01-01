@@ -850,7 +850,7 @@ export default class AddProject extends View {
 
     if (!checking()) this.tiles.find(groups)
 
-    const { hostId, listed } = this.currentList(chosen?.group)
+    const { hostId, hp, listed } = this.currentList(chosen?.group)
     const hosts = this.hosts()
     const byDir = this.groupsByDir(groups, hostId)
 
@@ -872,6 +872,7 @@ export default class AddProject extends View {
       fieldText: this.field.value(),
       fieldPlaceholder: this.fieldPlaceholder,
       listed,
+      hasProjects: hp.dirs.size > 0,
       mark: this.chooser.mark,
       say: this.chooser.say,
       browseUnsupportedNote: this.chooser.browseUnsupportedNote(),

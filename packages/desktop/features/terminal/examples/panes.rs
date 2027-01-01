@@ -20,6 +20,7 @@ use vibest_client::store::PanelMode;
 use vibest_feature_terminal::{Font, Settings, on_ime, on_window_focus, open, ready, register, set, view};
 use vibest_kernel::{App, Builder, Command, Slot};
 use vibest_terminal::cores::Cores;
+use vibest_terminal::place::run_user;
 use vibest_terminal::session::Terminal;
 use vibest_ui::style::{EDGE, GAP, RADIUS_MD};
 use vibest_ui::theme::{DARK, Palette};
@@ -58,7 +59,7 @@ fn window(app: &mut Builder) {
 }
 
 fn attach(app: &mut App, waker: Waker) {
-    let cores = Cores::new(|name| std::env::var(name).ok());
+    let cores = Cores::with_run_user(|name| std::env::var(name).ok(), run_user());
     let look = settings().look(&DARK);
     for id in app[&WINDOW].panes.clone() {
         match Terminal::new(cores.at(&id), cores.clone(), look.clone(), waker.clone()) {
