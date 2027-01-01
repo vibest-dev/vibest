@@ -140,6 +140,7 @@ press $((W - 36)) $((H - 30)) || true
 
 snap() { $mac tree "$pid" > "$OUT/ax-last.jsonl" 2>>"$OUT/ax.err" || true; cp "$OUT/ax-last.jsonl" "$OUT/ax-$1.jsonl"; }
 shot() { window || true; $mac move $((x + w + 40)) $((y + h + 30)); screencapture -x -o -l "$id" "$OUT/$1.png" || echo "no capture $1"; echo "shot $1"; }
+shot_at() { window || true; $mac move "$2" "$3"; sleep 0.4; screencapture -C -x -o -l "$id" "$OUT/$1.png" || echo "no capture $1"; echo "shot $1 at $2 $3"; }
 cpu() { echo "== cpu $1" | tee -a "$OUT/cpu.txt"; ps -ax -o pid=,ppid=,%cpu=,time=,rss=,comm= | awk 'BEGIN{IGNORECASE=1} /herdr|vibestd/ && !/awk/' | tee -a "$OUT/cpu.txt"; }
 go() {
   local name=$1 tag=$2 ymin=${3:--} ymax=${4:--} xmin=${5:--} xmax=${6:--} role=${7:--} how=${8:-eq} xy at
@@ -216,6 +217,53 @@ bring() {
   echo "$name stayed out of the strip"
   return 1
 }
+overflow() {
+  local right line x w
+  right=$(strip_right)
+  snap "ov-${1:-x}"
+  line=$(python3 "$q" "$OUT/ax-last.jsonl" inside "Attention" "$y" "$((y + 58))" "0" "99999" || true)
+  set -- $line
+  x=${1%.*}
+  w=${2%.*}
+  if [ -z "${x:-}" ] || [ -z "${w:-}" ]; then echo 999; return; fi
+  echo $((x + w - right))
+}
+partial() {
+  local i over next step
+  over=$(overflow start)
+  echo "partial start $over" | tee "$OUT/partial.txt"
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+    if [ "$over" -ge 14 ] && [ "$over" -le 32 ]; then
+      echo "partial ${over}px" | tee -a "$OUT/partial.txt"
+      return 0
+    fi
+    if [ "$over" -gt 32 ]; then step=-70; else step=70; fi
+    $mac scroll "$((x + w / 2))" "$((y + 22))" 0 "$step"
+    sleep 0.35
+    next=$(overflow "s$i")
+    echo "step $i wheel $step : $over -> $next" | tee -a "$OUT/partial.txt"
+    if [ "$next" = "$over" ]; then
+      $mac scroll "$((x + w / 2))" "$((y + 22))" "$step" 0
+      sleep 0.35
+      next=$(overflow "v$i")
+      echo "other axis $over -> $next" | tee -a "$OUT/partial.txt"
+    fi
+    if [ "$over" -lt 14 ] && [ "$next" -lt "$over" ]; then
+      $mac scroll "$((x + w / 2))" "$((y + 22))" 0 $((-step * 2))
+      sleep 0.35
+      next=$(overflow "r$i")
+      echo "reversed $over -> $next" | tee -a "$OUT/partial.txt"
+    elif [ "$over" -gt 32 ] && [ "$next" -gt "$over" ]; then
+      $mac scroll "$((x + w / 2))" "$((y + 22))" 0 $((-step * 2))
+      sleep 0.35
+      next=$(overflow "r$i")
+      echo "reversed $over -> $next" | tee -a "$OUT/partial.txt"
+    fi
+    over=$next
+  done
+  echo "partial ended at $over" | tee -a "$OUT/partial.txt"
+  return 1
+}
 
 echo "== shop, then every panel tab"
 go "Fast checkout" shop "$y" "$((y + h))" "$x" "$((x + 280))" || go shop shop2 "$y" "$((y + h))" "$x" "$((x + 280))" || true
@@ -242,6 +290,24 @@ for tab in Agents Issues Notes Library Files Changes PRs Attention; do
   shot "after-$tab"
   measure "after-$tab"
 done
+
+echo "== PRs chosen, pointer on the tab and off it"
+bring PRs || true
+go PRs "prs-chosen" "$y" "$((y + 58))" "$((x + 140))" "$((x + w))" || true
+sleep 0.3
+snap prs-box
+box=$(python3 "$q" "$OUT/ax-last.jsonl" box "PRs" "$y" "$((y + 58))" "$((x + 140))" "$((x + w))" || true)
+set -- $box
+if [ -n "${1:-}" ]; then
+  cx=$(python3 -c "print(int(float('$1') + float('$3') / 2))")
+  cy=$(python3 -c "print(int(float('$2') + float('$4') / 2))")
+  shot_at prs-pointer-on "$cx" "$cy"
+  measure prs-pointer-on
+  shot_at prs-pointer-off $((x + w + 40)) $((y + h + 30))
+  measure prs-pointer-off
+else
+  echo "PRs tab not found"
+fi
 
 echo "== 2. count while Attention is in view, then scrolled out"
 cpu in-view-1
@@ -275,6 +341,10 @@ echo "== scroll Attention back without choosing it"
 bring Attention || true
 shot scrolled-back
 measure scrolled-back
+echo "== Attention clipped by about 20 px"
+partial || true
+shot attention-part
+measure attention-part
 
 echo "== 3. exactly one question, and one nobody asked"
 go Attention "open-attention" "$y" "$((y + 58))" "$((x + 140))" "$((x + w))" || true
