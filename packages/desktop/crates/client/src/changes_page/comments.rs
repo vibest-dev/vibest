@@ -43,9 +43,10 @@ impl Comments {
         files.iter().any(|file| !patches.contains_key(file))
     }
 
-    /// Takes the mark from the files that are not what the person saw any more. The same change keeps it in the group it
-    /// moved to, as when it is staged. What is not committed is in the folder alone, so a branch that is read without one
-    /// tells nothing about it.
+    /// Takes the mark from the files that are not what the person saw any more, and drops sent comments without unsent
+    /// edits once their file is in none of the groups that were just read. The same change keeps a seen mark in the
+    /// group it moved to, as when it is staged. What is not committed is in the folder alone, so a branch that is read
+    /// without one tells nothing about it.
     pub fn forget_seen(&self, store: &mut Store, read: &Read, patches: &Patches) {
         let folder = read.branch.reference.is_none();
         let now = |seen: &Seen| {
@@ -65,8 +66,30 @@ impl Comments {
             return;
         };
         let seen: Vec<Seen> = review.seen.iter().filter_map(now).collect();
+        let files: HashSet<&str> = read
+            .groups
+            .iter()
+            .flat_map(|group| &group.files)
+            .map(|file| file.path.as_str())
+            .collect();
+        let gone: Vec<u64> = review
+            .comments
+            .iter()
+            .filter(|comment| {
+                !comment.is_unsent()
+                    && review.writing.as_ref().is_none_or(|writing| writing.id != comment.id)
+                    && comment.line_anchor().is_some_and(|line| {
+                        let told = folder || line.group == Some(GroupKind::Commits);
+                        told && !files.contains(line.path.as_str())
+                    })
+            })
+            .map(|comment| comment.id)
+            .collect();
         if seen != review.seen {
             store.change_review(&self.branch, |review| review.seen = seen);
+        }
+        for id in gone {
+            store.remove_comment(&self.branch, id);
         }
     }
 

@@ -737,6 +737,7 @@ fn chat_colleague_cards_keep_harness_mark_when_stopped_or_archived() {
                             "delivered": [
                                 from(8, STOPPED, "Check the retry", "Please also cover a wait of zero."),
                                 from(9, ARCHIVED, "Verify the deploy", "Deploy verified."),
+                                from(10, SHOP_LEAD, "Fix the retry test", "Check the reply before you go on."),
                             ],
                         },
                     },
@@ -750,6 +751,14 @@ fn chat_colleague_cards_keep_harness_mark_when_stopped_or_archived() {
                     },
                 ],
                 "cursor": { "previous": "newer:c41:4096", "next": null },
+            },
+            format!("GET /api/experimental/session/{STOPPED}/message"): {
+                "data": [{
+                    "id": "p1:0", "role": "assistant",
+                    "metadata": { "harness": "pi", "time": 1_799_999_920_000_i64, "executionId": 1 },
+                    "parts": [{ "type": "text", "text": "Retry checked." }],
+                }],
+                "cursor": { "previous": null, "next": null },
             },
         }
     });
@@ -774,4 +783,11 @@ fn chat_colleague_cards_keep_harness_mark_when_stopped_or_archived() {
     client.wait_until(|c| has_mark(c, "chat-message-message-9", "-grok"));
     assert!(!has_mark(&client, "chat-message-message-9", "-agent"));
     assert_eq!(client.request_bodies(&archived_route).len(), 1);
+    assert!(client.has_element("chat-sender-message-8"));
+    assert!(!client.has_element("chat-sender-message-9"));
+    assert!(!client.has_element("chat-sender-message-10"));
+
+    client.click("chat-sender-message-8");
+    let stopped_field = format!("chat-field-session:{LOCAL_ENV}:{STOPPED}");
+    client.wait_until(|c| c.has_element(&stopped_field) && c.has_text("Retry checked."));
 }
