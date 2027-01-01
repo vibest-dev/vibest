@@ -1,0 +1,41 @@
+name: Round 55 · t3code side by side (Lines 2, 3, 16)
+on:
+  push:
+    branches: ["walk/round-55-t3code"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  t3code:
+    name: t3code 0.1.18 (no account)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Run t3code side-by-side walk (Lines 2, 3, 16)
+        run: |
+          export OUT="$RUNNER_TEMP/t3-out"
+          mkdir -p "$OUT" "$RUNNER_TEMP/bin"
+          cp walk55/walk-t3.mjs "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
+          npm install --no-fund --no-audit t3@0.1.18 playwright-core sharp
+          node node_modules/playwright-core/cli.js install ffmpeg
+          export PATH="$RUNNER_TEMP/bin:$RUNNER_TEMP/node_modules/.bin:$PATH"
+          export BROWSER="$RUNNER_TEMP/bin/xdg-open"
+          printf '%s\n' '#!/bin/bash' 'echo "$@" > "$RUNNER_TEMP/url"' > "$BROWSER"
+          chmod +x "$BROWSER"
+          bash "$GITHUB_WORKSPACE/walk55/seed.sh" "$HOME/shop"
+          t3 --version > "$OUT/version.txt" 2>&1 || true
+          node "$RUNNER_TEMP/walk-t3.mjs"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: round55-t3code
+          path: ${{ runner.temp }}/t3-out
+          if-no-files-found: ignore
+          retention-days: 7
