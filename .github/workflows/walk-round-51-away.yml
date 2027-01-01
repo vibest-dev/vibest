@@ -1,4 +1,4 @@
-name: Round 51 · away from the desk (Android main + main vibestd over live iroh)
+name: Round 51 · away from the desk (Pass 3: offline tabs, Chat model offline, server restart)
 on:
   push:
     branches: ["walk/round-51-away-phone"]
@@ -9,8 +9,8 @@ concurrency:
   group: walk-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  walk-core:
-    name: Android away core (pair, read, answer, offline, waiting, issues) · ses_d30317f1bffeuxhQIFI6wzzb0g
+  walk-offline-restart:
+    name: Android away Pass 3 (offline tabs & server restart) · ses_d30317f1bffeuxhQIFI6wzzb0g
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -53,7 +53,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
           script: |
-            PATH="$PWD/packages/cli/dist:$HOME/.local/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH" PI_SKIP_VERSION_CHECK=1 PI_OFFLINE=1 NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost OUT="$PWD/walk-out" APK="$PWD/kit/vibest.apk" sh -c 'adb shell settings put system show_touches 1 && node walk51/walk-core.mjs'
+            PATH="$PWD/packages/cli/dist:$HOME/.local/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH" PI_SKIP_VERSION_CHECK=1 PI_OFFLINE=1 NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost OUT="$PWD/walk-out" APK="$PWD/kit/vibest.apk" sh -c 'adb shell settings put system show_touches 1 && node walk51/walk-offline-restart.mjs'
       - if: always()
         name: Resize screenshots and capture final terminal state
         run: |
@@ -70,14 +70,6 @@ jobs:
             (cd "$HOME/workshop" && vibest ls --stopped) || true
             echo "=== workshop: vibest attention ls ==="
             (cd "$HOME/workshop" && vibest attention ls) || true
-            echo "=== workshop: vibest issue ls ==="
-            (cd "$HOME/workshop" && vibest issue ls) || true
-            echo "=== workshop: vibest device ls ==="
-            (cd "$HOME/workshop" && vibest device ls) || true
-            echo "=== workshop: git status & files ==="
-            (cd "$HOME/workshop" && git status -s && for f in clinic.md cutoff.txt tubes.txt sealant.md; do echo "--- $f ---"; cat "$f" 2>/dev/null || echo missing; done) || true
-            echo "=== workshop worktrees ==="
-            find "$HOME/.vibest/worktrees/workshop" -maxdepth 3 \( -name "clinic.md" -o -name "cutoff.txt" -o -name "tubes.txt" -o -name "sealant.md" \) -print -exec cat {} \; 2>/dev/null || true
           } > walk-out/terminal-final.txt 2>&1 || true
           rm -f walk-out/invite-secret.txt
           "$HOME/.local/bin/hc" server stop 2>/dev/null || true
@@ -85,91 +77,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: round51-away-core
-          path: |
-            walk-out/sheets/
-            walk-out/*.txt
-            walk-out/*.json
-            walk-out/model.log
-            walk-out/phone-*.mp4
-          if-no-files-found: ignore
-          retention-days: 7
-
-  walk-media:
-    name: Android away media, offline, force-stop & restart · ses_d30317f1bffeuxhQIFI6wzzb0g
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          submodules: false
-      - uses: ./.github/actions/setup
-      - uses: ./.github/actions/e2e-tools
-      - run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends ffmpeg zbar-tools python3-pil lsof jq procps util-linux fonts-dejavu-core
-      - name: Build vibest CLI and server from main
-        run: |
-          git log -1 --format='%h %s'
-          pnpm exec turbo run build --filter=@vibest/cli --filter=vibest-herdr-app-layout
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          run-id: 53058792002
-          github-token: ${{ github.token }}
-          name: android-main-apk-49
-          path: kit
-      - name: Set up workshop, rides, issues, team & ANSI QR invite
-        run: |
-          export PATH="$PWD/packages/cli/dist:$HOME/.local/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
-          python3 -u walk51/setup-computer.py
-      - name: Prepare KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        with:
-          api-level: 36
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          cores: 4
-          ram-size: 4096M
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot-save
-          script: |
-            PATH="$PWD/packages/cli/dist:$HOME/.local/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH" PI_SKIP_VERSION_CHECK=1 PI_OFFLINE=1 NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost OUT="$PWD/walk-out" APK="$PWD/kit/vibest.apk" sh -c 'adb shell settings put system show_touches 1 && node walk51/walk-media.mjs'
-      - if: always()
-        name: Resize screenshots and capture final terminal state
-        run: |
-          export PATH="$PWD/packages/cli/dist:$HOME/.local/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"
-          mkdir -p walk-out/sheets
-          find walk-out/pics -name '*.png' 2>/dev/null | sort | while read -r f; do
-            base=$(basename "$f" .png)
-            ffmpeg -y -nostdin -loglevel error -i "$f" -vf scale=540:-2 -q:v 3 "walk-out/sheets/${base}.jpg" || true
-          done
-          {
-            echo "=== workshop: vibest ls ==="
-            (cd "$HOME/workshop" && vibest ls) || true
-            echo "=== workshop: vibest ls --stopped ==="
-            (cd "$HOME/workshop" && vibest ls --stopped) || true
-            echo "=== workshop: vibest attention ls ==="
-            (cd "$HOME/workshop" && vibest attention ls) || true
-            echo "=== workshop: git status & clinic.md ==="
-            (cd "$HOME/workshop" && git status -s && ls -la rack-map.png 2>/dev/null || true; echo "--- clinic.md ---"; cat clinic.md) || true
-            echo "=== rides: vibest ls ==="
-            (cd "$HOME/rides" && vibest ls) || true
-            echo "=== rides: git status & route.md ==="
-            (cd "$HOME/rides" && git status -s && echo "--- route.md ---"; cat route.md 2>/dev/null || echo missing) || true
-          } > walk-out/terminal-final.txt 2>&1 || true
-          rm -f walk-out/invite-secret.txt
-          "$HOME/.local/bin/hc" server stop 2>/dev/null || true
-          vibest server stop 2>/dev/null || true
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: round51-away-media
+          name: round51-away-p3
           path: |
             walk-out/sheets/
             walk-out/*.txt
