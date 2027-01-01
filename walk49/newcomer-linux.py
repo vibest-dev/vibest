@@ -296,9 +296,9 @@ timings["prompt2_ms"] = round((time.monotonic() - t_p2) * 1000)
 os.write(master, b"\r")
 
 t_open = time.monotonic()
-opened = read_until(r"greenhouse|Local|pi v|~/greenhouse|esc to", 60)
+opened = read_until(r"\blocal\b|pi v|esc to", 60)
 timings["pi_open_ms"] = round((time.monotonic() - t_open) * 1000)
-drain(1.5)
+drain(2.0)
 (OUT / "03c-pi-open.txt").write_text(strip_ansi("".join(buf))[-4000:])
 log(f"Pi opened={opened} prompt1={timings['prompt1_ms']}ms prompt2={timings['prompt2_ms']}ms open={timings['pi_open_ms']}ms")
 
@@ -311,8 +311,9 @@ for _ in range(40):
             data = json.loads(r.stdout)
             rows = data if isinstance(data, list) else data.get("data", data.get("sessions", []))
             if rows:
-                coord_id = rows[0].get("id")
-                break
+                coord_id = rows[0].get("sessionId") or rows[0].get("id")
+                if coord_id:
+                    break
         except Exception:
             pass
     time.sleep(0.5)
@@ -463,8 +464,9 @@ for extra_dir in (zero_repo, plain_dir):
             rows = json.loads(r.stdout)
             rows = rows if isinstance(rows, list) else rows.get("data", rows.get("sessions", []))
             for row in rows:
-                if row.get("id"):
-                    subprocess.run(["vibest", "archive", row["id"]], cwd=extra_dir, env=env, capture_output=True, text=True)
+                sid = row.get("sessionId") or row.get("id")
+                if sid:
+                    subprocess.run(["vibest", "archive", sid], cwd=extra_dir, env=env, capture_output=True, text=True)
         except Exception:
             pass
     pj = subprocess.run(["vibest", "project", "ls", "--json"], cwd=REPO, env=env, capture_output=True, text=True)
@@ -473,8 +475,9 @@ for extra_dir in (zero_repo, plain_dir):
             prows = json.loads(pj.stdout)
             prows = prows if isinstance(prows, list) else prows.get("data", prows.get("projects", []))
             for p in prows:
-                if p.get("path") == str(extra_dir) and p.get("id"):
-                    subprocess.run(["vibest", "project", "remove", p["id"]], cwd=REPO, env=env, capture_output=True, text=True)
+                pid = p.get("projectId") or p.get("id")
+                if p.get("path") == str(extra_dir) and pid:
+                    subprocess.run(["vibest", "project", "remove", pid], cwd=REPO, env=env, capture_output=True, text=True)
         except Exception:
             pass
 

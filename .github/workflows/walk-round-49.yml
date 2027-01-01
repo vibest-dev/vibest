@@ -9,27 +9,8 @@ concurrency:
   group: walk-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  app:
-    name: Phone app (Android main 83f537624) · ses_d317b169affegYfU1rWQtonZqW
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          submodules: false
-      - uses: ./.github/actions/setup
-      - run: bash walk49/app.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: android-main-apk-49
-          path: app/vibest.apk
-          if-no-files-found: error
-          retention-days: 7
-
   walk-phone:
     name: Android newcomer (README v0.0.12 + main APK) · ses_d317b169affegYfU1rWQtonZqW
-    needs: app
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -41,10 +22,12 @@ jobs:
       - run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends ffmpeg zbar-tools python3-pil lsof
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: android-main-apk-49
-          path: kit
+      - name: Reuse fresh 83f537624 Android APK from run 53058792002
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 53058792002 --repo vibest-dev/vibest -n android-main-apk-49 -D kit
+          ls -lh kit/vibest.apk
       - name: Run README install + first agent task + ANSI QR decode
         run: |
           export PATH="$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"

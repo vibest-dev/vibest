@@ -55,6 +55,8 @@ def sh(args, *, env=None, cwd=None, timeout=60):
         return r.returncode, r.stdout, r.stderr
     except subprocess.TimeoutExpired as e:
         return 124, (e.stdout or ""), (e.stderr or "timeout")
+    except FileNotFoundError as e:
+        return 127, "", str(e)
 
 
 def rune(cmd, *words, timeout=20):
@@ -299,17 +301,17 @@ try:
             if repo_row:
                 tap_node(repo_row)
                 time.sleep(0.6)
-                confirm = find_node(page(), name="Add project") or find_node(page(), name_contains="Add")
-                if confirm and confirm.get("key") != "add-project":
+                confirm = find_node(page(), key="folder-chooser-go")
+                if confirm and not confirm.get("disabled"):
                     tap_node(confirm)
-                time.sleep(1.0)
+                time.sleep(1.2)
         snap("04a-clean-project-added")
 
         # Submit a task without herdr-core installed
-        inp = find_node(page(), key="input") or find_node(page(), role="text-input")
+        inp = find_node(page(), key="input") or find_node(page(), role="multiline-text-input")
         if inp:
             tap_node(inp)
-            time.sleep(0.2)
+            time.sleep(0.25)
             type_text("Check README.md")
             time.sleep(0.25)
             send_events([{"type": "key", "name": "Enter"}])
@@ -329,11 +331,19 @@ try:
                         break
                 time.sleep(0.5)
             timings["part_a_hc_install_ms"] = round((time.monotonic() - t0) * 1000)
-            time.sleep(2.0)
+            time.sleep(3.0)
             snap("04c-after-hc-install")
 
+            # If New session is still shown without Install, try submitting again to confirm launch works
+            if find_node(page(), key="input") and not find_node(page(), name="Install"):
+                send_btn = find_node(page(), key_contains="start-button")
+                if send_btn and not send_btn.get("disabled"):
+                    tap_node(send_btn)
+                    time.sleep(4.0)
+                    snap("04e-after-retry-start")
+
             # Also inspect Settings -> Environments right after Install
-            sett = find_node(page(), name="Settings") or find_node(page(), key="open-settings")
+            sett = find_node(page(), name="Settings") or find_node(page(), key="settings")
             if sett:
                 tap_node(sett)
                 time.sleep(0.6)
@@ -486,9 +496,9 @@ timings["prompt2_ms"] = round((time.monotonic() - t2) * 1000)
 os.write(master, b"\r")
 
 t3 = time.monotonic()
-read_until(r"greenhouse|Local|pi v|~/greenhouse", 60)
+read_until(r"\blocal\b|pi v|esc to", 60)
 timings["pi_open_ms"] = round((time.monotonic() - t3) * 1000)
-drain(1.5)
+drain(2.0)
 
 starter = "Use Vibest to start two agents that only read this project: one finds out how it is organised, the other how to get started with it. When both have reported back, give me a short summary."
 ts = time.monotonic()
@@ -616,7 +626,7 @@ try:
             snap("11a-project-attention")
         # Global Attention in sidebar
         ns = page()
-        g_att = find_node(ns, key="nav-attention") or find_node(ns, name_contains="Attention", index=0)
+        g_att = find_node(ns, key="attention") or find_node(ns, name_contains="Attention", index=0)
         if g_att:
             tap_node(g_att)
             time.sleep(0.7)
@@ -625,6 +635,12 @@ try:
     safe("tabs_attention", step_tabs_and_attention)
 
     def step_add_project_and_new_session():
+        # Return to greenhouse project first
+        gh = find_node(page(), name_contains="greenhouse")
+        if gh:
+            tap_node(gh)
+            time.sleep(0.6)
+
         # Add project (verify ~/.nvm hidden per F245 #2107 and seed-catalog suggested)
         add_btn = find_node(page(), key="add-project") or find_node(page(), name="Add project")
         if add_btn:
@@ -634,31 +650,33 @@ try:
             esc()
 
         # New session Role popup width (verify F246 #2108)
-        new_sess = find_node(page(), key_contains="new-session") or find_node(page(), name_contains="New session") or find_node(page(), name_contains="Start a session")
-        if new_sess:
-            tap_node(new_sess)
-            time.sleep(0.7)
-            role_btn = find_node(page(), name_contains="coordinator") or find_node(page(), key_contains="start-role")
-            if role_btn:
-                tap_node(role_btn)
-                time.sleep(0.5)
-                snap("13-new-session-role-popup")
-                esc()
+        role_btn = find_node(page(), key="start-role") or find_node(page(), name_contains="Choose role")
+        if not role_btn:
+            new_sess = find_node(page(), key_contains="new-session") or find_node(page(), name_contains="New session")
+            if new_sess:
+                tap_node(new_sess)
+                time.sleep(0.7)
+                role_btn = find_node(page(), key="start-role") or find_node(page(), name_contains="Choose role")
+        if role_btn:
+            tap_node(role_btn)
+            time.sleep(0.5)
+            snap("13-new-session-role-popup")
+            esc()
 
     safe("add_project_new_session", step_add_project_and_new_session)
 
     def step_settings_and_qr():
-        sett = find_node(page(), name="Settings") or find_node(page(), key="open-settings")
+        sett = find_node(page(), key="settings") or find_node(page(), name="Settings")
         if sett:
             tap_node(sett)
             time.sleep(0.7)
             snap("14a-settings-look")
-            envs = find_node(page(), name="Environments")
+            envs = find_node(page(), key="settings-environments") or find_node(page(), name="Environments")
             if envs:
                 tap_node(envs)
                 time.sleep(0.7)
                 snap("14b-settings-environments")
-                conn = find_node(page(), name_contains="Connect")
+                conn = find_node(page(), key="connect-phone") or find_node(page(), name_contains="Connect")
                 if conn:
                     t0 = time.monotonic()
                     tap_node(conn)
