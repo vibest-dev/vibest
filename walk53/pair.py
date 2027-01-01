@@ -165,7 +165,9 @@ def one_round(root: Path, ids: dict, label: str):
         until(lambda ns: find_node(ns, name_contains="Desk"), "Desk", limit=20)
         press(name_contains="Desk")
         time.sleep(0.4)
-        press(name="Show chat")
+        # A relaunch opens on the chat, where the button says Show terminal.
+        if find_node(page(), name="Show chat"):
+            press(name="Show chat")
         until(lambda ns: find_node(ns, name="Message") or find_node(ns, placeholder_contains="follow-up"), "composer")
         press(name="Message", name_contains="Send a follow-up", placeholder_contains="follow-up")
         time.sleep(0.4)
@@ -217,7 +219,7 @@ def clearly_slower(a_name, b_name, rounds):
             "bLost": lost,
             "medianA": med_a,
             "medianB": med_b,
-            "clear": bool(vals_a) and lost >= 2 and med_b > med_a * 1.3 and med_b > med_a + 100,
+            "clear": bool(vals_a) and lost >= 4 and med_b > med_a * 1.3 and med_b > med_a + 100,
         }
     return worse
 
@@ -237,7 +239,7 @@ def main():
         proc = launch_desktop(root)
         stop_desktop(proc)
         log(f"smoke {name} started")
-    sequence = [a_name, b_name, a_name, b_name, a_name, b_name]
+    sequence = [a_name, b_name] * 6
     rounds = []
     for n, name in enumerate(sequence, 1):
         root = a_root if name == a_name else b_root

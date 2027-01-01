@@ -21,7 +21,7 @@ jobs:
   pair:
     name: Old then new, three times · ses_d2ee7e83affenDr6jpKK9dJ5vq
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -95,7 +95,7 @@ jobs:
           start_seed() {
             local name=$1
             cp walk53/seed-five.ts "/tmp/src/$name/seed-five.ts"
-            (cd "/tmp/src/$name" && bun seed-five.ts "$name" > "/tmp/seed-$name.log" 2>&1) &
+            (cd "/tmp/src/$name" && exec bun seed-five.ts "$name") >/tmp/seed-$name.log 2>&1 &
             echo $! > "/tmp/seed-$name.pid"
             for _ in $(seq 1 90); do
               grep -q '^ready ' "/tmp/seed-$name.log" && return 0
@@ -106,46 +106,13 @@ jobs:
             done
             echo "seed $name not ready"; tail -40 "/tmp/seed-$name.log"; exit 1
           }
-          measure() {
-            local a=$1 b=$2
-            start_seed "$a"
-            start_seed "$b"
-            python3 -u walk53/pair.py "$a" "/tmp/src/$a" "$b" "/tmp/src/$b"
-            jq -r .verdict "walk-out/pair-$a-$b.json"
-          }
           build_tree 4eb1597b3f old
           build_tree "$NEW" new
-          v=$(measure old new)
-          echo "old-new $v"
-          if [ "$v" != slower ]; then
-            echo alike > walk-out/verdict.txt
-            exit 0
-          fi
-          build_tree 25f887f11 rune-before
-          build_tree 93845d8b2 rune-after
-          v=$(measure rune-before rune-after)
-          echo "rune $v"
-          if [ "$v" = slower ]; then
-            echo "rune 93845d8b2" > walk-out/verdict.txt
-            exit 0
-          fi
-          build_tree 3b756a674 side-before
-          build_tree fbc8475d2 side-after
-          v=$(measure side-before side-after)
-          echo "sidebar $v"
-          if [ "$v" = slower ]; then
-            echo "sidebar fbc8475d2" > walk-out/verdict.txt
-            exit 0
-          fi
-          build_tree fbc8475d2 chat-before
-          build_tree dba0c61ca chat-after
-          v=$(measure chat-before chat-after)
-          echo "chat $v"
-          if [ "$v" = slower ]; then
-            echo "chat dba0c61ca" > walk-out/verdict.txt
-          else
-            echo "slower-but-not-those" > walk-out/verdict.txt
-          fi
+          start_seed old
+          start_seed new
+          python3 -u walk53/pair.py old /tmp/src/old new /tmp/src/new
+          jq -r .verdict walk-out/pair-old-new.json | tee walk-out/verdict.txt
+          kill "$(cat /tmp/seed-old.pid)" "$(cat /tmp/seed-new.pid)" 2>/dev/null || true
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
