@@ -5,6 +5,7 @@ import { environmentPlace, sessionKey, type VibestState } from "@vibest/state/vi
 import { StyleSheet, View } from "react-native"
 
 import { INBOX_TONE } from "../agent-row.tsx"
+import { computerLook, isAway } from "../computer-state.ts"
 import { useDemoExit } from "../demo-mark.tsx"
 import { HeaderActions } from "../header-actions"
 import { askKey, type Home, inboxOfAgent, needYou, stoppedFinishedIn } from "../home.ts"
@@ -29,6 +30,24 @@ const PILLS: readonly { readonly inbox: InboxGroup; readonly text: (count: numbe
 export const computersOf = (state: VibestState, group: ProjectGroup): string =>
   group.members.flatMap((member) => environmentPlace(state, member.environmentId).label ?? []).join(", ")
 
+const environmentOf = (state: VibestState, environmentId: string) =>
+  state.environments.find((each) => each.environmentId === environmentId)
+
+const rowComputersOf = (state: VibestState, group: ProjectGroup): string =>
+  group.members
+    .flatMap(({ environmentId }) => {
+      const { label } = environmentPlace(state, environmentId)
+
+      if (label === null) return []
+
+      const environment = environmentOf(state, environmentId)
+
+      return environment !== undefined && isAway(environment)
+        ? [`${label} (${computerLook(environment.status).text.toLowerCase()})`]
+        : [label]
+    })
+    .join(", ")
+
 const countOf = (group: ProjectGroup, home: Home, inbox: InboxGroup): number => {
   const asks = home.asks.filter((item) => item.group.key === group.key)
   const asking = new Set(asks.map(({ ask }) => askKey(ask)))
@@ -49,19 +68,27 @@ function ProjectRow({ group, counts }: { group: ProjectGroup; counts: readonly n
   const agents = total === 1 ? "1 agent" : `${total} agents`
   const pill = PILLS.find((_, i) => counts[i]! > 0)
 
+  const allAway = group.members.every(({ environmentId: id }) => {
+    const environment = environmentOf(state, id)
+
+    return environment !== undefined && isAway(environment)
+  })
+
   return (
     <ListRow
       {...link}
       chevron
       label={group.label}
       leading={<ProjectMark name={group.label} />}
-      subtitle={[agents, computersOf(state, group)].filter(Boolean).join(" · ")}
+      subtitle={[agents, rowComputersOf(state, group)].filter(Boolean).join(" · ")}
       testID={`project-${group.label}`}
       title={group.label}
       trailing={
         pill === undefined ? null : (
           <View style={styles.pills}>
-            <StatusPill tone={INBOX_TONE[pill.inbox]}>{pill.text(counts[PILLS.indexOf(pill)]!)}</StatusPill>
+            <StatusPill tone={allAway ? "idle" : INBOX_TONE[pill.inbox]}>
+              {pill.text(counts[PILLS.indexOf(pill)]!)}
+            </StatusPill>
           </View>
         )
       }
@@ -92,9 +119,7 @@ export function ProjectsScreen() {
   return (
     <Screen onRefresh={refresh}>
       <HeaderActions demo={useDemoExit()} />
-      {state.environments.map(({ environmentId }) => (
-        <StaleBanner environmentId={environmentId} key={environmentId} />
-      ))}
+      <StaleBanner />
       {groups.length === 0 && state.note === "" ? (
         <EmptyState icon="folder" text={ADD_PROJECT} title="No projects yet" />
       ) : null}

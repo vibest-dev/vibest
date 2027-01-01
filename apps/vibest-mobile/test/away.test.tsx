@@ -124,7 +124,10 @@ describe("without a connection", () => {
       },
     })
 
-    const projectSummary = async (awayNotice?: string) => {
+    const pillColor = (rowId: string, label: string) =>
+      getComputedStyle(within(screen.getByTestId(rowId)).getByText(label)).color
+
+    const readProjects = async () => {
       const view = app.show(<ProjectsScreen />)
 
       await waitFor(() => {
@@ -134,13 +137,17 @@ describe("without a connection", () => {
         expect(website.textContent).toContain("2 need you")
       })
 
-      expect(screen.getByText("MacBook Pro does not answer. It may be asleep or off.")).toBeTruthy()
-
-      if (awayNotice === undefined) expect(screen.queryByText("Mac mini does not answer.")).toBeNull()
-      else expect(screen.getByText(awayNotice)).toBeTruthy()
-
       const rows = screen.getAllByTestId(/^project-/)
-      const snapshot = rows.map((row) => [row.getAttribute("data-testid"), row.textContent])
+
+      const snapshot = {
+        order: rows.map((row) => row.getAttribute("data-testid")),
+        byId: Object.fromEntries(rows.map((row) => [row.getAttribute("data-testid")!, row.textContent ?? ""])),
+        banner: screen.queryByText(/does not answer/)?.textContent ?? null,
+        idleColor: getComputedStyle(within(screen.getByTestId("project-notes")).getByText(/MacBook Pro/)).color,
+        websitePill: pillColor("project-website", "2 need you"),
+        vibestPill: pillColor("project-vibest", "2 need you"),
+        infraPill: pillColor("project-infra", "1 needs you"),
+      }
 
       view.unmount()
 
@@ -165,8 +172,16 @@ describe("without a connection", () => {
       return badge
     }
 
-    const beforeProjects = await projectSummary()
+    const beforeProjects = await readProjects()
     const beforeBadge = await attentionBadge()
+
+    expect(beforeProjects.banner).toBeNull()
+    expect(beforeProjects.byId["project-website"]).toContain("2 agents · Mac mini")
+    expect(beforeProjects.byId["project-website"]).not.toContain("(offline)")
+    expect(beforeProjects.byId["project-vibest"]).toContain("Mac mini, Build server")
+    expect(beforeProjects.byId["project-notes"]).toContain("MacBook Pro (offline)")
+    expect(beforeProjects.websitePill).toBe(beforeProjects.vibestPill)
+    expect(beforeProjects.infraPill).toBe(beforeProjects.vibestPill)
 
     act(() => goAway(app, DEMO_MACHINE))
 
@@ -234,7 +249,22 @@ describe("without a connection", () => {
     attention.unmount()
 
     expect(await attentionBadge()).toBe(beforeBadge)
-    expect(await projectSummary("Mac mini does not answer.")).toEqual(beforeProjects)
+
+    const afterProjects = await readProjects()
+
+    expect(afterProjects.order).toEqual(beforeProjects.order)
+    expect(afterProjects.banner).toBeNull()
+    expect(afterProjects.byId["project-website"]).toContain("2 agents · Mac mini (offline)")
+    expect(afterProjects.byId["project-website"]).toContain("2 need you")
+    expect(afterProjects.byId["project-vibest"]).toContain("Mac mini (offline), Build server")
+    expect(afterProjects.byId["project-vibest"]).toContain("2 need you")
+    expect(afterProjects.byId["project-infra"]).toContain("Build server")
+    expect(afterProjects.byId["project-infra"]).not.toContain("(offline)")
+    expect(afterProjects.byId["project-notes"]).toContain("MacBook Pro (offline)")
+    expect(afterProjects.websitePill).toBe(afterProjects.idleColor)
+    expect(afterProjects.websitePill).not.toBe(beforeProjects.websitePill)
+    expect(afterProjects.vibestPill).toBe(beforeProjects.vibestPill)
+    expect(afterProjects.infraPill).toBe(beforeProjects.infraPill)
 
     const afterProject = app.show(<ProjectScreen environmentId={DEMO_MACHINE} projectId={DEMO.website} />)
 
@@ -245,6 +275,17 @@ describe("without a connection", () => {
     inOrder(["Needs you", "Check domain renewal before Friday", "Docs", "Seed counter", "Earlier", "Old check"])
     expect((await button("New agent")).getAttribute("aria-disabled")).toBe("true")
     afterProject.unmount()
+
+    act(() => goAway(app, DEMO_SERVER))
+
+    const allAwayProjects = await readProjects()
+
+    expect(allAwayProjects.order).toEqual(beforeProjects.order)
+    expect(allAwayProjects.banner).toBe("Mac mini does not answer.")
+    expect(allAwayProjects.byId["project-vibest"]).toContain("Mac mini (offline), Build server (offline)")
+    expect(allAwayProjects.byId["project-infra"]).toContain("Build server (offline)")
+    expect(allAwayProjects.vibestPill).toBe(allAwayProjects.idleColor)
+    expect(allAwayProjects.infraPill).toBe(allAwayProjects.idleColor)
   })
 
   it("does not cut off waiting questions or unread finished agents in an away section", async () => {
