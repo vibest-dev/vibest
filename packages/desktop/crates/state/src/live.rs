@@ -16,8 +16,8 @@ pub struct Writing {
 pub struct Live {
     /// The conversation has these; the page with them is still to be read.
     ended: Vec<Writing>,
-    /// Each with its place in the turn, and whether a page already holds it.
-    now: Vec<(i64, Writing, bool)>,
+    /// Each with its place in the turn, and the recorded text of the page that holds it.
+    now: Vec<(i64, Writing, Option<String>)>,
     /// So many of the ended ones are in the page that is asked for.
     asked: usize,
     /// The last one that had begun when a page was asked for.
@@ -39,7 +39,7 @@ impl Live {
         let now = self
             .now
             .iter()
-            .filter(|(_, _, is_recorded)| !is_recorded)
+            .filter(|(_, _, recorded)| recorded.is_none())
             .map(|(_, writing, _)| writing);
         self.ended.iter().chain(now)
     }
@@ -64,7 +64,7 @@ impl Live {
         let ended = self
             .now
             .drain(..)
-            .filter(|(_, _, is_recorded)| !is_recorded)
+            .filter(|(_, _, recorded)| recorded.is_none())
             .map(|(_, writing, _)| writing);
         self.ended.extend(ended);
         self.ended.len() > before
@@ -79,7 +79,7 @@ impl Live {
             is_thought,
             text: String::new(),
         };
-        self.now.push((ordinal, writing, false));
+        self.now.push((ordinal, writing, None));
     }
 
     fn write(&mut self, ordinal: i64, words: &str) {
@@ -88,7 +88,14 @@ impl Live {
             self.begin(ordinal, false);
         }
         if let Some(at) = self.place(ordinal, false) {
-            self.now[at].1.text.push_str(words);
+            let (_, writing, recorded) = &mut self.now[at];
+            writing.text.push_str(words);
+            if recorded
+                .as_deref()
+                .is_some_and(|said| !said.starts_with(writing.text.trim()))
+            {
+                *recorded = None;
+            }
         }
     }
 
@@ -96,8 +103,8 @@ impl Live {
         let Some(at) = self.place(ordinal, is_thought) else {
             return false;
         };
-        let (_, writing, is_recorded) = self.now.remove(at);
-        if is_recorded {
+        let (_, writing, recorded) = self.now.remove(at);
+        if recorded.is_some() {
             return false;
         }
         let may_be_told = writing.id <= self.begun;
@@ -120,22 +127,25 @@ impl Live {
     pub fn settle(&mut self, messages: &[VibestUiMessage]) {
         self.ended.drain(..std::mem::take(&mut self.asked));
         let recorded = last_turn_texts(messages);
-        let has = |writing: &Writing| {
+        let found = |writing: &Writing| {
             let text = writing.text.trim();
-            !writing.is_thought && !text.is_empty() && recorded.iter().any(|said| said.starts_with(text))
+            if writing.is_thought || text.is_empty() {
+                return None;
+            }
+            recorded.iter().copied().find(|said| said.starts_with(text))
         };
         let upto = self
             .ended
             .iter()
             .chain(self.now.iter().map(|(_, writing, _)| writing))
-            .filter(|writing| has(writing))
+            .filter(|writing| found(writing).is_some())
             .map(|writing| writing.id)
             .max();
         if let Some(upto) = upto {
             self.ended.retain(|writing| writing.id > upto);
-            for (_, writing, is_recorded) in &mut self.now {
+            for (_, writing, held) in &mut self.now {
                 if writing.id <= upto {
-                    *is_recorded = true;
+                    *held = Some(found(writing).unwrap_or_default().to_owned());
                 }
             }
         }
@@ -241,5 +251,10 @@ mod tests {
         live.settle(&turn2);
         assert!(parts(&live).is_empty());
         assert!(!live.end_all());
+
+        take(&mut live, "text.delta", 1, "Do");
+        live.settle(&turn2);
+        take(&mut live, "text.delta", 1, "ing more.");
+        assert_eq!(parts(&live), [(4, "Doing more.")]);
     }
 }
