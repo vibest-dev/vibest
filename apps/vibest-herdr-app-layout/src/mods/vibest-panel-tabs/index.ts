@@ -41,6 +41,7 @@ import {
 } from "../../shared/panel-tabs.ts"
 import { memberKeyOf, panelProject } from "../../shared/project-selection.ts"
 import { BAR_PAD } from "../../shared/sidebar-toggle.ts"
+import { countPlace, tabSeen } from "../../shared/tab-sight.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import {
@@ -48,7 +49,6 @@ import {
   INLINE_GAP_TIGHT,
   MENU_PAD,
   MENU_ROW_H,
-  RADIUS,
   RADIUS_SMALL,
   TAB_CLOSE_SIZE,
   TAB_HEIGHT,
@@ -63,8 +63,7 @@ const tabBody = (t: Theme, selected: boolean, room: number) =>
     .h(TAB_HEIGHT)
     .max_w(Math.min(room, TAB_MAX_WIDTH))
     .flex_none()
-    .pl(8)
-    .pr(2)
+    .px(8)
     .gap(6)
     .items_center()
     .text_size(BODY)
@@ -84,17 +83,43 @@ export default class PanelTabs extends View {
   stripWidth = Number.POSITIVE_INFINITY
   revealedWidth = Number.POSITIVE_INFINITY
   scrolledAway = false
+  cx: AsyncContext
+  widths: number[] = []
+  attentionAt = -1
+  attentionOut = false
+  looking?: Task
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
+    this.cx = cx
     this.handle = cx.focus_handle()
     this.scroll = ScrollHandle.new()
   }
 
   close(): void {
     this.delay?.cancel()
+    this.looking?.cancel()
     this.scroll.release()
     setPanelFocus("panel-tabs", false)
     this.handle.release()
+  }
+
+  look(): void {
+    if (checking()) return
+
+    this.looking?.cancel()
+    this.looking = this.cx.timer.after(16, (first) => {
+      this.measure(first)
+      this.looking = first.timer.after(100, (second) => this.measure(second))
+    })
+  }
+
+  measure(cx: AsyncContext): void {
+    const out = !tabSeen(this.widths, this.attentionAt, GAP, this.scroll.offset().x, this.scroll.viewport_size().width)
+
+    if (out === this.attentionOut) return
+
+    this.attentionOut = out
+    cx.notify()
   }
 
   focusPanel(): void {
@@ -168,6 +193,7 @@ export default class PanelTabs extends View {
     badge: number,
     relativePath?: string | null,
     panelVisible = true,
+    countAway = false,
   ): Element {
     const builtIn = isPanelTab(item)
     const pull = builtIn ? undefined : item.pull
@@ -204,6 +230,15 @@ export default class PanelTabs extends View {
         ? title
         : item.path + (preview ? " · Double-click to keep" : "")
 
+    const count =
+      badge > 0
+        ? readable("badge", String(badge))
+            .flex_none()
+            .text_size(META)
+            .text_color(item === "attention" ? t.blocked : t.muted)
+            .when(countAway || (closable && (on || showsClose)), (el) => el.opacity(0))
+        : null
+
     const close = () =>
       button(`${id}-x`, controlName(builtIn ? "Close tab" : "Close file", name))
         .size(TAB_CLOSE_SIZE)
@@ -223,6 +258,7 @@ export default class PanelTabs extends View {
         .child(svg(icon("x")).size(BADGE_ICON))
 
     return tabBody(t, on, this.stripWidth)
+      .when(closable, (el) => el.pr(4))
       .id(`${id}-body`)
       .on_hover((over, cx) => this.hover(id, over, cx))
       .when(this.dragged === item, (el) => el.opacity(0.6))
@@ -257,33 +293,26 @@ export default class PanelTabs extends View {
               : fileTile(item.path, TILE_SM),
       )
       .child(
-        h_flex()
+        div()
           .flex_initial()
           .min_w(0)
-          .gap(6)
-          .items_center()
-          .child(
-            div()
-              .min_w(0)
-              .truncate()
-              .when(preview, (el) => el.italic())
-              .child(title),
-          )
-          .when(badge > 0, (el) =>
-            el.child(
-              readable("badge", String(badge))
-                .flex_none()
-                .text_size(META)
-                .text_color(item === "attention" ? t.blocked : t.muted),
-            ),
-          ),
+          .truncate()
+          .when(preview, (el) => el.italic())
+          .child(title),
       )
-      .when(closable && on, (el) => el.child(close()))
-      .when(!on, (el) => el.pr(8))
-      .when(closable && !on && showsClose, (el) =>
-        el
-          .relative()
-          .child(div().absolute().top(2).right(2).rounded(RADIUS).bg(t.background).child(close().bg(t.hover))),
+      .when(!closable && count !== null, (el) => el.child(count!))
+      .when(closable, (el) =>
+        el.child(
+          h_flex()
+            .relative()
+            .flex_none()
+            .h(TAB_CLOSE_SIZE)
+            .min_w(TAB_CLOSE_SIZE)
+            .items_center()
+            .justify_center()
+            .when(count !== null, (slot) => slot.child(count!))
+            .when(on || showsClose, (slot) => slot.child(div().absolute().top(0).right(0).child(close()))),
+        ),
       )
       .map((body) =>
         tabItem(id, preview ? name + ", preview" : name, on)
@@ -336,6 +365,7 @@ export default class PanelTabs extends View {
       .id("panel-tab-space")
       .on_scroll_wheel(() => {
         this.scrolledAway = true
+        this.look()
       })
       .flex_1()
       .min_w(0)
@@ -356,7 +386,18 @@ export default class PanelTabs extends View {
           .id("panel-tab-strip")
           .overflow_x_scroll()
           .track_scroll(this.scroll)
-          .children(tabs.map((tab, index) => h_flex().id(`panel-tab-slot-${index}`).flex_none().child(tab)))
+          .children(
+            tabs.map((tab, index) =>
+              h_flex()
+                .id(`panel-tab-slot-${index}`)
+                .flex_none()
+                .on_size_change((size) => {
+                  this.widths[index] = size.width / Number(settings().zoom ?? 1)
+                  this.look()
+                })
+                .child(tab),
+            ),
+          )
           .map((el) => Tabs.new("panel-tab-list").h_flex().flex_1().min_w(0).child(el)),
       )
   }
@@ -375,6 +416,7 @@ export default class PanelTabs extends View {
     const { projects } = viewState.hubCounts.get()
     const waiting = (chosen?.group.members ?? []).reduce((sum, each) => sum + (projects[memberKeyOf(each)] ?? 0), 0)
     const attentionOpen = state.open.includes("attention")
+    const countAt = countPlace(attentionOpen, !this.attentionOut)
 
     const counts = new Map<PanelTab, number>([
       ["agents", chosen ? groupAgents(chosen.group, chosen.top).length : 0],
@@ -407,12 +449,24 @@ export default class PanelTabs extends View {
 
     if (!checking()) setPanelFocus("panel-tabs", this.handle.is_focused())
 
+    this.attentionAt = attentionOpen ? Number(full) + open.indexOf("attention") : -1
+    this.look()
+
     const noSidebar = full && Boolean(findNode(layout, "sidebar")?.hidden)
     const project = chosen ? fullName(chosen.group) : "Chat"
     const fullLabel = full ? "Exit full screen" : "Enter full screen"
 
     const tabs = open.map((tab) =>
-      this.tab(t, state, tab, !chat && state.active === tab, counts.get(tab) ?? 0, undefined, !chat),
+      this.tab(
+        t,
+        state,
+        tab,
+        !chat && state.active === tab,
+        counts.get(tab) ?? 0,
+        undefined,
+        !chat,
+        tab === "attention" && countAt !== "attention",
+      ),
     )
 
     if (full) {
@@ -477,7 +531,7 @@ export default class PanelTabs extends View {
           iconButton(t, "panel-sidebar", "panel-left", "Show sidebar", () => run("layout.show", { id: "sidebar" })),
         ),
       )
-      .child(this.pinnedTab(t, PINNED_TAB, !chat && state.active === PINNED_TAB, attentionOpen ? 0 : waiting))
+      .child(this.pinnedTab(t, PINNED_TAB, !chat && state.active === PINNED_TAB, countAt === "overview" ? waiting : 0))
       .child(this.strip(tabs))
       .when(closed.length > 0, (el) =>
         el.child(

@@ -10,6 +10,7 @@ import {
   commentCopyText,
   editComment,
   followSeen,
+  forgetSentGone,
   isSeen,
   keepWriting,
   markSent,
@@ -156,6 +157,10 @@ export class ReviewController {
 
   followSeen(judged: readonly Seen[], now: readonly Seen[]): void {
     if (this.activeKey !== null) this.store.set(this.activeKey, followSeen(this.review, judged, now))
+  }
+
+  forgetSentGone(files: ReadonlySet<string>, folder: boolean): void {
+    if (this.activeKey !== null) this.store.set(this.activeKey, forgetSentGone(this.review, files, folder))
   }
 
   write(comment: Comment, copyOverride: string | null = null): void {

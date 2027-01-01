@@ -126,6 +126,17 @@ describe("AttentionState", () => {
     expect(state.peek("project:alpha")?.selected).toBe(`${LOCAL}:a1`)
   })
 
+  it("has no list to close once a single question is left", () => {
+    const state = new AttentionState()
+    const items = [ask("a1", "prj_1", 30), ask("a2", "prj_1", 20)]
+
+    state.sync("project:alpha", items)
+    state.toggleFlyout("project:alpha")
+    state.sync("project:alpha", [items[0]!])
+
+    expect(state.handleEscape("project:alpha")).toBeNull()
+  })
+
   it("restores a saved question pair after restart, including an agent question with a new request id, and resets on clearScope", () => {
     const state = new AttentionState()
     const items = [ask("a1", "prj_1", 30), ask("a2", "prj_1", 20), agentAsk("ses_agent", "req_99", 10)]
