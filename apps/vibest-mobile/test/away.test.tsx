@@ -1,4 +1,5 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react"
+import { TRANSCRIPTS } from "@vibest/app-api/context"
 import { DEMO, DEMO_LAPTOP, DEMO_MACHINE, DEMO_SERVER } from "@vibest/app-api/demo"
 import { demoAsks, NOTES, WEBSITE } from "@vibest/app-api/demo-data"
 import { demoSession } from "@vibest/app-api/demo-story"
@@ -8,6 +9,7 @@ import { Schema } from "effect"
 import { afterEach, describe, expect, it } from "vitest"
 
 import { ListPane } from "../src/list-pane.tsx"
+import { AgentScreen } from "../src/screens/agent.tsx"
 import { AttentionScreen } from "../src/screens/attention.tsx"
 import { HomeScreen } from "../src/screens/home.tsx"
 import { ProjectScreen } from "../src/screens/project.tsx"
@@ -28,6 +30,14 @@ const goAway = (app: ReturnType<typeof open>, environmentId: string) => {
   member.live.pause()
   member.live.problem = { type: "offline", message: `${member.computer.name} does not answer.` }
   member.live.set({ ...member.live.getSnapshot(), note: "Reconnecting…" })
+}
+
+const reconnect = (app: ReturnType<typeof open>, environmentId: string) => {
+  const member = app.fleet.members.find((each) => each.computer.id === environmentId)!
+
+  member.live.problem = null
+  member.live.set({ ...member.live.getSnapshot(), note: "" })
+  member.live.resume()
 }
 
 afterEach(async () => {
@@ -283,5 +293,102 @@ describe("without a connection", () => {
       /^Offline\. Last seen/,
     ])
     cleanup()
+  })
+
+  it("marks an unread chat seen once the connection returns and the chat loads, and only once", async () => {
+    let offline = false
+    const seen: string[] = []
+
+    const app = open(
+      {
+        session: async (sessionId, environmentId) => {
+          if (offline) throw new Error("offline")
+
+          return app.api.session(sessionId, environmentId)
+        },
+        messages: async (sessionId, environmentId, cursor) => {
+          if (offline) throw new Error("offline")
+
+          return app.api.messages(sessionId, environmentId, cursor)
+        },
+        inbox: async (request) => {
+          if (offline) throw new Error("offline")
+
+          return app.api.inbox(request)
+        },
+        markSeen: async (request) => {
+          if (offline) throw new Error("offline")
+          seen.push(request.sessionId)
+          await app.api.markSeen(request)
+        },
+      },
+      DEMO_SERVER,
+    )
+
+    await waitFor(() =>
+      expect(app.fleet.getSnapshot().sessions.some(({ session }) => session.sessionId === DEMO.flaky)).toBe(true),
+    )
+
+    offline = true
+    act(() => goAway(app, DEMO_SERVER))
+
+    app.show(<AgentScreen environmentId={DEMO_SERVER} sessionId={DEMO.flaky} />)
+    await screen.findByText("Couldn't load this chat")
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    expect(seen).toEqual([])
+
+    offline = false
+    act(() => reconnect(app, DEMO_SERVER))
+
+    await waitFor(() => expect(seen).toEqual([DEMO.flaky]), { timeout: 5000 })
+    await waitFor(() =>
+      expect(
+        app.fleet.getSnapshot().sessions.find(({ session }) => session.sessionId === DEMO.flaky)?.session.needs,
+      ).toBeNull(),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(seen).toEqual([DEMO.flaky])
+  })
+
+  it("waits for reconnect before marking a cached unread chat seen", async () => {
+    let offline = false
+    const seen: string[] = []
+
+    const app = open(
+      {
+        markSeen: async (request) => {
+          if (offline) throw new Error("offline")
+          seen.push(request.sessionId)
+          await app.api.markSeen(request)
+        },
+      },
+      DEMO_SERVER,
+    )
+
+    await waitFor(() =>
+      expect(app.fleet.getSnapshot().sessions.some(({ session }) => session.sessionId === DEMO.flaky)).toBe(true),
+    )
+
+    app.queryClient.setQueryData([TRANSCRIPTS, DEMO_SERVER, DEMO.flaky], {
+      messages: [],
+      before: null,
+      after: null,
+      inbox: [],
+      sent: [],
+    })
+
+    offline = true
+    act(() => goAway(app, DEMO_SERVER))
+
+    app.show(<AgentScreen environmentId={DEMO_SERVER} sessionId={DEMO.flaky} />)
+    await screen.findByText("Nothing has been said yet.")
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    expect(seen).toEqual([])
+
+    offline = false
+    act(() => reconnect(app, DEMO_SERVER))
+
+    await waitFor(() => expect(seen).toEqual([DEMO.flaky]), { timeout: 5000 })
+    expect(seen).toEqual([DEMO.flaky])
   })
 })

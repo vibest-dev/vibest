@@ -222,7 +222,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
     return undefined
   }, [waitingPopoverOpen])
 
-  useMarkSeen(session, useAfter(SLIDES_IN) && watched)
+  useMarkSeen(session, useAfter(SLIDES_IN) && watched && needs === null && transcript !== null)
 
   useEffect(() => {
     if (connected || !watched) return
