@@ -19,4 +19,5 @@ export const PANEL_ICONS = {
   files: "folder",
   changes: "git-compare",
   prs: "pull-request",
+  attention: "attention",
 } as const satisfies Record<PanelTab, ActionIcon>

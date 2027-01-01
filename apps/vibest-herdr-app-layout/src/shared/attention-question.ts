@@ -1,7 +1,5 @@
 import type { Drawn } from "@vibest/a2ui/surface"
 import type { Waiting } from "@vibest/state/asked"
-import { oneLine } from "@vibest/state/attention"
-import { plainPreview } from "@vibest/state/attention-links"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
 import type { SessionOrStart } from "@vibest/state/project-page"
@@ -52,18 +50,6 @@ export const questionTexts = (item: Waiting, tree: Drawn | null, draft: Question
   if (tree !== null) return textBlocksOf(tree)
 
   return item.summary ? [item.summary] : []
-}
-
-export const firstWordsOf = (item: Waiting, tree: Drawn | null, draft: QuestionAnswer | undefined): string => {
-  if ("agent" in item) return oneLine(item.summary)
-
-  for (const text of questionTexts(item, tree, draft)) {
-    const preview = plainPreview(text, 200)
-
-    if (preview !== "") return preview
-  }
-
-  return oneLine(item.summary)
 }
 
 export interface QuestionBodyProps {

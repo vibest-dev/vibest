@@ -12,6 +12,7 @@ import {
   patchPanel,
   projectPanel,
   replacePanel,
+  type SavedQuestion,
   selectItem,
   toggleList,
 } from "@vibest/state/panel-state"
@@ -93,6 +94,11 @@ const showItem = (item: PanelItem, keep = false, key?: string): void => {
 }
 
 export const showPanelTab = (tab: PanelTab): void => showItem(tab)
+
+export const showPanelAttention = (openQuestion: SavedQuestion, key: string): void => {
+  setShared(SIGNAL.panelShownAt, String(Date.now()))
+  setPanel({ ...openItem(readPanel(key), "attention"), openQuestion }, key)
+}
 
 export const clickPanelTab = (tab: PanelTab, visible = true): void => {
   if (isInspectorTab(tab)) setShared(SIGNAL.panelShownAt, String(Date.now()))

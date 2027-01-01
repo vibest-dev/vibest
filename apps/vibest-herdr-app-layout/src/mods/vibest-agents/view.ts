@@ -15,6 +15,7 @@ import type { InspectorUi } from "./inspector-types.ts"
 import { issueDetailBody, issuesBody } from "./issues-panel.ts"
 import { notesBody } from "./notes-panel.ts"
 import { overviewBody } from "./overview-panel.ts"
+import { paneText } from "./panel-parts.ts"
 
 const inspectorBody = (
   t: Theme,
@@ -30,6 +31,17 @@ const inspectorBody = (
   switch (ui.tab) {
     case "overview":
       return overviewBody(t, shown, member, bundle, state, now, ui)
+    case "attention":
+      return shown
+        ? ui.attentionView.renderProjectView(t, state, ui.groups, shown.group, now, ui.attentionVisible, {
+            folder: bundle?.info ?? null,
+            folderMemberKey: bundle?.memberKey ?? null,
+            issues: bundle?.issues ?? [],
+            pulls: ui.ready.knownPulls,
+            panelKey: ui.panelKey,
+            savedQuestion: ui.savedAttentionQuestion,
+          })
+        : paneText(t, "No vibest project selected.")
     case "agents":
       return agentsBody(t, shown, state, now, ui)
     case "issues":

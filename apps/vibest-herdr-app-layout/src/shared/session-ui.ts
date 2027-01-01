@@ -52,7 +52,7 @@ import { findNode, layoutSteps, MAIN, panelMode, PROJECT_HOME, RIGHT_PANEL, RIGH
 import { liveLayout } from "./live-layout.ts"
 import { openMenu } from "./menu-overlay.ts"
 import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPanel } from "./panel-focus.ts"
-import { closeActivePanelTab, readPanel, setPanelMode, showPanelTab, updatePanel } from "./panel-tabs.ts"
+import { closeActivePanelTab, readPanel, setPanelMode, updatePanel } from "./panel-tabs.ts"
 import { afterHeld, afterStart, type ProjectPage, shownAfter } from "./project-page.ts"
 import {
   feed,
@@ -190,21 +190,6 @@ export const showTabs = (): void => showStart(null)
 
 export const askStartVibest = (): void => {
   setShared(SIGNAL.startAsked, "asked")
-}
-
-export const showOverviewAttention = (): void => {
-  setShared(SIGNAL.hubItem, "section")
-  showPanelTab("overview")
-
-  if (findNode(liveLayout(), RIGHT_PANEL)?.hidden) setPanelMode("split")
-}
-
-export const takeOverviewAttention = (): boolean => {
-  if (!shared(SIGNAL.hubItem)) return false
-
-  setShared(SIGNAL.hubItem, null)
-
-  return true
 }
 
 export const showProjectHome = (group: ProjectGroup, environmentId = group.members[0]!.environmentId): void => {

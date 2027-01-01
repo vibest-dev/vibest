@@ -40,7 +40,6 @@ import {
   updatePanel,
 } from "../../shared/panel-tabs.ts"
 import { memberKeyOf, panelProject } from "../../shared/project-selection.ts"
-import { showOverviewAttention } from "../../shared/session-ui.ts"
 import { BAR_PAD } from "../../shared/sidebar-toggle.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -196,7 +195,14 @@ export default class PanelTabs extends View {
     const closable = !builtIn || tabClosable(item, state.open)
     const preview = !builtIn && sameFile(item, state.preview)
     const showsClose = this.hovered === id && this.dragged === null
-    const tooltip = builtIn ? label : issue ? title : item.path + (preview ? " · Double-click to keep" : "")
+
+    const tooltip = builtIn
+      ? item === "attention" && badge > 0
+        ? `${title} · ${badge} waiting for you`
+        : label
+      : issue
+        ? title
+        : item.path + (preview ? " · Double-click to keep" : "")
 
     const close = () =>
       button(`${id}-x`, controlName(builtIn ? "Close tab" : "Close file", name))
@@ -264,7 +270,12 @@ export default class PanelTabs extends View {
               .child(title),
           )
           .when(badge > 0, (el) =>
-            el.child(readable("badge", String(badge)).flex_none().text_size(META).text_color(t.muted)),
+            el.child(
+              readable("badge", String(badge))
+                .flex_none()
+                .text_size(META)
+                .text_color(item === "attention" ? t.blocked : t.muted),
+            ),
           ),
       )
       .when(closable && on, (el) => el.child(close()))
@@ -296,7 +307,7 @@ export default class PanelTabs extends View {
 
     return tabItem(`panel-tab-${tab}`, label, on)
       .flex_none()
-      .on_click(() => (on ? showOverviewAttention() : showPanelTab(tab)))
+      .on_click(() => showPanelTab(tab))
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation()
         openPanelTabContextMenu({ kind: "tab", tab })
@@ -361,17 +372,20 @@ export default class PanelTabs extends View {
     const state = readPanel(key, member)
     const { files, badges } = state
 
+    const { projects } = viewState.hubCounts.get()
+    const waiting = (chosen?.group.members ?? []).reduce((sum, each) => sum + (projects[memberKeyOf(each)] ?? 0), 0)
+    const attentionOpen = state.open.includes("attention")
+
     const counts = new Map<PanelTab, number>([
       ["agents", chosen ? groupAgents(chosen.group, chosen.top).length : 0],
       ["issues", badges.issues],
+      ["attention", waiting],
     ])
 
     const git = hasRepositories(member)
     const offered = (tab: PanelTab) => git || (tab !== "changes" && tab !== "prs")
     const open = state.open.filter((tab) => !isPinnedTab(tab) && offered(tab))
     const closed = ALL_TABS.filter((tab) => !isPinnedTab(tab) && !state.open.includes(tab) && offered(tab))
-    const { projects } = viewState.hubCounts.get()
-    const waiting = (chosen?.group.members ?? []).reduce((sum, each) => sum + (projects[memberKeyOf(each)] ?? 0), 0)
     const active = activePanelTab(open, files, isPanelTab(state.active) ? state.active : null, visibleDoc(state))
     const selectedIndex = chat ? 0 : Math.max(0, active.index + Number(full))
     const selectedKey = chat ? "chat" : active.key
@@ -463,7 +477,7 @@ export default class PanelTabs extends View {
           iconButton(t, "panel-sidebar", "panel-left", "Show sidebar", () => run("layout.show", { id: "sidebar" })),
         ),
       )
-      .child(this.pinnedTab(t, PINNED_TAB, !chat && state.active === PINNED_TAB, waiting))
+      .child(this.pinnedTab(t, PINNED_TAB, !chat && state.active === PINNED_TAB, attentionOpen ? 0 : waiting))
       .child(this.strip(tabs))
       .when(closed.length > 0, (el) =>
         el.child(

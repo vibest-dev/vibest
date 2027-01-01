@@ -14,6 +14,8 @@ export type IssuesView = "board" | "list"
 
 export type PanelItem = PanelTab | PanelFile
 
+export type SavedQuestion = readonly [string, string]
+
 export const isPanelTab = (item: PanelItem): item is PanelTab => ALL_TABS.some((tab) => tab === item)
 
 export const isListTab = (tab: PanelTab): tab is ListTab => tab === "issues" || tab === "prs" || tab === "library"
@@ -40,6 +42,7 @@ export interface PanelState {
   readonly changesListHidden?: boolean
   readonly lists?: ListPages
   readonly mdSource: boolean
+  readonly openQuestion?: SavedQuestion
 }
 
 export type Panels = Readonly<Record<string, PanelState>>
@@ -168,7 +171,12 @@ export const openItem = (state: PanelState, item: PanelItem, keep = false): Pane
     return {
       ...state,
       active: item,
-      open: isPinnedTab(item) || state.open.includes(item) ? state.open : [...state.open, item],
+      open:
+        isPinnedTab(item) || state.open.includes(item)
+          ? state.open
+          : item === "attention"
+            ? pinnedFirst([item, ...state.open])
+            : [...state.open, item],
     }
 
   const listTab = listTabOf(item)
@@ -220,12 +228,21 @@ export const clickTab = (state: PanelState, tab: PanelTab, visible = true): Pane
   return openItem(state, tab)
 }
 
+const clearQuestion = (state: PanelState): PanelState => {
+  if (state.openQuestion === undefined) return state
+
+  const { openQuestion: _dropped, ...rest } = state
+
+  return rest
+}
+
 export const closeItem = (state: PanelState, item: PanelItem): PanelState => {
   if (isPanelTab(item)) {
     const cleared = isListTab(item) ? listBack(state, item) : state
-    const { open, next } = closeTab(cleared.open, item)
+    const base = item === "attention" ? clearQuestion(cleared) : cleared
+    const { open, next } = closeTab(base.open, item)
 
-    return { ...cleared, open, active: item === cleared.active && next !== null ? next : cleared.active }
+    return { ...base, open, active: item === base.active && next !== null ? next : base.active }
   }
 
   const at = state.files.findIndex((file) => sameFile(file, item))
@@ -241,7 +258,7 @@ export const closeItem = (state: PanelState, item: PanelItem): PanelState => {
 }
 
 export const keepOnly = (state: PanelState, item: PanelItem): PanelState => ({
-  ...state,
+  ...(item === "attention" ? state : clearQuestion(state)),
   active: item,
   preview: null,
   open: pinnedFirst(isPanelTab(item) ? [item] : []),

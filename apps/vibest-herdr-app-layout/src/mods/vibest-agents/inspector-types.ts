@@ -1,6 +1,7 @@
 import type { IssueFilter } from "@vibest/state/issues"
 import type { PanelAgent } from "@vibest/state/panel-data"
 import type { FileIssue, PanelFile } from "@vibest/state/panel-file"
+import type { SavedQuestion } from "@vibest/state/panel-state"
 import type { InspectorTab } from "@vibest/state/panel-tabs"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
@@ -31,9 +32,11 @@ export interface InspectorUi {
   readonly attention: readonly VibestAttention[]
   readonly groups: readonly ProjectGroup[]
   readonly projectTile: Element | null
-  readonly overviewAttention: AttentionView
+  readonly attentionView: AttentionView
   readonly overviewScroll: ScrollHandle
   readonly overviewVisible: boolean
+  readonly attentionVisible: boolean
+  readonly savedAttentionQuestion: SavedQuestion | null
   readonly panelKey: string
   readonly ready: ReadyUi
   readonly now: number

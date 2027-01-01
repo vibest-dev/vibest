@@ -42,7 +42,15 @@ import { plain } from "./selectable-text.ts"
 import { asks } from "./shared-asks.ts"
 import { BODY, META, TITLE } from "./text-size.ts"
 import { pullToneColor, type Theme } from "./theme-colors.ts"
-import { CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT, PAGE_CARD_RADIUS, RADIUS, SECTION_GAP } from "./tokens.ts"
+import {
+  BUTTON_SM_HEIGHT,
+  CONTROL_INSET_X,
+  INLINE_GAP,
+  INLINE_GAP_TIGHT,
+  PAGE_CARD_RADIUS,
+  RADIUS,
+  SECTION_GAP,
+} from "./tokens.ts"
 import { issueOf, projectIssues } from "./vibest-source.ts"
 
 const CARD_MAX_W = 640
@@ -710,9 +718,8 @@ export class AttentionStageViewer {
   }
 }
 
-export interface HeaderStatusProps {
-  readonly open: OpenThing | null
-  readonly said: string | null
+export interface OpenThingBackProps {
+  readonly open: OpenThing
   readonly environmentId: string
   readonly projectId: string
   readonly pulls: readonly PullRow[]
@@ -723,7 +730,7 @@ export interface HeaderStatusProps {
   onClose(cx: Context): void
 }
 
-const openLinkIcon = (t: Theme, props: HeaderStatusProps, link: AttentionLink): Element => {
+const openLinkIcon = (t: Theme, props: OpenThingBackProps, link: AttentionLink): Element => {
   if (link.kind === "pull" && link.repository !== undefined && link.number !== undefined) {
     const repo = link.repository.toLowerCase()
     const known = props.pulls.find((row) => row.number === link.number && row.repository.toLowerCase() === repo)
@@ -746,70 +753,66 @@ const openLinkIcon = (t: Theme, props: HeaderStatusProps, link: AttentionLink): 
     .text_color(t.muted)
 }
 
-export const headerStatus = (t: Theme, props: HeaderStatusProps): Element => {
-  const right = h_flex().flex_1().min_w(0).justify_end().items_center().gap(INLINE_GAP_TIGHT)
+export const openThingBack = (t: Theme, props: OpenThingBackProps): Element => {
+  const { target } = props.open
+  let glyph: Element
+  let name: string
+  let externalUrl: string | null = null
 
-  if (props.open !== null) {
-    const { target } = props.open
-    let glyph: Element
-    let name: string
-    let externalUrl: string | null = null
+  if (target.kind === "issue") {
+    const found = props.issueLookup(target.issue.issueId)
 
-    if (target.kind === "issue") {
-      const found = props.issueLookup(target.issue.issueId)
+    glyph = found
+      ? issueStatusIcon(t, found.status, INLINE_ICON)
+      : svg(icon("circle-check")).size(INLINE_ICON).flex_none().text_color(t.muted)
+    name = `I-${target.issue.number}`
+  } else {
+    glyph = openLinkIcon(t, props, target.link)
+    const loaded = target.link.kind === "pull" ? props.pullLookup(target.link.target) : null
 
-      glyph = found
-        ? issueStatusIcon(t, found.status, INLINE_ICON)
-        : svg(icon("circle-check")).size(INLINE_ICON).flex_none().text_color(t.muted)
-      name = `I-${target.issue.number}`
-    } else {
-      glyph = openLinkIcon(t, props, target.link)
-      const loaded = target.link.kind === "pull" ? props.pullLookup(target.link.target) : null
+    name =
+      loaded !== null && target.link.number !== undefined
+        ? `#${target.link.number} ${loaded.title}`
+        : linkDisplayName(target.link, props.pulls, props.issues, props.feedIssues)
 
-      name =
-        loaded !== null && target.link.number !== undefined
-          ? `#${target.link.number} ${loaded.title}`
-          : linkDisplayName(target.link, props.pulls, props.issues, props.feedIssues)
-
-      if (target.link.kind === "pull") externalUrl = target.link.target
-    }
-
-    return right
-      .child(
-        h_flex()
-          .flex_initial()
-          .min_w(0)
-          .gap(6)
-          .items_center()
-          .child(glyph)
-          .child(div().min_w(0).truncate().text_size(META).font_medium().text_color(t.foreground).child(name)),
-      )
-      .when(externalUrl !== null, (el) =>
-        el.child(
-          inlineIconButton(t, "attention-open-external", "external-link", "Open in browser", (cx) =>
-            cx.open_url(externalUrl!),
-          ).tooltip("Open in browser"),
-        ),
-      )
-      .child(
-        inlineIconButton(t, "attention-close-thing", "x", "Close", (cx) => props.onClose(cx)).tooltip("Close  Esc"),
-      )
+    if (target.link.kind === "pull") externalUrl = target.link.target
   }
 
-  if (props.said !== null) {
-    return right.child(
-      h_flex()
-        .id("attention-said")
+  return h_flex()
+    .flex_1()
+    .min_w(0)
+    .items_center()
+    .gap(INLINE_GAP_TIGHT)
+    .child(
+      button("attention-close-thing", `Back to question, ${name}`)
         .flex_initial()
         .min_w(0)
-        .gap(INLINE_GAP_TIGHT)
+        .h(BUTTON_SM_HEIGHT)
+        .pl(4)
+        .pr(8)
+        .gap(6)
         .items_center()
-        .child(svg(icon("check")).size(INLINE_ICON).flex_none().text_color(t.done))
-        .child(div().min_w(0).truncate().text_size(META).text_color(t.done).child(props.said)),
+        .rounded(RADIUS)
+        .text_color(t.muted)
+        .hover((el) => el.bg(t.hover).text_color(t.foreground))
+        .cursor_pointer()
+        .tooltip("Back to the question  Esc")
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => {
+          cx.stop_propagation()
+          props.onClose(cx)
+        })
+        .child(svg(icon("chevron-left")).size(CHROME_ICON).flex_none())
+        .child(glyph)
+        .child(div().min_w(0).truncate().text_size(BODY).font_medium().text_color(t.foreground).child(name)),
     )
-  }
-
-  return right
+    .when(externalUrl !== null, (el) =>
+      el.child(
+        inlineIconButton(t, "attention-open-external", "external-link", "Open in browser", (cx) =>
+          cx.open_url(externalUrl!),
+        ).tooltip("Open in browser"),
+      ),
+    )
 }
 
 export interface StageViewProps {
@@ -821,9 +824,7 @@ export interface StageViewProps {
   readonly issues: readonly VibestIssue[]
   readonly feedIssues: readonly IssueUpdate[]
   readonly lead: Element
-  readonly askerName: string
   readonly title: string
-  readonly preview: string
   readonly drafted: boolean
   readonly questionBody: Element
   thumbPath(link: AttentionLink): string | null
@@ -891,8 +892,7 @@ const thumbnailStrip = (t: Theme, props: StageViewProps): Element => {
 
 const bottomCard = (t: Theme, props: StageViewProps): Element => {
   const { unfolded } = props.open
-  const foldedText = props.preview || props.title
-  const handleLabel = unfolded ? `Fold ${props.askerName}` : foldedText
+  const handleLabel = unfolded ? `Fold ${props.title}` : props.title
   const cardMaxH = Math.max(HANDLE_H, Math.floor(props.stageHeight * 0.8))
   const bodyMaxH = Math.max(80, cardMaxH - HANDLE_H)
 
@@ -911,16 +911,7 @@ const bottomCard = (t: Theme, props: StageViewProps): Element => {
       props.onToggleCard(cx)
     })
     .child(props.lead)
-    .child(
-      div()
-        .flex_1()
-        .min_w(0)
-        .truncate()
-        .text_size(BODY)
-        .when(unfolded, (el) => el.font_medium())
-        .text_color(t.foreground)
-        .child(unfolded ? props.askerName : foldedText),
-    )
+    .child(div().flex_1().min_w(0).truncate().text_size(BODY).font_medium().text_color(t.foreground).child(props.title))
     .when(props.drafted, (el) => el.child(div().flex_none().text_size(META).text_color(t.muted).child("Draft")))
     .child(
       svg(icon(unfolded ? "chevron-down" : "chevron-up"))

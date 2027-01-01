@@ -4,6 +4,7 @@ import { issueFile, type PanelFile } from "../src/panel-file.ts"
 import {
   clickTab,
   closeItem,
+  isInspectorTab,
   keepOnly,
   listBack,
   listOpen,
@@ -93,12 +94,44 @@ test("the next preview replaces only the preview; double-click keeps it", () => 
   expect(keepOnly(several, b)).toMatchObject({ active: b, open: ["overview"], preview: null, files: [b] })
 })
 
-test("a panel saved with the old Attention tab comes back with Overview", () => {
+test("a saved panel keeps the Attention tab and closing it clears the open question", () => {
   const saved = JSON.parse(
-    JSON.stringify({ ...initial, active: "attention", open: ["overview", "attention", "agents"] }),
+    JSON.stringify({
+      ...initial,
+      active: "attention",
+      open: ["overview", "attention", "agents"],
+      openQuestion: ["local", "att_1"],
+    }),
   )
 
-  expect(projectPanel({ a: saved }, "a")).toMatchObject({ active: "overview", open: ["overview", "agents"] })
+  const restored = projectPanel({ a: saved }, "a")
+  expect(restored).toMatchObject({
+    active: "attention",
+    open: ["overview", "attention", "agents"],
+    openQuestion: ["local", "att_1"],
+  })
+  expect(isInspectorTab("attention")).toBe(true)
+  expect(panelChild("attention")).toBe("agents")
+
+  const opened = openItem(initial, "attention")
+  expect(opened).toMatchObject({
+    active: "attention",
+    open: ["overview", "attention", "agents", "issues"],
+  })
+  expect(openItem(initial, "files").open).toEqual(["overview", "agents", "issues", "files"])
+
+  const placed = projectPanel({ a: { ...initial, active: "agents", open: ["overview", "agents", "attention"] } }, "a")
+  expect(openItem(placed, "attention").open).toEqual(["overview", "agents", "attention"])
+
+  const closed = closeItem(restored, "attention")
+  expect(closed).toMatchObject({ active: "agents", open: ["overview", "agents"] })
+  expect(closed.openQuestion).toBeUndefined()
+  expect("openQuestion" in closed).toBe(false)
+
+  expect(keepOnly(restored, "attention").openQuestion).toEqual(["local", "att_1"])
+  const onlyAgents = keepOnly(restored, "agents")
+  expect(onlyAgents.openQuestion).toBeUndefined()
+  expect("openQuestion" in onlyAgents).toBe(false)
 })
 
 test("opening files leaves Files in place and selecting it keeps the documents", () => {
