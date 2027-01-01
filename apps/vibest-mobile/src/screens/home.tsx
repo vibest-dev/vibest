@@ -21,6 +21,7 @@ const FEW = 5
 
 function Overview({ now, onStart, connected }: { now: number; onStart: () => void; connected: boolean }) {
   const { state, home, loading, endedLoading } = useHome()
+  const [finished, moreFinished] = useSome(home.finished, FEW)
   const [earlier, moreEarlier] = useSome(home.earlier, FEW)
 
   const rows = (lines: readonly AgentLine[], old = false) =>
@@ -78,7 +79,8 @@ function Overview({ now, onStart, connected }: { now: number; onStart: () => voi
       )}
       {home.finished.length === 0 ? null : (
         <Section inset={MARK_ROW_INSET} title="Finished">
-          {rows(home.finished)}
+          {rows(finished)}
+          {moreFinished}
         </Section>
       )}
       {home.earlier.length === 0 ? null : (

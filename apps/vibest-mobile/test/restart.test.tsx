@@ -1,4 +1,5 @@
 import { act, cleanup, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { DEMO, DEMO_MACHINE, DEMO_SERVER } from "@vibest/app-api/demo"
 import { demoAsks, VIBEST, VIBEST_ON_SERVER, WEBSITE } from "@vibest/app-api/demo-data"
 import { demoSession } from "@vibest/app-api/demo-story"
@@ -205,6 +206,37 @@ describe("stopped and restarting agents", () => {
     app.show(<HomeScreen />)
     await screen.findByText("Compare the payment providers")
     await waitFor(() => expect(screen.queryByText("Rename the flags")).toBeNull())
+  })
+
+  it("shows the first five finished agents, and the rest after Show more", async () => {
+    const now = Date.now()
+
+    const stopped = Array.from({ length: 7 }, (_, i) =>
+      decodeSession(
+        demoSession(`ses_00000000009${i}FixtureFixture`, VIBEST_ON_SERVER, `Seed counter ${i + 1}`, {
+          state: "stopped",
+          needs: "look",
+          activeAt: now - (i + 1) * 60_000,
+          execution: { executionId: 1, outcome: "completed", summary: "Counted.", endedAt: now - (i + 1) * 60_000 },
+        }),
+      ),
+    )
+
+    const app = mount(
+      {
+        attention: async () => [],
+        ended: async (environmentId) => (environmentId === DEMO_SERVER ? stopped : []),
+      },
+      DEMO_SERVER,
+    )
+
+    mounted.push(app)
+    app.show(<HomeScreen />)
+    await screen.findByText("Seed counter 5")
+    expect(screen.queryByText("Seed counter 6")).toBeNull()
+
+    await userEvent.setup().click(await button("Show 2 more"))
+    expect(screen.getByText("Seed counter 7")).toBeTruthy()
   })
 
   it("shows a sole stopped unread finished agent instead of No agents yet, and shows No agents yet once looked at", async () => {
