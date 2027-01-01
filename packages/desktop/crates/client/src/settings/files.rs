@@ -133,14 +133,16 @@ impl Files {
         }
     }
 
-    /// Changes the settings without writing their file, such as while a slider is dragged.
-    pub fn preview(&mut self, edit: impl FnOnce(&mut Settings)) {
-        edit(&mut self.settings);
-        self.show();
-    }
-
     /// Changes the settings and their file.
     pub fn change(&mut self, edit: impl FnOnce(&mut Settings)) {
+        if let Some(folder) = self.folder.as_deref()
+            && !self.mistakes.contains_key(SETTINGS)
+        {
+            match load(Some(folder), SETTINGS, Settings::parse) {
+                Ok(settings) => self.settings = settings,
+                Err(why) => self.mistake(SETTINGS, Some(why)),
+            }
+        }
         edit(&mut self.settings);
         self.show();
         self.save(SETTINGS, self.settings.text());
@@ -361,10 +363,6 @@ mod tests {
     async fn changing_the_theme_keeps_sidebar_transparency() {
         let folder = folder("sidebar-transparency");
         let mut now = files(&folder);
-        now.preview(|settings| settings.sidebar_transparency = 20);
-        assert_eq!(now.settings().sidebar_transparency, 20);
-        assert!(!folder.join(SETTINGS).exists());
-
         now.change(|settings| settings.sidebar_transparency = 35);
         now.use_theme("ink".into(), true);
         now.use_theme("moss".into(), false);

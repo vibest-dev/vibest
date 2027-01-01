@@ -39,6 +39,8 @@ const WORDS_WIDTH: f32 = 140.0;
 type Change = Rc<dyn Fn(&mut App)>;
 type Options = Rc<dyn Fn(&App) -> Vec<(String, String)>>;
 type Choose = Rc<dyn Fn(&mut App, &str, &mut Tx)>;
+pub type SettingNumber = (fn(&Settings) -> f64, fn(&mut Settings, f64));
+pub type LiveNumber = (fn(&App) -> Option<f64>, fn(&mut App, Option<f64>));
 
 pub struct Row {
     /// What tells it from the others of its page.
@@ -61,6 +63,7 @@ enum Control {
         range: Range,
         format: fn(f64) -> String,
         set: fn(&mut Settings, f64),
+        preview: fn(&mut App, Option<f64>),
     },
     Switch {
         is_on: bool,
@@ -200,10 +203,11 @@ pub fn slider(
     title: &str,
     range: Range,
     format: fn(f64) -> String,
-    get: fn(&Settings) -> f64,
-    set: fn(&mut Settings, f64),
+    (get, set): SettingNumber,
+    (draft, preview): LiveNumber,
 ) -> Row {
-    let value = get(app[&FILES].settings());
+    let stored = get(app[&FILES].settings());
+    let value = draft(app).unwrap_or(stored);
     let usual = get(&Settings::default());
     Row::new(
         title,
@@ -212,9 +216,11 @@ pub fn slider(
             range,
             format,
             set,
+            preview,
         },
     )
-    .usual(value == usual, move |app| {
+    .usual(stored == usual, move |app| {
+        preview(app, None);
         app[&FILES].change(|settings| set(settings, usual));
     })
 }
@@ -383,6 +389,7 @@ fn control(app: &App, item: Row, k: &Kit) -> El {
             range,
             format,
             set,
+            preview,
         } => {
             let p = k.ext::<Palette>();
             let shown = format(value);
@@ -397,11 +404,13 @@ fn control(app: &App, item: Row, k: &Kit) -> El {
                 .on_change(move |app: &mut App, next: f32, done: bool| {
                     let next = f64::from(next);
                     if done {
+                        preview(app, None);
                         app[&FILES].change(|settings| set(settings, next));
                     } else {
-                        app[&FILES].preview(|settings| set(settings, next));
+                        preview(app, Some(next));
                     }
                 })
+                .on_cancel(move |app: &mut App| preview(app, None))
                 .build(&for_slider(k));
             let label = text(shown)
                 .key(value_key)

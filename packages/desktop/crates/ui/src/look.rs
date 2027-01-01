@@ -89,6 +89,8 @@ pub(crate) static LOOK: Slot<Worn> = Slot::new();
 /// The look, and the kit made from it.
 pub(crate) struct Worn {
     look: Look,
+    /// Temporary sidebar transparency while its slider is dragged; `None` outside a drag.
+    sidebar_preview: Option<u8>,
     theme: KitTheme,
     sidebar_theme: KitTheme,
 }
@@ -102,25 +104,22 @@ impl Default for Worn {
 impl Worn {
     fn new(look: Look) -> Self {
         let theme = kit_theme(&look);
-        let sidebar_theme = sidebar_kit_theme(&look);
+        let sidebar_theme = sidebar_kit_theme(&theme, look.sidebar_transparency);
         Self {
             look,
+            sidebar_preview: None,
             theme,
             sidebar_theme,
         }
+    }
+
+    fn shown_sidebar_transparency(&self) -> u8 {
+        self.sidebar_preview.unwrap_or(self.look.sidebar_transparency)
     }
 }
 
 /// Builds a Rune kit theme from a resolved [`Look`].
 pub fn kit_theme(look: &Look) -> KitTheme {
-    kit_theme_with(look, 0.0)
-}
-
-fn sidebar_kit_theme(look: &Look) -> KitTheme {
-    kit_theme_with(look, f32::from(look.sidebar_transparency) / 100.0)
-}
-
-fn kit_theme_with(look: &Look, sidebar_share: f32) -> KitTheme {
     let (mode, light, dark) = (look.mode, look.light.clone(), look.dark.clone());
     // The mode of a window is for its frame alone: env.dark stays what the system has.
     KitTheme::new(move |env| {
@@ -129,13 +128,45 @@ fn kit_theme_with(look: &Look, sidebar_share: f32) -> KitTheme {
             ColorScheme::Light => false,
             ColorScheme::Dark => true,
         };
-        let built = kit(if is_dark { &dark } else { &light });
-        for_sidebar(&built, sidebar_share)
+        kit(if is_dark { &dark } else { &light })
     })
+}
+
+fn sidebar_kit_theme(base: &KitTheme, percent: u8) -> KitTheme {
+    if percent == 0 {
+        return base.clone();
+    }
+    let base = base.clone();
+    let share = f32::from(percent) / 100.0;
+    KitTheme::new(move |env| for_sidebar(&base.kit(env), share))
 }
 
 pub fn look(app: &App) -> &Look {
     &app[&LOOK].look
+}
+
+/// The sidebar transparency being shown: the running slider drag while one exists, otherwise the saved setting.
+pub fn sidebar_transparency(app: &App) -> u8 {
+    app[&LOOK].shown_sidebar_transparency()
+}
+
+/// Temporary sidebar transparency while its slider is dragged; `None` outside a drag.
+pub fn sidebar_transparency_preview(app: &App) -> Option<u8> {
+    app[&LOOK].sidebar_preview
+}
+
+/// Previews a sidebar transparency while its slider is dragged, or drops the preview (`None`).
+pub fn preview_sidebar_transparency(app: &mut App, percent: Option<u8>) {
+    let worn = &mut app[&LOOK];
+    if worn.sidebar_preview == percent {
+        return;
+    }
+    let before = worn.shown_sidebar_transparency();
+    worn.sidebar_preview = percent;
+    let after = worn.shown_sidebar_transparency();
+    if before != after {
+        worn.sidebar_theme = sidebar_kit_theme(&worn.theme, after);
+    }
 }
 
 /// Draws the interface with this look from now on.
@@ -143,8 +174,11 @@ pub fn set(app: &mut App, look: Look, tx: &mut Tx) {
     tx.set_color_scheme(look.mode);
     tx.set_font_families(look.sans.as_str(), or_mono(&look.mono).as_str());
     let prev = &app[&LOOK];
+    let sidebar_preview = prev.sidebar_preview;
     let same_palette = prev.look.mode == look.mode && prev.look.light == look.light && prev.look.dark == look.dark;
-    let same_sidebar = same_palette && prev.look.sidebar_transparency == look.sidebar_transparency;
+    let prev_shown = prev.shown_sidebar_transparency();
+    let next_shown = sidebar_preview.unwrap_or(look.sidebar_transparency);
+    let same_sidebar = same_palette && prev_shown == next_shown;
     let theme = if same_palette {
         prev.theme.clone()
     } else {
@@ -153,10 +187,11 @@ pub fn set(app: &mut App, look: Look, tx: &mut Tx) {
     let sidebar_theme = if same_sidebar {
         prev.sidebar_theme.clone()
     } else {
-        sidebar_kit_theme(&look)
+        sidebar_kit_theme(&theme, next_shown)
     };
     app[&LOOK] = Worn {
         look,
+        sidebar_preview,
         theme,
         sidebar_theme,
     };
@@ -654,5 +689,15 @@ mod tests {
             assert_ne!(error, p.destructive_foreground);
             assert_eq!(*base.ext::<Palette>(), *p);
         }
+
+        let main = kit_theme(&Look::default());
+        assert_eq!(sidebar_kit_theme(&main, 0).id(), main.id());
+        let shifted = sidebar_kit_theme(&main, 35);
+        assert_ne!(shifted.id(), main.id());
+        let dark_env = rune_kit::KitEnv::new(true);
+        assert_eq!(
+            shifted.kit(&dark_env).ext::<Palette>().muted_foreground,
+            sidebar_muted(DARK.muted_foreground, DARK.foreground, 0.35)
+        );
     }
 }

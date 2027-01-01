@@ -8,10 +8,11 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rune::Color;
+use rune::{Color, Key};
+use vibest_client::settings::Settings;
 use vibest_client::settings::files::{FILES, Files};
 use vibest_client::store::STORE;
-use vibest_ui::look::{sidebar_muted, sidebar_transparency_available};
+use vibest_ui::look::{sidebar_muted, sidebar_transparency_available, sidebar_transparency_preview};
 use vibest_ui::theme::DARK;
 
 use crate::testing::Client;
@@ -87,6 +88,7 @@ fn slider_drag_updates_live_writes_settings_file_and_resets() {
     let travel = slider_travel(&client);
     let mid_x = x0 + travel * 0.5;
     let end_x = x0 + travel * (35.0 / 40.0);
+    let files_version = client.state.version(&FILES);
 
     client.pointer_down(x0, y0);
     client.advance(0.0);
@@ -97,6 +99,9 @@ fn slider_drag_updates_live_writes_settings_file_and_resets() {
         Some("20%")
     );
     assert_eq!(client.element("shell-page").unwrap().fill, DARK.sidebar.alpha(0.8));
+    assert_eq!(sidebar_transparency_preview(&client.state), Some(20));
+    assert_eq!(client.state[&FILES].settings().sidebar_transparency, 0);
+    assert_eq!(client.state.version(&FILES), files_version);
     assert!(!dir.join("settings.json").exists());
 
     client.pointer_move(end_x, y0);
@@ -109,6 +114,7 @@ fn slider_drag_updates_live_writes_settings_file_and_resets() {
         Some("35%")
     );
     assert!(client.has_element("reset-sidebar-transparency"));
+    assert_eq!(sidebar_transparency_preview(&client.state), None);
     assert_eq!(client.element("shell-page").unwrap().fill, DARK.sidebar.alpha(0.65));
     assert_eq!(
         std::fs::read_to_string(dir.join("settings.json")).unwrap(),
@@ -139,6 +145,95 @@ fn slider_drag_updates_live_writes_settings_file_and_resets() {
     assert_eq!(text_color_of(&client, "Working"), Some(DARK.working));
     assert_eq!(text_color_of(&client, "Needs you"), Some(DARK.blocked));
     assert_eq!(std::fs::read_to_string(dir.join("settings.json")).unwrap(), "{}\n");
+
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn escape_cancels_slider_drag_without_writing_settings_file() {
+    if !sidebar_transparency_available() {
+        return;
+    }
+    let dir = temp_settings_dir("slider-escape");
+    let before = "{\n  \"sounds\": false\n}\n";
+    std::fs::write(dir.join("settings.json"), before).unwrap();
+    let mut client = Client::open("../state/fixtures/focus.json");
+    let work = client.state[&STORE].work().clone();
+    client.state.put(&FILES, Files::new(Some(dir.clone()), &work));
+    client.click("settings");
+    client.wait_until(|c| c.has_text("Appearance"));
+
+    let (x0, y0) = slider_knob_center(&client);
+    let mid_x = x0 + slider_travel(&client) * 0.5;
+    let files_version = client.state.version(&FILES);
+
+    client.pointer_down(x0, y0);
+    client.advance(0.0);
+    client.pointer_move(mid_x, y0);
+    client.settle();
+    assert_eq!(
+        client.element("sidebar-transparency-value").unwrap().text.as_deref(),
+        Some("20%")
+    );
+    assert_eq!(client.element("shell-page").unwrap().fill, DARK.sidebar.alpha(0.8));
+    assert_eq!(client.state.version(&FILES), files_version);
+
+    client.press(Key::Escape);
+    client.settle();
+    client.pointer_up(mid_x, y0);
+    client.settle();
+
+    assert!(client.has_text("Appearance"));
+    assert_eq!(
+        client.element("sidebar-transparency-value").unwrap().text.as_deref(),
+        Some("0%")
+    );
+    assert_eq!(sidebar_transparency_preview(&client.state), None);
+    assert_eq!(client.element("shell-page").unwrap().fill, DARK.sidebar);
+    assert_eq!(text_color_of(&client, "Projects"), Some(DARK.muted_foreground));
+    assert_eq!(text_color_of(&client, "Working"), Some(DARK.working));
+    assert_eq!(text_color_of(&client, "Needs you"), Some(DARK.blocked));
+    assert_eq!(client.state.version(&FILES), files_version);
+    assert_eq!(std::fs::read_to_string(dir.join("settings.json")).unwrap(), before);
+
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn releasing_slider_drag_keeps_other_settings_changed_in_file_meanwhile() {
+    if !sidebar_transparency_available() {
+        return;
+    }
+    let dir = temp_settings_dir("slider-concurrent-file");
+    let mut client = Client::open("../state/fixtures/focus.json");
+    let work = client.state[&STORE].work().clone();
+    client.state.put(&FILES, Files::new(Some(dir.clone()), &work));
+    client.click("settings");
+    client.wait_until(|c| c.has_text("Appearance"));
+
+    let (x0, y0) = slider_knob_center(&client);
+    let travel = slider_travel(&client);
+    let mid_x = x0 + travel * 0.5;
+    let end_x = x0 + travel * (35.0 / 40.0);
+
+    client.pointer_down(x0, y0);
+    client.advance(0.0);
+    client.pointer_move(mid_x, y0);
+    client.settle();
+    assert_eq!(sidebar_transparency_preview(&client.state), Some(20));
+
+    std::fs::write(dir.join("settings.json"), "{\n  \"sounds\": false\n}\n").unwrap();
+
+    client.pointer_move(end_x, y0);
+    client.settle();
+    client.pointer_up(end_x, y0);
+    client.settle();
+
+    let saved = Settings::parse(&std::fs::read_to_string(dir.join("settings.json")).unwrap()).unwrap();
+    assert_eq!(saved.sidebar_transparency, 35);
+    assert!(!saved.sounds);
+    assert_eq!(client.state[&FILES].settings().sidebar_transparency, 35);
+    assert!(!client.state[&FILES].settings().sounds);
 
     std::fs::remove_dir_all(dir).unwrap();
 }

@@ -38,7 +38,7 @@ fn sidebar_transparency(app: &App, cx: &Cx<App>) -> f32 {
     if !look::sidebar_transparency_available() || cx.system_reduced_transparency() {
         return 0.0;
     }
-    f32::from(look::look(app).sidebar_transparency) / 100.0
+    f32::from(look::sidebar_transparency(app)) / 100.0
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {

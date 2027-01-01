@@ -5,19 +5,20 @@
 
 use rune::Cx;
 use rune::text::installed_families;
-use rune_kit::Kit;
 use vibest_client::settings::files::FILES;
 use vibest_client::settings::{
     CELL_WIDTH, CONTRAST, ColorMode, FONT_SIZE, FONT_WEIGHT, LINE_HEIGHT, OptionKey, SCROLL_SPEED,
     SIDEBAR_TRANSPARENCY, ThemeName, theme_label,
 };
 use vibest_kernel::App;
-use vibest_ui::look::{GEIST_MONO, MONO, SANS, sidebar_transparency_available};
+use vibest_ui::look::{
+    GEIST_MONO, MONO, SANS, preview_sidebar_transparency, sidebar_transparency_available, sidebar_transparency_preview,
+};
 
 use crate::Group;
 use crate::rows::{Row, choice, labeled, named, number, slider, switch};
 
-pub fn page(app: &App, cx: &Cx<App>, _: &Kit) -> Vec<Group> {
+pub fn page(app: &App, cx: &Cx<App>) -> Vec<Group> {
     let mut appearance = vec![
         choice(
             app,
@@ -59,8 +60,14 @@ pub fn page(app: &App, cx: &Cx<App>, _: &Kit) -> Vec<Group> {
             "Sidebar transparency",
             SIDEBAR_TRANSPARENCY,
             |value| format!("{value:.0}%"),
-            |s| f64::from(s.sidebar_transparency),
-            |s, value| s.sidebar_transparency = value.round() as u8,
+            (
+                |s| f64::from(s.sidebar_transparency),
+                |s, value| s.sidebar_transparency = value.round() as u8,
+            ),
+            (
+                |app| sidebar_transparency_preview(app).map(f64::from),
+                |app, value| preview_sidebar_transparency(app, value.map(|v| v.round() as u8)),
+            ),
         );
         if cx.system_reduced_transparency() {
             transparency = transparency.about("Off while macOS reduces transparency.");
