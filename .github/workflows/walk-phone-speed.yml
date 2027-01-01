@@ -2,6 +2,12 @@ name: Round 53 · phone startup, 100 sessions, and 1,000-message chat (Android m
 on:
   push:
     branches: ["walk/round-53-speed"]
+    paths:
+      - walk53/walk-phone.mjs
+      - walk53/app.sh
+      - walk53/model.mjs
+      - walk53/setup-computer.py
+      - walk53/touch-to-line.py
 permissions:
   contents: read
   actions: read
