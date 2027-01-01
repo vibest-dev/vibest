@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use crate::hc::{self, Core, Mismatch};
-use crate::place::{Host, Place, default_socket};
+use crate::place::{Place, default_socket, run_user};
 
 pub const INSTALL_URL: &str = "https://releases.herdr.dev/core/install.sh";
 pub const START: &str = "hc server start";
@@ -86,14 +86,14 @@ impl Cores {
     /// Where the core of this computer has a terminal.
     pub fn at(&self, address: &str) -> Place {
         Place {
-            socket: default_socket(self.env, Host::current()),
+            socket: default_socket(self.env, run_user()),
             address: address.into(),
         }
     }
 
     /// The core of this computer. Blocks, as `open` does.
     pub fn local(&self) -> Result<Arc<Core>, Refusal> {
-        self.open(&default_socket(self.env, Host::current()))
+        self.open(&default_socket(self.env, run_user()))
     }
 
     /// The core at `socket`, connecting when there is no connection yet. Blocks, so not on the window's thread.

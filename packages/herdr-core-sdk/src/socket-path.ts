@@ -1,29 +1,10 @@
-import { Config, Context, Effect, Layer, Option, Path } from "effect"
+import { Config, Effect, FileSystem, Option, Path } from "effect"
 
 const env = (name: string) => Config.option(Config.String(name)).pipe(Config.map(Option.filter((v) => v !== "")))
 
 export const DEFAULT_SESSION = "default"
 
-export interface SocketHostInput {
-  readonly uid?: number | undefined
-  readonly isDirectory?: (dir: string) => boolean
-}
-
-export class SocketHost extends Context.Service<
-  SocketHost,
-  {
-    readonly uid: number | undefined
-    readonly isDirectory: (dir: string) => Effect.Effect<boolean>
-  }
->()("@vibest/herdr-core-sdk/SocketHost") {
-  static readonly testLayer = (host: SocketHostInput = {}) =>
-    Layer.succeed(SocketHost, {
-      uid: host.uid,
-      isDirectory: (dir) => Effect.sync(() => host.isDirectory?.(dir) ?? false),
-    })
-}
-
-export const defaultSocketPath = Effect.fn("defaultSocketPath")(function* () {
+export const defaultSocketPath = Effect.fn("defaultSocketPath")(function* (uid?: number | undefined) {
   const override = yield* env("HC_SOCKET")
 
   if (Option.isSome(override)) return override.value
@@ -32,12 +13,17 @@ export const defaultSocketPath = Effect.fn("defaultSocketPath")(function* () {
   const runtimeDir = yield* env("XDG_RUNTIME_DIR")
 
   if (Option.isSome(runtimeDir)) return path.join(runtimeDir.value, "herdr-core", `${session}.sock`)
-  const host = yield* SocketHost
 
-  if (host.uid !== undefined) {
-    const userRun = `/run/user/${host.uid}`
+  if (uid !== undefined) {
+    const fs = yield* FileSystem.FileSystem
+    const userRun = `/run/user/${uid}`
 
-    if (yield* host.isDirectory(userRun)) return path.join(userRun, "herdr-core", `${session}.sock`)
+    const isDir = yield* fs.stat(userRun).pipe(
+      Effect.map((info) => info.type === "Directory"),
+      Effect.orElseSucceed(() => false),
+    )
+
+    if (isDir) return path.join(userRun, "herdr-core", `${session}.sock`)
   }
 
   const stateHome = yield* env("XDG_STATE_HOME")

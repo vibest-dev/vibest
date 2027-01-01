@@ -34,43 +34,12 @@ impl std::fmt::Display for Unreachable {
     }
 }
 
-/// Host facts `default_socket` needs when `XDG_RUNTIME_DIR` is unset.
-pub struct Host<F = fn(&Path) -> bool> {
-    pub uid: Option<u32>,
-    pub is_dir: F,
-}
-
-impl Host {
-    /// This process's user id and real directory check.
-    pub fn current() -> Self {
-        Self {
-            uid: current_uid(),
-            is_dir: Path::is_dir,
-        }
-    }
-}
-
-#[cfg(unix)]
-#[allow(unsafe_code, reason = "POSIX gives the user id only through libc")]
-fn current_uid() -> Option<u32> {
-    unsafe extern "C" {
-        fn getuid() -> u32;
-    }
-    // SAFETY: getuid is a POSIX syscall with no preconditions and cannot fail.
-    Some(unsafe { getuid() })
-}
-
-#[cfg(not(unix))]
-fn current_uid() -> Option<u32> {
-    None
-}
-
 pub fn place(
     runtime: &str,
     in_other_environment: bool,
     target: &HashMap<String, String>,
     env: impl Fn(&str) -> Option<String>,
-    host: Host<impl Fn(&Path) -> bool>,
+    run_user: Option<PathBuf>,
 ) -> Result<Place, Unreachable> {
     if runtime != RUNTIME {
         return Err(Unreachable::Runtime(runtime.to_owned()));
@@ -81,26 +50,35 @@ pub fn place(
     let address = target.get("address").ok_or(Unreachable::NoAddress)?.clone();
     let socket = target
         .get("socket")
-        .map_or_else(|| default_socket(env, host), PathBuf::from);
+        .map_or_else(|| default_socket(env, run_user), PathBuf::from);
     Ok(Place { socket, address })
 }
 
+/// `/run/user/<uid>` when this system has one for the current user.
+#[cfg(unix)]
+pub fn run_user() -> Option<PathBuf> {
+    use std::os::unix::fs::MetadataExt as _;
+
+    let uid = std::fs::metadata("/proc/self").ok()?.uid();
+    let dir = PathBuf::from(format!("/run/user/{uid}"));
+    dir.is_dir().then_some(dir)
+}
+
+#[cfg(not(unix))]
+pub fn run_user() -> Option<PathBuf> {
+    None
+}
+
 /// Where the core of this computer listens.
-pub fn default_socket(env: impl Fn(&str) -> Option<String>, host: Host<impl Fn(&Path) -> bool>) -> PathBuf {
+pub fn default_socket(env: impl Fn(&str) -> Option<String>, run_user: Option<PathBuf>) -> PathBuf {
     let set = |name| env(name).filter(|value| !value.is_empty());
     if let Some(socket) = set("HC_SOCKET") {
         return socket.into();
     }
     let session = set("HC_SESSION").unwrap_or_else(|| "default".to_owned());
     let file = format!("{session}.sock");
-    if let Some(runtime) = set("XDG_RUNTIME_DIR") {
-        return Path::new(&runtime).join("herdr-core").join(file);
-    }
-    if let Some(uid) = host.uid {
-        let runtime = PathBuf::from(format!("/run/user/{uid}"));
-        if (host.is_dir)(&runtime) {
-            return runtime.join("herdr-core").join(file);
-        }
+    if let Some(runtime) = set("XDG_RUNTIME_DIR").map(PathBuf::from).or(run_user) {
+        return runtime.join("herdr-core").join(file);
     }
     let state = set("XDG_STATE_HOME").map_or_else(
         || Path::new(&set("HOME").unwrap_or_else(|| "/tmp".to_owned())).join(".local/state"),
