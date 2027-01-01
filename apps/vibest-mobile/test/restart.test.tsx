@@ -422,4 +422,29 @@ describe("stopped and restarting agents", () => {
     expect(after.textContent).toContain("0 agents")
     expect(after.textContent).not.toContain("finished")
   })
+
+  it("shows a stopped agent that waits for an answer under Needs you alone", async () => {
+    const app = mount()
+    mounted.push(app)
+
+    app.show(<ProjectScreen environmentId={DEMO_MACHINE} projectId={DEMO.vibest} />)
+    await screen.findByTestId("agent-Rename the flags")
+
+    const [demoAsk] = demoAsks(Date.now())
+    const attention = { ...demoAsk!, sessionId: DEMO.flags, issueId: null, summary: "Which flags?" }
+
+    act(() => app.push(DEMO_MACHINE, { type: "attention.updated", data: { attention } }))
+    await screen.findByText("Which flags?")
+    inOrder(["Needs you", "Which flags?"])
+    expect(screen.queryByTestId("agent-Rename the flags")).toBeNull()
+
+    act(() =>
+      app.push(DEMO_MACHINE, {
+        type: "attention.updated",
+        data: { attention: { ...attention, resolvedAt: Date.now() } },
+      }),
+    )
+    await screen.findByTestId("agent-Rename the flags")
+    inOrder(["Earlier", "Rename the flags"])
+  })
 })
