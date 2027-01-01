@@ -111,15 +111,9 @@ sleep 2
 (cd ~/Projects/shop && vibest attention open "Nobody asked about the spare pots") | tee "$OUT/att-none.json"
 sleep 1
 
-echo "== four layout checks (mode: $MODE)"
-if [ "$MODE" = "before" ]; then
-  echo "this walk looks at the branch head, not main"
-  exit 0
-fi
-
-W=920
-q=$kit/axq.py
-swiftc -O "$kit/cmp.swift" -o cmp
+echo "== place the window at 0,30"
+W=1500
+H=800
 app=Herdr
 to=~/.config/herdr-app
 mkdir -p "$to"
@@ -128,372 +122,268 @@ cp "$GITHUB_WORKSPACE/apps/vibest-herdr-app-layout/dist/keys.json" "$to/" 2>/dev
 echo '{"frame.welcomed":"skipped","layout":"vibest"}' > "$to/shared.json"
 echo '{"updates":"off","appearance":"light","theme":{"light":"vibest-light","dark":"vibest-dark"}}' > "$to/settings.json"
 open -n --env HERDR_RELEASES_URL=http://127.0.0.1:9 "$HOME/Applications/Herdr.app"
-for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
   sleep 2
   window && break
 done
-window || { echo "Herdr window did not open"; exit 1; }
-place
+window || { echo "ERROR: Herdr window did not open"; exit 1; }
 herdr-app do layout.switch --name vibest > /dev/null || true
-sleep 3
-press $((W - 36)) $((H - 30)) || true
+sleep 2
 
-snap() { $mac tree "$pid" > "$OUT/ax-last.jsonl" 2>>"$OUT/ax.err" || true; cp "$OUT/ax-last.jsonl" "$OUT/ax-$1.jsonl"; }
-shot() { window || true; $mac move $((x + w + 40)) $((y + h + 30)); screencapture -x -o -l "$id" "$OUT/$1.png" || echo "no capture $1"; echo "shot $1"; }
-shot_at() { window || true; $mac move "$2" "$3"; sleep 0.4; screencapture -C -x -o -l "$id" "$OUT/$1.png" || echo "no capture $1"; echo "shot $1 at $2 $3"; }
-cpu() { echo "== cpu $1" | tee -a "$OUT/cpu.txt"; ps -ax -o pid=,ppid=,%cpu=,time=,rss=,comm= | awk 'BEGIN{IGNORECASE=1} /herdr|vibestd/ && !/awk/' | tee -a "$OUT/cpu.txt"; }
-go() {
-  local name=$1 tag=$2 ymin=${3:--} ymax=${4:--} xmin=${5:--} xmax=${6:--} role=${7:--} how=${8:-eq} xy at
-  snap "$tag"
-  if xy=$(python3 "$q" "$OUT/ax-last.jsonl" click "$name" "$ymin" "$ymax" "$xmin" "$xmax" "$role" "$how"); then
-    echo "click $name at $xy"
-    $mac click $xy
+place_here() {
+  window || { echo "ERROR: no Herdr window"; exit 1; }
+  $mac place "$pid" 0 30 "$W" "$H"
+  sleep 0.8
+  window || { echo "ERROR: Herdr window disappeared"; exit 1; }
+  echo "window at $x,$y size ${w}x${h} (wanted 0,30 ${W}x${H})"
+  if [ "$x" != 0 ] || [ "$y" != 30 ] || [ "$w" != "$W" ] || [ "$h" != "$H" ]; then
+    echo "ERROR: window is not at 0,30 size ${W}x${H}. It is at $x,$y size ${w}x${h}."
+    $mac displays | grep ^display
+    exit 1
+  fi
+}
+echo "== displays"
+$mac displays | grep ^display
+place_here
+swiftc -O "$kit/cmp.swift" -o cmp
+
+SCALE=2
+shot() {
+  window || return 1
+  $mac move $((x + w + 80)) $((y + h + 40))
+  screencapture -x -o -l "$id" "$OUT/$1.png" || { echo "capture failed $1"; return 1; }
+  local px
+  px=$(sips -g pixelWidth "$OUT/$1.png" | awk '/pixelWidth/{print $2}')
+  SCALE=$((px / w))
+  [ "$SCALE" -ge 1 ] || SCALE=2
+  echo "shot $1 scale $SCALE"
+}
+# words.swift assumes two pixels per point. Convert to this picture's points.
+words_at() {
+  local file=$1 word=$2 mode=${3:-top} raw a b
+  raw=$(./words "$file" "$word" "$mode" || true)
+  [ -n "$raw" ] || return 1
+  set -- $raw
+  a=$(( $1 * 2 / SCALE ))
+  b=$(( $2 * 2 / SCALE ))
+  echo "$a $b"
+}
+words_box() {
+  local file=$1 word=$2 mode=${3:-top} raw
+  raw=$(./words "$file" "$word" "$mode" box || true)
+  [ -n "$raw" ] || return 1
+  set -- $raw
+  echo $(( $1 * 2 / SCALE )) $(( $2 * 2 / SCALE )) $(( $3 * 2 / SCALE )) $(( $4 * 2 / SCALE )) $(( $5 * 2 / SCALE )) $(( $6 * 2 / SCALE ))
+}
+same_pic() {
+  local out n
+  out=$(./cmp "$1" "$2" || true)
+  echo "cmp $1 $2 : $out"
+  n=$(printf '%s\n' "$out" | awk '/^differ/{print $2}')
+  if printf '%s\n' "$out" | grep -q '^size '; then return 1; fi
+  [ -n "$n" ] && [ "$n" -lt 500 ]
+}
+press_word() {
+  local word=$1 mode=${2:-top} tag=$3 px py
+  shot "before-$tag"
+  if ! read -r px py < <(words_at "$OUT/before-$tag.png" "$word" "$mode"); then
+    echo "word '$word' not in before-$tag.png"
+    return 1
+  fi
+  echo "press '$word' at $px,$py"
+  $mac click $((x + px)) $((y + py))
+  sleep 0.8
+  shot "after-$tag"
+  if same_pic "$OUT/before-$tag.png" "$OUT/after-$tag.png"; then
+    echo "no change, press '$word' again at $px,$py"
+    $mac click $((x + px)) $((y + py))
     sleep 0.8
-    return 0
-  fi
-  screencapture -x -o -l "$id" "$OUT/find.png" || true
-  at=$(./words "$OUT/find.png" "$name" || true)
-  if [ -n "$at" ]; then
-    echo "ocr $name $at"
-    press $at
-    return 0
-  fi
-  echo "miss $name"
-  return 1
-}
-measure() {
-  snap "m-$1"
-  {
-    echo "## $1"
-    python3 "$q" "$OUT/ax-last.jsonl" band "$y" "$((y + 58))" "$((x + 180))" || true
-  } >> "$OUT/measure.txt"
-  echo >> "$OUT/measure.txt"
-}
-strip_right() {
-  local box left
-  snap "edge"
-  if box=$(python3 "$q" "$OUT/ax-last.jsonl" box "Add panel tab" "$y" "$((y + 70))" "$((x + 160))" "$((x + w))"); then
-    left=${box%% *}
-    echo "${left%.*}"
-  else
-    echo $((x + w - 80))
-  fi
-}
-in_strip() {
-  local right
-  right=$(strip_right)
-  snap "in-$1"
-  python3 "$q" "$OUT/ax-last.jsonl" inside "$1" "$y" "$((y + 58))" "$((x + 230))" "$right"
-}
-bring() {
-  local name=$1 i line tx right before
-  for i in 1 2 3 4 5 6 7 8; do
-    right=$(strip_right)
-    snap "bring-$name-$i"
-    if python3 "$q" "$OUT/ax-last.jsonl" inside "$name" "$y" "$((y + 58))" "$((x + 230))" "$right"; then
-      echo "$name in the strip"
-      return 0
+    shot "after-$tag-2"
+    if same_pic "$OUT/after-$tag.png" "$OUT/after-$tag-2.png"; then
+      echo "STILL nothing: picture after-$tag-2.png point $px,$py word $word"
+      return 1
     fi
-    line=$(python3 "$q" "$OUT/ax-last.jsonl" inside "$name" "$y" "$((y + 58))" "0" "99999" || true)
-    tx=${line%% *}
-    tx=${tx%.*}
-    echo "$name at [$line] strip ends $right"
-    [ -n "$tx" ] || { echo "no element $name"; return 1; }
-    before=$tx
-    if [ "$tx" -gt "$right" ]; then $mac scroll "$((x + w / 2))" "$((y + 22))" 0 -700
-    else $mac scroll "$((x + w / 2))" "$((y + 22))" 0 700; fi
+  fi
+}
+cpu() {
+  echo "== cpu $1" | tee -a "$OUT/cpu.txt"
+  ps -ax -o pcpu=,time=,rss=,command= | awk 'BEGIN{IGNORECASE=1} /herdr/ && !/awk/' | tee -a "$OUT/cpu.txt"
+}
+
+echo "== shop"
+press_word "Fast checkout" left shop || press_word shop left shop2 || true
+sleep 0.6
+
+echo "== open the panel tabs"
+open_tab() {
+  local word=$1 ay dx
+  shot "seek-$word"
+  ay=$(words_at "$OUT/seek-$word.png" Agents top | awk '{print $2}' || true)
+  [ -n "${ay:-}" ] || ay=28
+  for dx in 100 76 124 148 170; do
+    echo "plus for $word, $dx from the right edge"
+    $mac click $((x + W - dx)) $((y + ay))
     sleep 0.45
-    snap "moved-$name-$i"
-    line=$(python3 "$q" "$OUT/ax-last.jsonl" inside "$name" "$y" "$((y + 58))" "0" "99999" || true)
-    tx=${line%% *}
-    tx=${tx%.*}
-    echo "moved to [$line]"
-    if [ -n "$tx" ] && [ "$tx" = "$before" ]; then
-      $mac scroll "$((x + w / 2))" "$((y + 22))" -700 0
-      sleep 0.45
-      echo "wheel was ignored, tried the other axis"
-    fi
-  done
-  echo "$name stayed out of the strip"
-  return 1
-}
-overflow() {
-  local right line x w
-  right=$(strip_right)
-  snap "ov-${1:-x}"
-  line=$(python3 "$q" "$OUT/ax-last.jsonl" inside "Attention" "$y" "$((y + 58))" "0" "99999" || true)
-  set -- $line
-  x=${1%.*}
-  w=${2%.*}
-  if [ -z "${x:-}" ] || [ -z "${w:-}" ]; then echo 999; return; fi
-  echo $((x + w - right))
-}
-partial() {
-  local i over next step
-  over=$(overflow start)
-  echo "partial start $over" | tee "$OUT/partial.txt"
-  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
-    if [ "$over" -ge 14 ] && [ "$over" -le 32 ]; then
-      echo "partial ${over}px" | tee -a "$OUT/partial.txt"
+    shot "menu-$word-$dx"
+    if words_at "$OUT/menu-$word-$dx.png" "$word" top >/dev/null; then
+      press_word "$word" top "add-$word" || true
       return 0
     fi
-    if [ "$over" -gt 32 ]; then step=-70; else step=70; fi
-    $mac scroll "$((x + w / 2))" "$((y + 22))" 0 "$step"
-    sleep 0.35
-    next=$(overflow "s$i")
-    echo "step $i wheel $step : $over -> $next" | tee -a "$OUT/partial.txt"
-    if [ "$next" = "$over" ]; then
-      $mac scroll "$((x + w / 2))" "$((y + 22))" "$step" 0
-      sleep 0.35
-      next=$(overflow "v$i")
-      echo "other axis $over -> $next" | tee -a "$OUT/partial.txt"
-    fi
-    if [ "$over" -lt 14 ] && [ "$next" -lt "$over" ]; then
-      $mac scroll "$((x + w / 2))" "$((y + 22))" 0 $((-step * 2))
-      sleep 0.35
-      next=$(overflow "r$i")
-      echo "reversed $over -> $next" | tee -a "$OUT/partial.txt"
-    elif [ "$over" -gt 32 ] && [ "$next" -gt "$over" ]; then
-      $mac scroll "$((x + w / 2))" "$((y + 22))" 0 $((-step * 2))
-      sleep 0.35
-      next=$(overflow "r$i")
-      echo "reversed $over -> $next" | tee -a "$OUT/partial.txt"
-    fi
-    over=$next
+    $mac key 53
+    sleep 0.25
   done
-  echo "partial ended at $over" | tee -a "$OUT/partial.txt"
-  return 1
+  echo "could not open a menu for $word, pressing the word if it is already there"
+  press_word "$word" top "have-$word" || true
 }
-
-echo "== shop, then every panel tab"
-go "Fast checkout" shop "$y" "$((y + h))" "$x" "$((x + 280))" || go shop shop2 "$y" "$((y + h))" "$x" "$((x + 280))" || true
-sleep 1
-for tab in Notes Library Files Changes PRs Attention; do
-  echo "== add $tab"
-  go "Add panel tab" "add-$tab" "$y" "$((y + 64))" "$((x + 160))" "$((x + w))" || true
-  sleep 0.35
-  go "$tab" "item-$tab" "$((y + 40))" "$((y + h))" "$((x + 80))" "$((x + w))" || \
-    go "$tab" "item-b-$tab" "$y" "$((y + h))" "$((x + 80))" "$((x + w))" || true
-  sleep 0.4
-done
-shot tabs-before
-measure tabs-before
-
-echo "== 1. choose each tab"
-for tab in Agents Issues Notes Library Files Changes PRs Attention; do
-  echo "== press $tab"
-  bring "$tab" || true
-  shot "before-$tab"
-  measure "before-$tab"
-  go "$tab" "pick-$tab" "$y" "$((y + 58))" "$((x + 160))" "$((x + w))" || true
-  sleep 0.4
-  shot "after-$tab"
-  measure "after-$tab"
+for word in Notes Library Files Changes PRs Attention; do
+  open_tab "$word"
 done
 
-echo "== PRs chosen, pointer on the tab and off it"
-bring PRs || true
-go PRs "prs-chosen" "$y" "$((y + 58))" "$((x + 140))" "$((x + w))" || true
-sleep 0.3
-snap prs-box
-box=$(python3 "$q" "$OUT/ax-last.jsonl" box "PRs" "$y" "$((y + 58))" "$((x + 140))" "$((x + w))" || true)
-set -- $box
-if [ -n "${1:-}" ]; then
-  cx=$(python3 -c "print(int(float('$1') + float('$3') / 2))")
-  cy=$(python3 -c "print(int(float('$2') + float('$4') / 2))")
-  shot_at prs-pointer-on "$cx" "$cy"
-  measure prs-pointer-on
-  shot_at prs-pointer-off $((x + w + 40)) $((y + h + 30))
-  measure prs-pointer-off
+echo "== choose Issues, Notes, Library, Files, Changes, PRs"
+for word in Issues Notes Library Files Changes PRs; do
+  press_word "$word" top "tab-$word" || true
+done
+
+echo "== PRs, pointer on and off"
+press_word PRs top prs-choose || true
+shot prs-box
+if read -r _ _ bx by bw bh < <(words_box "$OUT/prs-box.png" PRs top); then
+  $mac move $((x + bx + bw / 2)) $((y + by + bh / 2))
+  sleep 0.45
+  screencapture -C -x -o -l "$id" "$OUT/prs-pointer-on.png" || echo "no prs-on"
+  echo "pointer on PRs at $((bx + bw / 2)),$((by + bh / 2))"
+  $mac move $((x + w + 80)) $((y + h + 40))
+  sleep 0.3
+  screencapture -C -x -o -l "$id" "$OUT/prs-pointer-off.png" || echo "no prs-off"
 else
-  echo "PRs tab not found"
+  echo "PRs word not found for the pointer pictures"
 fi
 
-echo "== 2. count while Attention is in view, then scrolled out"
-cpu in-view-1
-sleep 2
-cpu in-view-2
-shot attention-in-view
-measure attention-in-view
-go Agents back-agents "$y" "$((y + 58))" "$((x + 160))" "$((x + w))" || true
-sleep 0.6
-for _ in 1 2 3 4; do
-  if ! in_strip Attention; then echo "Attention is out of the strip"; break; fi
-  W=$((W - 80))
-  echo "narrow window to $W"
-  place
-  go Agents "narrow-agents" "$y" "$((y + 58))" "$((x + 140))" "$((x + w))" || true
-  sleep 0.4
+echo "== narrow the window until Attention can leave the strip"
+attention_top() {
+  shot "$1"
+  words_box "$OUT/$1.png" Attention top
+}
+narrowed=0
+for W in 1200 1040 900 800 720; do
+  place_here
+  press_word Agents top "park-$W" || true
+  if attention_top "fit-$W" >/dev/null; then
+    echo "Attention still readable at width $W"
+    narrowed=$W
+  else
+    echo "Attention not readable at width $W"
+    narrowed=$W
+    break
+  fi
+done
+
+echo "== clip Attention by about 20 points"
+clip=""
+dir=-80
+prev=""
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do
+  shot clip
+  if box=$(words_box "$OUT/clip.png" Attention top); then
+    set -- $box
+    right=$(( $3 + $5 ))
+    edge=$((W - 120))
+    over=$((right - edge))
+    echo "Attention x=$3 w=$5 right=$right edge=$edge overflow=$over"
+    if [ "$over" -ge 12 ] && [ "$over" -le 32 ]; then
+      cp "$OUT/clip.png" "$OUT/attention-part.png"
+      echo "partial ${over}pt" | tee "$OUT/partial.txt"
+      clip=$over
+      break
+    fi
+    if [ -n "$prev" ]; then
+      if [ "$prev" -lt 12 ] && [ "$over" -lt "$prev" ]; then dir=$((-dir)); fi
+      if [ "$prev" -gt 32 ] && [ "$over" -gt "$prev" ]; then dir=$((-dir)); fi
+    fi
+    prev=$over
+    $mac scroll $((x + W / 2)) $((y + $4)) 0 "$dir"
+  else
+    echo "Attention not seen, scroll toward it"
+    $mac scroll $((x + W / 2)) $((y + 28)) 0 $((-dir))
+  fi
+  sleep 0.45
+done
+[ -n "$clip" ] || echo "partial clip not measured" | tee "$OUT/partial.txt"
+
+echo "== Attention fully out, 30 quiet seconds, then back"
+for _ in 1 2 3 4 5 6 7 8; do
+  shot out-try
+  if words_at "$OUT/out-try.png" Attention top >/dev/null; then
+    $mac scroll $((x + W / 2)) $((y + 28)) 0 -160
+    sleep 0.4
+  else
+    echo "Attention word is gone"
+    break
+  fi
 done
 shot attention-out
-measure attention-out
-echo "== leave it for 30 seconds"
-shot idle-0
 cpu out-1
+shot idle-0
 sleep 15
 shot idle-15
 sleep 15
 shot idle-30
 cpu out-2
 ./cmp "$OUT/idle-0.png" "$OUT/idle-30.png" | tee "$OUT/flicker.txt" || true
-./cmp "$OUT/idle-0.png" "$OUT/idle-15.png" | tee -a "$OUT/flicker.txt" || true
-echo "== scroll Attention back without choosing it"
-bring Attention || true
-shot scrolled-back
-measure scrolled-back
-echo "== Attention clipped by about 20 px"
-partial || true
-shot attention-part
-measure attention-part
-
-echo "== 3. exactly one question, and one nobody asked"
-go Attention "open-attention" "$y" "$((y + 58))" "$((x + 140))" "$((x + w))" || true
-sleep 1
-shot questions-many
-snap questions-many
-python3 "$q" "$OUT/ax-last.jsonl" has " of " | tee "$OUT/questions-many.txt" || true
-python3 "$q" "$OUT/ax-last.jsonl" has "question" | tee -a "$OUT/questions-many.txt" || true
-for n in 1 2 3 4 5 6; do
-  snap "ask-$n"
-  if ! python3 "$q" "$OUT/ax-last.jsonl" has " of " > "$OUT/ask-$n.txt"; then
-    echo "counter gone at $n"
+echo "== scroll Attention back into the strip"
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  $mac scroll $((x + W / 2)) $((y + 28)) 0 160
+  sleep 0.4
+  shot back-try
+  if words_at "$OUT/back-try.png" Attention top >/dev/null; then
+    echo "Attention word is back"
     break
   fi
-  if python3 "$q" "$OUT/ax-last.jsonl" has "Should we keep" >/dev/null || python3 "$q" "$OUT/ax-last.jsonl" has "Which branch" >/dev/null; then
-    shot "before-dismiss-$n"
-    go Dismiss "dismiss-$n" "$((y + 40))" "$((y + 160))" "$((x + 200))" "$((x + w))" || true
-  else
-    go "Next question" "next-$n" "$((y + 40))" "$((y + 160))" "$((x + 200))" "$((x + w))" || true
-  fi
-  sleep 0.7
 done
-shot one-question
-snap one-question
-{
-  echo "-- 1 of 1"
-  python3 "$q" "$OUT/ax-last.jsonl" has "1 of 1" || echo "no 1 of 1"
-  echo "-- arrows"
-  python3 "$q" "$OUT/ax-last.jsonl" has "Previous question" || echo "no previous"
-  python3 "$q" "$OUT/ax-last.jsonl" has "Next question" || echo "no next"
-  echo "-- Attention below the tab strip"
-  python3 "$q" "$OUT/ax-last.jsonl" has "Attention" || true
-  echo "-- nobody asked"
-  python3 "$q" "$OUT/ax-last.jsonl" has "Nobody asked" || echo "nobody-asked title not found"
-} | tee "$OUT/one-question.txt"
+shot scrolled-back
 
-echo "== 4. a sent comment leaves when its file is committed, and stays when it is not"
-W=1280
-place
-printf '\n// show the carrier day\n' >> "$HOME/Projects/shop/src/checkout.js"
-printf '\n// keep the cart note\n' >> "$HOME/Projects/shop/src/cart.js"
-(cd "$HOME/Projects/shop" && git add src/checkout.js && git status --short) | tee "$OUT/git-staged.txt"
-go Changes "changes" "$y" "$((y + 58))" "$((x + 140))" "$((x + w))" || true
-for _ in 1 2 3 4 5 6 7 8; do
-  snap wait-diff
-  python3 "$q" "$OUT/ax-last.jsonl" has "checkout.js" && break
-  sleep 1
-done
-shot changes-open
-go "checkout.js" "pick-checkout" "$((y + 70))" "$((y + h - 20))" "$((x + 180))" "$((x + w))" - in || true
-sleep 0.8
-ov=$(python3 "$q" "$OUT/ax-last.jsonl" box "Overview" "$y" "$((y + 58))" "$((x + 140))" "$((x + w))" || true)
-left=${ov%% *}
-left=${left%.*}
-[ -n "$left" ] || left=$((x + 400))
-echo "diff clicks from x $((left + 50))"
-for dy in 150 170 190 210 230 250 270 290 310 330 130; do
-  $mac click $((left + 50)) $((y + dy))
-  sleep 0.45
-  snap "line-$dy"
-  if python3 "$q" "$OUT/ax-last.jsonl" has "Cancel" >/dev/null; then echo "editor at $dy"; break; fi
-done
-shot comment-editor
-go Comment "comment-field" "$((y + 80))" "$((y + h))" "$((x + 140))" "$((x + w))" wide || true
+echo "== exactly one question"
+W=1500
+place_here
+(cd "$HOME/Projects/shop" && vibest attention resolve --all) | tee "$OUT/resolve-all.txt" || true
+sleep 1
+(cd "$HOME/Projects/shop" && vibest attention open "Nobody asked about the spare pots") | tee "$OUT/att-one.json" || true
+sleep 1
+(cd "$HOME/Projects/shop" && vibest attention ls) | tee "$OUT/att-one-ls.txt" || true
+press_word Attention top one-open || true
+shot one-question
+
+echo "== a comment, then commit that file, then a comment that stays"
+printf '\nconst carrierDay = "CARRIERDAY"\n' >> "$HOME/Projects/shop/src/checkout.js"
+printf '\nconst cartNote = "CARTNOTE"\n' >> "$HOME/Projects/shop/src/cart.js"
+press_word Changes top open-changes || true
+sleep 1
+press_word "checkout.js" top pick-checkout || true
+sleep 0.6
+press_word CARRIERDAY top carrier-line || true
+sleep 0.5
 $mac type "Ship the day with the price."
 sleep 0.4
-go Comment "comment-keep" "$((y + 80))" "$((y + h))" "$((x + 140))" "$((x + w))" Button || true
-sleep 0.6
-shot comment-kept
-snap before-send
-if ! python3 "$q" "$OUT/ax-last.jsonl" has "1 comment" | tee "$OUT/comment-kept.txt"; then echo "bar did not say 1 comment"; fi
-python3 "$q" "$OUT/ax-last.jsonl" click "Send" "$((y + 80))" "$((y + h))" "$((x + 140))" "$((x + w))" >/dev/null || {
-  go "Send to" "picker" "$((y + 80))" "$((y + h))" "$((x + 140))" "$((x + w))" - in || true
-  sleep 0.4
-  go "Fast checkout" "pick-agent" "$((y + 40))" "$((y + h))" "$((x + 140))" "$((x + w))" || true
-}
-go Send "send" "$((y + 80))" "$((y + h))" "$((x + 140))" "$((x + w))" || true
-sleep 1.5
+press_word Comment top keep-comment || true
+sleep 0.5
+press_word Send top send-comment || true
+sleep 1.2
 shot comment-sent
-snap comment-sent
-python3 "$q" "$OUT/ax-last.jsonl" has "comment sent" | tee "$OUT/comment-sent.txt" || echo "no sent line"
-for _ in 1 2 3 4 5 6; do
-  snap stage
-  python3 "$q" "$OUT/ax-last.jsonl" has "Commit 1 staged" && break
-  sleep 1
-done
-shot before-commit
-go "Commit message" "commit-field" "$((y + h - 160))" "$((y + h))" "$((x + 140))" "$((x + w))" || true
-$mac type "Show the carrier day"
-sleep 0.3
-go "Commit 1 staged" "commit" "$((y + h - 160))" "$((y + h))" "$((x + 140))" "$((x + w))" || echo "did not press Commit 1 staged"
-sleep 2
+(cd "$HOME/Projects/shop" && git add src/checkout.js && git commit -m "Show the carrier day" && git status --short && git log -1 --oneline) | tee "$OUT/git-after-commit.txt"
+sleep 3
 shot after-commit
-snap after-commit
-python3 "$q" "$OUT/ax-last.jsonl" has "comment" | tee "$OUT/after-commit.txt" || echo "no comment text"
-(cd "$HOME/Projects/shop" && git status --short && git log -1 --oneline) | tee "$OUT/git-after-commit.txt"
-go "cart.js" "pick-cart" "$((y + 70))" "$((y + h - 20))" "$((x + 180))" "$((x + w))" - in || true
-sleep 0.7
-for dy in 150 170 190 210 230 250 270 290 310 130; do
-  $mac click $((left + 50)) $((y + dy))
-  sleep 0.45
-  snap "cart-line-$dy"
-  if python3 "$q" "$OUT/ax-last.jsonl" has "Cancel" >/dev/null; then echo "cart editor at $dy"; break; fi
-done
-go Comment "cart-field" "$((y + 80))" "$((y + h))" "$((x + 140))" "$((x + w))" wide || true
+press_word "cart.js" top pick-cart || true
+sleep 0.5
+press_word CARTNOTE top cart-line || true
+sleep 0.4
 $mac type "Leave this note on the cart."
 sleep 0.3
-go Comment "cart-keep" "$((y + 80))" "$((y + h))" "$((x + 140))" "$((x + w))" Button || true
-sleep 0.5
-go Send "cart-send" "$((y + 80))" "$((y + h))" "$((x + 140))" "$((x + w))" || true
-sleep 1.5
+press_word Comment top keep-cart || true
+sleep 0.4
+press_word Send top send-cart || true
+sleep 1.2
 shot other-stays
-snap other-stays
-python3 "$q" "$OUT/ax-last.jsonl" has "comment" | tee "$OUT/other-stays.txt" || true
 (cd "$HOME/Projects/shop" && git status --short) | tee "$OUT/git-other.txt"
-
-python3 - "$OUT/measure.txt" << 'PY' | tee "$OUT/widths.txt"
-import sys
-sections = []
-cur = None
-rows = []
-for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
-    if line.startswith("## "):
-        if cur:
-            sections.append((cur, rows))
-        cur = line[3:].strip()
-        rows = []
-        continue
-    parts = line.rstrip("\n").split("\t")
-    if len(parts) >= 5 and cur:
-        rows.append((parts[0], parts[1], parts[4]))
-if cur:
-    sections.append((cur, rows))
-picked = [name for name, _ in sections if name.startswith("after-")]
-base = None
-for name, rows in sections:
-    if name.startswith("after-"):
-        base = {label: (x, w) for x, w, label in rows}
-        break
-print("selection\tlabel\tx\tw\tdx\tdw")
-for name, rows in sections:
-    if not name.startswith("after-") and name not in ("attention-out", "scrolled-back", "attention-in-view"):
-        continue
-    if base is None:
-        base = {label: (x, w) for x, w, label in rows}
-    for x, w, label in rows:
-        bx, bw = base.get(label, (x, w))
-        print(f"{name}\t{label}\t{x}\t{w}\t{round(float(x)-float(bx),1)}\t{round(float(w)-float(bw),1)}")
-PY
 
 herdr-app ls > "$OUT/layout-ls.txt" || true
 vibest server stop > /dev/null 2>&1 || true
