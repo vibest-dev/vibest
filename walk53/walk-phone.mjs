@@ -288,6 +288,19 @@ const seedHeavyState = async () => {
   const manifestSec = Number(((performance.now() - tM0) / 1000).toFixed(1))
   say(`Seeded ${createdStopped} stopped manifests in ${manifestSec}s`)
 
+  // Mark the stopped manifests seen so Agents home keeps the open lead, as round 45's home did.
+  // Unseen stopped roots now fill Finished with no limit (F288, in repair). Seen ones stand under Earlier.
+  const listed = await sh(VIBEST, ["ls", "--stopped", "--limit", "200"], { cwd: SHOP })
+  const manifests = listed.ok ? (JSON.parse(listed.stdout).data ?? []).filter((row) => /^Manifest /.test(row.title ?? "")) : []
+  let markedSeen = 0
+  for (let i = 0; i < manifests.length; i += 8) {
+    const results = await Promise.all(
+      manifests.slice(i, i + 8).map((row) => sh(VIBEST, ["api", "session.markSeen", "--session-id", row.sessionId], { cwd: SHOP })),
+    )
+    markedSeen += results.filter((each) => each.ok).length
+  }
+  say(`Marked ${markedSeen}/${manifests.length} manifests seen`)
+
   // Real PTY timings for ls 100, ls 50, result, all message pages
   const ptyPy = `
 import json, subprocess, time
@@ -335,7 +348,7 @@ print(json.dumps({
   } catch {}
   await sampleVibestd("after-heavy")
 
-  const heavySummary = { lead, lastBatch, batchSec, batchErrors, prevExec, createdStopped, manifestSec, pty: ptyJson }
+  const heavySummary = { lead, lastBatch, batchSec, batchErrors, prevExec, createdStopped, manifestSec, markedSeen, pty: ptyJson }
   fs.writeFileSync(path.join(OUT, "heavy-seed.json"), JSON.stringify(heavySummary, null, 2) + "\n")
   return heavySummary
 }
@@ -420,8 +433,21 @@ try {
 
   // 4. Open 1,064-message Dispatch chat from Agents (ZERO uiautomator polling while recording!)
   say("=== 4. Opening 1,064-message Dispatch chat (undisturbed video) ===")
-  const dispHeavy = findNode(nodes, (n) => /\bDispatch\b/.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2000)
-  if (!dispHeavy) throw new Error("Dispatch row missing on heavy home")
+  let dispHeavy = findNode(nodes, (n) => /\bDispatch\b/.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2000)
+  let heavyOpenVia = "agents-home"
+  if (!dispHeavy) {
+    heavyOpenVia = "projects"
+    say("Dispatch not on Agents home; opening it through Projects")
+    nodes = await tapTab(await dumpUI(), "Projects")
+    const shopRowEarly = findNode(nodes, (n) => /\bshop\b/i.test(txt(n)) && n.bounds[1] > 180 && n.bounds[1] < 1900)
+    if (!shopRowEarly) throw new Error("shop row missing when opening the lead through Projects")
+    await tapNode(shopRowEarly, "Projects -> shop (lead)")
+    await waitFor((n) => /\bDispatch\b/.test(txt(n)), 20_000, "Dispatch in project")
+    nodes = await dumpUI()
+    dispHeavy = findNode(nodes, (n) => /\bDispatch\b/.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2000)
+  }
+  if (!dispHeavy) throw new Error("Dispatch row missing on heavy home and in the project")
+  note("heavy_open_via", heavyOpenVia)
   const recLong = await startRecord("/sdcard/long-chat.mp4", 30)
   await tapNode(dispHeavy, "Dispatch (1,064 msgs)")
   await sleep(7000)

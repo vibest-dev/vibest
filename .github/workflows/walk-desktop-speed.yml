@@ -2,6 +2,9 @@ name: Round 53 · desktop speed and weight
 on:
   push:
     branches: ["walk/round-53-speed"]
+    paths:
+      - walk-speed.py
+      - setup-slot.ts
 permissions:
   contents: read
   actions: read
