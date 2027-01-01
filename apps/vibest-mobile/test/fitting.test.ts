@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { cutOf } from "../src/chat/card.tsx"
 import { fittingIn } from "../src/chat/markdown.tsx"
-import { popoverRoom } from "../src/chat/waiting.tsx"
+import { popoverBottom, popoverRoom } from "../src/chat/waiting.tsx"
 
 describe("what has to fit on a small phone", () => {
   it("gives a table's narrow columns their width and shares the rest", () => {
@@ -27,5 +27,14 @@ describe("what has to fit on a small phone", () => {
     expect(popoverRoom({ page: 844, top: 98, keyboard: 310, dock: 180, pillY: 48 })).toBe(296)
     expect(popoverRoom({ page: 500, top: 100, keyboard: 200, dock: 150, pillY: 0 })).toBe(42)
     expect(popoverRoom({ page: 500, top: 100, keyboard: 320, dock: 150, pillY: 0 })).toBe(0)
+  })
+
+  it("places the waiting list directly above the pill row inside the full-screen overlay", () => {
+    expect(popoverBottom({ keyboard: 0, dock: undefined, pillY: 0 })).toBe(0)
+    expect(popoverBottom({ keyboard: 0, dock: 0, pillY: 0 })).toBe(0)
+    expect(popoverBottom({ keyboard: 0, dock: 150, pillY: 0 })).toBe(150)
+    expect(popoverBottom({ keyboard: 0, dock: 196, pillY: 56 })).toBe(140)
+    expect(popoverBottom({ keyboard: 280, dock: 150, pillY: 0 })).toBe(430)
+    expect(popoverBottom({ keyboard: 0, dock: 100, pillY: 140 })).toBe(0)
   })
 })

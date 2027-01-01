@@ -36,6 +36,18 @@ export function popoverRoom({
   return Math.max(0, page - top - keyboard - dock + pillY - space.sm)
 }
 
+export function popoverBottom({
+  keyboard,
+  dock,
+  pillY,
+}: {
+  readonly keyboard: number
+  readonly dock: number | undefined
+  readonly pillY: number
+}): number {
+  return dock === undefined || dock <= 0 ? 0 : Math.max(0, keyboard + dock - pillY)
+}
+
 export interface WaitingActions {
   readonly disabled: boolean
   readonly onEdit: (inboxId: number) => void
@@ -136,8 +148,13 @@ function Rows({
 export function WaitingPopover({
   messages,
   maxHeight,
+  bottom = 0,
   ...actions
-}: WaitingActions & { messages: readonly WaitingItem[]; maxHeight: number | undefined }) {
+}: WaitingActions & {
+  messages: readonly WaitingItem[]
+  maxHeight: number | undefined
+  bottom?: number
+}) {
   const theme = useTheme()
   const { fontScale } = useWindowDimensions()
   const [heights, setHeights] = useState<Readonly<Record<number, number>>>({})
@@ -159,6 +176,7 @@ export function WaitingPopover({
       accessibilityLabel="Waiting messages"
       style={[
         styles.popover,
+        { bottom },
         maxHeight === undefined ? null : { maxHeight },
         {
           backgroundColor: theme.raised,
@@ -187,12 +205,9 @@ export function Waiting({ messages, ...actions }: WaitingActions & { messages: r
 const styles = StyleSheet.create({
   popover: {
     position: "absolute",
-    bottom: "100%",
-    left: 0,
-    right: 0,
+    left: space.md,
+    right: space.md,
     maxWidth: POPOVER_MAX_WIDTH,
-    marginBottom: space.sm,
-    zIndex: 20,
     borderRadius: radius.group,
     borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,

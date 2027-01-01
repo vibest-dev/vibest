@@ -38,7 +38,7 @@ import { type KeptModel, rememberedModel, rememberModel } from "../chat/models.t
 import { Spinner } from "../chat/spinner.tsx"
 import { ToEnd } from "../chat/to-end.tsx"
 import { Unsupported } from "../chat/unsupported.tsx"
-import { popoverRoom } from "../chat/waiting.tsx"
+import { popoverBottom, popoverRoom, WaitingPopover } from "../chat/waiting.tsx"
 import { useComputers } from "../computers.ts"
 import { HarnessIcon, harnessName, StatusDot, TILE_LG, toneOf } from "../marks.tsx"
 import { IOS } from "../platform.ts"
@@ -176,6 +176,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const hasWaitingOthers = !asked.open && waiting.others.length > 0
   const waitingPopoverOpen = waitingOpen && hasWaitingOthers && focused && !about
   const waitingMaxHeight = popoverRoom({ page, top, keyboard, dock: dockRoom, pillY })
+  const waitingBottom = popoverBottom({ keyboard, dock: dockRoom, pillY })
   const [leftAt, setLeftAt] = useState(newest)
 
   if (waitingOpen && (!hasWaitingOthers || !focused || about)) setWaitingOpen(false)
@@ -347,7 +348,6 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
         onStop={stop}
         onToggleWaiting={toggleWaiting}
         waiting={waiting}
-        waitingMaxHeight={waitingMaxHeight}
         waitingOpen={waitingPopoverOpen}
       >
         {asks}
@@ -407,6 +407,20 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
             {foot()}
           </View>
         </KeyboardStickyView>
+        {waitingPopoverOpen ? (
+          <View pointerEvents="box-none" style={styles.popoverLayer}>
+            <View pointerEvents="box-none" style={styles.popoverFrame}>
+              <WaitingPopover
+                bottom={waitingBottom}
+                disabled={!connected}
+                maxHeight={waitingMaxHeight}
+                messages={waiting.others}
+                onEdit={chat.edit}
+                onNow={chat.sendNow}
+              />
+            </View>
+          </View>
+        ) : null}
       </View>
       <AboutSheet
         agent={agent}
@@ -469,4 +483,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     paddingTop: space.sm,
   },
+  popoverLayer: { ...StyleSheet.absoluteFillObject, alignItems: "center" },
+  popoverFrame: { flex: 1, width: "100%", maxWidth: READABLE_WIDTH },
 })
