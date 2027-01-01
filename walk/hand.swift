@@ -67,8 +67,10 @@ case "place":
 
 case "status":
     let pid = pid_t(Int32(args[2])!)
+    let mainBounds = CGDisplayBounds(CGMainDisplayID())
     let app = AXUIElementCreateApplication(pid)
     var extrasRef: CFTypeRef?
+    var axHits: [[String: Any]] = []
     if AXUIElementCopyAttributeValue(app, "AXExtrasMenuBar" as CFString, &extrasRef) == .success, let extras = extrasRef {
         var childrenRef: CFTypeRef?
         if AXUIElementCopyAttributeValue(extras as! AXUIElement, kAXChildrenAttribute as CFString, &childrenRef) == .success,
@@ -82,14 +84,21 @@ case "status":
                     AXValueGetValue(posVal as! AXValue, .cgPoint, &pos)
                     AXValueGetValue(sizeVal as! AXValue, .cgSize, &size)
                     if size.width > 4 && size.height > 4 {
-                        said(["kind": "ax", "x": pos.x, "y": pos.y, "w": size.width, "h": size.height])
-                        exit(0)
+                        axHits.append(["kind": "ax", "x": pos.x, "y": pos.y, "w": size.width, "h": size.height])
                     }
                 }
             }
         }
     }
+    if let onMain = axHits.first(where: {
+        let x = $0["x"] as! Double, y = $0["y"] as! Double
+        return x >= mainBounds.minX && x < mainBounds.maxX && y >= mainBounds.minY && y < mainBounds.minY + 60
+    }) ?? axHits.first {
+        said(onMain)
+        exit(0)
+    }
     let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
+    var cgHits: [[String: Any]] = []
     for one in all {
         let layer = one[kCGWindowLayer as String] as? Int ?? -1
         if layer != 25 { continue }
@@ -99,10 +108,16 @@ case "status":
         if ownerPid == Int(pid) || owner.contains("vibest") || name.contains("vibest") {
             let b = one[kCGWindowBounds as String] as! [String: Double]
             if b["Width"]! > 4 && b["Height"]! > 4 {
-                said(["kind": "cg", "x": b["X"]!, "y": b["Y"]!, "w": b["Width"]!, "h": b["Height"]!])
-                exit(0)
+                cgHits.append(["kind": "cg", "x": b["X"]!, "y": b["Y"]!, "w": b["Width"]!, "h": b["Height"]!])
             }
         }
+    }
+    if let onMain = cgHits.first(where: {
+        let x = $0["x"] as! Double, y = $0["y"] as! Double
+        return x >= mainBounds.minX && x < mainBounds.maxX && y >= mainBounds.minY && y < mainBounds.minY + 60
+    }) ?? cgHits.first {
+        said(onMain)
+        exit(0)
     }
     said(NSNull())
 

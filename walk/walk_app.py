@@ -529,13 +529,20 @@ def main():
                 if icon:
                     break
                 time.sleep(0.3)
+            print(f"[dark] status icon={icon} all_windows={hand_json('windows', cd.proc.pid)}", flush=True)
+            cd.shot("16b-dark-menubar-strip", [max(0, sw - 380), 0, 380, 44])
             if not icon:
                 raise RuntimeError("dark mode status bar icon not found via AX/CG")
             cd.act("move", icon["x"] + icon["w"] / 2, icon["y"] + icon["h"] / 2, 0.2)
+            cd.act("wait", 0.1)
             cd.act("down", 1)
-            cd.act("wait", 0.05)
+            cd.act("wait", 0.08)
             cd.act("up", 1)
-            panel = wait_overlay(cd.proc.pid, True, timeout=10)
+            try:
+                panel = wait_overlay(cd.proc.pid, True, timeout=10)
+            except Exception:
+                cd.shot("16c-dark-after-click-full", [0, 0, sw, sh])
+                raise
             time.sleep(0.5)
             cd.shot(
                 "17-dark-menu-bar",
@@ -543,7 +550,7 @@ def main():
             )
             cd.act("key", KEYS["Escape"], [])
             wait_overlay(cd.proc.pid, False, timeout=8)
-            return f"light luma={l_light:.1f}, dark luma={l_dark:.1f}, dark menu bar panel={panel['w']:.0f}x{panel['h']:.0f}"
+            return f"light luma={l_light:.1f}, dark luma={l_dark:.1f}, dark menu bar icon={icon} panel={panel['w']:.0f}x{panel['h']:.0f}"
 
         run_step("13-light-and-dark", step_dark)
     finally:
