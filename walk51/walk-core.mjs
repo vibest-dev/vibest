@@ -156,6 +156,30 @@ const waitAndroidNetUp = async (timeoutMs = 30_000) => {
   return null
 }
 
+const returnToTabs = async () => {
+  for (let i = 0; i < 6; i++) {
+    const nodes = await dumpUI()
+    if (findNode(nodes, (n) => /^Agents(,|$)/i.test(n.desc.trim()) && n.bounds[1] > 2050)) return nodes
+    const backdrop = findNode(nodes, (n) => n.rid === "waiting-backdrop")
+    if (backdrop) {
+      await adb("shell", "input", "tap", "540", "400")
+      await sleep(500)
+      continue
+    }
+    await back()
+  }
+  return await dumpUI()
+}
+
+const leaveToProject = async () => {
+  for (let i = 0; i < 4; i++) {
+    const nodes = await dumpUI()
+    if (findNode(nodes, (n) => /^Issues$/i.test(txt(n)) && n.bounds[1] > 250 && n.bounds[1] < 900)) return nodes
+    await back()
+  }
+  return await dumpUI()
+}
+
 const tapTab = async (nodes, tabName) => {
   const re = new RegExp(`^${tabName}(,|$)`, "i")
   const tab =
@@ -218,7 +242,7 @@ try {
   timings.pair_to_home_ms = Date.now() - tPair
   await sleep(900)
   nodes = await snap("03-home-agents")
-  note("home_shows_stopped_unread_rack_audit", nodes.some((n) => /Rack Audit/i.test(txt(n))))
+  note("home_shows_stopped_unread_tire_check", nodes.some((n) => /Tire Check/i.test(txt(n))))
 
   // 3. Attention tab: verify order vs Home & unasked item header title (#2160)
   nodes = await tapTab(nodes, "Attention")
@@ -290,40 +314,38 @@ try {
         nodes = await snap("07d-lead-checkin-replied")
       }
     }
-    await back()
-    await sleep(500)
-    nodes = await dumpUI()
+    nodes = await leaveToProject()
   }
 
   // 6. Answer Parts from Projects -> workshop (with custom note!)
-  const partsRow = findNode(nodes, (n) => /Parts|inner tubes/i.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 1900)
+  const partsRow = findNode(nodes, (n) => /\bParts\b/.test(txt(n)) && n.bounds[1] > 400 && n.bounds[1] < 2000)
   if (partsRow) {
-    await tapNode(partsRow, "Open Parts / tubes question from project")
+    await tapNode(partsRow, "Open Parts from workshop project")
     await sleep(900)
     nodes = await dumpUI()
-    const ansBar = findNode(nodes, (n) => /^Answer$/i.test(txt(n)))
+    const ansBar = findNode(nodes, (n) => /^Answer$/i.test(txt(n)) || /Order 20 inner tubes/i.test(txt(n)) && n.bounds[1] > 1600)
     if (ansBar) {
-      await tapNode(ansBar, "Answer bar")
-      await sleep(800)
+      await tapNode(ansBar, "Answer bar on Parts chat")
+      await sleep(900)
       nodes = await dumpUI()
     }
-    nodes = await snap("08-parts-answer-form")
     const noteField = findNode(nodes, (n) => n.cls === "android.widget.EditText")
     if (noteField) {
       await tapNode(noteField, "Notes for Parts")
-      await sleep(300)
+      await sleep(400)
       await typeText("Deliver by 08:30")
       await sleep(400)
       await back()
-      nodes = await dumpUI()
+      await sleep(400)
     }
+    nodes = await snap("08-parts-answer-form")
     const btn20 = findNode(nodes, (n) => /Order 20 tubes/i.test(txt(n)))
     if (btn20) {
       const tP = Date.now()
       await tapNode(btn20, "Order 20 tubes")
       await waitUntilGone((n) => /Order 20 tubes/i.test(txt(n)), 20_000, "Parts form closed")
       timings.answer_parts_ms = Date.now() - tP
-      await sleep(1200)
+      await sleep(1400)
       nodes = await snap("08b-after-answer-parts")
     }
   }
@@ -334,13 +356,8 @@ try {
   rec2 = childProcess.spawn("adb", ["shell", "screenrecord", "--bit-rate", "1600000", "--time-limit", "178", "/sdcard/core-2.mp4"], { stdio: "ignore" })
 
   // 7. Go to Attention -> open Front Desk (I-1) -> TEST INSTANT SIGNAL LOSS (F216 #2074!) -> reconnect -> answer with custom note!
-  // Return to top tabs if inside a detail screen
-  for (let i = 0; i < 3; i++) {
-    nodes = await dumpUI()
-    if (findNode(nodes, (n) => /^Attention(,|$)/i.test(n.desc.trim()) && n.bounds[1] > 2050)) break
-    await back()
-  }
-  nodes = await tapTab(await dumpUI(), "Attention")
+  nodes = await returnToTabs()
+  nodes = await tapTab(nodes, "Attention")
   const fdRow = findNode(nodes, (n) => /brake clinic cutoff/i.test(txt(n)))
   if (fdRow) {
     await tapNode(fdRow, "Front Desk question on I-1")
@@ -377,12 +394,13 @@ try {
     const noteField = findNode(nodes, (n) => n.cls === "android.widget.EditText")
     if (noteField) {
       await tapNode(noteField, "Notes for Front Desk")
-      await sleep(300)
+      await sleep(400)
       await typeText("Post on Gate 2")
       await sleep(400)
       await back()
-      nodes = await dumpUI()
+      await sleep(400)
     }
+    nodes = await snap("09c2-frontdesk-note-typed")
     const btn14 = findNode(nodes, (n) => /^14:00$/i.test(txt(n)))
     if (btn14) {
       const tA = Date.now()
@@ -395,7 +413,8 @@ try {
   }
 
   // 8. Reopen Weekend Bench -> check waiting colleague message pill (#2125) + wrapped text & Send now (#2152)!
-  nodes = await tapTab(await dumpUI(), "Agents")
+  nodes = await returnToTabs()
+  nodes = await tapTab(nodes, "Agents")
   await sleep(1000)
   nodes = await snap("10-home-after-answers")
   const leadHome = findNode(nodes, (n) => /Weekend Bench/i.test(txt(n)) && n.bounds[1] > 180 && n.bounds[1] < 2000)
@@ -409,30 +428,38 @@ try {
       await tapNode(waitPill, "Open waiting message pill")
       await sleep(700)
       nodes = await snap("11b-waiting-sheet-open")
-      const sendNowBtn = findNode(nodes, (n) => /^Send now$/i.test(txt(n)))
+      const sendNowBtn = findNode(nodes, (n) => /^Send the waiting message now$/i.test(n.desc.trim()) || /^Send now$/i.test(txt(n)))
+      const popoverNode = findNode(nodes, (n) => n.rid === "waiting-popover")
       note("waiting_send_now_visible", Boolean(sendNowBtn))
+      note("waiting_popover_bounds", popoverNode?.bounds ?? null)
+      note("waiting_send_now_bounds", sendNowBtn?.bounds ?? null)
       if (sendNowBtn) {
         const tSN = Date.now()
-        await tapNode(sendNowBtn, "Send now on waiting colleague message")
-        await waitFor((n) => /Got Front Desk/i.test(txt(n)), 25_000, "Weekend Bench replied after Send now")
-        timings.waiting_send_now_ms = Date.now() - tSN
-        await sleep(700)
+        // Tap exact visual center of visible Send now pill (note inverted bounds on Android: top > bottom!)
+        const vx = Math.round((sendNowBtn.bounds[0] + sendNowBtn.bounds[2]) / 2)
+        const vy = sendNowBtn.bounds[1] > sendNowBtn.bounds[3] ? sendNowBtn.bounds[3] - 52 : Math.round((sendNowBtn.bounds[1] + sendNowBtn.bounds[3]) / 2)
+        say(`tap visual Send now pill at ${vx},${vy} (raw bounds=${JSON.stringify(sendNowBtn.bounds)})`)
+        await adb("shell", "input", "tap", String(vx), String(vy))
+        const wReply = await waitFor((n) => /Got Front Desk/i.test(txt(n)), 8_000, "Weekend Bench replied after visual Send now")
+        note("visual_send_now_delivered", Boolean(wReply.hit))
+        if (wReply.hit) timings.waiting_send_now_ms = Date.now() - tSN
+        await sleep(500)
         nodes = await snap("11c-lead-after-send-now")
+        note("waiting_popover_still_open_after_tap", nodes.some((n) => n.rid === "waiting-popover"))
       }
     }
-    await back()
-    nodes = await dumpUI()
   }
 
   // 9. Projects -> workshop -> Issues -> I-2 -> Start an agent (TEST F214 keyboard dismissal on Model & Role sheets!) -> pick Local Fast -> launch!
-  nodes = await tapTab(await dumpUI(), "Projects")
+  nodes = await returnToTabs()
+  nodes = await tapTab(nodes, "Projects")
   const ws2 = findNode(nodes, (n) => /\bworkshop\b/i.test(txt(n)) && n.bounds[1] > 180 && n.bounds[1] < 1900)
   if (ws2) {
     await tapNode(ws2, "workshop")
     await sleep(800)
     nodes = await dumpUI()
   }
-  const issuesLink = findNode(nodes, (n) => /^Issues/i.test(txt(n)) && n.bounds[1] > 200)
+  const issuesLink = findNode(nodes, (n) => /^Issues$/i.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 900)
   if (issuesLink) {
     await tapNode(issuesLink, "Issues")
     await sleep(900)

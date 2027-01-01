@@ -196,21 +196,29 @@ const attachFileByName = async (filename, snapPrefix) => {
   const filesBtn = findNode(nodes, (n) => /choose files/i.test(txt(n)))
   if (filesBtn) {
     await tapNode(filesBtn, "Choose files")
-    await sleep(1800)
+    // Wait for picker content (Images chip or file list) to finish loading
+    await waitFor((n) => n.text.includes(filename) || /^Recent files$/i.test(n.text.trim()) || /^Images$/i.test(n.text.trim()), 15_000, "Android file picker", true)
+    await sleep(1200)
     nodes = await snap(`${snapPrefix}-picker`, true)
     let fileNode = findAny(nodes, (n) => n.text.includes(filename) || n.desc.includes(filename))
     if (!fileNode) {
       const imgsChip = findAny(nodes, (n) => /^Images$/i.test(n.text.trim()))
       if (imgsChip) {
         await tapNode(imgsChip, "Images chip")
-        await sleep(1200)
-        nodes = await dumpUI()
-        fileNode = findAny(nodes, (n) => n.text.includes(filename) || n.desc.includes(filename))
+        const wImg = await waitFor((n) => n.text.includes(filename) || n.desc.includes(filename), 10_000, `${filename} in Images`, true)
+        nodes = wImg.nodes
+        fileNode = wImg.hit
       }
+    }
+    if (!fileNode) {
+      await adb("shell", "input", "swipe", "540", "1700", "540", "700", "300")
+      await sleep(700)
+      nodes = await dumpUI()
+      fileNode = findAny(nodes, (n) => n.text.includes(filename) || n.desc.includes(filename))
     }
     if (fileNode) {
       await tapNode(fileNode, `Select ${filename}`)
-      await sleep(1300)
+      await sleep(1500)
     } else {
       say(`WARNING: ${filename} not found in picker`)
       await back()
@@ -219,14 +227,17 @@ const attachFileByName = async (filename, snapPrefix) => {
   return await dumpUI()
 }
 
-const phoneLink = fs.readFileSync(path.join(OUT, "invite-secret.txt"), "utf8").trim()
-for (const fname of ["bench-board-wide.png", "route-card-tall.png"]) {
+const pushPhoto = async (fname) => {
   await adb("push", path.join(PHOTOS, fname), `/sdcard/Pictures/${fname}`)
   await adb("push", path.join(PHOTOS, fname), `/sdcard/Download/${fname}`)
   await adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", `file:///sdcard/Pictures/${fname}`)
   await adb("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", `file:///sdcard/Download/${fname}`)
+  await sleep(1800)
 }
-await sleep(2000)
+
+const phoneLink = fs.readFileSync(path.join(OUT, "invite-secret.txt"), "utf8").trim()
+// Push ONLY bench-board-wide.png first so it is at the top of Recent & Images!
+await pushPhoto("bench-board-wide.png")
 
 await adb("install", "-r", APK)
 await adb("shell", "pm", "clear", APP)
@@ -260,8 +271,14 @@ try {
   if (thumb) {
     await tapNode(thumb, "Pre-send wide thumbnail")
     await sleep(700)
-    await snap("02c-wide-presend-lightbox")
-    await back()
+    nodes = await snap("02c-wide-presend-lightbox")
+    const closeLb = findNode(nodes, (n) => /^Close$/i.test(txt(n)))
+    if (closeLb) {
+      await tapNode(closeLb, "Close lightbox")
+      await sleep(600)
+    } else {
+      await back()
+    }
     nodes = await dumpUI()
   }
 
@@ -414,7 +431,8 @@ try {
   }
 
   // 6. Start a new agent in remote-less project `rides` with PORTRAIT route-card-tall.png (verify F215 uncropped portrait & F209 no publish!)
-  for (let i = 0; i < 3; i++) {
+  await pushPhoto("route-card-tall.png")
+  for (let i = 0; i < 6; i++) {
     nodes = await dumpUI()
     if (findNode(nodes, (n) => /^Agents(,|$)/i.test(n.desc.trim()) && n.bounds[1] > 2050)) break
     await back()

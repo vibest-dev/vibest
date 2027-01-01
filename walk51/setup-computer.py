@@ -290,6 +290,11 @@ lead_id = launch("Weekend Bench", "Lead Saturday workshop prep.", WORKSHOP)
 Path("/tmp/workshop-lead").write_text(lead_id + "\n")
 wait_completed(lead_id, WORKSHOP, 1)
 
+# Also launch a root session (Tire Check) and stop it unread to verify #2158 (Home Finished) & #2160 (Projects count + project Finished section)
+tire_id = launch("Tire Check", "Check spare gravel tires in stock.", WORKSHOP, agent="general")
+wait_completed(tire_id, WORKSHOP, 1)
+vcmd(["stop", tire_id], cwd=WORKSHOP)
+
 # Wait for all three spawned helpers (Rack Audit, Front Desk, Parts) to finish turn 1
 end = time.monotonic() + 90
 ids = {}

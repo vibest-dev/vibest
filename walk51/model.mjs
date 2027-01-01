@@ -77,6 +77,12 @@ const ASKS = [
     ],
   ],
   [
+    /Check spare gravel tires/i,
+    [
+      { say: "Checked the tire wall: 8 pairs of 42mm gravel tires are ready for Saturday." },
+    ],
+  ],
+  [
     /Lead Saturday workshop prep/i,
     [
       {
