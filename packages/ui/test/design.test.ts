@@ -173,6 +173,23 @@ it("text on the frame is readable across the sidebar transparency range", () => 
     dark: { ground: "#333329", row: "#52514c" },
   } as const
 
+  const stateTokens = ["working", "blocked", "done", "destructive_foreground"] as const
+
+  const stateMin = {
+    light: {
+      working: 5.4,
+      blocked: 4.1,
+      done: 4.3,
+      destructive_foreground: 5.1,
+    },
+    dark: {
+      working: 3.8,
+      blocked: 5.1,
+      done: 4.7,
+      destructive_foreground: 3.6,
+    },
+  } as const
+
   const blendOver = (topHex: string, topAlpha: number, bottomHex: string) => {
     const top = parseHex(topHex)
     const bottom = parseHex(bottomHex)
@@ -192,6 +209,7 @@ it("text on the frame is readable across the sidebar transparency range", () => 
 
     for (let percent = min; percent <= max; percent += step) {
       const share = percent / 100
+      const stateShare = share * 0.5
       const cover = 1 - share
       const sidebarMuted = share === 0 ? muted : mixLinear(muted, foreground, share)
 
@@ -213,16 +231,19 @@ it("text on the frame is readable across the sidebar transparency range", () => 
             ? blendOver("#ffffff", darkChosenAlpha, blendOver("#ffffff", 0.04, bareGround))
             : blendOver("#000000", lightGroupAlpha, bareGround)
 
-        for (const state of ["working", "blocked", "done"] as const) {
+        for (const state of stateTokens) {
+          const ink = stateShare === 0 ? color(state) : mixLinear(color(state), foreground, stateShare)
+
           expect(
-            contrast(color(state), stateGround, 1, stateGround),
+            contrast(ink, stateGround, 1, stateGround),
             `${mode} ${state} at ${percent}% over ${behind}`,
-          ).toBeGreaterThanOrEqual(3)
+          ).toBeGreaterThanOrEqual(stateMin[mode][state])
         }
       }
     }
 
     const { ground, row } = measuredRowExtremes[mode]
+    const maxStateShare = maxShare * 0.5
 
     expect(contrast(foreground, ground, 1, ground), `${mode} foreground on measured ${ground}`).toBeGreaterThanOrEqual(
       7,
@@ -233,8 +254,12 @@ it("text on the frame is readable across the sidebar transparency range", () => 
       `${mode} muted_foreground on measured ${ground}`,
     ).toBeGreaterThanOrEqual(4.5)
 
-    for (const state of ["working", "blocked", "done"] as const) {
-      expect(contrast(color(state), row, 1, row), `${mode} ${state} on measured ${row}`).toBeGreaterThanOrEqual(3)
+    for (const state of stateTokens) {
+      const ink = maxStateShare === 0 ? color(state) : mixLinear(color(state), foreground, maxStateShare)
+
+      expect(contrast(ink, row, 1, row), `${mode} ${state} on measured ${row}`).toBeGreaterThanOrEqual(
+        Math.max(3, stateMin[mode][state]),
+      )
     }
   }
 })

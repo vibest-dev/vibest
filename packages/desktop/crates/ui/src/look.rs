@@ -162,7 +162,7 @@ pub fn set(app: &mut App, look: Look, tx: &mut Tx) {
     };
 }
 
-/// Draws what stands on the see-through sidebar with its muted greys shifted toward `foreground`.
+/// Draws what stands on the see-through sidebar with its greys and state colours shifted toward `foreground`.
 pub fn wear_sidebar(app: &App, cx: &mut Cx<App>, part: impl FnOnce(&mut Cx<App>) -> El) -> El {
     cx.with_kit(&app[&LOOK].sidebar_theme, part)
 }
@@ -209,18 +209,28 @@ pub fn for_tooltip(k: &Kit) -> Kit {
     k
 }
 
-/// The kit for what stands on the see-through sidebar, moving its greys toward `foreground`.
+/// The kit for what stands on the see-through sidebar, moving its greys toward `foreground` by `share` and its four
+/// state colours by half as much.
 pub fn for_sidebar(k: &Kit, share: f32) -> Kit {
     if share <= 0.0 {
         return k.clone();
     }
+    let state = share * 0.5;
     let mut p = k.ext::<Palette>().into_owned();
     p.muted_foreground = sidebar_muted(p.muted_foreground, p.foreground, share);
     p.dim = sidebar_muted(p.dim, p.foreground, share);
+    p.working = sidebar_muted(p.working, p.foreground, state);
+    p.blocked = sidebar_muted(p.blocked, p.foreground, state);
+    p.done = sidebar_muted(p.done, p.foreground, state);
+    p.destructive_foreground = sidebar_muted(p.destructive_foreground, p.foreground, state);
     let mut k = k.clone();
     (k.c.text_muted, k.c.text_weak, k.c.text_faint) = (p.muted_foreground, p.muted_foreground, p.dim);
     (k.c.icon_muted, k.c.std_icon) = (p.muted_foreground, p.muted_foreground);
     (k.c.icon_faint, k.c.icon_weaker) = (p.dim, p.dim);
+    (k.c.info.fg, k.c.info.icon) = (p.working, p.working);
+    k.c.warning.fg = p.blocked;
+    k.c.success.fg = p.done;
+    k.c.danger.fg = p.destructive_foreground;
     k.extensions.insert(p);
     k
 }
@@ -583,7 +593,7 @@ mod tests {
     }
 
     #[test]
-    fn sidebar_greys_stay_put_at_zero_and_move_toward_foreground_at_thirty_five() {
+    fn sidebar_greys_and_state_colours_stay_put_at_zero_and_shift_at_thirty_five() {
         for p in [&*LIGHT, &*DARK] {
             assert_eq!(sidebar_muted(p.muted_foreground, p.foreground, 0.0), p.muted_foreground);
             let shifted = sidebar_muted(p.muted_foreground, p.foreground, 0.35);
@@ -592,7 +602,19 @@ mod tests {
             assert_ne!(shifted, p.foreground);
 
             let base = kit(p);
-            assert_eq!(*for_sidebar(&base, 0.0).ext::<Palette>(), *p);
+            let at_zero = for_sidebar(&base, 0.0);
+            assert_eq!(*at_zero.ext::<Palette>(), *p);
+            assert_eq!(
+                [
+                    at_zero.c.info.fg,
+                    at_zero.c.info.icon,
+                    at_zero.c.warning.fg,
+                    at_zero.c.success.fg,
+                    at_zero.c.danger.fg,
+                ],
+                [p.working, p.working, p.blocked, p.done, p.destructive_foreground]
+            );
+
             let on_glass = for_sidebar(&base, 0.35);
             let shifted_palette = on_glass.ext::<Palette>();
             assert_eq!(shifted_palette.muted_foreground, shifted);
@@ -601,6 +623,36 @@ mod tests {
             assert_eq!(shifted_palette.sidebar, p.sidebar);
             assert_eq!(on_glass.c.text_muted, shifted);
             assert_eq!(on_glass.c.icon_muted, shifted);
+
+            let state_share = 0.175;
+            let working = sidebar_muted(p.working, p.foreground, state_share);
+            let blocked = sidebar_muted(p.blocked, p.foreground, state_share);
+            let done = sidebar_muted(p.done, p.foreground, state_share);
+            let error = sidebar_muted(p.destructive_foreground, p.foreground, state_share);
+            assert_eq!(
+                [
+                    shifted_palette.working,
+                    shifted_palette.blocked,
+                    shifted_palette.done,
+                    shifted_palette.destructive_foreground,
+                ],
+                [working, blocked, done, error]
+            );
+            assert_eq!(
+                [
+                    on_glass.c.info.fg,
+                    on_glass.c.info.icon,
+                    on_glass.c.warning.fg,
+                    on_glass.c.success.fg,
+                    on_glass.c.danger.fg,
+                ],
+                [working, working, blocked, done, error]
+            );
+            assert_ne!(working, p.working);
+            assert_ne!(blocked, p.blocked);
+            assert_ne!(done, p.done);
+            assert_ne!(error, p.destructive_foreground);
+            assert_eq!(*base.ext::<Palette>(), *p);
         }
     }
 }

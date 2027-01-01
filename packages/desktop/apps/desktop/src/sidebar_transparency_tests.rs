@@ -67,6 +67,8 @@ fn slider_drag_updates_live_writes_settings_file_and_resets() {
         client.settle();
         assert_eq!(client.element("shell-page").unwrap().fill, DARK.sidebar);
         assert_eq!(text_color_of(&client, "Projects"), Some(DARK.muted_foreground));
+        assert_eq!(text_color_of(&client, "Working"), Some(DARK.working));
+        assert_eq!(text_color_of(&client, "Needs you"), Some(DARK.blocked));
         std::fs::remove_dir_all(dir).unwrap();
         return;
     }
@@ -78,6 +80,8 @@ fn slider_drag_updates_live_writes_settings_file_and_resets() {
     );
     assert_eq!(client.element("shell-page").unwrap().fill, DARK.sidebar);
     assert_eq!(text_color_of(&client, "Projects"), Some(DARK.muted_foreground));
+    assert_eq!(text_color_of(&client, "Working"), Some(DARK.working));
+    assert_eq!(text_color_of(&client, "Needs you"), Some(DARK.blocked));
 
     let (x0, y0) = slider_knob_center(&client);
     let travel = slider_travel(&client);
@@ -114,6 +118,14 @@ fn slider_drag_updates_live_writes_settings_file_and_resets() {
     let shifted = sidebar_muted(DARK.muted_foreground, DARK.foreground, 0.35);
     assert_eq!(text_color_of(&client, "Projects"), Some(shifted));
     assert_eq!(text_color_of(&client, "Appearance"), Some(DARK.muted_foreground));
+    assert_eq!(
+        text_color_of(&client, "Working"),
+        Some(sidebar_muted(DARK.working, DARK.foreground, 0.175))
+    );
+    assert_eq!(
+        text_color_of(&client, "Needs you"),
+        Some(sidebar_muted(DARK.blocked, DARK.foreground, 0.175))
+    );
 
     client.click("reset-sidebar-transparency");
     client.settle();
@@ -124,6 +136,8 @@ fn slider_drag_updates_live_writes_settings_file_and_resets() {
     assert!(!client.has_element("reset-sidebar-transparency"));
     assert_eq!(client.element("shell-page").unwrap().fill, DARK.sidebar);
     assert_eq!(text_color_of(&client, "Projects"), Some(DARK.muted_foreground));
+    assert_eq!(text_color_of(&client, "Working"), Some(DARK.working));
+    assert_eq!(text_color_of(&client, "Needs you"), Some(DARK.blocked));
     assert_eq!(std::fs::read_to_string(dir.join("settings.json")).unwrap(), "{}\n");
 
     std::fs::remove_dir_all(dir).unwrap();
@@ -140,20 +154,28 @@ fn reduced_transparency_floating_drawer_and_theme_change_keep_rules() {
     client.wait_until(|c| c.has_text("Appearance"));
 
     let shifted = sidebar_muted(DARK.muted_foreground, DARK.foreground, 0.35);
+    let shifted_working = sidebar_muted(DARK.working, DARK.foreground, 0.175);
+    let shifted_blocked = sidebar_muted(DARK.blocked, DARK.foreground, 0.175);
     assert_eq!(client.element("shell-page").unwrap().fill, DARK.sidebar.alpha(0.65));
     assert_eq!(text_color_of(&client, "Projects"), Some(shifted));
+    assert_eq!(text_color_of(&client, "Working"), Some(shifted_working));
+    assert_eq!(text_color_of(&client, "Needs you"), Some(shifted_blocked));
     assert!(!client.has_text("Off while macOS reduces transparency."));
 
     client.set_system_reduced_transparency(true);
     client.settle();
     assert_eq!(client.element("shell-page").unwrap().fill, DARK.sidebar);
     assert_eq!(text_color_of(&client, "Projects"), Some(DARK.muted_foreground));
+    assert_eq!(text_color_of(&client, "Working"), Some(DARK.working));
+    assert_eq!(text_color_of(&client, "Needs you"), Some(DARK.blocked));
     assert!(client.has_text("Off while macOS reduces transparency."));
 
     client.set_system_reduced_transparency(false);
     client.settle();
     assert_eq!(client.element("shell-page").unwrap().fill, DARK.sidebar.alpha(0.65));
     assert_eq!(text_color_of(&client, "Projects"), Some(shifted));
+    assert_eq!(text_color_of(&client, "Working"), Some(shifted_working));
+    assert_eq!(text_color_of(&client, "Needs you"), Some(shifted_blocked));
 
     client.click("dark-theme-trigger");
     client.wait_until(|c| c.has_element("dark-theme-option-ink"));
@@ -172,8 +194,8 @@ fn reduced_transparency_floating_drawer_and_theme_change_keep_rules() {
     client.settle();
     assert!(client.has_element("sidebar-face"));
     assert_eq!(client.element("sidebar-face").unwrap().fill, ink_sidebar);
-    assert_eq!(
-        text_color_of(&client, "Projects"),
-        Some(client.state[&FILES].dark().muted_foreground)
-    );
+    let ink = client.state[&FILES].dark().clone();
+    assert_eq!(text_color_of(&client, "Projects"), Some(ink.muted_foreground));
+    assert_eq!(text_color_of(&client, "Working"), Some(ink.working));
+    assert_eq!(text_color_of(&client, "Needs you"), Some(ink.blocked));
 }
