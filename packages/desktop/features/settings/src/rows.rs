@@ -32,7 +32,6 @@ const ROW_PAD: f32 = SPACING_2;
 const ABOUT_GAP: f32 = SPACING_0_5;
 const LIST_WIDTH: f32 = 200.0;
 const SLIDER_VALUE_WIDTH: f32 = 40.0;
-const SLIDER_WIDTH: f32 = LIST_WIDTH - INLINE_GAP - SLIDER_VALUE_WIDTH;
 /// With less room beside it, the control of a row stands under the words.
 const WORDS_WIDTH: f32 = 140.0;
 
@@ -394,7 +393,7 @@ fn control(app: &App, item: Row, k: &Kit) -> El {
                 .label(title)
                 .hide_label()
                 .value_text(shown.clone())
-                .width(SLIDER_WIDTH)
+                .fill()
                 .on_change(move |app: &mut App, next: f32, done: bool| {
                     let next = f64::from(next);
                     if done {
@@ -409,12 +408,14 @@ fn control(app: &App, item: Row, k: &Kit) -> El {
                 .font(TEXT_SM)
                 .color(p.muted_foreground)
                 .w(SLIDER_VALUE_WIDTH)
+                .shrink_by(0.0)
                 .align(Align::End);
             row()
                 .w(LIST_WIDTH)
+                .max_w_full()
                 .gap(INLINE_GAP)
                 .center_y()
-                .child(slider)
+                .child(slider.grow(1.0))
                 .child(label)
         }
         Control::Switch { is_on, set } => Switch::new(is_on)
