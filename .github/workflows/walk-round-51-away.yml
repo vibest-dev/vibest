@@ -1,4 +1,4 @@
-name: Round 51 · away from the desk (Pass 3: offline tabs, Chat model offline, server restart)
+name: "Round 51 · away from the desk Pass 3"
 on:
   push:
     branches: ["walk/round-51-away-phone"]
