@@ -59,11 +59,13 @@ function Agents({ place, onStart, connected }: { place: ProjectPlace; onStart: (
   const { group } = place
   const stopped = stoppedFinishedIn(group, home)
   const ended = useEnded([group], home.stoppedFinished)
-  const [earlier, moreEarlier] = useSome(ended.lines, FEW_EARLIER)
   const liveIds = new Set(group.sessions.map(({ session }) => sessionKey(session)))
   const loose = home.asks.filter((item) => item.group.key === group.key && !liveIds.has(askKey(item.ask)))
+  const asking = new Set(loose.map((item) => askKey(item.ask)))
+  const over = ended.lines.filter(({ session }) => !asking.has(sessionKey(session.session)))
+  const [earlier, moreEarlier] = useSome(over, FEW_EARLIER)
 
-  if (group.sessions.length + stopped.length + ended.lines.length + loose.length === 0) {
+  if (group.sessions.length + stopped.length + over.length + loose.length === 0) {
     return (
       <Nothing
         computers={computersIn(group)}
@@ -91,7 +93,7 @@ function Agents({ place, onStart, connected }: { place: ProjectPlace; onStart: (
         </Section>
       )}
       {group.sessions.length + stopped.length === 0 ? null : <ProjectAgents few={FEW} group={group} />}
-      {ended.lines.length === 0 ? null : (
+      {over.length === 0 ? null : (
         <Section inset={MARK_ROW_INSET} title="Earlier">
           {earlier.map((line) => (
             <AgentRow
