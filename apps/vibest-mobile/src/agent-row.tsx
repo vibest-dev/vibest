@@ -120,7 +120,7 @@ export function AgentRow({
   const asking = line.asking === true
   const shown = (isAsking(session) || asking) && status !== "error" ? "blocked" : status
   const tone = old ? "idle" : toneOf(shown)
-  const waits = !old && (asking || inboxOf(line) === "needs-you")
+  const waits = asking || inboxOf(line) === "needs-you"
   const unsent = firstLine(useUnsentText(sessionId, DRAFTS))
   const draft = !waits && unsent !== ""
 
@@ -156,7 +156,7 @@ export function AgentRow({
       testID={`agent-${title}`}
       text={draft ? unsent : text}
       title={title}
-      tone={waits ? tone : null}
+      tone={!old && waits ? tone : null}
     />
   )
 }

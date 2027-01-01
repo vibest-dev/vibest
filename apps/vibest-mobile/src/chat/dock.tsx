@@ -14,7 +14,7 @@ import { AskedCard } from "./asked.tsx"
 import { Composer } from "./composer.tsx"
 import { Progress } from "./progress.tsx"
 import { TerminalCard } from "./terminal-card.tsx"
-import { Waiting, WaitingPopover } from "./waiting.tsx"
+import { Waiting } from "./waiting.tsx"
 
 function Says({ children }: { children: string }) {
   const theme = useTheme()
@@ -63,7 +63,6 @@ export function Dock({
   connected,
   waiting,
   waitingOpen,
-  waitingMaxHeight,
   onPillY,
   onToggleWaiting,
   onCloseWaiting,
@@ -79,7 +78,6 @@ export function Dock({
   connected: boolean
   waiting: { readonly mine: readonly WaitingItem[]; readonly others: readonly WaitingItem[] }
   waitingOpen: boolean
-  waitingMaxHeight: number | undefined
   onPillY: (y: number) => void
   onToggleWaiting: () => void
   onCloseWaiting: () => void
@@ -136,17 +134,6 @@ export function Dock({
           onDetails()
         }}
         onToggleWaiting={onToggleWaiting}
-        popover={
-          popoverOpen ? (
-            <WaitingPopover
-              disabled={!connected}
-              maxHeight={waitingMaxHeight}
-              messages={others}
-              onEdit={chat.edit}
-              onNow={chat.sendNow}
-            />
-          ) : null
-        }
         showProgress={showProgress}
         todo={conversation.todo}
         waitingCount={showWaiting ? others.length : 0}

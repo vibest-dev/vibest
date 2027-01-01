@@ -76,7 +76,6 @@ export function Progress({
   onDetails,
   onToggleWaiting,
   onAnchorY,
-  popover,
 }: {
   agent: VibestSession
   todo: OpenTodo | null
@@ -86,7 +85,6 @@ export function Progress({
   onDetails: () => void
   onToggleWaiting: () => void
   onAnchorY?: (y: number) => void
-  popover?: ReactNode
 }) {
   const theme = useTheme()
   const sessions = useLive((state) => state.sessions)
@@ -105,11 +103,7 @@ export function Progress({
   const waitingFull = hasWaiting ? `${count(waitingCount, "message")} waiting` : ""
 
   return (
-    <View
-      onLayout={onAnchorY === undefined ? undefined : ({ nativeEvent }) => onAnchorY(nativeEvent.layout.y)}
-      style={styles.anchor}
-    >
-      {popover}
+    <View onLayout={onAnchorY === undefined ? undefined : ({ nativeEvent }) => onAnchorY(nativeEvent.layout.y)}>
       <ScrollView
         contentContainerStyle={styles.row}
         horizontal
@@ -174,7 +168,6 @@ export function Progress({
 }
 
 const styles = StyleSheet.create({
-  anchor: { position: "relative" },
   bleed: { marginHorizontal: -space.md, flexGrow: 0 },
   row: {
     flexDirection: "row",

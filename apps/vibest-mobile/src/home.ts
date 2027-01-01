@@ -26,8 +26,11 @@ export interface AgentLine {
 
 export interface AwayComputer {
   readonly environment: VibestEnvironment
-  readonly agents: readonly AgentLine[]
   readonly asks: readonly OpenAsk[]
+  readonly waiting: readonly AgentLine[]
+  readonly needsYou: readonly NeedsYouItem[]
+  readonly finished: readonly AgentLine[]
+  readonly agents: readonly AgentLine[]
 }
 
 export type NeedsYouItem =
@@ -163,45 +166,14 @@ export const homeOf = (
   const isUnsent = ({ session }: AgentLine): boolean => unsent.has(session.session.sessionId)
   const isShown = (line: AgentLine): boolean => parentOf(line.session) === undefined || isUnsent(line)
   const unsentFirst = (a: AgentLine, b: AgentLine): number => Number(isUnsent(b)) - Number(isUnsent(a)) || recent(a, b)
-  const here = lines.filter(({ session }) => !awayIds.has(session.session.environmentId)).sort(recent)
-  const shown = here.filter(isShown)
   const asking = ({ session }: AgentLine): boolean => asks.has(sessionKey(session.session))
-
-  const quiet = (inbox: InboxGroup): readonly AgentLine[] =>
-    shown.filter((line) => !asking(line) && inboxOf(line) === inbox)
-
-  const waiting = here.filter((line) => inboxOf(line) === "needs-you" && !asking(line))
-  const live = newest.filter(({ ask }) => !awayIds.has(ask.environmentId))
-  const hereByKey = new Map(here.map((line) => [sessionKey(line.session.session), line]))
-  const needsYou: NeedsYouItem[] = []
-
-  for (const item of live) {
-    const key = askKey(item.ask)
-    const line = hereByKey.get(key)
-
-    if (line !== undefined) {
-      if (asks.get(key) !== item.ask) continue
-      needsYou.push({ kind: "agent", line })
-    } else {
-      needsYou.push({ kind: "ask", item })
-    }
-  }
-
-  for (const line of waiting) needsYou.push({ kind: "agent", line })
 
   const seen = new Set(listed.keys())
 
   const stoppedFinished = ended.flatMap((info): readonly AgentLine[] => {
     const key = sessionKey(info)
 
-    if (
-      info.state !== "stopped" ||
-      info.needs !== "look" ||
-      seen.has(key) ||
-      awayIds.has(info.environmentId) ||
-      asks.has(key)
-    )
-      return []
+    if (info.state !== "stopped" || info.needs !== "look" || seen.has(key) || asks.has(key)) return []
 
     seen.add(key)
 
@@ -214,22 +186,69 @@ export const homeOf = (
     return isShown(line) && inboxOf(line) === "done" ? [line] : []
   })
 
+  const all = [...lines].sort(recent)
+  const byKey = new Map(all.map((line) => [sessionKey(line.session.session), line]))
+  const waiting = all.filter((line) => inboxOf(line) === "needs-you" && !asking(line))
+  const here = all.filter(({ session }) => !awayIds.has(session.session.environmentId))
+  const shown = here.filter(isShown)
+
+  const needsYouOf = (scopeAsks: readonly OpenAsk[], scopeWaiting: readonly AgentLine[]): readonly NeedsYouItem[] => {
+    const items: NeedsYouItem[] = []
+
+    for (const item of scopeAsks) {
+      const key = askKey(item.ask)
+      const line = byKey.get(key)
+
+      if (line !== undefined) {
+        if (asks.get(key) !== item.ask) continue
+        items.push({ kind: "agent", line })
+      } else {
+        items.push({ kind: "ask", item })
+      }
+    }
+
+    for (const line of scopeWaiting) items.push({ kind: "agent", line })
+
+    return items
+  }
+
+  const quiet = (inbox: InboxGroup): readonly AgentLine[] =>
+    shown.filter((line) => !asking(line) && inboxOf(line) === inbox)
+
+  const liveAsks = newest.filter(({ ask }) => !awayIds.has(ask.environmentId))
+  const liveWaiting = waiting.filter(({ session }) => !awayIds.has(session.session.environmentId))
+  const needsYou = needsYouOf(liveAsks, liveWaiting)
+  const liveStopped = stoppedFinished.filter(({ session }) => !awayIds.has(session.session.environmentId))
+
   return {
-    all: [...lines].sort(recent),
-    asks: live,
+    all,
+    asks: newest,
     needsYou,
     waiting,
     working: quiet("working"),
-    finished: [...quiet("done"), ...stoppedFinished].sort(recent),
+    finished: [...quiet("done"), ...liveStopped].sort(recent),
     stoppedFinished,
     earlier: [...quiet("idle")].sort(unsentFirst),
-    away: away.map((environment) => ({
-      environment,
-      agents: lines
-        .filter(({ session }) => session.session.environmentId === environment.environmentId)
-        .filter(isShown)
-        .sort(unsentFirst),
-      asks: newest.filter(({ ask }) => ask.environmentId === environment.environmentId),
-    })),
+    away: away.map((environment) => {
+      const envLines = all.filter(({ session }) => session.session.environmentId === environment.environmentId)
+      const envAsks = newest.filter(({ ask }) => ask.environmentId === environment.environmentId)
+      const envWaiting = waiting.filter(({ session }) => session.session.environmentId === environment.environmentId)
+      const envShown = envLines.filter(isShown)
+
+      const envStopped = stoppedFinished.filter(
+        ({ session }) => session.session.environmentId === environment.environmentId,
+      )
+
+      return {
+        environment,
+        asks: envAsks,
+        waiting: envWaiting,
+        needsYou: needsYouOf(envAsks, envWaiting),
+        finished: [...envShown.filter((line) => !asking(line) && inboxOf(line) === "done"), ...envStopped].sort(recent),
+        agents: envShown
+          .filter((line) => !asking(line) && inboxOf(line) !== "needs-you" && inboxOf(line) !== "done")
+          .sort(unsentFirst),
+      }
+    }),
   }
 }
