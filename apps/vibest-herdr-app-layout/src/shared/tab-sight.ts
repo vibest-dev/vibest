@@ -13,3 +13,6 @@ export const tabSeen = (
 
   return left >= offset - 1 && left + width <= offset + viewport + 1
 }
+
+export const countPlace = (open: boolean, seen: boolean): "attention" | "overview" =>
+  open && seen ? "attention" : "overview"
