@@ -408,7 +408,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
           </View>
         </KeyboardStickyView>
         {waitingPopoverOpen ? (
-          <View pointerEvents="box-none" style={styles.popoverLayer}>
+          <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.popoverLayer]}>
             <View pointerEvents="box-none" style={styles.popoverFrame}>
               <WaitingPopover
                 bottom={waitingBottom}
@@ -483,6 +483,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     paddingTop: space.sm,
   },
-  popoverLayer: { ...StyleSheet.absoluteFillObject, alignItems: "center" },
+  popoverLayer: { alignItems: "center" },
   popoverFrame: { flex: 1, width: "100%", maxWidth: READABLE_WIDTH },
 })

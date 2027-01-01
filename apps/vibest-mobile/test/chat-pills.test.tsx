@@ -220,6 +220,8 @@ describe("the row of pills over the chat field", () => {
       ],
       takeBack: async ({ inboxId }) => {
         edited.push(inboxId)
+
+        return null
       },
       steer: async ({ inboxId }) => {
         steered.push(inboxId)
