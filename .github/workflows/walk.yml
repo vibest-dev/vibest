@@ -1,0 +1,123 @@
+# Real macOS window capture + Linux verification for sidebar transparency setting. Never merged.
+name: Walk
+on:
+  push:
+    branches: ["walk/sidebar-transparency"]
+permissions:
+  contents: read
+concurrency:
+  group: walk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter @vibest/ui test
+      - uses: ./.github/actions/apt-install
+        timeout-minutes: 5
+        with:
+          packages: libxkbcommon-dev libwayland-dev mesa-vulkan-drivers libvulkan1 libxkbcommon0 libwayland-client0 fonts-noto-cjk
+      - run: rustup toolchain install
+        working-directory: packages/desktop
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.16.0
+          use-cache: false
+      - run: |
+          echo "ZIG_GLOBAL_CACHE_DIR=$PWD/packages/desktop/target/zig" >> "$GITHUB_ENV"
+          echo "ZIG_LOCAL_CACHE_DIR=$PWD/packages/desktop/target/zig/local" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            packages/desktop/target
+          key: rune-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/Cargo.toml', 'packages/desktop/rust-toolchain.toml', 'packages/desktop/vendor/ghostty/build.zig.zon') }}
+          restore-keys: rune-${{ runner.os }}-${{ runner.arch }}-
+      - run: cargo fmt --check
+        working-directory: packages/desktop
+      - name: No file of Rust has more than 800 lines
+        working-directory: packages/desktop
+        run: |
+          long=$(git ls-files '*.rs' | xargs wc -l | awk '$2 != "total" && $1 > 800')
+          test -z "$long" || { echo "$long"; exit 1; }
+      - run: cargo clippy --locked --all-targets --keep-going -- -D warnings
+        working-directory: packages/desktop
+      - run: cargo test --locked --no-fail-fast
+        working-directory: packages/desktop
+      - run: cargo clippy --locked -p vibest-desktop --no-default-features --all-targets -- -D warnings
+        working-directory: packages/desktop
+      - run: cargo test --locked -p vibest-desktop --no-default-features
+        working-directory: packages/desktop
+      - run: |
+          cargo build --locked
+          DESKTOP_BIN=target/debug/vibest-desktop bash scripts/play.sh \
+            features/settings/scripts/look.json \
+            features/settings/scripts/look-sidebar-transparency.json \
+            features/settings/scripts/look-in-a-narrow-window.json \
+            features/settings/scripts/look-mode.json \
+            features/settings/scripts/look-theme.json \
+            apps/desktop/scripts/sidebar-float.json
+        working-directory: packages/desktop
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: linux-captures
+          path: packages/desktop/captures/
+          if-no-files-found: ignore
+
+  walk:
+    runs-on: macos-26-intel
+    timeout-minutes: 150
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_BUILD_JOBS: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: true
+      - uses: ./.github/actions/setup
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.16.0
+          use-cache: false
+      - run: rustup toolchain install
+        working-directory: packages/desktop
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        id: cache
+        with:
+          path: &cached |
+            ~/.cargo/registry
+            ~/.cargo/git/db
+            ~/rune-cli
+            packages/desktop/target
+          key: see-through-${{ runner.arch }}-${{ hashFiles('packages/desktop/Cargo.lock', 'packages/desktop/Cargo.toml', 'packages/desktop/rust-toolchain.toml', 'packages/desktop/scripts/bundle.sh', 'packages/desktop/scripts/patch-info-plist.sh') }}
+          restore-keys: |
+            see-through-${{ runner.arch }}-
+            card-over-page-${{ runner.arch }}-
+            menu-bar-icon-${{ runner.arch }}-
+            desktop-app-${{ runner.os }}-
+      - run: bash walk-build.sh
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        timeout-minutes: 10
+        continue-on-error: true
+        with:
+          path: *cached
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - run: bash walk.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: walk
+          path: walk-out/
+          if-no-files-found: ignore
