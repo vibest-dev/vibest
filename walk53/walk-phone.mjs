@@ -186,6 +186,36 @@ const stopRecord = async (proc, remotePath, localPath) => {
   await adb("pull", remotePath, localPath)
 }
 
+
+const fiveLongOpens = async (nodes) => {
+  const lines = []
+  for (let n = 1; n <= 5; n++) {
+    let row = findNode(nodes, (node) => /\bDispatch\b/.test(txt(node)) && node.bounds[1] > 200 && node.bounds[1] < 2000)
+    if (!row) {
+      nodes = await dumpUI()
+      row = findNode(nodes, (node) => /\bDispatch\b/.test(txt(node)) && node.bounds[1] > 200 && node.bounds[1] < 2000)
+    }
+    if (!row) throw new Error(`Dispatch row missing before open ${n}`)
+    const remote = `/sdcard/open-${n}.mp4`
+    const local = path.join(OUT, `open-${n}.mp4`)
+    const rec = await startRecord(remote, 12)
+    await tapNode(row, `long chat ${n}`)
+    await sleep(6000)
+    await stopRecord(rec, remote, local)
+    const measured = await sh("python3", [path.join(process.cwd(), "walk53/touch-to-line.py"), local])
+    const line = (measured.out || "").trim().split("\n").pop()
+    lines.push(`${n} ${line || "failed"}`)
+    say(`open ${n}: ${line || measured.out}`)
+    if (n < 5) {
+      nodes = await navUp(await dumpUI())
+      await sleep(1000)
+      nodes = await dumpUI()
+    }
+  }
+  fs.writeFileSync(path.join(OUT, "five-opens.txt"), lines.join("\n") + "\n")
+  return nodes
+}
+
 const parseAmStart = (out) => {
   const total = /TotalTime:\s*(\d+)/.exec(out)?.[1]
   const wait = /WaitTime:\s*(\d+)/.exec(out)?.[1]
@@ -448,10 +478,8 @@ try {
   }
   if (!dispHeavy) throw new Error("Dispatch row missing on heavy home and in the project")
   note("heavy_open_via", heavyOpenVia)
-  const recLong = await startRecord("/sdcard/long-chat.mp4", 30)
-  await tapNode(dispHeavy, "Dispatch (1,064 msgs)")
-  await sleep(7000)
-  await stopRecord(recLong, "/sdcard/long-chat.mp4", path.join(OUT, "long-chat.mp4"))
+  if (heavyOpenVia !== "agents-home") throw new Error("five opens need Dispatch on Agents home")
+  nodes = await fiveLongOpens(nodes)
   nodes = await snap("04-heavy-long-chat")
   note("long_chat_shows_batch_530", nodes.some((n) => /Batch 530 packed/i.test(txt(n))))
 

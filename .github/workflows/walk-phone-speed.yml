@@ -41,7 +41,7 @@ jobs:
       - uses: ./.github/actions/e2e-tools
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends ffmpeg zbar-tools python3-pil lsof jq procps util-linux
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg imagemagick tesseract-ocr zbar-tools python3-pil lsof jq procps util-linux
       - name: Build vibest CLI and server from main
         run: |
           git log -1 --format='%h %s'
@@ -115,6 +115,8 @@ jobs:
             walk-out/light-home-2.mp4
             walk-out/heavy-home.mp4
             walk-out/long-chat.mp4
+            walk-out/open-*.mp4
+            walk-out/five-opens.txt
             walk-out/switch-counter.mp4
             walk-out/switch-dispatch.mp4
             walk-out/earlier-more.mp4
