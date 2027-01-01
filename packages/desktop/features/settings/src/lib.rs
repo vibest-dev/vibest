@@ -16,7 +16,7 @@ mod rows;
 use std::collections::BTreeMap;
 
 use rune::{Cx, El, ScrollSpec, col, row, text};
-use rune_kit::{Callout, ComboboxState, Kit, KitCx as _, NumberFieldState};
+use rune_kit::{Callout, ComboboxState, KitCx as _, NumberFieldState};
 use vibest_client::settings::files::FILES;
 use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Command, Layer, Slot};
@@ -45,7 +45,7 @@ const GROUP_GAP: f32 = SPACING_6;
 type Group = (&'static str, Vec<Row>);
 
 /// Draws what is on a page.
-type Contents = fn(&App, &Cx<App>, &Kit) -> Vec<Group>;
+type Contents = fn(&App, &Cx<App>) -> Vec<Group>;
 
 /// The pages, in their order, each with its name.
 const PAGES: &[(&str, Contents)] = &[
@@ -127,7 +127,7 @@ pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
     });
     let shown = app[&OPEN].page;
     let (name, page) = PAGES[shown];
-    let groups = page(app, cx, &k).into_iter().map(|group| rows::section(app, group, &k));
+    let groups = page(app, cx).into_iter().map(|group| rows::section(app, group, &k));
     // Each page keeps its own place, and another one is there at once.
     let page = col()
         .key(format!("settings-page-{}", name.to_lowercase()))
@@ -217,7 +217,7 @@ fn open_list(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     }
     let Some(list) = &open.list else { return };
     let (_, page) = PAGES[open.page];
-    let mut rows = page(app, cx, &k).into_iter().flat_map(|(_, rows)| rows);
+    let mut rows = page(app, cx).into_iter().flat_map(|(_, rows)| rows);
     if let Some(row) = rows.find(|row| row.key == *list) {
         row.open_list(app, &k, over);
     }
