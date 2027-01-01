@@ -168,28 +168,6 @@ export const homeOf = (
   const unsentFirst = (a: AgentLine, b: AgentLine): number => Number(isUnsent(b)) - Number(isUnsent(a)) || recent(a, b)
   const asking = ({ session }: AgentLine): boolean => asks.has(sessionKey(session.session))
 
-  const needsYouOf = (scopeAsks: readonly OpenAsk[], scopeLines: readonly AgentLine[]) => {
-    const byKey = new Map(scopeLines.map((line) => [sessionKey(line.session.session), line]))
-    const scopeWaiting = scopeLines.filter((line) => inboxOf(line) === "needs-you" && !asking(line))
-    const items: NeedsYouItem[] = []
-
-    for (const item of scopeAsks) {
-      const key = askKey(item.ask)
-      const line = byKey.get(key)
-
-      if (line !== undefined) {
-        if (asks.get(key) !== item.ask) continue
-        items.push({ kind: "agent", line })
-      } else {
-        items.push({ kind: "ask", item })
-      }
-    }
-
-    for (const line of scopeWaiting) items.push({ kind: "agent", line })
-
-    return { needsYou: items, waiting: scopeWaiting }
-  }
-
   const seen = new Set(listed.keys())
 
   const stoppedFinished = ended.flatMap((info): readonly AgentLine[] => {
@@ -209,15 +187,37 @@ export const homeOf = (
   })
 
   const all = [...lines].sort(recent)
+  const byKey = new Map(all.map((line) => [sessionKey(line.session.session), line]))
+  const waiting = all.filter((line) => inboxOf(line) === "needs-you" && !asking(line))
   const here = all.filter(({ session }) => !awayIds.has(session.session.environmentId))
   const shown = here.filter(isShown)
+
+  const needsYouOf = (scopeAsks: readonly OpenAsk[], scopeWaiting: readonly AgentLine[]): readonly NeedsYouItem[] => {
+    const items: NeedsYouItem[] = []
+
+    for (const item of scopeAsks) {
+      const key = askKey(item.ask)
+      const line = byKey.get(key)
+
+      if (line !== undefined) {
+        if (asks.get(key) !== item.ask) continue
+        items.push({ kind: "agent", line })
+      } else {
+        items.push({ kind: "ask", item })
+      }
+    }
+
+    for (const line of scopeWaiting) items.push({ kind: "agent", line })
+
+    return items
+  }
 
   const quiet = (inbox: InboxGroup): readonly AgentLine[] =>
     shown.filter((line) => !asking(line) && inboxOf(line) === inbox)
 
   const liveAsks = newest.filter(({ ask }) => !awayIds.has(ask.environmentId))
-  const { needsYou } = needsYouOf(liveAsks, here)
-  const waiting = all.filter((line) => inboxOf(line) === "needs-you" && !asking(line))
+  const liveWaiting = waiting.filter(({ session }) => !awayIds.has(session.session.environmentId))
+  const needsYou = needsYouOf(liveAsks, liveWaiting)
   const liveStopped = stoppedFinished.filter(({ session }) => !awayIds.has(session.session.environmentId))
 
   return {
@@ -232,7 +232,7 @@ export const homeOf = (
     away: away.map((environment) => {
       const envLines = all.filter(({ session }) => session.session.environmentId === environment.environmentId)
       const envAsks = newest.filter(({ ask }) => ask.environmentId === environment.environmentId)
-      const { needsYou: envNeedsYou, waiting: envWaiting } = needsYouOf(envAsks, envLines)
+      const envWaiting = waiting.filter(({ session }) => session.session.environmentId === environment.environmentId)
       const envShown = envLines.filter(isShown)
 
       const envStopped = stoppedFinished.filter(
@@ -243,7 +243,7 @@ export const homeOf = (
         environment,
         asks: envAsks,
         waiting: envWaiting,
-        needsYou: envNeedsYou,
+        needsYou: needsYouOf(envAsks, envWaiting),
         finished: [...envShown.filter((line) => !asking(line) && inboxOf(line) === "done"), ...envStopped].sort(recent),
         agents: envShown
           .filter((line) => !asking(line) && inboxOf(line) !== "needs-you" && inboxOf(line) !== "done")

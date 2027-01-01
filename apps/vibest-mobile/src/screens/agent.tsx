@@ -38,7 +38,7 @@ import { type KeptModel, rememberedModel, rememberModel } from "../chat/models.t
 import { Spinner } from "../chat/spinner.tsx"
 import { ToEnd } from "../chat/to-end.tsx"
 import { Unsupported } from "../chat/unsupported.tsx"
-import { popoverBottom, popoverRoom, WaitingPopover } from "../chat/waiting.tsx"
+import { popoverBox, WaitingPopover } from "../chat/waiting.tsx"
 import { useComputers } from "../computers.ts"
 import { HarnessIcon, harnessName, StatusDot, TILE_LG, toneOf } from "../marks.tsx"
 import { IOS } from "../platform.ts"
@@ -175,8 +175,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   const waiting = waitingShown(conversation.waiting)
   const hasWaitingOthers = !asked.open && waiting.others.length > 0
   const waitingPopoverOpen = waitingOpen && hasWaitingOthers && focused && !about
-  const waitingMaxHeight = popoverRoom({ page, top, keyboard, dock: dockRoom, pillY })
-  const waitingBottom = popoverBottom({ keyboard, dock: dockRoom, pillY })
+  const waitingBox = popoverBox({ page, top, keyboard, dock: dockRoom, pillY })
   const [leftAt, setLeftAt] = useState(newest)
 
   if (waitingOpen && (!hasWaitingOthers || !focused || about)) setWaitingOpen(false)
@@ -223,7 +222,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
     return undefined
   }, [waitingPopoverOpen])
 
-  useMarkSeen(session, useAfter(SLIDES_IN) && watched && needs === null && transcript !== null)
+  useMarkSeen(session, useAfter(SLIDES_IN) && watched && connected && needs === null && transcript !== null)
 
   useEffect(() => {
     if (connected || !watched) return
@@ -411,9 +410,9 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
           <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, styles.popoverLayer]}>
             <View pointerEvents="box-none" style={styles.popoverFrame}>
               <WaitingPopover
-                bottom={waitingBottom}
+                bottom={waitingBox.bottom}
                 disabled={!connected}
-                maxHeight={waitingMaxHeight}
+                maxHeight={waitingBox.maxHeight}
                 messages={waiting.others}
                 onEdit={chat.edit}
                 onNow={chat.sendNow}

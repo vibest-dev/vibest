@@ -18,7 +18,7 @@ const POPOVER_MAX_WIDTH = 480
 
 const UNDELIVERED = "Edit the message that was not delivered"
 
-export function popoverRoom({
+export function popoverBox({
   page,
   top,
   keyboard,
@@ -30,22 +30,15 @@ export function popoverRoom({
   readonly keyboard: number
   readonly dock: number | undefined
   readonly pillY: number
-}): number | undefined {
-  if (page === undefined || page <= 0 || dock === undefined || dock <= 0) return undefined
+}) {
+  const bottom = dock === undefined || dock <= 0 ? 0 : Math.max(0, keyboard + dock - pillY)
 
-  return Math.max(0, page - top - keyboard - dock + pillY - space.sm)
-}
+  const maxHeight =
+    page === undefined || page <= 0 || dock === undefined || dock <= 0
+      ? undefined
+      : Math.max(0, page - top - bottom - space.sm)
 
-export function popoverBottom({
-  keyboard,
-  dock,
-  pillY,
-}: {
-  readonly keyboard: number
-  readonly dock: number | undefined
-  readonly pillY: number
-}): number {
-  return dock === undefined || dock <= 0 ? 0 : Math.max(0, keyboard + dock - pillY)
+  return { bottom, maxHeight }
 }
 
 export interface WaitingActions {

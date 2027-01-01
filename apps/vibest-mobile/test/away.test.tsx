@@ -124,7 +124,7 @@ describe("without a connection", () => {
       },
     })
 
-    const projectSummary = async () => {
+    const projectSummary = async (awayNotice?: string) => {
       const view = app.show(<ProjectsScreen />)
 
       await waitFor(() => {
@@ -133,6 +133,12 @@ describe("without a connection", () => {
         expect(website.textContent).toContain("2 agents")
         expect(website.textContent).toContain("2 need you")
       })
+
+      expect(screen.getByText("MacBook Pro does not answer. It may be asleep or off.")).toBeTruthy()
+
+      if (awayNotice === undefined) expect(screen.queryByText("Mac mini does not answer.")).toBeNull()
+      else expect(screen.getByText(awayNotice)).toBeTruthy()
+
       const rows = screen.getAllByTestId(/^project-/)
       const snapshot = rows.map((row) => [row.getAttribute("data-testid"), row.textContent])
 
@@ -141,64 +147,59 @@ describe("without a connection", () => {
       return snapshot
     }
 
+    const attentionBadge = async () => {
+      Object.assign(frame, TABLET)
+
+      const view = app.show(
+        <WideProvider>
+          <ListPane />
+        </WideProvider>,
+      )
+
+      const tab = await screen.findByRole("tab", { name: /^Attention, \d+$/ })
+      const badge = within(tab).getByText(/^\d+$/).textContent
+
+      view.unmount()
+      Object.assign(frame, PHONE)
+
+      return badge
+    }
+
     const beforeProjects = await projectSummary()
-
-    expect(beforeProjects.map(([id]) => id)).toEqual([
-      "project-shop",
-      "project-vibest",
-      "project-infra",
-      "project-website",
-      "project-notes",
-    ])
-
-    const beforeWebsite = beforeProjects.find(([id]) => id === "project-website")![1]
-
-    expect(beforeWebsite).toContain("2 agents")
-    expect(beforeWebsite).toContain("2 need you")
-
-    const beforeProject = app.show(<ProjectScreen environmentId={DEMO_MACHINE} projectId={DEMO.website} />)
-
-    await screen.findByText("Check domain renewal before Friday")
-    await screen.findByText("Seed counter")
-    await screen.findByText("Old check")
-    inOrder(["Needs you", "Check domain renewal before Friday", "Docs", "Seed counter", "Earlier", "Old check"])
-    beforeProject.unmount()
-
-    Object.assign(frame, TABLET)
-
-    const beforePane = app.show(
-      <WideProvider>
-        <ListPane />
-      </WideProvider>,
-    )
-
-    const beforeAttentionTab = await screen.findByRole("tab", { name: /^Attention, \d+$/ })
-    const beforeBadge = within(beforeAttentionTab).getByText(/^\d+$/).textContent
-
-    beforePane.unmount()
-    Object.assign(frame, PHONE)
+    const beforeBadge = await attentionBadge()
 
     act(() => goAway(app, DEMO_MACHINE))
 
     const home = app.show(<HomeScreen />)
 
     await screen.findByText("Needs you")
-    await screen.findByText("Mac mini")
+    const miniHeading = await screen.findByRole("heading", { name: "Mac mini" })
+
     await screen.findByText("Seed counter")
+    expect(
+      screen.getByText("Benchmarks").compareDocumentPosition(miniHeading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      miniHeading.compareDocumentPosition(screen.getByText("Approve the new homepage copy?")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     inOrder([
       "Needs you",
       "Where should the nightly backups go?",
       "Flaky test hunt",
       "Working",
       "Benchmarks",
-      "Mac mini",
       "Approve the new homepage copy?",
       "Check domain renewal before Friday",
       "Spec writer",
       "Seed counter",
       "Ship 1.4",
-      /^Offline\. Last seen/,
     ])
+    expect(
+      screen.getByText("Ship 1.4").compareDocumentPosition(screen.getByRole("heading", { name: "MacBook Pro" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(screen.getAllByText(/^Offline\. Last seen/)).toHaveLength(2)
     home.unmount()
 
     const attention = app.show(<AttentionScreen />)
@@ -208,9 +209,19 @@ describe("without a connection", () => {
     await screen.findByText("Check domain renewal before Friday")
     expect(screen.getAllByText("Approve the new homepage copy?")).toHaveLength(1)
     expect(screen.getAllByText("Check domain renewal before Friday")).toHaveLength(1)
+
+    const attentionMini = screen.getByRole("heading", { name: "Mac mini" })
+
+    expect(
+      screen.getByText("Where should the nightly backups go?").compareDocumentPosition(attentionMini) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      attentionMini.compareDocumentPosition(screen.getByText("Approve the new homepage copy?")) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     inOrder([
       "Where should the nightly backups go?",
-      "Mac mini",
       "Approve the new homepage copy?",
       "Check domain renewal before Friday",
       "Spec writer",
@@ -222,23 +233,8 @@ describe("without a connection", () => {
     expect(String(attentionRows.length)).toBe(beforeBadge)
     attention.unmount()
 
-    Object.assign(frame, TABLET)
-
-    const afterPane = app.show(
-      <WideProvider>
-        <ListPane />
-      </WideProvider>,
-    )
-
-    const afterAttentionTab = await screen.findByRole("tab", { name: /^Attention, \d+$/ })
-
-    expect(within(afterAttentionTab).getByText(/^\d+$/).textContent).toBe(beforeBadge)
-    afterPane.unmount()
-    Object.assign(frame, PHONE)
-
-    const afterProjects = await projectSummary()
-
-    expect(afterProjects).toEqual(beforeProjects)
+    expect(await attentionBadge()).toBe(beforeBadge)
+    expect(await projectSummary("Mac mini does not answer.")).toEqual(beforeProjects)
 
     const afterProject = app.show(<ProjectScreen environmentId={DEMO_MACHINE} projectId={DEMO.website} />)
 
@@ -284,14 +280,13 @@ describe("without a connection", () => {
     await screen.findByText("Laptop question 1")
     await screen.findByText("Laptop question 6")
     await screen.findByText("Notes audit")
-    inOrder([
-      "MacBook Pro",
-      "Laptop question 1",
-      "Laptop question 6",
-      "Notes audit",
-      "Sync conflicts",
-      /^Offline\. Last seen/,
-    ])
+
+    const laptopHeading = screen.getByRole("heading", { name: "MacBook Pro" })
+
+    expect(
+      laptopHeading.compareDocumentPosition(screen.getByText("Laptop question 1")) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    inOrder(["Laptop question 1", "Laptop question 6", "Notes audit", "Sync conflicts", /^Offline\. Last seen/])
     cleanup()
   })
 
