@@ -144,9 +144,9 @@ describe("without a connection", () => {
     const beforeProjects = await projectSummary()
 
     expect(beforeProjects.map(([id]) => id)).toEqual([
-      "project-infra",
       "project-shop",
       "project-vibest",
+      "project-infra",
       "project-website",
       "project-notes",
     ])
