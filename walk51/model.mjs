@@ -72,22 +72,17 @@ const ROUTE_MD = `# Sunday Gravel Ride
 const ASKS = [
   [
     /Check bike rack bolts/i,
-    [
-      { say: "All six repair stand bolts are torqued and the bench floor is clear for Saturday." },
-    ],
+    [{ say: "All six repair stand bolts are torqued and the bench floor is clear for Saturday." }],
   ],
   [
     /Check spare gravel tires/i,
-    [
-      { say: "Checked the tire wall: 8 pairs of 42mm gravel tires are ready for Saturday." },
-    ],
+    [{ say: "Checked the tire wall: 8 pairs of 42mm gravel tires are ready for Saturday." }],
   ],
   [
     /Lead Saturday workshop prep/i,
     [
       {
-        shell:
-          'vibest run --harness pi --title "Rack Audit" -- "Check bike rack bolts and report status."',
+        shell: 'vibest run --harness pi --title "Rack Audit" -- "Check bike rack bolts and report status."',
         words: "Start Rack Audit colleague",
       },
       {
@@ -96,8 +91,7 @@ const ASKS = [
         words: "Start Front Desk colleague on I-1",
       },
       {
-        shell:
-          'vibest run --harness pi --title Parts -- "Confirm Saturday inner tube order with Mateo in Attention."',
+        shell: 'vibest run --harness pi --title Parts -- "Confirm Saturday inner tube order with Mateo in Attention."',
         words: "Start Parts colleague",
       },
       {
@@ -202,17 +196,21 @@ const ASKS = [
   ],
   [
     /Checking in from the train/i,
-    [
-      { say: "Standing by on Weekend Bench — go ahead and answer Front Desk when ready." },
-    ],
+    [{ say: "Standing by on Weekend Bench — go ahead and answer Front Desk when ready." }],
   ],
 ]
 
 const blocks = (m) => (typeof m?.content === "string" ? [{ type: "text", text: m.content }] : (m?.content ?? []))
-const text = (m) => blocks(m).map((b) => b.text ?? "").join("\n")
+const text = (m) =>
+  blocks(m)
+    .map((b) => b.text ?? "")
+    .join("\n")
 const own = (m) =>
   text(m)
-    .replace(/<(system-reminder|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|SYSTEM_MESSAGE)>[\s\S]*?<\/\1>|<\/?(user_query|USER_REQUEST)>/g, "")
+    .replace(
+      /<(system-reminder|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|SYSTEM_MESSAGE)>[\s\S]*?<\/\1>|<\/?(user_query|USER_REQUEST)>/g,
+      "",
+    )
     .trim()
 const isResult = (b) => b.type === "tool_result"
 const pictures = (m) => blocks(m).filter((b) => b.type === "image" || b.type === "image_url")
@@ -221,7 +219,9 @@ const next = (all) => {
   let at = all.length - 1
   while (at >= 0 && !(all[at].role === "user" && ASKS.some(([words]) => words.test(text(all[at]))))) at--
   const later = all.slice(at + 1)
-  const newer = later.filter((m) => m.role === "user" && !blocks(m).some(isResult) && pictures(m).length === 0 && own(m) !== "")
+  const newer = later.filter(
+    (m) => m.role === "user" && !blocks(m).some(isResult) && pictures(m).length === 0 && own(m) !== "",
+  )
   if (at < 0 || newer.length > 0) {
     const last = own(newer.at(-1) ?? all.findLast((m) => m.role === "user") ?? { content: "" })
     return { say: `Understood: "${last.split("\n").at(-1).slice(0, 80)}"` }
@@ -259,9 +259,25 @@ const command = (tool) => field(tool, /^command(_?line)?$/i)
 
 const filled = (tool, given, words = "Run a command") =>
   Object.fromEntries(
-    [...new Set([...Object.keys(given), ...tool.required, ...Object.keys(tool.fields).filter((name) => /^(description|toolSummary)$/.test(name))])].map((name) => {
+    [
+      ...new Set([
+        ...Object.keys(given),
+        ...tool.required,
+        ...Object.keys(tool.fields).filter((name) => /^(description|toolSummary)$/.test(name)),
+      ]),
+    ].map((name) => {
       const type = String(tool.fields[name]?.type).toLowerCase()
-      return [name, given[name] ?? (type === "boolean" ? false : type === "number" || type === "integer" ? 60000 : type === "array" ? [] : words)]
+      return [
+        name,
+        given[name] ??
+          (type === "boolean"
+            ? false
+            : type === "number" || type === "integer"
+              ? 60000
+              : type === "array"
+                ? []
+                : words),
+      ]
     }),
   )
 
@@ -272,9 +288,19 @@ const callOf = (step, tools) => {
     return tool && { name: tool.name, input: filled(tool, { [command(tool)]: step.shell }, step.words) }
   }
   if (step.write !== undefined) {
-    const tool = able.find((t) => /^(write|write_file|write_to_file|create_file)$/i.test(t.name) && field(t, /content/i))
-    if (tool === undefined) return callOf({ shell: `printf %s ${quote(step.write[1])} > ${step.write[0]}`, words: step.words }, tools)
-    return { name: tool.name, input: filled(tool, { [field(tool, /path|file/i)]: step.write[0], [field(tool, /content/i)]: step.write[1] }, step.words) }
+    const tool = able.find(
+      (t) => /^(write|write_file|write_to_file|create_file)$/i.test(t.name) && field(t, /content/i),
+    )
+    if (tool === undefined)
+      return callOf({ shell: `printf %s ${quote(step.write[1])} > ${step.write[0]}`, words: step.words }, tools)
+    return {
+      name: tool.name,
+      input: filled(
+        tool,
+        { [field(tool, /path|file/i)]: step.write[0], [field(tool, /content/i)]: step.write[1] },
+        step.words,
+      ),
+    }
   }
   if (step.read !== undefined) {
     const tool = able.find((t) => /^(read|read_file|view_file)$/i.test(t.name))
@@ -325,9 +351,15 @@ http
     await sleep(220)
 
     const id = `call_${messages.length}`
-    const calls = call && [{ index: 0, id, type: "function", function: { name: call.name, arguments: JSON.stringify(call.input) } }]
+    const calls = call && [
+      { index: 0, id, type: "function", function: { name: call.name, arguments: JSON.stringify(call.input) } },
+    ]
     const base = { id: "x", created: 1, model: body.model ?? "local" }
-    const used = { prompt_tokens: usage.input, completion_tokens: usage.output, total_tokens: usage.input + usage.output }
+    const used = {
+      prompt_tokens: usage.input,
+      completion_tokens: usage.output,
+      total_tokens: usage.input + usage.output,
+    }
     const finish = call ? "tool_calls" : "stop"
 
     if (!body.stream) {
@@ -336,7 +368,13 @@ http
         JSON.stringify({
           ...base,
           object: "chat.completion",
-          choices: [{ index: 0, message: { role: "assistant", content: said.say ?? "", ...(calls && { tool_calls: calls }) }, finish_reason: finish }],
+          choices: [
+            {
+              index: 0,
+              message: { role: "assistant", content: said.say ?? "", ...(calls && { tool_calls: calls }) },
+              finish_reason: finish,
+            },
+          ],
           usage: used,
         }),
       )
@@ -344,7 +382,9 @@ http
     }
     response.writeHead(200, { "content-type": "text/event-stream" })
     const line = (delta, reason = null, more = {}) =>
-      response.write(`data: ${JSON.stringify({ ...base, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: reason }], ...more })}\n\n`)
+      response.write(
+        `data: ${JSON.stringify({ ...base, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: reason }], ...more })}\n\n`,
+      )
     line({ role: "assistant", content: "" })
     for (const part of words(said.say ?? "")) {
       if (response.destroyed) return

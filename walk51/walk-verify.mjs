@@ -312,7 +312,10 @@ try {
   nodes = await tapTab(nodes, "Attention")
   nodes = await snap("07-attention-offline")
   note("f282_attention_offline_bottom_bar", bottomBarNodes(nodes))
-  assert(!findNode(nodes, (n) => /Nothing needs you/i.test(txt(n))), "F282: Attention offline must not say Nothing needs you")
+  assert(
+    !findNode(nodes, (n) => /Nothing needs you/i.test(txt(n))),
+    "F282: Attention offline must not say Nothing needs you",
+  )
   assert(Boolean(findNode(nodes, (n) => /Order 20 inner tubes/i.test(txt(n)))), "F282: Attention offline keeps asks")
 
   nodes = await tapTab(nodes, "Agents")
@@ -321,7 +324,10 @@ try {
 
   const homeParts = findNode(nodes, (n) => /\bParts\b/.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2050)
   const homeFD = findNode(nodes, (n) => /\bFront Desk\b/.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2050)
-  const homeWS = findNode(nodes, (n) => /Check spare floor pump/i.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2050)
+  const homeWS = findNode(
+    nodes,
+    (n) => /Check spare floor pump/i.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2050,
+  )
   const homeTire = findNode(nodes, (n) => /Tire Check/i.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2050)
   const homeLead = findNode(nodes, (n) => /Weekend Bench/i.test(txt(n)) && n.bounds[1] > 200 && n.bounds[1] < 2050)
   const offBadge = bottomBarNodes(nodes)
@@ -334,7 +340,10 @@ try {
     leadY: homeLead?.bounds[1] ?? null,
     bottomBar: offBadge,
   })
-  assert(Boolean(homeParts && homeFD && homeWS && homeTire && homeLead), "F282: all 5 rows stay visible on offline Home")
+  assert(
+    Boolean(homeParts && homeFD && homeWS && homeTire && homeLead),
+    "F282: all 5 rows stay visible on offline Home",
+  )
   assert(
     homeWS.bounds[1] < homeTire.bounds[1] && homeWS.bounds[1] < homeLead.bounds[1],
     "F282: questions come before finished unread on offline Home",
@@ -388,7 +397,11 @@ try {
   )
 
   await tapNode(leadForCheckin.hit, "Open Weekend Bench for check-in")
-  const msgFieldWait = await waitFor((n) => n.rid === "message" || n.cls === "android.widget.EditText", 15_000, "Message field")
+  const msgFieldWait = await waitFor(
+    (n) => n.rid === "message" || n.cls === "android.widget.EditText",
+    15_000,
+    "Message field",
+  )
 
   await tapNode(msgFieldWait.hit, "Message field")
   await sleep(300)
@@ -420,7 +433,11 @@ try {
   )
 
   await tapNode(leadWait.hit, "Open Weekend Bench for waiting pill")
-  const pillWait = await waitFor((n) => /message waiting|messages waiting/i.test(txt(n)), 20_000, "Waiting message pill")
+  const pillWait = await waitFor(
+    (n) => /message waiting|messages waiting/i.test(txt(n)),
+    20_000,
+    "Waiting message pill",
+  )
 
   await sleep(500)
   await snap("12a-lead-with-waiting-pill")
@@ -445,8 +462,14 @@ try {
     send_now_height: btnBounds ? btnBounds[3] - btnBounds[1] : null,
   })
 
-  assert(Boolean(popBounds && popBounds[3] > popBounds[1] + 50), `F284: waiting-popover must have positive height, got ${JSON.stringify(popBounds)}`)
-  assert(Boolean(btnBounds && btnBounds[2] > btnBounds[0] && btnBounds[3] > btnBounds[1]), `F284: Send now must have valid non-inverted bounds, got ${JSON.stringify(btnBounds)}`)
+  assert(
+    Boolean(popBounds && popBounds[3] > popBounds[1] + 50),
+    `F284: waiting-popover must have positive height, got ${JSON.stringify(popBounds)}`,
+  )
+  assert(
+    Boolean(btnBounds && btnBounds[2] > btnBounds[0] && btnBounds[3] > btnBounds[1]),
+    `F284: Send now must have valid non-inverted bounds, got ${JSON.stringify(btnBounds)}`,
+  )
   assert(
     btnBounds[0] >= popBounds[0] &&
       btnBounds[2] <= popBounds[2] &&
@@ -458,7 +481,11 @@ try {
   const tSendNow = Date.now()
 
   await tapNode(sendNowBtn, "Send now via accessibility bounds")
-  const delivered = await waitFor((n) => /Got Front Desk/i.test(txt(n)), 15_000, "Weekend Bench replied after accessibility tap on Send now")
+  const delivered = await waitFor(
+    (n) => /Got Front Desk/i.test(txt(n)),
+    15_000,
+    "Weekend Bench replied after accessibility tap on Send now",
+  )
 
   timings.send_now_a11y_ms = Date.now() - tSendNow
   await sleep(500)
