@@ -131,9 +131,7 @@ export const useConversation = (
 
   const now = useMemo(
     (): readonly Row[] =>
-      working === null
-        ? []
-        : [{ key: "now", line: { type: "now", since: working.since, work: working.work } }],
+      working === null ? [] : [{ key: "now", line: { type: "now", since: working.since, work: working.work } }],
     [working],
   )
 

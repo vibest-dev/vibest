@@ -185,9 +185,7 @@ const picturesUnder = (
 
   const folds = [fold, ...items.map(groupKey)]
 
-  return files.length === 0
-    ? []
-    : [{ key: `${fold}/pictures`, line: { type: "pictures", folds, files } }]
+  return files.length === 0 ? [] : [{ key: `${fold}/pictures`, line: { type: "pictures", folds, files } }]
 }
 
 const isNote = ({ line }: Row) => line.type === "item" && line.item.type === "note"
@@ -301,8 +299,7 @@ export const turnRows = (
 
   const notes = rows.splice(rows.findLastIndex((row) => !isNote(row)) + 1)
 
-  if (turn.failure !== null)
-    rows.push({ key: `${turn.id}/failed`, line: { type: "failed", why: turn.failure } })
+  if (turn.failure !== null) rows.push({ key: `${turn.id}/failed`, line: { type: "failed", why: turn.failure } })
 
   const well = outcome === "done" || outcome === "continued"
   const nothingToSay = well ? answer === "" : turn.failure !== null && took === null
