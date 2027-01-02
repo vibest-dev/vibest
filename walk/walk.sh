@@ -119,7 +119,7 @@ say "a question answered from outside"
 vibest send "$ID" -- "WALK_ASK again"; sleep 10; row | jq -c '{state, needs}'
 vibest api experimental.session.form.list --session-id "$ID" | tee "$OUT/forms.json"
 FORM=$(jq -r '[.. | .id? // empty | select(startswith("req_"))][0]' "$OUT/forms.json")
-N=$(ends); vibest api experimental.session.form.reply --session-id "$ID" --form-id "$FORM" --answer '{"q0":"B"}'; await_end $((N+2)) 60; screen answered; chat answered
+N=$(ends); vibest api experimental.session.form.reply --session-id "$ID" --form-id "$FORM" --data '{"answer":{"q0":"B"}}'; await_end $((N+2)) 60; screen answered; chat answered
 say "a shell that exits with 1"
 next_end "WALK_EXIT please"; screen exit; chat exit
 say "a file written over"
