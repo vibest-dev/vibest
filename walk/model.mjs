@@ -37,6 +37,10 @@ const answer = (body) => {
     ]
     return done < steps.length ? steps[done] : { text: "The tools are done.", think: "All seven ran." }
   }
+  if (asked.includes("WALK_PLAN"))
+    return done === 0
+      ? call("write", { path: "local://stock-plan.md", content: "# Plan\n\nCount the stock twice." })
+      : { text: "The plan is written." }
   if (asked.includes("WALK_ASK")) return done === 0 ? call("ask", { html: FORM }) : { text: "Thanks for the color." }
   if (asked.includes("WALK_SLOW"))
     return done === 0 ? call("bash", { command: "sleep 25; echo slept" }) : { text: "The slow one is done." }

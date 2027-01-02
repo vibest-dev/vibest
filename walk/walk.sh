@@ -96,6 +96,11 @@ n=$(next); vibest send "$ID" -- "WALK_LIMIT please"; await_end $n; screen limit;
 say "/new in the terminal"
 typed "/new"; sleep 5; screen new; n=$(next); vibest send "$ID" -- "WALK in the new conversation"; await_end $n; chat new
 
+say "a shell command typed by hand"
+before=$(ends); typed "!echo by-hand"; sleep 5; echo "ended: $before -> $(ends)"; row | jq -c '{state, needs}'; chat bang
+say "plan mode"
+typed "/plan"; sleep 3; n=$(next); vibest send "$ID" -- "WALK_PLAN please"; await_end $n; sleep 5; screen plan; chat plan; row | jq -c '{state, needs}'; vibest api experimental.session.form.list --session-id "$ID"
+
 say "what was kept"
 python3 -c "import PIL" 2>/dev/null || pip install -q --break-system-packages pillow
 python3 "$kit/shot.py" "$OUT"/screen-start.txt "$OUT"/screen-question.txt "$OUT"/screen-limit.txt
