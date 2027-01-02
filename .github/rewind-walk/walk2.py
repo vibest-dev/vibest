@@ -303,7 +303,7 @@ def run_claude(url: str, log: Log, out: Path) -> dict:
     if work.exists():
         shutil.rmtree(work)
     config.mkdir(parents=True)
-    work.mkdir()
+    work.mkdir(parents=True)
     (work / "dropped.txt").write_text("before")
     state = {
         "hasCompletedOnboarding": True,
@@ -342,6 +342,7 @@ def run_claude(url: str, log: Log, out: Path) -> dict:
     try:
         term.wait(lambda: len(term.screen()) > 40, 40)
         clear_dialogs(term)
+        term.wait(lambda: "Bypass Permissions" not in term.screen() and "text style" not in term.screen(), 20)
         for marker in (ONE, TWO, THREE):
             clear_dialogs(term)
             term.send(f"{marker}\r")
@@ -412,7 +413,7 @@ def run_opencode(url: str, log: Log, out: Path, keep: bool) -> dict:
     if work.exists():
         shutil.rmtree(work)
     for path in (home, work):
-        path.mkdir(parents=True)
+        path.mkdir(parents=True, exist_ok=True)
     for kind in ("config", "data", "state", "cache"):
         (xdg / kind).mkdir(parents=True)
     plugin_home = xdg / "config" / "opencode" / "plugins" / "walk"
@@ -457,7 +458,7 @@ def run_opencode(url: str, log: Log, out: Path, keep: bool) -> dict:
     term.out_dir = out
     note = []
     try:
-        term.wait(lambda: len(term.screen()) > 20, 50)
+        term.wait(lambda: "Ask anything" in term.screen(), 70)
         for marker in (ONE, TWO, THREE):
             term.send(f"{marker}\r")
             if not term.wait(lambda m=marker: log.seen(m), 90):
@@ -491,6 +492,8 @@ def run_opencode(url: str, log: Log, out: Path, keep: bool) -> dict:
         }
     finally:
         term.close()
+        subprocess.run(["pkill", "-f", "opencode.exe serve"], check=False)
+        time.sleep(1)
 
 
 def one(name: str, runner) -> dict:
