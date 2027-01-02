@@ -606,7 +606,7 @@ const asking = (sessionId: string, processId: Ref.Ref<string | undefined>): Role
 
       yield* pi.handle("session_start", (_e, ctx) => {
         if (ctx.mode !== "tui") return Effect.void
-        const ui = ctx.ui
+        const ui: typeof ctx.ui = plainQuestions ? Object.getPrototypeOf(ctx.ui) : ctx.ui
         const { select, confirm, input } = ui
         const form = "formDialog" in ui ? ui.formDialog : undefined
 
