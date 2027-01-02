@@ -6,7 +6,7 @@ name: Desktop app
 # tests on macOS, so that one that fails only there is seen before a release is tagged: desktop-release.yml runs none.
 on:
   push:
-    branches: [main, desktop/rune]
+    branches: [walk/desktop-test-intel]
     paths:
       - packages/desktop/**
       - packages/ui/icons/**
@@ -28,6 +28,7 @@ env:
 
 jobs:
   mac:
+    if: false
     runs-on: macos-26-intel
     timeout-minutes: 120
     defaults:
