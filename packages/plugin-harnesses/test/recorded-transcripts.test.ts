@@ -18,6 +18,7 @@ import { opencodeReader } from "../src/opencode-transcript.ts"
 import { ompReader } from "../src/pi-transcript.ts"
 import { qwenLine, qwenTranscript } from "../src/qwen-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
+import { vibeReader } from "../src/vibe-transcript.ts"
 import { agyMessages, claudeMessages, countsOf, piMessages, readFrom } from "./shown.ts"
 
 const recording = (name: string) => fs.readFileSync(new URL(`fixtures/${name}`, import.meta.url))
@@ -726,4 +727,109 @@ describe("conversations recorded from the real programs", () => {
       [Date.parse("2027-01-02T07:44:37.654Z"), Date.parse("2027-01-02T07:44:37.903Z")],
     )
   })
+
+  it.effect("a Mistral Vibe step is read once, with its own time, across a new generation of its store", () =>
+    Effect.gen(function* () {
+      const step = {
+        id: "e1",
+        type: "effect",
+        createdAt: 1000,
+        updatedAt: 1000,
+        generationStatus: "in_progress",
+        toolCallId: "c1",
+        detail: { kind: "tool", toolName: "file_system.bash", input: { command: "sleep 5" } },
+        state: {},
+      }
+
+      const done = { ...step, updatedAt: 6000, generationStatus: "completed", state: { status: "completed" } }
+
+      const generation = (name: string, sequence: number, entries: ReadonlyArray<unknown>) => ({
+        CURRENT: JSON.stringify({ generation: name, snapshot_sequence: sequence }),
+        [`generations/${name}/manifest.json`]: JSON.stringify({ projection_state: { chunks: [] } }),
+        [`generations/${name}/projection-state.json`]: JSON.stringify({ snapshot: { history: { entries } } }),
+      })
+
+      const store = new Map<string, string>(
+        Object.entries({
+          ...generation("a", 1, []),
+          "journal/0000000000000002.jsonl": JSON.stringify({
+            payload: { delta: [{ op: "append_entry", entry: step }] },
+          }),
+        }),
+      )
+
+      const path = (file: string) => file.slice("/store/".length)
+
+      const files = FileSystem.layerNoop({
+        readFileString: (file) => Effect.succeed(store.get(path(file)) ?? ""),
+        stat: (file) => Effect.succeed(fileInfo(store.get(path(file))?.length ?? 0)),
+      })
+
+      const reader = vibeReader(yield* Effect.provide(Effect.service(FileSystem.FileSystem), files))
+
+      const read = Effect.gen(function* () {
+        const { messages } = yield* (yield* reader.open("/store/CURRENT", "key")).earlier(0)
+
+        return messages.flatMap(({ parts }) =>
+          parts.flatMap((part) =>
+            part.type === "dynamic-tool"
+              ? [[part.state, part.callProviderMetadata.vibest.startedAt, part.callProviderMetadata.vibest.endedAt]]
+              : [],
+          ),
+        )
+      })
+
+      assert.deepStrictEqual(yield* read, [["input-available", 1000, undefined]])
+      const before = yield* reader.version("/store/CURRENT", "key")
+
+      for (const [file, text] of Object.entries(generation("b", 5, [done]))) store.set(file, text)
+
+      assert.notStrictEqual(yield* reader.version("/store/CURRENT", "key"), before)
+      assert.deepStrictEqual(yield* read, [["output-available", 1000, 6000]])
+    }),
+  )
+
+  it.effect("Mistral Vibe 3.2.10, read while it works", () =>
+    Effect.gen(function* () {
+      const store = JSON.parse(recording("vibe-store.json").toString()) as Record<string, string>
+      const path = (file: string) => file.slice("/store/".length)
+
+      const files = FileSystem.layerNoop({
+        readFileString: (file) => Effect.succeed(store[path(file)]!),
+        stat: (file) => Effect.succeed(fileInfo(store[path(file)]!.length)),
+      })
+
+      const reader = vibeReader(yield* Effect.provide(Effect.service(FileSystem.FileSystem), files))
+      const opened = yield* reader.open("/store/CURRENT", "key")
+      const { messages } = yield* opened.earlier(0)
+
+      assert.deepStrictEqual(outline(messages), [
+        ["user", "[[PING]]"],
+        ["assistant", "reasoning", "pong"],
+        ["user", "[[TOOLS]]"],
+        [
+          "assistant",
+          "command printf RAN_SHELL ended",
+          "read /home/runner/shop/hello.txt ended",
+          "edit /home/runner/shop/hello.txt ended",
+          "/home/runner/shop/hello.txt +1-1",
+          "tools-done",
+        ],
+        ["user", "[[WRITE]]"],
+        ["assistant", "edit /home/runner/shop/new.txt ended", "/home/runner/shop/new.txt +2-0", "write-done"],
+        ["user", "[[PICTURE]]"],
+        ["assistant", "read /home/runner/shop/dot.png ended", "dot.png image/png", "picture-done"],
+        ["user", "!echo typed-by-person", "command echo typed-by-person ended"],
+        ["user", "[[ASK]]"],
+        ["assistant", "other Question ended", "ask-done"],
+        ["user", "[[MULTI]] a b"],
+        ["assistant", "multi-answer"],
+        ["user", "[[SLOW]]"],
+      ])
+
+      const step = messages.flatMap(({ parts }) => parts).find((part) => part.type === "dynamic-tool")!
+
+      assert.isAbove(step.callProviderMetadata.vibest.endedAt!, step.callProviderMetadata.vibest.startedAt!)
+    }),
+  )
 })

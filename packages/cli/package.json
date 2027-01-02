@@ -62,6 +62,7 @@
     "@vibest/harness-opencode": "workspace:*",
     "@vibest/harness-pi": "workspace:*",
     "@vibest/harness-qwen": "workspace:*",
+    "@vibest/harness-vibe": "workspace:*",
     "@vibest/herdr-core-sdk": "workspace:*",
     "@vibest/herdr-sdk": "workspace:*",
     "@vibest/mcp": "workspace:*",

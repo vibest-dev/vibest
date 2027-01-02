@@ -82,7 +82,6 @@ pub(crate) fn build(started: Started) -> App {
             agent_menu: vibest_feature_panes::open_agent_menu,
             waiting: vibest_feature_hub::overview_section,
             pulls: vibest_feature_pulls::known,
-            show_last_reply: vibest_feature_chat::show_last_reply,
         },
     );
     app.put(&vibest_ui::recovery::HANDOFF, vibest_feature_panes::handoff);

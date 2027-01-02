@@ -27,6 +27,12 @@ export const agyLimit = (failure: string): Limit | undefined => {
   return paid(failure) ? NEVER_RESETS : {}
 }
 
+export const vibeLimit = (failure: string): Limit | undefined => {
+  if (!/'429 Too Many Requests'/.test(failure)) return undefined
+
+  return paid(failure) ? NEVER_RESETS : {}
+}
+
 const CODEX_RESET =
   /[Tt]ry again at (?:([A-Z][a-z]{2} \d{1,2})[a-z]{2}, (\d{4}) )?(\d{1,2}:\d{2} [AP]M|\d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC)/
 

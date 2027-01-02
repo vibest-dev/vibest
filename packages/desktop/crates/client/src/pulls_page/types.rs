@@ -163,15 +163,6 @@ pub struct PullUpdate {
     pub refused: Vec<(String, String)>,
 }
 
-/// Why a pull request page is asked for now.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PullsWatch {
-    /// The PRs page (or an open pull request / Issues) is on screen: keep refreshing on its timer.
-    Live,
-    /// Overview needs pull request states for this key: read once, no timer.
-    Once(u64),
-}
-
 pub(super) struct Acting {
     pub act: Act,
     /// Notice title if GitHub refuses after the person moved to another pull request.
@@ -202,20 +193,6 @@ pub(super) struct Shown {
 }
 
 impl Shown {
-    /// Whether this asks GitHub about the same project and repositories for the list,
-    /// ignoring `GitHub.owners` (which changes with live sessions) and any hidden open pull request.
-    pub fn same_list_target(&self, other: &Self) -> bool {
-        self.wants_list == other.wants_list
-            && self.environment_id == other.environment_id
-            && match (&self.project, &other.project) {
-                (None, None) => true,
-                (Some((a_id, a)), Some((b_id, b))) => {
-                    a_id == b_id && a.on == b.on && a.root == b.root && a.repositories == b.repositories
-                }
-                _ => false,
-            }
-    }
-
     pub fn pull_target_key(&self) -> Option<(&str, &str, Option<&str>, &str)> {
         self.pull_project
             .as_ref()

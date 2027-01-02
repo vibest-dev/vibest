@@ -682,7 +682,7 @@ export const issueDetailBody = (
         live: state.details.live,
         past: state.details.past,
         headings: state.details.headings,
-        pulls: ui.ready.knownPulls,
+        pulls: ui.knownPulls,
       })
     : { agents: [], ended: [], files: [], pulls: [], links: [] }
 
@@ -722,7 +722,7 @@ const issuesListPane = (
     live: state.details.live,
     past: state.details.past,
     headings: state.details.headings,
-    pulls: ui.ready.knownPulls,
+    pulls: ui.knownPulls,
   }
 
   const { groups, hits } = issueResults(issues, links, filter)

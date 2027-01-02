@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 use vibest_client::exec::{Command, Exec, Output};
 use vibest_client::fake::FakeVibestd;
-use vibest_client::pulls_page::{Patch, PullsPage, PullsWatch, Section};
+use vibest_client::pulls_page::{Patch, PullsPage, Section};
 use vibest_client::store::Page;
 use vibest_state::finish::PullNext;
 use vibest_state::identity::ProjectKey;
@@ -246,7 +246,7 @@ async fn remote_pull_opened_from_overview_reads_diffs_and_acts_on_its_own_comput
     let mut pulls = PullsPage::default();
     let item = store.panel().focused().active().clone();
     until(&woken, || {
-        pulls.poll(&store, Some(&item), PullsWatch::Live);
+        pulls.poll(&store, Some(&item));
         matches!(
             pulls.page().and_then(|page| page.next.as_ref()),
             Some(PullNext::Do(act)) if act.label == "Merge"
@@ -258,7 +258,7 @@ async fn remote_pull_opened_from_overview_reads_diffs_and_acts_on_its_own_comput
 
     pulls.show_section(&store, Section::Changes);
     until(&woken, || {
-        pulls.poll(&store, Some(&item), PullsWatch::Live);
+        pulls.poll(&store, Some(&item));
         matches!(pulls.page().map(|page| &page.patch), Some(Patch::Read(_)))
     })
     .await;
@@ -268,7 +268,7 @@ async fn remote_pull_opened_from_overview_reads_diffs_and_acts_on_its_own_comput
     };
     pulls.act(&store, merge);
     until(&woken, || {
-        let update = pulls.poll(&store, Some(&item), PullsWatch::Live);
+        let update = pulls.poll(&store, Some(&item));
         update.states.get(PULL) == Some(&PullState::Merged)
     })
     .await;

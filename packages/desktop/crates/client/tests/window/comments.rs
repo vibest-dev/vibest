@@ -7,7 +7,7 @@ use vibest_client::changes_page::ChangesPage;
 use vibest_client::exec::{Exec, Output};
 use vibest_client::fake::FakeVibestd;
 use vibest_client::files_page::FilesPage;
-use vibest_client::pulls_page::{Patch, PullsPage, PullsWatch, Section};
+use vibest_client::pulls_page::{Patch, PullsPage, Section};
 use vibest_client::store::{Page, Store, doc_review_key, pull_review_key};
 use vibest_state::changes::{GroupKind, Selection};
 use vibest_state::comments::{Comment, Line, Lines, Side, split_file_patches};
@@ -75,13 +75,13 @@ async fn pull_request_comments_send_one_message_to_the_branch_agent_without_writ
     store.open_item(PanelItem::File(pull), true);
     let mut pulls = PullsPage::default();
     until(&woken, || {
-        pulls.poll(&store, Some(store.panel().focused().active()), PullsWatch::Live);
+        pulls.poll(&store, Some(store.panel().focused().active()));
         pulls.page().is_some_and(|page| page.detail.value.is_some())
     })
     .await;
     pulls.show_section(&store, Section::Changes);
     until(&woken, || {
-        pulls.poll(&store, Some(store.panel().focused().active()), PullsWatch::Live);
+        pulls.poll(&store, Some(store.panel().focused().active()));
         matches!(pulls.page().unwrap().patch, Patch::Read(_))
     })
     .await;
@@ -413,7 +413,7 @@ async fn fork_pull_request_does_not_match_a_local_branch_with_the_same_name() {
     store.open_item(PanelItem::File(pull), true);
     let mut pulls = PullsPage::default();
     until(&woken, || {
-        pulls.poll(&store, Some(store.panel().focused().active()), PullsWatch::Live);
+        pulls.poll(&store, Some(store.panel().focused().active()));
         pulls.page().is_some_and(|page| page.detail.value.is_some())
     })
     .await;
