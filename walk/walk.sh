@@ -30,11 +30,13 @@ MODEL_LOG=$OUT/model.log nohup node "$kit/model.mjs" > "$OUT/model.out" 2>&1 < /
 mkdir -p ~/shop && cd ~/shop
 git init -q -b main && git config user.name Sam && git config user.email sam@example.com
 echo 'export const stock = 1' > stock.js
-echo iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII= | base64 -d > dot.png
+node -e 'const z=require("zlib"),f=require("fs");const c=(t,d)=>{const b=Buffer.concat([Buffer.from(t),d]),l=Buffer.alloc(4),r=Buffer.alloc(4);l.writeUInt32BE(d.length);r.writeUInt32BE(z.crc32(b));return Buffer.concat([l,b,r])};const h=Buffer.alloc(13);h.writeUInt32BE(32,0);h.writeUInt32BE(32,4);h[8]=8;h[9]=2;f.writeFileSync("dot.png",Buffer.concat([Buffer.from("89504e470d0a1a0a","hex"),c("IHDR",h),c("IDAT",z.deflateSync(Buffer.alloc(32*97))),c("IEND",Buffer.alloc(0))]))'
 git add -A && git commit -qm start
 
 hc server start | head -2
+mkdir -p ~/.vibest/plugins && cp "$kit/guard.mjs" ~/.vibest/plugins/walk-guard.mjs
 vibest server start
+vibest doctor | grep -i plugins
 vibest project add | tail -1
 say "harness ls, models, doctor"
 vibest harness ls | tee "$OUT/harness-ls.json" | jq -c '.data[] | select(.harnessId=="codex")'
@@ -77,6 +79,15 @@ say "compaction"
 vibest send "$ID" -- "/compact"; sleep 15; screen compact; chat compact
 vibest send "$ID" -- "WALK after compacting"; sleep 15; screen after-compact; row
 
+say "a patch over two files, the second refused"
+vibest send "$ID" -- "WALK_PATCH please"; sleep 10; screen patch; chat patch; cat stock.js; ls
+say "a command the person typed"
+vibest send "$ID" -- '!echo typed-by-the-person'; sleep 10; screen bang; chat bang; row | jq -c '{state, outcome: .execution.outcome}'
+say "a plan"
+vibest send "$ID" -- "/plan"; sleep 8; vibest send "$ID" -- "WALK_PLAN please"; sleep 12; screen plan; chat plan
+grep 'walk-guard asked' ~/.vibest/vibestd.log | cut -c1-300
+vibest api experimental.session.message.list --session-id "$ID" | jq -c '[.. | objects | select(.type=="file") | {mediaType, filename, size: .providerMetadata.vibest.size}]'
+vibest api experimental.session.message.list --session-id "$ID" | jq -c '[.. | objects | select(.type=="dynamic-tool") | [.toolName, (.callProviderMetadata.vibest | .endedAt - .startedAt)]]'
 say "what was kept"
 vibest api experimental.session.log --session-id "$ID" --after 0 --limit 500 --full > "$OUT/session-log.json"
 jq -c '.. | objects | select((.type? // "") | test("^session.execution.(completed|failed|interrupted|unresolved)")) | [.type, .data]' "$OUT/session-log.json" | cut -c1-400

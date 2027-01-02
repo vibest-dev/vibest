@@ -49,6 +49,12 @@ const answer = (body) => {
   }
   if (asked.includes("WALK_REFUSE"))
     return { output: done === 0 ? [run("vibest harness hook /nowhere; echo ran-anyway")] : [said(`The call answered: ${JSON.stringify(input.at(-1).output).slice(0, 300)}`)] }
+  if (asked.includes("WALK_PATCH")) {
+    const two = "*** Begin Patch\n*** Update File: stock.js\n@@\n-export const stock = 2\n+export const stock = 3\n*** Add File: secret.md\n+Not allowed.\n*** End Patch\n"
+
+    return { output: done === 0 ? [custom("exec", `text(await tools.apply_patch(${JSON.stringify(two)}))`)] : [said("The patch was tried.")] }
+  }
+  if (asked.includes("WALK_PLAN")) return { output: [said("<proposed_plan>\n1. Count the stock twice.\n2. Write it down.\n</proposed_plan>\n")] }
   if (asked.includes("WALK_SLOW")) return { output: done === 0 ? [run("sleep 25; echo slept")] : [said("The slow one is done.")] }
   return { output: [said(`Answer to: ${asked.slice(-60)}`)] }
 }
