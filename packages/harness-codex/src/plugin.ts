@@ -7,7 +7,7 @@ post() {
 }
 # Codex waits for this hook before it writes that the turn ended, and vibestd waits for that line.
 end_later() {
-  post /api/hook/codex/execution-end "$input" </dev/null >/dev/null &
+  post /api/hook/codex/execution-end "$input" </dev/null >/dev/null 2>&1 &
 }
 if [ -z "\${VIBEST_SESSION_ID:-}" ]; then cat >/dev/null; exit 0; fi
 input=$(cat)
