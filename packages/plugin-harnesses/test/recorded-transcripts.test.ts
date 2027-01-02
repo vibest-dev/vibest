@@ -10,9 +10,11 @@ import { SqlClient } from "effect/sql"
 import { agyReader } from "../src/agy-transcript.ts"
 import { claudeLine } from "../src/claude-transcript.ts"
 import { codexLine, codexTranscript } from "../src/codex-transcript.ts"
+import { copilotLine, copilotTranscript } from "../src/copilot-transcript.ts"
 import { grokReader } from "../src/grok-transcript.ts"
 import { opencodeReader } from "../src/opencode-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
+import { vibeReader } from "../src/vibe-transcript.ts"
 import { agyMessages, claudeMessages, countsOf, piMessages, readFrom } from "./shown.ts"
 
 const recording = (name: string) => fs.readFileSync(new URL(`fixtures/${name}`, import.meta.url))
@@ -378,5 +380,70 @@ describe("conversations recorded from the real programs", () => {
         ["assistant", "Four plants: Boston fern, Snake plant, Peace lily and String of pearls"],
       ])
     }).pipe(Effect.provide(memorySqlOnly)),
+  )
+
+  it("Copilot CLI 1.0.129", () => {
+    const messages = copilotTranscript(linesIn("copilot-session.jsonl").map((line) => copilotLine(line, false)))
+
+    assert.deepStrictEqual(outline(messages), [
+      ["user", "CASE tools. Run a shell command, read note.txt, then edit note.txt."],
+      [
+        "assistant",
+        "command echo SHELL-OK ended",
+        "read note.txt ended",
+        "edit note.txt ended",
+        "note.txt +1-1",
+        "tools-done",
+      ],
+      ["user", "CASE deny. Run a shell command."],
+      ["assistant", "command echo MARKER-DENY denied", "blocked-ack"],
+      ["user", "CASE think. Look at @pic.png and reply with exactly think-ack.", "pic.png image/png"],
+      ["assistant", "reasoning", "think-ack"],
+      ["user", "!echo BANG-LINE", "command echo BANG-LINE ended"],
+      ["user", "WALK_LOOK at it"],
+      ["assistant", "read /home/runner/shop/pic.png ended", "pic.png image/png", "PLAN-LINE one PLAN-LINE two"],
+    ])
+
+    const lines = linesIn("copilot-session.jsonl")
+    const attached = messages.find(({ parts }) => parts.some((part) => part.type === "file"))!
+
+    const [opened] = copilotTranscript(
+      lines.slice(lines.findIndex(({ ref }) => ref === attached.id)).map((line) => copilotLine(line, true)),
+    )
+
+    const picture = opened!.parts.find((part) => part.type === "file")
+
+    assert.strictEqual(opened!.id, attached.id)
+    assert.strictEqual(atob(picture!.url.split(",")[1]!).length, 70)
+    assert.notInclude(JSON.stringify(lines.map((line) => copilotLine(line, false))), "diff --git")
+
+    const step = messages.flatMap(({ parts }) => parts).find((part) => part.type === "dynamic-tool")
+
+    assert.deepStrictEqual(
+      [step?.callProviderMetadata?.vibest.startedAt, step?.callProviderMetadata?.vibest.endedAt],
+      [Date.parse("2027-01-02T07:44:37.654Z"), Date.parse("2027-01-02T07:44:37.903Z")],
+    )
+  })
+
+  it.effect("Mistral Vibe 3.2.10, read while it works", () =>
+    Effect.gen(function* () {
+      const store = JSON.parse(recording("vibe-store.json").toString()) as Record<string, string>
+      const path = (file: string) => file.slice("/store/".length)
+
+      const files = FileSystem.layerNoop({
+        readFileString: (file) => Effect.succeed(store[path(file)]!),
+        stat: (file) => Effect.succeed(fileInfo(store[path(file)]!.length)),
+      })
+
+      const reader = vibeReader(yield* Effect.provide(Effect.service(FileSystem.FileSystem), files))
+      const opened = yield* reader.open("/store/CURRENT", "key")
+      const { messages } = yield* opened.earlier(0)
+
+      assert.deepStrictEqual(outline(messages), [])
+
+      const step = messages.flatMap(({ parts }) => parts).find((part) => part.type === "dynamic-tool")!
+
+      assert.isAbove(step.callProviderMetadata.vibest.endedAt!, step.callProviderMetadata.vibest.startedAt!)
+    }),
   )
 })

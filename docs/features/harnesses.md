@@ -1,11 +1,12 @@
 # Harnesses and models
 
-Vibest ships integrations for Claude Code, Codex (`codex`), Pi, Antigravity (`agy`), Grok Build (`grok`) and OpenCode (`opencode`).
+Vibest ships integrations for Claude Code, Codex (`codex`), Pi, Antigravity (`agy`), Grok Build (`grok`), OpenCode (`opencode`),
+GitHub Copilot CLI (`copilot`) and Mistral Vibe (`vibe`).
 Install the coding CLIs you want to use separately.
 
 ## H1. Listing harnesses
 
-`vibest harness ls` shows one entry per loaded harness (Claude, Codex, Pi, agy, grok and opencode): its id, binary, version, a
+`vibest harness ls` shows one entry per loaded harness (Claude, Codex, Pi, agy, grok, opencode, copilot and vibe): its id, binary, version, a
 `status` (`available`, or `missing`, `outdated`, `setup` or `plugin` with the message saying why it cannot start) and a
 `listing` (`pending` until its first model listing ends, then `listed` with `listedAt` or `failed` with `listedAt` and the
 reason). A harness whose CLI is missing says so. `status` is worked out again on every read; nothing watches the binary, the plugin files or the harness's config. The event stream sends a `harness.updated` row when a listing ends (start-up, a background listing after the 5 minutes, or a replaced or removed binary), after `vibest harness setup` applies a change, when a read sees that the binary changed (the row then shows `pending`), and when a read sees `status` change kind (for example a plugin folder that disappeared or a config edited outside vibest), so the stream and the list differ for at most one read. A client reads the list after the stream's `server.connected` and applies the rows that arrive after it. A peer's rows arrive on the same stream with its `environmentId`. On its relayed `server.connected`, refresh
@@ -66,7 +67,7 @@ terminal asks or takes the only usable harness (S69). Otherwise the error names 
 
 ## H8. Every shipped harness is loaded
 
-Without any config, `vibest harness ls` lists all six integrations. A binary missing from both vibestd's `PATH` and
+Without any config, `vibest harness ls` lists all seven integrations. A binary missing from both vibestd's `PATH` and
 its login shell's `PATH` is unavailable but does not block startup. vibestd starts with the login shell's `PATH`
 ([D2](server.md#d2-starting-the-server)) and reads it once more in the background when it is up. vibestd's own list, also the one a harness is chosen from, waits for no login shell. A lookup by name, such as `vibest harness models <harness>`, reads it again when the harness is missing,
 too old ([H15](#h15-a-harness-older-than-its-minimum-version-cannot-start)) or does not start, so a new install or a changed Node.js works without restarting vibestd. So do every start for its own harness, `vibest harness upgrade`, `vibest harness ls` and `vibest doctor`, and bare `vibest` before it says that no coding agent can start (S69).
@@ -279,3 +280,44 @@ call, once for each file of a patch, and a refusal stops the whole call.
 Limits: no vibest skills are loaded (`vibest skill get <name>` prints one), Codex asks no permission without approvals,
 a question it asks in plan mode (`/plan`) is answered only in its terminal, and its subagents are left out. A step shows
 in the chat once Codex finished it; a refused call is no step.
+
+## H29. GitHub Copilot CLI (copilot)
+
+`vibest run --harness copilot` starts `copilot` with vibest's session id, `--allow-all` and vibest's plugin
+(`--plugin-dir`); your own home, sign-in, servers and update setting stay as they are. The task is its first prompt,
+which also carries vibest's system prompt. When Copilot asks whether to trust the folder, vibest answers yes for an
+agent's session; in one you open yourself, you answer. A message sent while it works waits for the turn to end; `--steer` and
+`vibest interrupt` press Escape twice first. The chat shows the messages, tool steps with counts of changed lines,
+that it thought, attached and viewed pictures, your own `!` commands and its plan, read from `session-state/<id>/events.jsonl` under `COPILOT_HOME` or
+`~/.copilot`. A question it asks (`ask_user`) can be answered from vibest. See the
+[plugin](../../packages/harness-copilot/README.md).
+
+Limits (Copilot CLI 1.0.129):
+
+- A guard hook that does not answer within 30 seconds lets the tool run.
+- No command lists models without a turn: `vibest harness models copilot` names only `auto`, and `--model` takes any
+  name, which Copilot judges.
+- A failed turn ends after Copilot gave up its own retries; a usage limit's reset time is the provider's `resets_at`.
+- A plan it asks you to review is answered only in its terminal.
+- No usage or subscription reading.
+
+## H32. Mistral Vibe (vibe)
+
+Mistral Vibe loads no hooks for one start, so `vibest harness setup vibe` shows the entries it would add at the end of
+`~/.vibe/hooks.toml` (`VIBE_HOME` is honoured) and writes only after a yes; what stood there is kept, and the entries do
+nothing outside a vibest session. Until then the harness shows that it needs the setup. `vibest run --harness vibe`
+(3.2.10 or newer) starts `vibe --auto-approve --trust` with vibest's session id (`--session-id`, or `--resume`); the trust
+is for that start only and loads the folder's own Vibe settings and hooks. The task is its first prompt, which also
+carries vibest's system prompt. A message sent while it works is queued, and `vibest interrupt` sends `Esc`. The chat is
+read from `logs/session/unified/<id>` while it works: messages, that it thought, one step per tool call with counts of
+changed lines, viewed pictures and your own `!` commands. A model error fails the execution with Vibe's text, and a
+429 is a usage limit. vibest's guard is asked before every tool call, also those a program in `run_typescript` makes. See
+the [plugin](../../packages/harness-vibe/README.md).
+
+Limits (Mistral Vibe 3.2.10):
+
+- A turn you stop yourself in the terminal is reported only at your next message.
+- A question it asks is answered only in its terminal, and is refused to a scheduled agent.
+- A rate limit is retried for about five minutes before the turn fails, and no reset time is said.
+- No command lists its models; a run without a model uses Vibe's own.
+- No vibest skills are loaded (`vibest skill get <name>` prints one), and no usage or subscription is read.

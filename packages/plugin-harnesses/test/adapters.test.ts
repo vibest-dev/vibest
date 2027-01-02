@@ -12,10 +12,12 @@ import { Effect, type Schema } from "effect"
 import { agy as agyWith, agyModels, agyPlanWaits, agyStopped } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
 import { codex as codexWith } from "../src/codex.ts"
+import { copilot as copilotWith } from "../src/copilot.ts"
 import { grok, grokBoxIsEmpty, grokModels } from "../src/grok.ts"
 import { codexLimit } from "../src/limit.ts"
 import { opencode } from "../src/opencode.ts"
 import { pi, piModels } from "../src/pi.ts"
+import { vibe as vibeWith } from "../src/vibe.ts"
 
 const transcripts = new Map<string, string>()
 const reads: Array<ReadRange> = []
@@ -23,6 +25,16 @@ const reads: Array<ReadRange> = []
 const agy = agyWith(textFiles((file) => transcripts.get(file), reads))
 
 const codex = codexWith(textFiles((file) => transcripts.get(file), reads))
+
+const copilot = copilotWith(
+  textFiles(
+    () =>
+      `${JSON.stringify({ type: "user.message", data: { content: "hi" } })}\n${JSON.stringify({ type: "assistant.message", data: { content: "hello-start" } })}\n`,
+    [],
+  ),
+)
+
+const vibe = vibeWith(undefined)
 
 const run = (end: NonNullable<Harness.HarnessDefinition["executionEnd"]>) => (event: Schema.JsonObject) =>
   Effect.runSync(end(event))
@@ -326,6 +338,99 @@ describe("HarnessAdapter", () => {
     const config = JSON.parse(content)
     assert.strictEqual(Buffer.from(config.plugins[0].options.systemBase64, "base64").toString("utf8"), systemPrompt)
     assert.notProperty(config, "instructions")
+  })
+
+  it("vibe's setup adds its hooks after what stands in the file, once", () => {
+    const context = { userHome: "/home/u", pluginDir: "/h/.vibest/harnesses/vibe" }
+    const own = '# mine\n[[hooks]]\nname = "lint"\ntype = "post_tool"\ncommand = "true"\n'
+    const added = vibe.setup!.edit(own, context) as { readonly after: string }
+
+    assert.strictEqual(vibe.setup!.file(context), "/home/u/.vibe/hooks.toml")
+    assert.isTrue(added.after.startsWith(own))
+    assert.lengthOf(added.after.match(/^name = "vibest_/gm)!, 5)
+    assert.include(added.after, 'type = "pre_tool"\ncommand = ')
+    assert.include(added.after, "strict = true")
+    assert.isUndefined(vibe.setup!.edit(added.after, context))
+    assert.property(vibe.setup!.edit("hooks = []\n", context), "reason")
+  })
+
+  it("vibe's tool guard sees every tool, under the names vibestd checks", () => {
+    const call = (tool_name: string, tool_input: Schema.Json) =>
+      vibe.guardCall!({ cwd: "/w", tool_name, tool_input })
+
+    assert.deepStrictEqual(call("file_system.bash", { timeout: 120, command: "ls" }), {
+      cwd: "/w",
+      tool_name: "Bash",
+      tool_input: { command: "ls" },
+    })
+    assert.deepStrictEqual(call("file_system.edit", { file_path: "a.js", old_string: "a", new_string: "b" }), {
+      cwd: "/w",
+      tool_name: "Edit",
+      tool_input: { path: "a.js" },
+    })
+    assert.deepStrictEqual(call("ui.ask_user_question", {}), {
+      cwd: "/w",
+      tool_name: "ui.ask_user_question",
+      tool_input: {},
+    })
+  })
+
+  it("vibe's turn ends with its reply, or with its own text and a usage limit", () => {
+    const end = run(vibe.executionEnd!)
+    const own = { session_id: "s1", parent_session_id: null }
+    const failed = "Client error '429 Too Many Requests' for url 'http://x/v1/chat/completions'"
+
+    assert.deepStrictEqual(end({ ...own, hook_event_name: "post_agent", response_text: "pong" }), {
+      reply: "pong",
+      harnessSessionId: "s1",
+    })
+    assert.deepStrictEqual(
+      end({
+        ...own,
+        hook_event_name: "notification",
+        notification_type: "turn_failed",
+        message: `Vibe's turn failed: ${failed}`,
+      }),
+      { reply: "", failure: failed, limit: {}, harnessSessionId: "s1" },
+    )
+    assert.isUndefined(end({ ...own, parent_session_id: "s0", hook_event_name: "post_agent" }))
+  })
+
+  it("copilot's tool guard sees every tool, and every file of a patch", () => {
+    const call = (toolName: string, toolArgs: Schema.Json) => copilot.guardCall!({ cwd: "/w", toolName, toolArgs })
+
+    assert.deepStrictEqual(call("mcp__memory__create_entities", { entities: [] }), {
+      cwd: "/w",
+      tool_name: "mcp__memory__create_entities",
+      tool_input: { entities: [] },
+    })
+    assert.deepStrictEqual(
+      call("apply_patch", "*** Begin Patch\n*** Update File: a.js\n*** Add File: c.md\n*** End Patch\n"),
+      ["a.js", "c.md"].map((path) => ({ cwd: "/w", tool_name: "Edit", tool_input: { path } })),
+    )
+  })
+
+  it("copilot's turn ends at agentStop with the reply from its events, and at an abort or a session.error line", async () => {
+    const end = (event: Schema.JsonObject) => Effect.runPromise(copilot.executionEnd!(event))
+    const stop = { sessionId: "s1", transcriptPath: "/events.jsonl", stopReason: "end_turn" }
+
+    assert.deepStrictEqual(await end(stop), { reply: "hello-start", harnessSessionId: "s1" })
+    assert.deepStrictEqual(await end({ sessionId: "s1", line: { type: "abort", data: { reason: "user_abort" } } }), {
+      reply: "",
+      interrupted: true,
+      harnessSessionId: "s1",
+    })
+
+    const message = "Failed to get response from the AI model; retried 5 times Last error: 429 rate limit."
+
+    assert.deepStrictEqual(
+      await end({
+        sessionId: "s1",
+        line: { type: "session.error", data: { errorType: "rate_limit", message } },
+        lastError: { error: { message: JSON.stringify({ resets_at: "2027-06-01T00:00:00Z" }) } },
+      }),
+      { reply: "", failure: message, limit: { resetAt: Date.UTC(2027, 5, 1) }, harnessSessionId: "s1" },
+    )
   })
 
   it("codex loads vibest's hooks for this start only, outside its daemon, and resumes its own conversation", () => {

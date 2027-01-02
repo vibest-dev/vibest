@@ -569,6 +569,13 @@ things:
     commands: [github-copilot]
     tile: "#000000"
     ink: "#ffffff"
+  vibe:
+    label: Mistral Vibe
+    mark: brand
+    harness: true
+    commands: [vibe]
+    tile: "#fa500f"
+    ink: "#ffffff"
   cursor:
     label: Cursor
     mark: brand
