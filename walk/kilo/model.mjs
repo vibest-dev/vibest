@@ -32,8 +32,12 @@ function modeOf(messages) {
 }
 
 function toolResults(messages) {
+  let start = 0
+  ;(messages || []).forEach((message, index) => {
+    if (stringsOf(message.content).includes("MODE-TOOLS")) start = index
+  })
   let count = 0
-  for (const message of messages || []) {
+  for (const message of (messages || []).slice(start + 1)) {
     if (message.role === "tool") count++
     if (!Array.isArray(message.content)) continue
     for (const part of message.content) {
@@ -197,16 +201,14 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (mode === "MODE-HOLD") {
-    await sleep(12000, req)
-    if (req.destroyed) return
+    await sleep(4000, req)
     await stream(req, res, textParts("hold-done", false))
     return
   }
 
   if (mode === "MODE-SLOW") {
-    await sleep(6000, req)
-    if (req.destroyed) return
-    await stream(req, res, textParts("slow-done", true), 400)
+    await sleep(2000, req)
+    await stream(req, res, textParts("slow-done", true))
     return
   }
 
