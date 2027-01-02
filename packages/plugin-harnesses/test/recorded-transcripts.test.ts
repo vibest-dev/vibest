@@ -510,6 +510,65 @@ describe("conversations recorded from the real programs", () => {
     )
   })
 
+  it.effect("a Mistral Vibe step is read once, with its own time, across a new generation of its store", () =>
+    Effect.gen(function* () {
+      const step = {
+        id: "e1",
+        type: "effect",
+        createdAt: 1000,
+        updatedAt: 1000,
+        generationStatus: "in_progress",
+        toolCallId: "c1",
+        detail: { kind: "tool", toolName: "file_system.bash", input: { command: "sleep 5" } },
+        state: {},
+      }
+
+      const done = { ...step, updatedAt: 6000, generationStatus: "completed", state: { status: "completed" } }
+
+      const generation = (name: string, sequence: number, entries: ReadonlyArray<unknown>) => ({
+        CURRENT: JSON.stringify({ generation: name, snapshot_sequence: sequence }),
+        [`generations/${name}/manifest.json`]: JSON.stringify({ projection_state: { chunks: [] } }),
+        [`generations/${name}/projection-state.json`]: JSON.stringify({ snapshot: { history: { entries } } }),
+      })
+
+      const store = new Map<string, string>(
+        Object.entries({
+          ...generation("a", 1, []),
+          "journal/0000000000000002.jsonl": JSON.stringify({
+            payload: { delta: [{ op: "append_entry", entry: step }] },
+          }),
+        }),
+      )
+
+      const path = (file: string) => file.slice("/store/".length)
+
+      const files = FileSystem.layerNoop({
+        readFileString: (file) => Effect.succeed(store.get(path(file)) ?? ""),
+        stat: (file) => Effect.succeed(fileInfo(store.get(path(file))?.length ?? 0)),
+      })
+
+      const reader = vibeReader(yield* Effect.provide(Effect.service(FileSystem.FileSystem), files))
+
+      const read = Effect.gen(function* () {
+        const { messages } = yield* (yield* reader.open("/store/CURRENT", "key")).earlier(0)
+
+        return messages.flatMap(({ parts }) =>
+          parts.flatMap((part) =>
+            part.type === "dynamic-tool"
+              ? [[part.state, part.callProviderMetadata.vibest.startedAt, part.callProviderMetadata.vibest.endedAt]]
+              : [],
+          ),
+        )
+      })
+
+      assert.deepStrictEqual(yield* read, [["input-available", 1000, undefined]])
+      const before = yield* reader.version("/store/CURRENT")
+      for (const [file, text] of Object.entries(generation("b", 5, [done]))) store.set(file, text)
+      assert.notStrictEqual(yield* reader.version("/store/CURRENT"), before)
+      assert.deepStrictEqual(yield* read, [["output-available", 1000, 6000]])
+    }),
+  )
+
   it.effect("Mistral Vibe 3.2.10, read while it works", () =>
     Effect.gen(function* () {
       const store = JSON.parse(recording("vibe-store.json").toString()) as Record<string, string>

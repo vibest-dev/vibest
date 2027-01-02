@@ -161,7 +161,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ],
   [
     "H32",
-    "packages/plugin-harnesses/test/adapters.test.ts and recorded-transcripts.test.ts, over files recorded from Mistral Vibe",
+    "packages/plugin-harnesses/test/vibe.test.ts and recorded-transcripts.test.ts, over files recorded from Mistral Vibe",
   ],
   [
     "H29",

@@ -123,6 +123,42 @@ export const qwenRequest = (event: Harness.HarnessEvent): Harness.HarnessRequest
   )
 }
 
+const vibeQuestions = Schema.decodeUnknownOption(
+  Schema.NonEmptyArray(
+    Schema.Struct({
+      question: Schema.String,
+      options: Schema.NonEmptyArray(Schema.Struct({ label: Schema.String })),
+      multi_select: Schema.optional(Schema.Boolean),
+    }),
+  ),
+)
+
+export const vibeRequest = (event: Harness.HarnessEvent): Harness.HarnessRequest | undefined => {
+  const call = text(event.tool_call_id)
+
+  if (event.tool_name !== "ui.ask_user_question" || !call || event.parent_session_id !== null) return undefined
+
+  if (event.hook_event_name === "post_tool")
+    return event.tool_status === "success" && record(event.tool_output)?.cancelled !== true
+      ? { call }
+      : { call, asks: null }
+
+  if (event.hook_event_name !== "pre_tool") return undefined
+  const asked = Option.getOrUndefined(vibeQuestions(record(event.tool_input)?.questions))
+
+  return (
+    asked &&
+    questions(
+      call,
+      asked.map(({ question, options, multi_select }) => ({
+        question,
+        options: options.map(({ label }) => label),
+        multiple: multi_select === true,
+      })),
+    )
+  )
+}
+
 export const agyRequest = (event: Harness.HarnessEvent): Harness.HarnessRequest | undefined => {
   const tool = record(event.toolCall)
   const call = text(tool?.id)

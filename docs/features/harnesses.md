@@ -325,8 +325,11 @@ Mistral Vibe loads no hooks for one start, so `vibest harness setup vibe` shows 
 `~/.vibe/hooks.toml` (`VIBE_HOME` is honoured) and writes only after a yes; what stood there is kept, and the entries do
 nothing outside a vibest session. Until then the harness shows that it needs the setup. `vibest run --harness vibe`
 (3.2.10 or newer) starts `vibe --auto-approve --trust` with vibest's session id (`--session-id`, or `--resume`); the trust
-is for that start only and loads the folder's own Vibe settings and hooks. The task is its first prompt, which also
+is for that start only and loads the folder's own Vibe settings and hooks, also in a folder you never trusted. The task is its first prompt, which also
 carries vibest's system prompt. A message sent while it works is queued, and `vibest interrupt` sends `Esc`.
+Vibe runs no hook for a stopped turn, so the hooks follow each turn in the session's store and report a stop from there,
+also one you make with `Esc` in the terminal. A question can be answered from Vibest: Vibest closes it in the terminal,
+stops the turn and types the answer as the next message.
 Vibe can put a stopped prompt back into its input box: directly before Vibest types the next message after an interrupted
 turn, `Ctrl+C` empties the box, so a draft written there since is cleared too. The chat is
 read from `logs/session/unified/<id>` while it works: messages, that it thought, one step per tool call with counts of
@@ -336,8 +339,9 @@ the [plugin](../../packages/harness-vibe/README.md).
 
 Limits (Mistral Vibe 3.2.10):
 
-- A turn you stop yourself in the terminal is reported only at your next message.
-- A question it asks is answered only in its terminal, and is refused to a scheduled agent.
+- A question it asks is refused to a scheduled agent.
+- A `!` command sent with `vibest send` runs, but starts no turn: the send is then reported as not started, and sending
+  it again runs the command again.
 - A rate limit is retried for about five minutes before the turn fails, and no reset time is said.
 - No command lists its models; a run without a model uses Vibe's own.
 - No vibest skills are loaded (`vibest skill get <name>` prints one), and no usage or subscription is read.
