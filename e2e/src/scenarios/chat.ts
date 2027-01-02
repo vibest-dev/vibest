@@ -564,7 +564,7 @@ const edited = (harness: StatusHarness): Check => ({
               agent,
             )?.n ?? 0) >= n,
           60_000,
-        )
+        ).then(() => Bun.sleep(1500))
 
       await model.next("ANSWER-ONE")
       await ended(1)
@@ -621,6 +621,8 @@ const edited = (harness: StatusHarness): Check => ({
       )
       expect((await fs.readFile(file, "utf8")) === "changed", "the file was restored")
       expect(before.id === after.id, "the conversation has another id")
+      const turnEnds = after.messages.filter(({ role }) => role === "system").length
+      expect(turnEnds === 2, `${turnEnds} turns are shown as ended, not the first and the new one`)
       expect(
         said(after.messages, "word-two-new")?.metadata.editable === true,
         "the chat does not show the new message as delivered",
