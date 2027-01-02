@@ -45,6 +45,8 @@ forms() { vibest api experimental.session.form.list --session-id "$ID"; }
 say "start with a task"
 vibest api session.launch --harness copilot --runtime hc --title Walk --prompt "WALK_TOOLS look at the note" | tee "$OUT/run.json"
 ID=$(jq -r .sessionId "$OUT/run.json" | head -1)
+sleep 8; screen trust
+hc keys "$(jq -r .terminal.address "$OUT/run.json" | head -1)" down enter
 await_end 1; screen start; chat start; cat note.txt
 say "a second message"
 vibest send "$ID" -- "WALK second message"; await_end 2; chat second
