@@ -1,0 +1,76 @@
+{
+  "fixture": "../state/fixtures/overview.json",
+  "answers": {
+    "GET /api/session/status 00000000-0000-4000-8000-000000000001": {}
+  },
+  "programs": [
+    {
+      "words": ["status"],
+      "stdout": "# branch.oid aaaaaaaaaa\n# branch.head fix/checkout-retry\n# branch.upstream origin/fix/checkout-retry\n# branch.ab +2 -0\n"
+    },
+    {
+      "words": ["for-each-ref"],
+      "stdout": "refs/heads/main\t\n"
+    },
+    {
+      "words": ["merge-base"],
+      "stdout": "aaa\n"
+    },
+    {
+      "words": ["rev-list"],
+      "stdout": "2\n"
+    },
+    {
+      "words": ["--numstat"],
+      "stdout": "85\t9\tsrc/cart.ts\u000023\t5\tsrc/pay.ts\u000012\t0\tsrc/gift.ts\u0000"
+    },
+    {
+      "words": ["--name-status"],
+      "stdout": "M\u0000src/cart.ts\u0000M\u0000src/pay.ts\u0000A\u0000src/gift.ts\u0000"
+    },
+    {
+      "words": ["graphql"],
+      "stdout": "{\"data\":{\"r0\":{\"pullRequests\":{\"nodes\":[{\"number\":48,\"title\":\"Retry a failed card payment\",\"url\":\"https://github.com/maple-goods/shop/pull/48\",\"state\":\"OPEN\",\"isDraft\":false,\"headRefOid\":\"aaaaaaaaaa\",\"isCrossRepository\":false}]}}}}"
+    },
+    {
+      "words": [],
+      "stdout": ""
+    }
+  ],
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "project-github.com/maple-goods/shop"
+    },
+    {
+      "t": 0.6,
+      "type": "tap",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_00000000003dFixtureFixture"
+    }
+  ],
+  "frames": {
+    "2.5": [
+      "any(.elements[]; .text == \"fix/checkout-retry\")",
+      "any(.elements[]; .text == \"2 ahead\")",
+      "any(.elements[]; .text == \"maple-goods/shop\")",
+      "any(.elements[]; .text == \"#48\")",
+      "any(.elements[]; .text == \"Retry a failed card payment\")",
+      "any(.elements[]; .text == \"Opus 5.6\")",
+      "any(.elements[]; .text == \"18m\")",
+      "any(.elements[]; .key == \"overview-needs-you\")",
+      "[.elements[] | select(.key == \"overview-context\" or .key == \"overview-agents\")] | sort_by(.rect[1]) | map(.key) == [\"overview-context\", \"overview-agents\"]"
+    ]
+  },
+  "expect": [
+    "any(.elements[]; .text == \"fix/checkout-retry\")",
+    "any(.elements[]; .text == \"2 ahead\")",
+    "any(.elements[]; .text == \"maple-goods/shop\")",
+    "any(.elements[]; .text == \"#48\")",
+    "any(.elements[]; .text == \"Retry a failed card payment\")",
+    "any(.elements[]; .text == \"Opus 5.6\")",
+    "any(.elements[]; .text == \"18m\")",
+    "any(.elements[]; .key == \"overview-needs-you\")",
+    "[.elements[] | select(.key == \"overview-context\" or .key == \"overview-agents\")] | sort_by(.rect[1]) | map(.key) == [\"overview-context\", \"overview-agents\"]"
+  ]
+}
