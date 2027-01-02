@@ -1,6 +1,6 @@
 //! Color mode and the themes, chosen by small pictures of the window in the theme's own colours.
 
-use rune::{Align, Cursor, El, col, el, row, text};
+use rune::{Align, Cursor, El, Tx, col, el, row, text};
 use rune_kit::KitCx as _;
 use rune_kit::headless::{RadioGroup, RadioItem};
 use vibest_client::settings::files::FILES;
@@ -13,10 +13,10 @@ use vibest_ui::theme::Palette;
 
 use crate::rows::Row;
 
-const WIDTH: f32 = 100.0;
+const WIDTH: f32 = 92.0;
 const HEIGHT: f32 = 66.0;
 /// The pane in a picture: where it starts and how big it is.
-const PANE: (f32, f32, f32, f32) = (30.0, 5.0, 66.0, 57.0);
+const PANE: (f32, f32, f32, f32) = (30.0, 5.0, 58.0, 57.0);
 
 struct Choice<'a> {
     value: String,
@@ -135,7 +135,10 @@ fn pictures(
                     .align(Align::Center)
                     .truncate(),
             );
+        let tile_key = format!("{key}-option-{}", choice.value);
         RadioItem::new(choice.value, choice.label)
+            // A click leaves the keyboard here, so the arrows go on from it.
+            .on_select_tx(move |_: &mut App, tx: &mut Tx| tx.focus(tile_key.clone(), false))
             .checked(is_chosen)
             .visual(tile)
     });
@@ -170,7 +173,7 @@ fn window(p: &Palette) -> El {
         .fill(p.background)
         .outline(BORDER_LINE, 0.0, p.pane_border);
     let message = el()
-        .absolute(60.0, 11.0)
+        .absolute(52.0, 11.0)
         .size(29.0, 7.0)
         .radius(RADIUS_XS)
         .fill(p.foreground.alpha(0.14));
