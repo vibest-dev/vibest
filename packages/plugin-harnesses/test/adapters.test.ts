@@ -340,7 +340,9 @@ describe("HarnessAdapter", () => {
       "/w/tree",
     ])
 
-    const content = kiloDefinition.launchEnv!({ ...at, harnessSessionId: "ses_1", resume: true }).KILO_CONFIG_CONTENT!
+    const env = kiloDefinition.launchEnv!({ ...at, harnessSessionId: "ses_1", resume: true })
+    assert.strictEqual(env.KILO_TUI_CONFIG, "/opt/vibest/harnesses/kilo/tui.json")
+    const content = env.KILO_CONFIG_CONTENT!
     const [[plugin, options]] = JSON.parse(content).plugin
     assert.strictEqual(plugin, "file:///opt/vibest/harnesses/kilo/server.mjs")
     assert.strictEqual(options.session, "ses_1")
@@ -353,8 +355,8 @@ describe("HarnessAdapter", () => {
 
     assert.deepStrictEqual(call("bash", { command: "ls", workdir: "/w/a" }), {
       tool_name: "Bash",
-      tool_input: { command: "ls" },
-      cwd: "/w/a",
+      tool_input: { command: "ls", cwd: "/w/a" },
+      cwd: "/w",
     })
     assert.lengthOf(call("apply_patch", { patchText: "*** Add File: a\n*** Update File: b\n" }) as Array<unknown>, 2)
     assert.deepInclude(call("linear_create_issue", {}), { tool_name: "linear_create_issue" })
@@ -368,7 +370,7 @@ describe("HarnessAdapter", () => {
 
     if (asks.type === "form") {
       assert.deepStrictEqual(asks.answer({ q0: "Blue" }), { answers: [["Blue"]] })
-      assert.deepStrictEqual(asks.cancelled(), { rejected: true })
+      assert.deepStrictEqual(asks.cancelled(""), { rejected: true })
     }
   })
 

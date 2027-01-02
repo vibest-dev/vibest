@@ -135,6 +135,7 @@ export const THINGS = {
   grok: { label: "Grok Build", mark: "marks/grok.svg", tile: "#000000", ink: "#ffffff", commands: ["grok-build"] },
   pi: { label: "Pi", mark: "marks/pi.svg", tile: "#000000", ink: "#ffffff", commands: ["pi-coding-agent/dist/cli.js"] },
   opencode: { label: "OpenCode", mark: "marks/opencode.svg", tile: "#000000", ink: "#ffffff" },
+  kilo: { label: "Kilo", mark: "marks/kilo.svg", tile: "#000000", ink: "#ffdd00" },
   antigravity: {
     label: "Antigravity",
     mark: "marks/antigravity.svg",
@@ -258,6 +259,7 @@ export const HARNESSES: readonly ThingId[] = [
   "grok",
   "pi",
   "opencode",
+  "kilo",
   "antigravity",
   "gemini",
   "amp",

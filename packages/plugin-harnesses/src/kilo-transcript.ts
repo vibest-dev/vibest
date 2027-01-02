@@ -1,6 +1,7 @@
 import type { Harness } from "@vibest/plugin/builtin"
+import { Json } from "@vibest/schema/json"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
+import { Effect, type FileSystem, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 
 import { SqliteFile } from "./sqlite-file.ts"
@@ -105,7 +106,7 @@ const inputOf = (toolName: string, input: Schema.Json): Schema.Json => {
 
   const path = T.field(input, ["filePath"])
 
-  return path === undefined || !Predicate.isObject(input) ? input : { ...input, file_path: path }
+  return path === undefined || !Json.isJsonObject(input) ? input : { ...input, file_path: path }
 }
 
 const decodeExit = Schema.decodeUnknownOption(Schema.Struct({ exit: Schema.Int }))

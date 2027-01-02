@@ -283,7 +283,8 @@ in the chat once Codex finished it; a refused call is no step.
 ## H33. A Kilo session runs on vibest's plugin
 
 `vibest run --harness kilo -- <task>` starts `kilo --auto --prompt "<task>" <directory>`, with `--model <provider>/<model>`
-when one is chosen. vibest's plugin, system prompt and skills come for that start only through `KILO_CONFIG_CONTENT`; Kilo's
+when one is chosen. vibest's plugin, system prompt and skills come for that start only through `KILO_CONFIG_CONTENT` and
+`KILO_TUI_CONFIG`; Kilo's
 config, sign-in and home are not written. Messages are pulled by the plugin and handed to Kilo as its next prompt, and
 `vibest interrupt` aborts the session through the plugin without pressing a key. An execution completes with Kilo's last
 reply and fails with Kilo's error; a 429 is a usage limit without a time. Resuming runs `kilo --session <id>`, and the
