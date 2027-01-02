@@ -217,7 +217,11 @@
     ]
   },
   "expect": [
-    "any(.elements[]; (.key // \"\") | startswith(\"chat-field-session:\") and endswith(\"ses_2ab7c01f4001Kq8ZtW3nXcVbLm\"))"
+    "all(.elements[]; (.text // \"\") | contains(\"wait of zero\") or contains(\"before you go on\") | not)",
+    "any(.elements[]; .key == \"chat-sender-message-8\")",
+    "all(.elements[]; .key != \"chat-sender-message-9\")",
+    "all(.elements[]; .text != \"to this agent\")",
+    "[.elements[] | select(.text == \"studio\")] | length == 1"
   ],
   "after": {
     "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": [
