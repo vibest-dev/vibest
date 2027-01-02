@@ -1,5 +1,5 @@
 {
-  "fixture": "crates/state/fixtures/chat.json",
+  "fixture": "crates/state/fixtures/chat-full.json",
   "answers": {
     "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
       "data": [
@@ -14,7 +14,7 @@
           "parts": [
             {
               "type": "text",
-              "text": "It stands in the middle now."
+              "text": "It stands in the middle now.\n\nThe circle was placed from the left edge of the canvas instead of from its centre, so every change of width moved it. I measured the canvas first and then set both coordinates from that measure.\n\nChecked at three sizes: the header of the shop, the small mark in the footer and the large one on the welcome page. In each the distance to the left and to the right edge is the same, and so is the distance to the top and to the bottom.\n\nThe colours are as before. The file is a little smaller, because two groups that held nothing are gone.\n\nOne thing I left alone: the favicon is drawn from another file, which has the same mistake. Say so and I will fix it too."
             }
           ]
         },
@@ -117,6 +117,12 @@
       "wait_s": 5
     },
     {
+      "t": 1.5,
+      "type": "tap",
+      "key": "tab-agents",
+      "wait_s": 5
+    },
+    {
       "t": 1.6,
       "type": "tap",
       "key": "chat-picture-c41:1",
@@ -135,5 +141,11 @@
       "wait_s": 5
     }
   ],
-  "expect": ["any(.elements[]; .key == \"image-preview-zoom-level\")"]
+  "expect": [
+    "any(.elements[]; .key == \"image-preview-zoom-level\")",
+    "any(.elements[]; .key == \"picture-veil\" and .backdropBlur > 0)"
+  ],
+  "frames": {
+    "2.0": ["any(.elements[]; .key == \"picture-veil\" and .backdropBlur > 0)"]
+  }
 }
