@@ -124,7 +124,9 @@ terminal and, with more than one panel, those that maximize and close it. Choosi
 stands together with as it was left. Closing a panel ends nothing: what it showed stays in the sidebar. Drag a divider to
 resize. “Open to the right” and “Open below” in the menu of another row put it beside the panel in use. Right-clicking in
 a terminal pane offers Copy, Paste, Select All and Find…, then Split right and Split down (and Use this menu again while
-right-clicks are sent to the program, reachable with Shift and a right-click).
+right-clicks are sent to the program, reachable with Shift and a right-click). Command and a click on a link or a path
+in a terminal, on this computer or another, opens it; a relative path is looked for in the terminal's folder, then in
+the session's Vibest project folder (`artifacts/`, `memory/`, `notes.md`).
 
 With several panels in view, all but the last one used look fainter, including their names and conversations.
 Clicking a panel brings it into focus. Using the sidebar or the project’s right side leaves the same panel clear.
