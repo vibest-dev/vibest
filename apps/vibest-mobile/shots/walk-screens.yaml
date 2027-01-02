@@ -34,7 +34,7 @@ appId: dev.vibest.mobile
     timeout: 3000
 - takeScreenshot: phone-2-editing
 - tapOn:
-    id: message
+    point: "90%,53%"
 - eraseText: 80
 - inputText: "Now the same for a late delivery"
 - tapOn:
