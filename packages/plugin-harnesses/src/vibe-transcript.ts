@@ -1,9 +1,9 @@
 import type { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { Effect, type FileSystem, Option, Schema } from "effect"
+import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 
 import { countsOf, replacing } from "./patch.ts"
-import { parseJson, record } from "./subscriptions/index.ts"
+import { record } from "./subscriptions/index.ts"
 import { type Dialect, type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
 
 const Part = Schema.Struct({
@@ -49,7 +49,6 @@ const decodeEntry = Schema.decodeUnknownOption(Entry)
 
 const KINDS = { bash: "command", read_file: "read", write_file: "edit", edit: "edit", web_fetch: "web" } as const
 
-// The names the shared transcript knows as its to-do list and its question.
 const NAMES = new Map([
   ["vibe.todo", "todowrite"],
   ["ui.ask_user_question", "ask_question"],
@@ -69,7 +68,6 @@ const vibeEdits = ({ toolName, input }: Step) => {
 
 export const VIBE: Dialect = { harness: "vibe", kinds: KINDS, titleKeys: TITLE_KEYS, editsOf: vibeEdits }
 
-// A tool's picture is stored without its bytes, so it is shown from the file that was read.
 const picturesIn = (entry: Entry): ReadonlyArray<T.Attached> => {
   const mediaType = entry.state?.output?.content?.find((part) => part.type === "image")?.mimeType
   const path = T.field(entry.detail?.input ?? {}, ["path", "file_path"])
@@ -77,10 +75,9 @@ const picturesIn = (entry: Entry): ReadonlyArray<T.Attached> => {
 
   return mediaType === undefined || path === undefined
     ? []
-    : [{ mediaType, url: path, filename: path.split("/").at(-1), size: typeof size === "number" ? size : 0 }]
+    : [{ mediaType, url: path, filename: path.split("/").at(-1), size: Predicate.isNumber(size) ? size : 0 }]
 }
 
-// The store names a thought after the answer it led to; it is shown before it.
 const rank = (entry: Entry) => (entry.type === "reasoning" ? 0 : 1)
 
 export const vibeTranscript = (conversation: string, entries: ReadonlyArray<unknown>) => {
@@ -134,32 +131,53 @@ export const vibeTranscript = (conversation: string, entries: ReadonlyArray<unkn
   return transcript.messages
 }
 
+const Stored = Schema.Record(Schema.String, Schema.Json)
+
+const Entries = Schema.Array(Stored)
+
 const Current = Schema.Struct({ generation: Schema.String, snapshot_sequence: Schema.Int })
+
+const Manifest = Schema.Struct({
+  projection_state: Schema.Struct({ chunks: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))) }),
+})
+
+const State = Schema.Struct({ snapshot: Schema.Struct({ history: Schema.Struct({ entries: Entries }) }) })
+
+const Record = Schema.Struct({
+  payload: Schema.Struct({
+    delta: Schema.Array(
+      Schema.Struct({
+        op: Schema.String,
+        id: Schema.optional(Schema.String),
+        entry: Schema.optional(Stored),
+        entries: Schema.optional(Entries),
+      }),
+    ),
+  }),
+})
 
 const decodeCurrent = Schema.decodeUnknownOption(Schema.fromJsonString(Current))
 
-interface Change {
-  readonly op: string
-  readonly id?: string
-  readonly entry?: { readonly id?: unknown }
-  readonly entries?: ReadonlyArray<{ readonly id?: unknown }>
-}
+const decodeRecord = Schema.decodeUnknownOption(Schema.fromJsonString(Record))
 
-// The history is the generation's chunks, then what the journal has written since.
-export const replayed = (stored: ReadonlyArray<{ readonly id?: unknown }>, journal: string) => {
+const replayed = (stored: typeof Entries.Type, journal: string) => {
   let entries = [...stored]
 
-  for (const line of journal.split("\n"))
-    for (const change of (record(record(parseJson(line))?.payload)?.delta ?? []) as ReadonlyArray<Change>) {
-      if (change.op === "append_entry") entries.push(change.entry!)
-      else if (change.op === "remove_entry") entries = entries.filter((entry) => entry.id !== change.id)
-      else if (change.op === "set_history_entries") entries = [...change.entries!]
-      else if (change.op === "replace_entry") {
-        const found = entries.findIndex((entry) => entry.id === change.id)
+  const changes = journal
+    .split("\n")
+    .flatMap((line) => Option.toArray(decodeRecord(line)))
+    .flatMap(({ payload }) => payload.delta)
 
-        if (found >= 0) entries[found] = change.entry!
-      }
+  for (const { op, id, entry, entries: all } of changes) {
+    if (op === "set_history_entries") entries = [...(all ?? [])]
+    else if (op === "remove_entry") entries = entries.filter((kept) => kept.id !== id)
+    else if (op === "append_entry" && entry !== undefined) entries.push(entry)
+    else if (op === "replace_entry" && entry !== undefined) {
+      const found = entries.findIndex((kept) => kept.id === id)
+
+      if (found >= 0) entries[found] = entry
     }
+  }
 
   return entries
 }
@@ -179,40 +197,40 @@ const entriesIn = (fs: FileSystem.FileSystem, file: string) =>
     if (current === undefined) return []
     const folder = folderOf(file)
     const generation = `${folder}/generations/${current.generation}`
-    const json = (path: string) => Effect.map(fs.readFileString(path), parseJson)
-    const manifest = record(record(yield* json(`${generation}/manifest.json`))?.projection_state)
-    const state = record(yield* json(`${generation}/projection-state.json`))
-    const inline = record(record(state?.snapshot)?.history)?.entries
 
-    const chunks = yield* Effect.forEach((manifest?.chunks ?? []) as ReadonlyArray<string>, (chunk) =>
-      json(`${folder}/chunks/${chunk}.json`),
+    const json = <S extends Schema.Top & { readonly DecodingServices: never }>(path: string, schema: S) =>
+      Effect.flatMap(fs.readFileString(path), Schema.decodeUnknownEffect(Schema.fromJsonString(schema)))
+
+    const { projection_state } = yield* json(`${generation}/manifest.json`, Manifest)
+    const { snapshot } = yield* json(`${generation}/projection-state.json`, State)
+
+    const chunks = yield* Effect.forEach(projection_state.chunks ?? [], (chunk) =>
+      json(`${folder}/chunks/${chunk}.json`, Entries),
     )
 
     const journal = yield* fs
       .readFileString(journalOf(folder, current.snapshot_sequence))
       .pipe(Effect.orElseSucceed(() => ""))
 
-    return replayed([...chunks.flat(), ...((inline ?? []) as [])] as Array<{ id?: unknown }>, journal)
+    return replayed([...chunks.flat(), ...snapshot.history.entries], journal)
   }).pipe(Effect.orElseSucceed(() => []))
 
-// The whole store is read each time; positions are the entries' places in it.
 const openStore =
   (fs: FileSystem.FileSystem): Harness.TranscriptReader["open"] =>
-  (file, conversation, at) =>
-    Effect.gen(function* () {
-      const messages = vibeTranscript(conversation, yield* entriesIn(fs, file))
+  (file, conversation, at = Number.MAX_SAFE_INTEGER) =>
+    Effect.map(entriesIn(fs, file), (entries) => {
+      const messages = vibeTranscript(conversation, entries)
       const placeOf = (id: string) => Number(id.slice(id.lastIndexOf(":") + 1))
-      const end = at ?? Number.MAX_SAFE_INTEGER
 
       const stretch = (from: number, to: number): Harness.TranscriptStretch => ({
         from,
         ended: to === Number.MAX_SAFE_INTEGER,
         messages: messages.filter(({ id }) => placeOf(id) >= from && placeOf(id) < to),
-        earlier: (floor) => Effect.succeed(stretch(Math.min(floor, from), to)),
-        later: Effect.succeed(stretch(from, Number.MAX_SAFE_INTEGER)),
+        earlier: (floor) => Effect.sync(() => stretch(Math.min(floor, from), to)),
+        later: Effect.sync(() => stretch(from, Number.MAX_SAFE_INTEGER)),
       })
 
-      return stretch(end, end)
+      return stretch(at, at)
     })
 
 const version =

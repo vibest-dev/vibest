@@ -573,7 +573,6 @@ things:
     label: Mistral Vibe
     mark: brand
     harness: true
-    commands: [vibe]
     tile: "#fa500f"
     ink: "#ffffff"
   cursor:

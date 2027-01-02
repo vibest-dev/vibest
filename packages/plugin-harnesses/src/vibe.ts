@@ -14,8 +14,6 @@ const HOOKS = [
   { name: "notification", action: "end", extra: 'match = "turn_failed"\n' },
 ] as const
 
-// Mistral Vibe loads no hooks for one start, so they stand in the person's own hooks.toml. The test in front
-// makes them do nothing outside a vibest session, also once the script is gone.
 const blocksOf = (pluginDir: string) =>
   HOOKS.map((hook) => {
     const command = `[ -z "\${VIBEST_SESSION_ID:-}" ] || sh '${pluginDir}/hooks/vibest.sh' ${hook.action}`
@@ -93,7 +91,6 @@ export const vibe = (vibeHome: string | undefined): Harness.HarnessDefinition =>
   setup: vibeSetup(vibeHome),
   version: { min: "3.2.10" },
   checkProvider: noProvider("vibe"),
-  // --trust is for this start only and writes nothing; without it an unknown folder stops at a question.
   launchArgs: (i) => [
     "--auto-approve",
     "--trust",

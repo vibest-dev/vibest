@@ -159,6 +159,7 @@ export const THINGS = {
     ink: "#ffffff",
     commands: ["github-copilot"],
   },
+  vibe: { label: "Mistral Vibe", mark: "marks/vibe.svg", tile: "#fa500f", ink: "#ffffff", commands: ["vibe"] },
   cursor: {
     label: "Cursor",
     mark: "marks/cursor.svg",
@@ -264,6 +265,7 @@ export const HARNESSES: readonly ThingId[] = [
   "goose",
   "kimi",
   "copilot",
+  "vibe",
   "cursor",
   "kiro",
   "qoder",
