@@ -30,7 +30,8 @@ import {
 } from "effect"
 import { Base64 } from "effect/encoding"
 
-import type { Event, Options, Part, PluginInput } from "./kilo.ts"
+import type { Event, Message, Options, Part, PluginInput } from "./kilo.ts"
+import { modelOf } from "./model.ts"
 import { VERSION } from "./version.ts"
 
 const HARNESS = "kilo"
@@ -43,6 +44,17 @@ const decodeReply = Schema.decodeUnknownOption(
     Schema.Struct({ rejected: Schema.Literal(true) }),
   ]),
 )
+
+interface Failed {
+  readonly failure?: string
+  readonly status?: number
+  readonly interrupted?: true
+}
+
+const failedBy = ({ name, data }: NonNullable<Message["info"]["error"]>): Failed =>
+  name === ABORTED
+    ? { interrupted: true }
+    : { failure: data?.message ?? name, ...(data?.statusCode !== undefined && { status: data.statusCode }) }
 
 const services = clientLayer((endpoint) => NodeSocket.makeNet({ path: endpoint }), nodeUnixHttpClient).pipe(
   Layer.provideMerge(NodePath.layer),
@@ -58,6 +70,22 @@ type Handlers = {
 
 const textOf = (parts: ReadonlyArray<Part>) =>
   parts.flatMap((part) => (part.type === "text" && !part.synthetic && part.text ? [part.text] : [])).join("")
+
+const replyIn = (messages: ReadonlyArray<Message>) => {
+  const turn = messages.slice(messages.findLastIndex(({ info }) => info.role === "user") + 1)
+  const answer = turn.findLast(({ parts }) => textOf(parts) !== "")
+
+  return answer === undefined ? "" : textOf(answer.parts)
+}
+
+const outcomeOf = (messages: ReadonlyArray<Message>, first: string | undefined, errored: Failed | undefined) => {
+  const from = messages.findIndex(({ info }) => info.id === first)
+  const last = from < 0 ? undefined : messages.slice(from).findLast(({ info }) => info.role === "assistant")
+
+  if (errored?.interrupted === true || last === undefined) return errored
+
+  return last.info.error === undefined ? undefined : failedBy(last.info.error)
+}
 
 const integration = (
   { client, directory }: PluginInput,
@@ -82,7 +110,9 @@ const integration = (
       let bound: number | undefined
       let asked: number | undefined
       let busy = false
-      let failed: { failure?: string; status?: number; interrupted?: true } | undefined
+      let started: string | undefined
+      let unmodelled = true
+      let failed: Failed | undefined
 
       const claim = () =>
         Claim.session({
@@ -139,9 +169,12 @@ const integration = (
       })
 
       const send = (id: string, part: Part) =>
-        Effect.tryPromise(() => client.session.promptAsync({ path: { id }, body: { parts: [part] } })).pipe(
-          Effect.filterOrFail(({ error }) => error === undefined),
-        )
+        Effect.tryPromise(() =>
+          client.session.promptAsync({
+            path: { id },
+            body: { parts: [part], ...(unmodelled && modelOf(options.model)) },
+          }),
+        ).pipe(Effect.filterOrFail(({ error }) => error === undefined))
 
       const takeNext = taking.withPermit(
         Effect.gen(function* () {
@@ -222,6 +255,8 @@ const integration = (
           initial = undefined
           const idle = !busy
           busy = true
+          started ??= messageID
+          unmodelled = false
 
           if (bound !== undefined) waiting.add(messageID)
 
@@ -234,30 +269,32 @@ const integration = (
           } else if (idle) yield* bind(yield* report({ type: "input", text: typed }))
         })
 
-      const replyOf = (id: string) =>
+      const messagesOf = (id: string) =>
         Effect.tryPromise(() => client.session.messages({ path: { id } })).pipe(
-          Effect.map(({ data = [] }) => {
-            const turn = data.slice(data.findLastIndex(({ info }) => info.role === "user") + 1)
-            const answer = turn.findLast(({ parts }) => textOf(parts) !== "")
-
-            return answer === undefined ? "" : textOf(answer.parts)
-          }),
-          Effect.orElseSucceed(() => ""),
+          Effect.map(({ data = [] }) => data),
+          Effect.orElseSucceed((): ReadonlyArray<Message> => []),
         )
 
       const ended = (id: string) =>
         Effect.gen(function* () {
           if (!busy || (waiting.size > 0 && failed?.interrupted !== true)) return
-          const end = failed
+          const errored = failed
           const executionId = bound
+          const first = started
           failed = undefined
           bound = undefined
           initial = undefined
           asked = undefined
+          started = undefined
           waiting.clear()
-          const reply = yield* replyOf(id)
+          const messages = yield* messagesOf(id)
+          const end = outcomeOf(messages, first, errored)
           busy = false
-          yield* hooks.executionEnd(yield* headers, { reply, harnessSessionId: id, ...end }, executionId)
+          yield* hooks.executionEnd(
+            yield* headers,
+            { reply: replyIn(messages), harnessSessionId: id, ...end },
+            executionId,
+          )
           yield* takeNext
         }).pipe(Effect.provideService(Scope.Scope, scope))
 
@@ -319,13 +356,7 @@ const integration = (
 
           if (error === undefined) return
 
-          failed =
-            error.name === ABORTED
-              ? { interrupted: true }
-              : {
-                  failure: error.data?.message ?? error.name,
-                  ...(error.data?.statusCode !== undefined && { status: error.data.statusCode }),
-                }
+          failed = failedBy(error)
         })
 
       const inOrder = yield* Semaphore.make(1)

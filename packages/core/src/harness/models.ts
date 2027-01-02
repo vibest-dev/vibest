@@ -54,6 +54,8 @@ export const listModels = Effect.fn("listModels")(function* (
   env?: Readonly<Record<string, string>>,
 ) {
   const { id, binary, models: lister } = adapter
+
+  if (lister === undefined) return []
   const noList = (message: string) => new ListingFailed({ reason: "no_list", message })
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const cwd = yield* Config.String("HOME").pipe(Config.withDefault(""), Effect.orDie)

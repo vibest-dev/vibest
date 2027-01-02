@@ -34,14 +34,18 @@ describe("Kilo", () => {
       "--session",
       "ses_1",
       "/w/tree",
+      "--",
     ])
 
     const env = kilo.launchEnv!({ ...at, harnessSessionId: "ses_1", resume: true })
     assert.strictEqual(env.KILO_TUI_CONFIG, "/opt/vibest/harnesses/kilo/tui.json")
+    assert.strictEqual(env.KILO_NO_DAEMON, "1")
     const content = env.KILO_CONFIG_CONTENT!
     const [[plugin, options]] = JSON.parse(content).plugin
     assert.strictEqual(plugin, "file:///opt/vibest/harnesses/kilo/server.mjs")
     assert.strictEqual(options.session, "ses_1")
+    assert.strictEqual(options.model, "p/m")
+    assert.isUndefined(kilo.models)
     assert.strictEqual(Buffer.from(options.systemBase64, "base64").toString("utf8"), at.systemPrompt)
   })
 

@@ -1,8 +1,11 @@
+import { modelOf } from "./model.ts"
+
 interface Api {
   readonly client: {
     readonly session: {
       readonly promptAsync: (input: {
         readonly sessionID: string
+        readonly model?: { readonly providerID: string; readonly modelID: string }
         readonly parts: ReadonlyArray<{ readonly type: "text"; readonly text: string }>
       }) => Promise<object>
     }
@@ -23,6 +26,10 @@ export default {
     const text = flag(process.argv, "--prompt")
 
     if (sessionID !== undefined && text)
-      await api.client.session.promptAsync({ sessionID, parts: [{ type: "text", text }] })
+      await api.client.session.promptAsync({
+        sessionID,
+        ...modelOf(flag(process.argv, "--model")),
+        parts: [{ type: "text", text }],
+      })
   },
 }

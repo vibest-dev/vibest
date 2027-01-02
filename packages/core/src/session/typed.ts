@@ -190,7 +190,15 @@ export const make = Effect.gen(function* () {
 
     typedByVibest.set(session.id, execution)
 
-    yield* type(h, session.id, terminal, text, force).pipe(
+    const restored =
+      session.lastExecution?.outcome === "interrupted"
+        ? harnesses.find(harnessIdOf(session))?.restoredPromptKeys
+        : undefined
+
+    const emptied = restored === undefined ? Effect.void : h.send(terminal, { keys: [...restored] })
+
+    yield* emptied.pipe(
+      Effect.andThen(type(h, session.id, terminal, text, force)),
       Effect.catchTag("RuntimeError", (error) =>
         Effect.gen(function* () {
           if (already) return
