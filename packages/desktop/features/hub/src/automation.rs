@@ -325,7 +325,7 @@ fn list_row(app: &App, (environment_id, info): PlacedAutomation, now: i64, k: &K
         .px(LIST_ROW_PADDING)
         .py(ROW_PAD)
         .radius(RADIUS_MD)
-        .children(group.map(|group| tile(app, group)))
+        .children(group.map(|group| tile(app, group, k.dark)))
         .child(names)
         .child(row().shrink_by(0.0).child(how));
     let row = match is_on {
@@ -417,7 +417,7 @@ fn detail(app: &App, cx: &Cx<App>, (environment_id, info): PlacedAutomation, now
         .key("automation-close");
     let name = text(info.name.to_string()).font(TEXT_BASE_SEMIBOLD);
     let name = name.color(if is_away { p.dim } else { p.foreground }).wrap().w_full();
-    let head = heading(app, group, &format!("{machine} · {status}"), &p);
+    let head = heading(app, group, &format!("{machine} · {status}"), k, &p);
     let shown = automation_actions(info, now, target_archived);
     let head = col()
         .w_full()

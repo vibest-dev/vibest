@@ -8,7 +8,7 @@ use rune::{Beat, Color, Easing, El, Icon, LoopSpec, Sequence, el, icon};
 use rune_kit::Kit;
 
 use crate::motion::{self, SLOW, fade};
-use crate::tile::{CORNER, card};
+use crate::tile::{CORNER, card, card_height, card_ink};
 
 mod programs;
 
@@ -85,29 +85,26 @@ pub fn harness_label(harness: &str) -> &str {
     }
 }
 
-/// The longer side of a glyph, in sizes of the card.
-const GLYPH: f32 = 0.6;
+/// The side of the square a glyph is drawn in, in widths of the card.
+pub(crate) const GLYPH: f32 = 0.55;
 
 /// Just the colour can be seen behind the first icon in the sidebar.
-pub fn back(app: &Row, size: f32) -> El {
-    card(rune::hex(app.card).unwrap_or(Color::BLACK), size)
+pub fn back(app: &Row, size: f32, k: &Kit) -> El {
+    card(rune::hex(app.card).unwrap_or(Color::BLACK), size, k.dark)
 }
 
 fn app_card(app: &'static Row, size: f32, k: &Kit) -> El {
-    let side = if app.full { size } else { size * GLYPH };
+    let side = if app.full { card_height(size) } else { size * GLYPH };
+    let fill = rune::hex(app.card).unwrap_or(Color::BLACK);
+    let ink = rune::hex(app.ink).unwrap_or(Color::BLACK);
     let glyph = icon(&app.glyph, side)
         .icon_one_color()
-        .color(rune::hex(app.ink).unwrap_or(Color::BLACK));
+        .color(card_ink(fill, ink, k.dark));
     let glyph = match app.full {
         true => glyph.clip_rounded(size * CORNER),
         false => glyph,
     };
-    let card = back(app, size).child(glyph);
-    match k.dark {
-        // A black card has an edge there too.
-        true => card.border(0.5, Color::WHITE.alpha(0.2)),
-        false => card,
-    }
+    back(app, size, k).child(glyph)
 }
 
 /// Each further card of a stack is this much of the one before it, is turned by this many degrees more, and looks out
@@ -159,7 +156,8 @@ pub fn stack(cards: &[Card], size: f32, badge: Option<Badge>, k: &Kit) -> El {
             .rotate_motion(motion::glide(SLOW))
             .transition(fade())
     });
-    let tile = el().size(size, size).children(placed);
+    let high = card_height(size);
+    let tile = el().size(size, high).children(placed);
     let tile = match badge {
         Some(badge) => tile.child(dot(badge)),
         None => tile,
@@ -170,7 +168,7 @@ pub fn stack(cards: &[Card], size: f32, badge: Option<Badge>, k: &Kit) -> El {
     };
     // The cards behind look out of the front one's place.
     let width = 1.0 + SHIFT * cards.len().saturating_sub(1) as f32;
-    el().w(size * width).h(size).shrink_by(0.0).a11y_hidden().child(tile)
+    el().w(size * width).h(high).shrink_by(0.0).a11y_hidden().child(tile)
 }
 
 /// A static tile for a thing, without stack motion or badge.

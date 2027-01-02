@@ -25,7 +25,7 @@ use vibest_ui::parts::{
 };
 use vibest_ui::style::{
     EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, PANEL_CARD_PADDING,
-    SIZE_ICON_SM, SIZE_ICON_XS, SIZE_TILE_SM, SPACING_1, SPACING_4, TEXT_SM, TEXT_XS,
+    SIZE_ICON_SM, SIZE_ICON_XS, SIZE_TILE_SM, SIZE_TILE_XS, SPACING_1, SPACING_4, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, icons, motion, things};
@@ -262,7 +262,7 @@ fn issue_tag(on: &str, issue: &IssueInfo, agent: &str, k: &Kit, p: &Palette) -> 
     let at = IssueRef::of(on, issue);
     let name = format!("I-{}", issue.number);
     badge(
-        apps::mark(&things::ISSUE, SIZE_ICON_SM, k),
+        apps::mark(&things::ISSUE, SIZE_TILE_XS, k),
         &name,
         p.muted_foreground,
         k,

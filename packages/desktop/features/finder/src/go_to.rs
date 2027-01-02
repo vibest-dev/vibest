@@ -18,13 +18,13 @@ use vibest_ui::apps::{self, Badge, program, row_of};
 use vibest_ui::choose::{Choice, Choices};
 use vibest_ui::icons;
 use vibest_ui::parts::{status_mark_tone, status_word};
-use vibest_ui::style::{INLINE_GAP, SIZE_ICON, TEXT_XS};
+use vibest_ui::style::{INLINE_GAP, SIZE_ICON, SIZE_TILE_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
 use crate::GO_TO;
 
-const TILE: f32 = 18.0;
+const TILE: f32 = SIZE_TILE_SM;
 
 pub fn choices(app: &App) -> Choices {
     let store = &app[&STORE];
@@ -88,10 +88,10 @@ fn project(store: &Store, group: &ProjectGroup) -> Choice {
     let pick = move |app: &mut App, _: &mut Tx| app[&STORE].open(Page::Project(key));
     let choice = Choice::new(group.key.to_string(), &group.label, pick)
         .here(is_here(store, group, None))
-        .lead(move |app, _| {
+        .lead(move |app, k| {
             let store = &app[&STORE];
             let (chose, favicon) = (store.project_color(&project), store.favicon(&project));
-            project_tile(app, &project.name, chose, favicon, TILE)
+            project_tile(app, &project.name, chose, favicon, TILE, k.dark)
         });
     match group.machine.clone() {
         Some(machine) => choice

@@ -5,7 +5,7 @@
 //! agents and issues.
 
 use rune::{Cx, El, Icon, Tx, col, icon, row, text};
-use rune_kit::KitCx as _;
+use rune_kit::{Kit, KitCx as _};
 use vibest_client::changes::NO_REPOSITORY;
 use vibest_client::checkout::Checkout;
 use vibest_client::store::{ProjectData, STORE};
@@ -17,7 +17,7 @@ use vibest_state::panel_data::{LOADING, folder_unavailable};
 use vibest_ui::changed::line_counts;
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
-use vibest_ui::parts::{icon_place, machine_icon, pane_text, raised};
+use vibest_ui::parts::{card_place, machine_icon, pane_text, raised};
 use vibest_ui::style::{
     EDGE, INLINE_GAP, LIST_ROW_HEIGHT, RADIUS_SM, SIZE_ICON, SIZE_TILE_SM, SPACING_1, SPACING_2, TEXT_SM, TEXT_XS,
 };
@@ -57,7 +57,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .px(EDGE)
         .pb(EDGE)
         .gap(SPACING_2)
-        .child(context_section(app, group, data, disconnected, &p))
+        .child(context_section(app, group, data, disconnected, &k, &p))
         .children(crate::workflows::section(app, &p))
         .children(problem.map(|problem| {
             let problem = text(problem.as_str())
@@ -71,7 +71,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
 
 /// Where the open conversation or terminal works: its machine and its folder, and in a project with a repository its branch
 /// and what is changed there.
-fn context_section(app: &App, group: &ProjectGroup, data: &ProjectData, disconnected: bool, p: &Palette) -> El {
+fn context_section(
+    app: &App,
+    group: &ProjectGroup,
+    data: &ProjectData,
+    disconnected: bool,
+    k: &Kit,
+    p: &Palette,
+) -> El {
     let store = &app[&STORE];
     let place = store.work_place();
     let member = place.as_ref().and_then(|place| {
@@ -95,12 +102,13 @@ fn context_section(app: &App, group: &ProjectGroup, data: &ProjectData, disconne
     // A session outside the project's folder has a worktree of its own; a terminal may be anywhere.
     let own = store.has_repositories() && *directory == data.directory && directory != root;
     let folder = short_folder(directory, root);
-    let tile = icon_place(project_tile(
+    let tile = card_place(project_tile(
         app,
         &group.name,
         store.project_color(group),
         store.favicon(group),
         SIZE_TILE_SM,
+        k.dark,
     ));
     raised(col(), p)
         .key("overview-context")

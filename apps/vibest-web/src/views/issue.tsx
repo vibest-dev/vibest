@@ -167,7 +167,7 @@ export function IssueView({
                   key={artifact}
                   {...(href !== null && { render: <a href={href} rel="noreferrer" target="_blank" /> })}
                 >
-                  <ThingTile id={artifactThing(artifact)} size={18} />
+                  <ThingTile id={artifactThing(artifact)} size={20} />
                   <Text mono truncate>
                     {artifact}
                   </Text>

@@ -446,7 +446,7 @@ fn find_section(query: &str, hits: Vec<Row>, has_projects: bool, k: &Rc<Kit>, p:
 
 fn chooser_row(app: &App, chooser: &Chooser, r: &Row, is_tree_item: bool, k: &Kit, p: &Palette) -> El {
     let selected = chooser.state.mark.as_deref() == Some(r.key.as_str());
-    let trailing = row_mark(app, chooser, r, p);
+    let trailing = row_mark(app, chooser, r, k, p);
     let key = r.key.clone();
     let el_key = row_el_key(&r.key);
     let help = display_path(&r.path, chooser.state.home());
@@ -469,7 +469,7 @@ fn chooser_row(app: &App, chooser: &Chooser, r: &Row, is_tree_item: bool, k: &Ki
     .on_press(move |app: &mut App, tx: &mut Tx| press_row(app, &key, tx.press_clicks() >= 2, tx))
 }
 
-fn row_mark(app: &App, chooser: &Chooser, r: &Row, p: &Palette) -> Option<El> {
+fn row_mark(app: &App, chooser: &Chooser, r: &Row, k: &Kit, p: &Palette) -> Option<El> {
     match r.mark {
         RowMark::None => None,
         RowMark::Repository => Some(
@@ -487,8 +487,8 @@ fn row_mark(app: &App, chooser: &Chooser, r: &Row, p: &Palette) -> Option<El> {
         ),
         RowMark::Project => {
             let badge = match project_group_at(app, &chooser.state.host_id, &r.path) {
-                Some(group) => projects::tile(app, group, SIZE_TILE_SM),
-                None => project_tile(app, &r.name, None, None, SIZE_TILE_SM),
+                Some(group) => projects::tile(app, group, SIZE_TILE_SM, k.dark),
+                None => project_tile(app, &r.name, None, None, SIZE_TILE_SM, k.dark),
             };
             Some(
                 row()

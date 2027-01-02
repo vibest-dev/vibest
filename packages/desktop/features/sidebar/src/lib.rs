@@ -35,6 +35,7 @@ use vibest_ui::style::{
     TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
+use vibest_ui::tile::card_height;
 
 const BOTTOM: f32 = SPACING_4;
 
@@ -183,7 +184,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
 
 /// An icon in the place of a tile, so that the words beside it begin where those beside a tile do.
 fn placed(glyph: &'static Icon, size: f32, tone: Color) -> El {
-    let place = row().size(SIZE_TILE_SM, SIZE_TILE_SM).center();
+    let place = row().size(SIZE_TILE_SM, card_height(SIZE_TILE_SM)).center();
     place.child(icon(glyph, size).color(tone))
 }
 

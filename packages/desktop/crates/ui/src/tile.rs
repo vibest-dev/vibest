@@ -8,16 +8,17 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use rune::{Color, El, Image, ImageCache, SurfaceFit, TextStyle, Tx, Waker, el, row, text};
+use rune::{Color, El, Image, ImageCache, Shadow, SurfaceFit, TextStyle, Tx, Waker, el, row, text};
 use vibest_kernel::{App, Slot};
 use vibest_state::mark::project_mark;
 
 use crate::style::{SPACING_3, TEXT_SM};
 use crate::theme::Palette;
 
-/// The corner of a card, and the size of its letters, in sizes of the card.
-pub(crate) const CORNER: f32 = 0.28;
-const LETTERS: f32 = 0.46;
+/// The height of a card, the corner of it and the size of its letters, in widths of the card.
+const HEIGHT: f32 = 0.8;
+pub(crate) const CORNER: f32 = 0.2;
+const LETTERS: f32 = 0.425;
 /// Pixels of a picture for each point: as many as the finest screen has.
 const SCALE: f32 = 2.0;
 const RGBA_CAP: usize = 256;
@@ -136,39 +137,81 @@ pub fn picture_page(image: Option<&Image>, p: &Palette) -> El {
     )
 }
 
-/// An app icon without what is on it.
-pub(crate) fn card(fill: Color, size: f32) -> El {
+/// How high a card of this width is.
+pub fn card_height(width: f32) -> f32 {
+    width * HEIGHT
+}
+
+/// A black card is a warm white one in a dark window, and what is on it is black there.
+fn turns_light(fill: Color, dark: bool) -> bool {
+    dark && [0x000000ff_u32, 0x1c1d21ff]
+        .into_iter()
+        .any(|black| fill == Color::srgba(black))
+}
+
+/// The colour of what is on a card of `fill`, which in a light window is `ink`.
+pub(crate) fn card_ink(fill: Color, ink: Color, dark: bool) -> Color {
+    if turns_light(fill, dark) { Color::BLACK } else { ink }
+}
+
+/// An app icon without what is on it: its colour lit from above, a lit line inside its upper edge, and a dark rim and a
+/// small shadow outside.
+pub(crate) fn card(fill: Color, size: f32, dark: bool) -> El {
+    let (top, bottom, lit) = match turns_light(fill, dark) {
+        true => (Color::srgba(0xf5f3f1ff), Color::srgba(0xe2dfdcff), [1.0, 0.75, 0.55]),
+        false => (
+            fill.mix(Color::WHITE, 0.26),
+            fill.mix(Color::BLACK, 0.06),
+            if dark { [0.42, 0.12, 0.08] } else { [0.6, 0.2, 0.14] },
+        ),
+    };
+    let stops = [0.0, 0.4, 1.0].into_iter().zip(lit);
+    let stops: Vec<_> = stops.map(|(at, a)| (at, Color::WHITE.alpha(a))).collect();
+    let (rim, drop) = if dark { (0.6, 0.5) } else { (0.22, 0.26) };
     row()
-        .size(size, size)
+        .size(size, card_height(size))
         .shrink_by(0.0)
         .center()
         .radius(size * CORNER)
-        .gradient(fill.mix(Color::WHITE, 0.14), fill)
-        .border(0.5, Color::BLACK.alpha(0.15))
+        .gradient(top, bottom)
+        .border_linear_gradient(0.5, std::f32::consts::PI, stops)
+        .box_shadows_slice(&[
+            Shadow {
+                spread: 0.5,
+                color: Color::BLACK.alpha(rim),
+                ..Shadow::default()
+            },
+            Shadow {
+                y: 1.0,
+                blur: 2.0,
+                color: Color::BLACK.alpha(drop),
+                ..Shadow::default()
+            },
+        ])
 }
 
 /// The part of a project tile visible behind the front one, with no lettering or picture.
-pub fn project_back(name: &str, chose: Option<&str>, size: f32) -> El {
+pub fn project_back(name: &str, chose: Option<&str>, size: f32, dark: bool) -> El {
     let color = chose.unwrap_or_else(|| project_mark(name).color);
-    card(rune::hex(color).unwrap_or(Color::BLACK), size)
+    card(rune::hex(color).unwrap_or(Color::BLACK), size, dark)
 }
 
-/// A project's app icon: its favicon on white when its folder has one on this machine, else its letters on its colour, as
-/// also once the person `chose` a colour.
-pub fn project_tile(app: &App, name: &str, chose: Option<&str>, favicon: Option<&Path>, size: f32) -> El {
+/// A project's app icon: its favicon, bare, when its folder has one on this machine, else its letters on its colour, as
+/// also once the person `chose` a colour. Either takes the place of a card.
+pub fn project_tile(app: &App, name: &str, chose: Option<&str>, favicon: Option<&Path>, size: f32, dark: bool) -> El {
+    let high = card_height(size);
     let favicon = favicon.filter(|_| chose.is_none());
     let Some((picture, pictures)) = favicon.zip(app[&PICTURES].read.as_ref()) else {
         let mark = project_mark(name);
         let fill = rune::hex(chose.unwrap_or(mark.color)).unwrap_or(Color::BLACK);
-        let font = TextStyle::new(size * LETTERS, 600.0).lh(size);
+        let font = TextStyle::new(size * LETTERS, 600.0).lh(high);
         let letters = text(mark.text).font(font).color(Color::WHITE);
-        return card(fill, size).a11y_hidden().child(letters);
+        return card(fill, size, dark).a11y_hidden().child(letters);
     };
-    let room = size - 2.0;
-    let picture = pictures.file_scaled(picture, room, SCALE);
-    card(Color::WHITE, size).a11y_hidden().child(
-        el().size(room, room)
-            .radius(size * CORNER - 1.0)
+    let picture = pictures.file_scaled(picture, high, SCALE);
+    row().size(size, high).shrink_by(0.0).center().a11y_hidden().child(
+        el().size(high, high)
+            .radius(size * CORNER)
             .pixels_fit(picture.pixels(), SurfaceFit::Fit),
     )
 }

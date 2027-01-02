@@ -483,11 +483,11 @@ export function Gallery(): React.ReactElement {
                     <Avatar>
                       <AvatarFallback>PI</AvatarFallback>
                     </Avatar>
-                    <HarnessTile harness="claude" size={18} />
-                    <HarnessTile harness="pi" size={18} />
-                    <FileTile path="src/app.ts" size={18} />
-                    <ThingTile id="issue" size={18} />
-                    <ProjectTile mark={{ color: "#22a99a", text: "VB" }} size={18} />
+                    <HarnessTile harness="claude" size={20} />
+                    <HarnessTile harness="pi" size={20} />
+                    <FileTile path="src/app.ts" size={20} />
+                    <ThingTile id="issue" size={20} />
+                    <ProjectTile mark={{ color: "#22a99a", text: "VB" }} size={20} />
                   </Inline>
                   <Stack gap="xs">
                     <Text size="lg" weight="semibold">

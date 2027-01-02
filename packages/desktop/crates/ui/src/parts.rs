@@ -309,6 +309,12 @@ pub fn icon_place(sign: El) -> El {
     row().w(SIZE_ICON).shrink_by(0.0).center().child(sign)
 }
 
+/// The place of a card where an icon stands: a point narrower than the card on each side, so the card keeps its
+/// distance from the name.
+pub fn card_place(card: El) -> El {
+    row().w(SIZE_TILE_SM).mx(-1.0).shrink_by(0.0).center().child(card)
+}
+
 /// The chevron of a fold, which turns as the fold opens.
 pub fn chevron(open: bool, p: &Palette) -> El {
     icon(&icons::CHEVRON_RIGHT, SIZE_ICON_SM)
@@ -662,7 +668,7 @@ pub fn pull_tile(state: PullState, size: f32, k: &Kit) -> El {
 
 /// A thing's tile in the width of an icon, so words beside it begin on the same line as beside a line icon.
 pub fn thing_in_icon_place(thing: &'static apps::Row, k: &Kit) -> El {
-    icon_place(apps::mark(thing, SIZE_TILE_SM, k))
+    card_place(apps::mark(thing, SIZE_TILE_SM, k))
 }
 
 /// A file's tile in the width of an icon, so words beside it begin on the same line as beside a line icon.
@@ -696,13 +702,14 @@ pub fn pane_text(words: &str, tone: Color) -> El {
 mod tests {
     use super::bar_lead;
     use crate::style::{BAR_PAD, BUTTON_ICON_SM_SIZE, BUTTON_ICON_XS_SIZE, EDGE, SIZE_TILE_SM, TAB_HEIGHT, TEXT_SM};
+    use crate::tile::card_height;
 
     #[test]
     fn bar_lead_matches_vertical_centring() {
         assert_eq!(bar_lead(TAB_HEIGHT), BAR_PAD);
         assert_eq!(bar_lead(BUTTON_ICON_SM_SIZE), BAR_PAD);
         assert_eq!(bar_lead(BUTTON_ICON_XS_SIZE), EDGE);
-        assert_eq!(bar_lead(SIZE_TILE_SM), 11.0);
+        assert_eq!(bar_lead(card_height(SIZE_TILE_SM)), 12.0);
         assert_eq!(bar_lead(TEXT_SM.line_height), 10.0);
     }
 }

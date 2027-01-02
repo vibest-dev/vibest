@@ -3,22 +3,25 @@ import * as React from "react"
 
 import { ACTION_ICONS, type ActionIcon, HARNESSES, thingForFile, THINGS, type ThingId } from "../icons.ts"
 
-export const TILE_XS = 14
-export const TILE_SM = 18
-export const TILE_LG = 36
+export const TILE_XS = 15
+export const TILE_SM = 20
+export const TILE_LG = 40
 
 export type TileSize = typeof TILE_XS | typeof TILE_SM | typeof TILE_LG
 
-const GLYPH_RATIO = 0.6
-const LETTERS_RATIO = 0.46
-const TILE_SHEEN = "linear-gradient(rgb(255 255 255 / 14%), transparent)"
+const HEIGHT_RATIO = 0.8
+const GLYPH_RATIO = 0.55
+const LETTERS_RATIO = 0.425
+const TILE_SHEEN = "linear-gradient(rgb(255 255 255 / 26%), rgb(0 0 0 / 6%))"
+const BLACK_CARDS = new Set(["#000000", "#1c1d21"])
+const TURNS_LIGHT = "dark:!bg-[#ebe9e7] dark:!text-black"
 
 const tileClassName =
-  "relative inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-[28%] after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:ring-1 after:ring-inset after:ring-black/15 dark:after:ring-white/20"
+  "relative inline-flex shrink-0 select-none items-center justify-center rounded-[20%/25%] shadow-[0_0_0_0.5px_rgb(0_0_0/22%),0_1px_2px_rgb(0_0_0/26%)] after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:shadow-[inset_0_0.5px_0_rgb(255_255_255/60%),inset_0_0_0_0.5px_rgb(255_255_255/14%)] dark:shadow-[0_0_0_0.5px_rgb(0_0_0/60%),0_1px_2px_rgb(0_0_0/50%)] dark:after:shadow-[inset_0_0.5px_0_rgb(255_255_255/42%),inset_0_0_0_0.5px_rgb(255_255_255/8%)]"
 
 const tileStyle = (size: TileSize, tile: string, ink: string): React.CSSProperties => ({
   width: size,
-  height: size,
+  height: size * HEIGHT_RATIO,
   backgroundColor: tile,
   backgroundImage: TILE_SHEEN,
   color: ink,
@@ -82,13 +85,13 @@ export function ThingTile({
   const uid = React.useId().replaceAll(":", "")
   const thing = THINGS[id]
   const full = "full" in thing && thing.full
-  const glyph = full ? size : Math.round(size * GLYPH_RATIO)
+  const glyph = full ? size * HEIGHT_RATIO : Math.round(size * GLYPH_RATIO)
   const markup = React.useMemo(() => scopeMasks(thing.svg, uid), [thing.svg, uid])
 
   return (
     <span
       aria-hidden="true"
-      className={cn(tileClassName, className)}
+      className={cn(tileClassName, BLACK_CARDS.has(thing.tile) && TURNS_LIGHT, className)}
       data-slot="thing-tile"
       data-thing={id}
       style={tileStyle(size, thing.tile, thing.ink)}

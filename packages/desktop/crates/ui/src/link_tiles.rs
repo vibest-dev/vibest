@@ -6,7 +6,7 @@ use rune_kit::Kit;
 
 use crate::style::BORDER_LINE;
 use crate::theme::Palette;
-use crate::tile::{self, CORNER};
+use crate::tile::{self, CORNER, card_height};
 use crate::{apps, icons, things};
 
 const NEUTRAL_TILE_HEX: &str = "#64748b";
@@ -39,17 +39,12 @@ impl TileSpec {
 }
 
 fn neutral_tile(glyph: &'static Icon, size: f32, k: &Kit) -> El {
-    let base = tile::card(rune::hex(NEUTRAL_TILE_HEX).unwrap_or(Color::BLACK), size)
+    tile::card(rune::hex(NEUTRAL_TILE_HEX).unwrap_or(Color::BLACK), size, k.dark)
         .a11y_hidden()
-        .child(icon(glyph, size * 0.6).icon_one_color().color(Color::WHITE));
-    if k.dark {
-        base.border(0.5, Color::WHITE.alpha(0.2))
-    } else {
-        base
-    }
+        .child(icon(glyph, size * apps::GLYPH).icon_one_color().color(Color::WHITE))
 }
 
-/// Draws `spec` as a fixed `size × size` rounded tile element (shared by inline Markdown links and hover stills).
+/// Draws `spec` as a card `size` wide (shared by inline Markdown links and hover stills).
 pub fn tile_el(spec: &TileSpec, size: f32, k: &Kit) -> El {
     match spec {
         TileSpec::Thing(row) => apps::mark(row, size, k),
@@ -65,14 +60,14 @@ pub fn tile_el(spec: &TileSpec, size: f32, k: &Kit) -> El {
                 Color::BLACK.alpha(0.08)
             };
             row()
-                .size(size, size)
+                .size(size, card_height(size))
                 .shrink_by(0.0)
                 .center()
                 .radius(size * CORNER)
                 .fill(fill)
                 .border(0.5, border)
                 .a11y_hidden()
-                .child(icon(&icons::FILE, size * 0.6).color(p.muted_foreground))
+                .child(icon(&icons::FILE, size * apps::GLYPH).color(p.muted_foreground))
         }
         TileSpec::Favicon { image, opaque } => {
             if !image.is_ready() || image.error().is_some() {
@@ -80,7 +75,7 @@ pub fn tile_el(spec: &TileSpec, size: f32, k: &Kit) -> El {
             }
             if *opaque {
                 let base = el()
-                    .size(size, size)
+                    .size(size, card_height(size))
                     .shrink_by(0.0)
                     .radius(size * CORNER)
                     .a11y_hidden()
@@ -93,7 +88,7 @@ pub fn tile_el(spec: &TileSpec, size: f32, k: &Kit) -> El {
             } else {
                 let room = (size * 0.78).round();
                 row()
-                    .size(size, size)
+                    .size(size, card_height(size))
                     .shrink_by(0.0)
                     .center()
                     .radius(size * CORNER)

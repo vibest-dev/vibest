@@ -647,23 +647,20 @@ things:
   css:
     label: CSS
     mark: simple-icons
-    tile: "#ffffff"
-    ink: "#663399"
-    full: true
+    tile: "#663399"
+    ink: "#ffffff"
     extensions: [css, scss, sass, less]
   typescript:
     label: TypeScript
-    mark: program:tsc
-    tile: "#ffffff"
-    ink: "#3178c6"
-    full: true
+    mark: simple-icons
+    tile: "#3178c6"
+    ink: "#ffffff"
     extensions: [ts, tsx, mts, cts]
   javascript:
     label: JavaScript
     mark: simple-icons
-    tile: "#000000"
-    ink: "#f7df1e"
-    full: true
+    tile: "#f7df1e"
+    ink: "#000000"
     extensions: [js, jsx, mjs, cjs]
   json:
     label: JSON

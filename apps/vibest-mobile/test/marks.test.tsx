@@ -63,7 +63,7 @@ describe("program and thing tiles", () => {
     expect(svgDraws[0]?.ast.xml).not.toContain("currentColor")
   })
 
-  it("keeps the state dot clear of the mark on a compact 18 px harness tile", () => {
+  it("keeps the state dot clear of the mark on a compact harness card", () => {
     render(
       <ThemeProvider>
         <HarnessIcon harness="pi" size={TILE_SM} tone="working" />
@@ -81,13 +81,16 @@ describe("program and thing tiles", () => {
     const badgeHeight = Number.parseFloat(compactStyle.height)
     const right = Number.parseFloat(compactStyle.right)
     const bottom = Number.parseFloat(compactStyle.bottom)
-    const glyphEdge = (TILE_SM + Math.round(TILE_SM * 0.6)) / 2
+    const height = TILE_SM * 0.8
+    const glyph = Math.round(TILE_SM * 0.55)
     const centerX = TILE_SM - badgeWidth / 2 - right
-    const centerY = TILE_SM - badgeHeight / 2 - bottom
+    const centerY = height - badgeHeight / 2 - bottom
 
     expect(badgeWidth).toBeGreaterThan(0)
     expect(badgeHeight).toBe(badgeWidth)
-    expect(Math.hypot(centerX - glyphEdge, centerY - glyphEdge)).toBeGreaterThanOrEqual(badgeWidth / 2)
+    expect(Math.hypot(centerX - (TILE_SM + glyph) / 2, centerY - (height + glyph) / 2)).toBeGreaterThanOrEqual(
+      badgeWidth / 2,
+    )
 
     const largeTile = screen.getByTestId("tile-opencode")
     const largeBadge = largeTile.nextElementSibling
