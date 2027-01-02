@@ -363,6 +363,7 @@ describe("HarnessAdapter", () => {
       id: "que_1",
       questions: [{ question: "Which colour?", header: "Colour", options: [{ label: "Blue" }] }],
     })!.asks!
+
     assert.strictEqual(asks.type, "form")
 
     if (asks.type === "form") {

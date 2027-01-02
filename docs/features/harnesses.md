@@ -286,7 +286,8 @@ in the chat once Codex finished it; a refused call is no step.
 when one is chosen. vibest's plugin, system prompt and skills come for that start only through `KILO_CONFIG_CONTENT`; Kilo's
 config, sign-in and home are not written. Messages are pulled by the plugin and handed to Kilo as its next prompt, and
 `vibest interrupt` aborts the session through the plugin without pressing a key. An execution completes with Kilo's last
-reply and fails with Kilo's error; a 429 is a usage limit without a time. Resuming runs `kilo --session <id>`. vibest's
+reply and fails with Kilo's error; a 429 is a usage limit without a time. Resuming runs `kilo --session <id>`, and the
+plugin hands Kilo the task there, which Kilo submits itself only on its start screen. vibest's
 guard is asked before every tool call, once for each file of a patch. A question Kilo asks, such as the one after a plan,
 can be answered from any client or in Kilo. The chat reads `~/.local/share/kilo/kilo.db` (`XDG_DATA_HOME` is
 honoured): messages, pictures, reasoning, plans, commands (yours after `!` as yours), tool calls and compaction.

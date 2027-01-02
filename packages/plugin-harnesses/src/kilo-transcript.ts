@@ -1,9 +1,8 @@
 import type { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { Effect, type FileSystem, Option, Schema } from "effect"
+import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 
-import { countsIn } from "./patch.ts"
 import { SqliteFile } from "./sqlite-file.ts"
 import { type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
 
@@ -106,7 +105,7 @@ const inputOf = (toolName: string, input: Schema.Json): Schema.Json => {
 
   const path = T.field(input, ["filePath"])
 
-  return path === undefined ? input : { ...(input as Schema.JsonObject), file_path: path }
+  return path === undefined || !Predicate.isObject(input) ? input : { ...input, file_path: path }
 }
 
 const decodeExit = Schema.decodeUnknownOption(Schema.Struct({ exit: Schema.Int }))
@@ -197,7 +196,6 @@ const readStore = (fs: FileSystem.FileSystem): SqliteFile.Store["read"] =>
             : [],
         )
 
-        // A message of only synthetic parts is Kilo talking to its model, not the person.
         if (text === "" && files.length === 0) continue
         transcript.user(ref, time, [...(text === "" ? [] : [{ type: "text" as const, text }]), ...files])
         const ids = typed.find((part) => part.metadata?.vibest?.ids !== undefined)?.metadata?.vibest?.ids
@@ -206,7 +204,6 @@ const readStore = (fs: FileSystem.FileSystem): SqliteFile.Store["read"] =>
         continue
       }
 
-      // The summary of a compaction is for the model.
       if (message.summary === true) {
         transcript.add(ref, time, T.notice("compacted", "The conversation was compacted"))
         continue

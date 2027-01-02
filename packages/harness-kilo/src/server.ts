@@ -53,7 +53,7 @@ type Services = Layer.Success<typeof services>
 type Handlers = {
   readonly message: (sessionID: string, messageID: string, parts: ReadonlyArray<Part>) => Promise<void>
   readonly event: (event: Event) => Promise<void>
-  readonly guard: (sessionID: string, tool: string, args: unknown) => Promise<string | undefined>
+  readonly guard: (sessionID: string, tool: string, args: Schema.Json) => Promise<string | undefined>
 }
 
 const textOf = (parts: ReadonlyArray<Part>) =>
@@ -216,9 +216,11 @@ const integration = (
           }
 
           yield* Effect.promise(() => launched)
+
           const delivered = Option.getOrUndefined(
             Option.firstSomeOf(parts.map((part) => decodeDeliveredIds(part.metadata?.vibest))),
           )
+
           const typed = textOf(parts)
 
           if (delivered === undefined && typed === "") return
@@ -251,7 +253,6 @@ const integration = (
 
       const ended = (id: string) =>
         Effect.gen(function* () {
-          // A message that arrived during the turn runs after it: the execution goes on until that one is answered.
           if (!busy || (waiting.size > 0 && failed?.interrupted !== true)) return
           const end = failed
           const executionId = bound
@@ -374,7 +375,6 @@ const integration = (
       yield* Effect.promise(() => launched).pipe(
         Effect.andThen(
           Effect.suspend(() => {
-            // Kilo submits --prompt itself only on its start screen, so a resumed conversation gets it from here.
             const text = options.resume === true ? launchText(process.argv) : undefined
 
             return text === undefined || current === undefined
@@ -411,19 +411,18 @@ export default async (input: PluginInput, options: Options = {}) => {
       { sessionID }: { readonly sessionID: string },
       output: { readonly message: { readonly id: string }; readonly parts: ReadonlyArray<Part> },
     ) => handlers?.message(sessionID, output.message.id, output.parts),
-    // Kilo waits for no event hook, and a question must not hold up the events behind it.
     event: async ({ event }: { readonly event: Event }) => {
       if (/^(message\.updated|session\.(error|idle)|question\.)/.test(event.type)) void handlers?.event(event)
     },
     "tool.execute.before": async (
       { tool, sessionID }: { readonly tool: string; readonly sessionID: string },
-      { args }: { readonly args: unknown },
+      { args }: { readonly args: Schema.Json },
     ) => {
       const refused = await handlers?.guard(sessionID, tool, args)
 
       if (refused !== undefined) throw new Error(refused)
     },
-    "experimental.chat.system.transform": async (_input: unknown, output: { readonly system: Array<string> }) => {
+    "experimental.chat.system.transform": async (_input: Schema.Json, output: { readonly system: Array<string> }) => {
       if (system) output.system.push(system)
     },
     dispose: () => Effect.runPromise(Scope.close(scope, Exit.void)),
