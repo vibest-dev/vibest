@@ -295,7 +295,33 @@ const LOOKS: readonly Look[] = [
   { name: "t40-panes-blur64", transparency: 40, panes: true, blur: 64 },
 ]
 
+const THEMES = {
+  light: [
+    "vibest-light",
+    "atom-one-light",
+    "catppuccin-latte",
+    "everforest-light",
+    "gruvbox-light",
+    "rose-pine-dawn",
+    "solarized-light",
+    "tokyo-night-light",
+  ],
+  dark: [
+    "vibest-dark",
+    "ink",
+    "moss",
+    "atom-one-dark",
+    "catppuccin-mocha",
+    "everforest-dark",
+    "gruvbox-dark",
+    "rose-pine",
+    "solarized-dark",
+    "tokyo-night",
+  ],
+} as const
+
 interface Chosen {
+  readonly theme?: string
   readonly colorMode: Mode
   readonly sidebarTransparency: number
   readonly panesToo?: boolean
@@ -482,6 +508,11 @@ const main = async () => {
             blur: look.blur,
           })
           await capture(`${wallpaper}-wallpaper-${mode}-${look.name}`, placed)
+        }
+
+        for (const theme of THEMES[mode]) {
+          await writeSettings({ colorMode: mode, theme, sidebarTransparency: 40, panesToo: true, blur: 24 })
+          await capture(`${wallpaper}-wallpaper-${mode}-theme-${theme}`, placed)
         }
 
         await tap("settings")
