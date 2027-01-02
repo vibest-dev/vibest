@@ -9,8 +9,26 @@ use vibest_state::project_tabs::TabEntry;
 use vibest_state::split_layout::Side;
 use vibest_state::splits::Item;
 use vibest_state::terminal_tabs::CoreTerminals;
+use vibest_ui::apps::{Row, program, row_of};
 
 use super::{Beside, PanelMode, Store, session_of};
+
+/// What runs in a pane.
+pub fn app_of(store: &Store, group: &ProjectGroup, pane: &RowId) -> &'static Row {
+    if pane.address().is_some() {
+        return terminal_app(store, pane);
+    }
+    row_of(session_of(group, pane).map_or("", |session| session.session.harness.as_str()))
+}
+
+/// What runs in the pane of a terminal without a session.
+pub fn terminal_app(store: &Store, pane: &RowId) -> &'static Row {
+    let argv = store.terminals().zip(pane.address());
+    program(
+        argv.and_then(|(terminals, address)| terminals.argv(address))
+            .unwrap_or_default(),
+    )
+}
 
 fn entry_of(group: &ProjectGroup, session: &Session) -> TabEntry {
     TabEntry {

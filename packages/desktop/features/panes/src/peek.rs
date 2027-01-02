@@ -7,7 +7,7 @@
 use rune::{Cx, El, PointerButton, PointerEvent, Tx, col, el, row, spacer, text};
 use rune_kit::headless::Dialog;
 use rune_kit::{Kit, KitCx as _, popover};
-use vibest_client::store::{STORE, Store, ask_key};
+use vibest_client::store::{STORE, Store, ask_key, terminal_app};
 use vibest_kernel::App;
 use vibest_state::attention::one_line;
 use vibest_state::identity::{ProjectKey, RowId};
@@ -262,7 +262,7 @@ fn of_terminal(store: &Store, project: &ProjectKey, pane: &RowId, title: &str, k
         app[&STORE].select_tab(&to, &key);
     });
     let buttons = pin(store, pane, k).into_iter().chain([open.build(k).key("peek-open")]);
-    let runs = tabs::terminal_app(store, pane);
+    let runs = terminal_app(store, pane);
     bar(runs, title, store.status_of(pane), None, buttons, k)
 }
 

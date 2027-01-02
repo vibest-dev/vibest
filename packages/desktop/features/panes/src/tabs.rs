@@ -2,14 +2,14 @@
 
 use rune::{Cursor, Cx, El, Key, KeyEvent, PointerPress, TextEdit, Tx, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Kit, KitCx as _, MenuEntry, MenuItem, TextInput};
-use vibest_client::store::{Renaming, STORE, Store, session_of};
+use vibest_client::store::{Renaming, STORE, Store, app_of, session_of};
 use vibest_kernel::App;
 use vibest_state::groups::ProjectGroup;
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::model::{Session, environment_place};
 use vibest_state::project_tabs::TabEntry;
 use vibest_state::splits::Item;
-use vibest_ui::apps::{self, Row, harness_label, program, row_of};
+use vibest_ui::apps::{self, harness_label};
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{Bar, icon_button, thing_in_icon_place};
 use vibest_ui::split::movable;
@@ -270,23 +270,6 @@ impl Editing {
 pub fn rename(app: &mut App, project: &ProjectKey, tab: &RowId) {
     let renaming = app[&STORE].renaming_tab(project, tab);
     crate::rename(app, renaming);
-}
-
-/// What runs in a pane.
-pub fn app_of(store: &Store, group: &ProjectGroup, pane: &RowId) -> &'static Row {
-    if pane.address().is_some() {
-        return terminal_app(store, pane);
-    }
-    row_of(session_of(group, pane).map_or("", |session| session.session.harness.as_str()))
-}
-
-/// What runs in the pane of a terminal without a session.
-pub fn terminal_app(store: &Store, pane: &RowId) -> &'static Row {
-    let argv = store.terminals().zip(pane.address());
-    program(
-        argv.and_then(|(terminals, address)| terminals.argv(address))
-            .unwrap_or_default(),
-    )
 }
 
 pub fn new_entries(app: &App, project: &ProjectKey, k: &Kit) -> Vec<MenuEntry> {

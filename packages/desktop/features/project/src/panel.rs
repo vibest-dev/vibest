@@ -4,7 +4,7 @@
 use rune::{Color, Cx, El, Icon, PointerPress, Transition, Tx, col, el, icon, row, text};
 use rune_kit::{Kit, KitCx as _, Menu, MenuItem, MenuState};
 use std::collections::BTreeMap;
-use vibest_client::store::{PanelMode, STORE, Store};
+use vibest_client::store::{PanelMode, STORE, Store, app_of};
 use vibest_kernel::{App, Slot};
 use vibest_state::identity::ProjectKey;
 use vibest_state::panel_state::Moved;
@@ -132,7 +132,7 @@ pub fn tabs(app: &App, cx: &mut Cx<App>, bar: El, id: &str, first: bool, last: b
     let grip = if combined { 12. } else { TAB_HEIGHT };
     let taken = if movable { grip } else { 0. };
     let room = laid_out(&room_key) - taken;
-    let conversation = with_chat.then(|| conversation(store, is_chat, &p));
+    let conversation = with_chat.then(|| conversation(store, is_chat, &k, &p));
     let shown = items(store, place);
     let count = shown.len() + usize::from(with_chat);
     let is_tight = is_tight(laid_out(&lists_key) - taken, if combined { 1 } else { 2 }, count);
@@ -462,17 +462,30 @@ fn overview_tab(count: usize, is_on: bool, p: &Palette) -> El {
     if is_on { square.fill(p.selected) } else { square }
 }
 
+/// The name and sign of what the conversation panel in front shows.
+fn in_front(store: &Store, is_on: bool, k: &Kit) -> (String, (f32, El)) {
+    let p = &k.ext::<Palette>();
+    match store.group().zip(store.tab()) {
+        Some((group, tab)) => {
+            let app = app_of(store, group, &tab.key());
+            let tile = apps::tile(app, SIZE_TILE_SM, None, k);
+            (tab.label().into(), (SIZE_TILE_SM, tile))
+        }
+        None => {
+            let plus = ink(icon(&icons::PLUS, SIZE_ICON), is_on, p);
+            ("New session".into(), (SIZE_ICON, plus))
+        }
+    }
+}
+
 /// The tab that leads back to the conversation from full screen.
-fn conversation(store: &Store, is_on: bool, p: &Palette) -> Tab {
-    let title = store.group().map(|group| group.full_name()).unwrap_or_default();
+fn conversation(store: &Store, is_on: bool, k: &Kit, p: &Palette) -> Tab {
+    let (title, sign) = in_front(store, is_on, k);
     let card = row().label(title.as_str()).help(title.as_str());
     Tab {
         key: CHAT.into(),
         card: card.on_press(|app: &mut App| app[&STORE].set_panel_mode(PanelMode::Chat)),
-        parts: vec![
-            (SIZE_ICON, ink(icon(&icons::TERMINAL, SIZE_ICON), is_on, p)),
-            name(&title, TAB_TYPOGRAPHY, tone(is_on, p), p),
-        ],
+        parts: vec![sign, name(&title, TAB_TYPOGRAPHY, tone(is_on, p), p)],
         note: None,
         count: None,
         close: None,
@@ -559,8 +572,8 @@ fn listed(app: &App, of: &MenuOf, k: &Kit) -> Vec<MenuItem> {
                 (key(item), label.title, label.glyph.1, label.count)
             }
             None => {
-                let title = store.group().map(|group| group.full_name()).unwrap_or_default();
-                (CHAT.into(), title, ink(icon(&icons::TERMINAL, SIZE_ICON), false, &p), 0)
+                let (title, (_, sign)) = in_front(store, false, k);
+                (CHAT.into(), title, sign, 0)
             }
         };
         let row = MenuItem::new(title).key(format!("listed-{name}")).lead(glyph);
