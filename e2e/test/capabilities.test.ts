@@ -160,6 +160,10 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
     "packages/cli/test/integration/sessions/workflow.test.ts and the workflow cases of go/cli/testdata/argv_parity.jsonl",
   ],
   [
+    "H29",
+    "packages/plugin-harnesses/test/adapters.test.ts and recorded-transcripts.test.ts, over files recorded from Copilot CLI",
+  ],
+  [
     "U23",
     "go/cli/server_test.go and packages/core/test/update-restart.test.ts; the restart itself is the one U6 checks",
   ],

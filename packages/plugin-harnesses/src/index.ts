@@ -6,6 +6,7 @@ import { claudeReader } from "./claude-transcript.ts"
 import { claude } from "./claude.ts"
 import { codexReader } from "./codex-transcript.ts"
 import { codex } from "./codex.ts"
+import { copilot } from "./copilot.ts"
 import { grokReader } from "./grok-transcript.ts"
 import { grok } from "./grok.ts"
 import { harnessPlugin } from "./harness-plugin.ts"
@@ -39,6 +40,8 @@ export const opencodePlugin = Effect.flatMap(stores, (sqlite) =>
   harnessPlugin({ ...opencode, transcript: opencodeReader(sqlite) }),
 )
 
+export const copilotPlugin = Effect.flatMap(files, (fs) => harnessPlugin(copilot(fs)))
+
 export const qwenPlugin = Effect.flatMap(files, (fs) => harnessPlugin(qwen(fs)))
 
-export { agy, claude, codex, grok, opencode, pi, qwen }
+export { agy, claude, codex, copilot, grok, opencode, pi, qwen }
