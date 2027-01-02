@@ -326,6 +326,8 @@ const AUTOMATION_REQUEST = "aut:*"
 
 const ANSWER_REQUEST = "att:*"
 
+export const RESEND_REQUEST = "resend:"
+
 export const withoutItemId = (text: string) => text.replace(/^Re: att_\w+ (?=")/, "Re: ")
 
 export const typedByPerson = (sql: SqlClient.SqlClient) => sql`e.typed IS NOT NULL

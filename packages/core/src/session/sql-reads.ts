@@ -6,7 +6,7 @@ import { Effect, Match, Schema } from "effect"
 import type { SqlClient } from "effect/sql"
 
 import { decodeRoutingJson, type RunBefore, sameEnvironment, SessionRow } from "../database/rows.ts"
-import { handoffNotice, typedByPerson } from "../inbox/sql.ts"
+import { handoffNotice, RESEND_REQUEST, typedByPerson } from "../inbox/sql.ts"
 import { caseFoldedWorktrees } from "../paths.ts"
 import { ofRemote, type RemoteStart, type RemoteScope } from "../remote/sql.ts"
 import { creatorOf, nearestAlive } from "./sql.ts"
@@ -220,7 +220,11 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
       endedAt: number | null
       outcome: ExecutionOutcome | null
       failure: string | null
-    }>`SELECT id AS "executionId", allocated_at, ended_at, outcome, failure FROM execution
+      resent: number
+    }>`SELECT id AS "executionId", allocated_at, ended_at, outcome, failure,
+          EXISTS (SELECT 1 FROM inbox m WHERE m.recipient_session_id = execution.session_id
+            AND m.recipient_execution_id = execution.id AND m.request_id GLOB ${`${RESEND_REQUEST}*`}) AS resent
+        FROM execution
         WHERE session_id = ${id} AND outcome IS NOT 'not_started' AND (ended_at IS NULL OR ended_at >= ${since})
         ORDER BY id`.pipe(Effect.orDie),
   ),

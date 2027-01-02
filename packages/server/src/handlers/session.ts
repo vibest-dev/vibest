@@ -7,6 +7,7 @@ import { Environments } from "@vibest/core/environment/environments"
 import { Remote } from "@vibest/core/environment/remote"
 import { Harnesses, pulls } from "@vibest/core/harness/registry"
 import { Identity } from "@vibest/core/identity"
+import { RESEND_REQUEST } from "@vibest/core/inbox/sql"
 import { RemoteStore, type RemoteScope } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { Secret } from "@vibest/core/secret/secret"
@@ -656,7 +657,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
         Effect.gen(function* () {
           const resolved = yield* personSession("experimental.session.message.resend", id, PERSONS_CHAT)
           yield* chat.rewind(resolved, messageId)
-          const request = `resend:${messageId}:${yield* Clock.currentTimeMillis}`
+          const request = `${RESEND_REQUEST}${messageId}:${yield* Clock.currentTimeMillis}`
           yield* sends.send(resolved, text, undefined, request).pipe(Effect.catchTag("RequestConflict", Effect.die))
         }),
       )
