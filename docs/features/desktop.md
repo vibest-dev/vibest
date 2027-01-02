@@ -186,6 +186,10 @@ still there after a restart.
 
 The button "Show chat" over an agent's panel shows its conversation instead of its terminal, and "Show terminal" goes
 back, for every harness and also while it works; the agent keeps to it after a restart. It goes back to the first message.
+A message from another agent, or a reminder the session set for itself, is one line: its mark, its name and its time,
+nothing of its content. A click on the name opens that agent; a click anywhere else on the line opens the text and
+files below it, and another closes it.
+
 While a turn runs, consecutive steps of any kind fold from the first step on into one line, "1 step" or "6 steps" ("6
 steps, 1 failed" when any failed), without a working mark; a click opens the steps and stays open as more arrive. What the
 agent says between steps, an open question, a waiting plan, a command you ran yourself, messages, notices, errors and the
@@ -383,7 +387,7 @@ question at any width — also when the panel fills the window — and switching
 arrows at the right. One fixed top row stands above every question: at the left while the question itself is shown are who
 asks (icon, agent, computer, issue number if any, and age), and at the right are the "N of M" switcher (when no list stands
 beside), up and down arrows, and **Dismiss**. Below that row stand the question's summary as the title and then its text and
-form whole in the agent's own order (at most 648 wide, 16 from the left). An item without a form shows its summary and the
+form whole in the agent's own order (a column in the middle, at most 760 wide like a conversation). An item without a form shows its summary and the
 program's own answer box with **Open session** and **Send**. Requests for permission, plans and questions from a coding
 agent itself stand in the same list and view with the same controls as in chat.
 

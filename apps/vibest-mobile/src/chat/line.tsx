@@ -1,16 +1,13 @@
 import { count, duration, type Line, type Row } from "@vibest/app-api/rows"
-import type { Item, TurnResult } from "@vibest/app-api/turns"
-import { useRouter } from "expo-router"
+import type { Item } from "@vibest/app-api/turns"
 import { memo } from "react"
-import { Pressable, StyleSheet, View } from "react-native"
+import { StyleSheet, View } from "react-native"
 
 import { Icon } from "../icon.tsx"
 import { StatusDot } from "../marks.tsx"
 import { useNow } from "../now.ts"
-import { IOS } from "../platform.ts"
-import { changesHref } from "../routes.ts"
 import { READABLE_WIDTH, space, useTheme } from "../theme.ts"
-import { Button, tap, Txt } from "../ui.tsx"
+import { Button, Txt } from "../ui.tsx"
 import { useChatPlace } from "./context.ts"
 import { CopyButton } from "./copy.tsx"
 import { SECOND } from "./elapsed.tsx"
@@ -78,44 +75,15 @@ function Failed({ why }: { why: string }) {
   )
 }
 
-const changedText = ({ files, added, removed }: TurnResult) =>
-  [count(files, "file"), added === 0 ? "" : `+${added}`, removed === 0 ? "" : `−${removed}`].filter(Boolean).join(" ")
-
-const resultText = (result: TurnResult) => [
-  result.files === 0 ? "" : changedText(result),
-  result.failed === 0 ? "" : `${count(result.failed, "command")} failed`,
-]
-
 function Ended({ line }: { line: Extract<Line, { readonly type: "ended" }> }) {
-  const theme = useTheme()
-  const router = useRouter()
-  const { environmentId, sessionId } = useChatPlace()
-  const words = [line.took, ...resultText(line.result)].filter(Boolean).join(" · ")
+  const { failed } = line.result
+  const words = [line.took, failed === 0 ? null : `${count(failed, "command")} failed`].filter(Boolean).join(" · ")
 
   return (
     <View style={styles.ended}>
-      {line.result.files === 0 ? (
-        <Txt kind="small" style={styles.endedText}>
-          {words}
-        </Txt>
-      ) : (
-        <Pressable
-          accessibilityHint="Shows all changes"
-          accessibilityLabel={words}
-          accessibilityRole="button"
-          android_ripple={{ color: theme.pressed }}
-          onPress={() => {
-            tap()
-            router.push(changesHref(environmentId, sessionId))
-          }}
-          style={({ pressed }) => [styles.changes, pressed && IOS ? styles.pressed : null]}
-        >
-          <Txt kind="small" style={styles.changesText}>
-            {words}{" "}
-          </Txt>
-          <Icon color={theme.faint} name="chevron-right" size={13} />
-        </Pressable>
-      )}
+      <Txt kind="small" style={styles.endedText}>
+        {words}
+      </Txt>
       {line.answer === null ? null : <CopyButton label="Copy answer" text={line.answer} />}
     </View>
   )
@@ -222,8 +190,6 @@ const styles = StyleSheet.create({
   failedText: { flex: 1, gap: 2 },
   ended: { flexDirection: "row", alignItems: "center", minHeight: 44, marginRight: -13 },
   endedText: { flex: 1, fontVariant: ["tabular-nums"] },
-  changes: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.xs, minHeight: 44 },
-  changesText: { flexShrink: 1, fontVariant: ["tabular-nums"] },
   pressed: { opacity: 0.55 },
   publish: { alignItems: "flex-start", paddingVertical: space.sm },
   now: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 44 },

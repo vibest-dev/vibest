@@ -22,6 +22,7 @@ use vibest_client::store::{Page, STORE};
 use vibest_kernel::{App, Builder, Command, Layer, Slot};
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
+use vibest_ui::parts::centred;
 use vibest_ui::stories::Story;
 use vibest_ui::style::{
     EDGE, LIST_ROW_PADDING, RADIUS_MD, SIZE_READ, SPACING_0_5, SPACING_4, SPACING_6, TAB_HEIGHT, TEXT_BASE_SEMIBOLD,
@@ -138,7 +139,7 @@ pub fn view(app: &App, cx: &Cx<App>, bar: El) -> El {
         .min_h(0.0)
         .pb(PAGE_X)
         .pr(PAGE_X)
-        .child(col().w_full().max_w(PAGE_MAX).gap(GROUP_GAP).children(groups))
+        .child(centred(col().gap(GROUP_GAP).children(groups), PAGE_MAX))
         .scroll(ScrollSpec::default());
     let is_narrow = cx.layout_size(ROOM).is_some_and(|[room, _]| room < NARROW);
     let page = col()

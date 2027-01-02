@@ -82,17 +82,17 @@ steps, an open question, a waiting plan, a command the person ran themselves, me
 row under a folded line stay outside, and reasoning has no line of its own while the turn runs. The line at the foot is
 the only one that moves, showing _Thinking · 9s_, _Working · 14s · \<step\>_ cut to one line while a step runs, or
 _Working · 14s_, with the turn's elapsed time. A finished turn is one line with its time and its number of steps, or what the person chose when it asked them something
-(_3s · On the invoice_), then the answer and what changed. The line opens to the steps, each on one line: what it did,
+(_3s · On the invoice_), then the answer. The line opens to the steps, each on one line: what it did,
 how many lines it changed, how long it took once over and whether it failed. Of the steps only a list of to-dos, a plan and a
 question open: to the whole list, the text and the person's answers. The pictures of folded steps stand in one row under
 their line: as many as fit, and the number of the rest in the last place (_+12_), which opens the line. Once it is open,
 each picture stands under its step. A picture of the agent's folder that an answer names stands in the answer; one of
-the web is a link to it. A tap shows any of them large. A message from another agent carries its name and leads to it,
-and so does the line of an agent this one started. Text shows while it is written
+the web is a link to it. A tap shows any of them large. A message from another agent is one line with its name, which
+leads to it, and its time; a tap anywhere else on the line opens the text and files below. The line of an agent this one
+started leads to it too. Text shows while it is written
 ([S97](sessions.md#s97-text-while-it-is-written)). Tables and code scroll sideways, a picture opens to be zoomed, any
-other file opens in the phone's own viewer. What a turn changed is a button: it leads to all changes of the agent's
-folder against the main branch, committed or not, one file under the other, each to be folded. The details of the agent
-lead there too. It is for reading only. While Git has work of the last turn that is not committed or pushed, _Commit,
+other file opens in the phone's own viewer. The details of the agent lead to all changes of the agent's folder against the main
+branch, committed or not, one file under the other, each to be folded. It is for reading only. While Git has work of the last turn that is not committed or pushed, _Commit,
 push and open a pull request_ stands under that turn and sends the agent these words; what stands in the field stays
 there.
 
