@@ -33,6 +33,7 @@ jobs:
       - name: Screens as pictures
         if: always()
         run: |
+          command -v convert >/dev/null || sudo apt-get install -y -q imagemagick >/dev/null || { sudo apt-get update -q >/dev/null && sudo apt-get install -y -q imagemagick >/dev/null; }
           cd "$OUT"
           for n in start answered guard; do
             grep -v '^ *$' "screen-$n.txt" | tail -32 | cut -c1-170 | convert -background '#101014' -fill '#dddddd' -font DejaVu-Sans-Mono -pointsize 14 label:@- "screen-$n.png" || echo "no picture of $n"
