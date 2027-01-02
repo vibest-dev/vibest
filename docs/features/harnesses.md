@@ -316,4 +316,3 @@ call.
 Limits: no models are listed (`kimi provider list` names only the default), no vibest skills are loaded, a plan of plan
 mode is approved only in its terminal, a hook that times out lets the tool run, the guard also sees your own `!`
 commands, and its subagents are left out.
-

@@ -2,7 +2,6 @@ import { HARNESS_HEADER, USER_AGENT_HEADER } from "@vibest/schema/headers"
 
 import pkg from "../package.json" with { type: "json" }
 
-// Kimi Code runs a tool whose hook fails with anything but exit 2.
 const hookScript = (version: string) => `#!/bin/sh
 # @vibest/harness-kimi ${version}: posts hooks to vibest.sock through "$VIBEST_CLI_PATH" harness hook.
 post() {
@@ -44,14 +43,17 @@ const HOOKS = {
   Interrupt: "end",
 } as const
 
-// Hooks run with this folder as their working directory.
 export const files = (version: string) => ({
   "kimi.plugin.json": `${JSON.stringify(
     {
       name: "vibest",
       version,
       description: pkg.description,
-      hooks: Object.entries(HOOKS).map(([event, action]) => ({ event, command: `sh ./hook.sh ${action}`, timeout: 30 })),
+      hooks: Object.entries(HOOKS).map(([event, action]) => ({
+        event,
+        command: `sh ./hook.sh ${action}`,
+        timeout: 30,
+      })),
     },
     null,
     2,

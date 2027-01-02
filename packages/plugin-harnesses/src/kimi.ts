@@ -80,7 +80,8 @@ export const kimiSetup: Harness.Setup = {
 
 const INPUT_BOX = /^\s*│ >\s*│\s*$/m
 
-export const kimiTakesFirstMessage = (screen: string) => INPUT_BOX.test(screen) && !screen.includes("Preparing Kimi Code")
+export const kimiTakesFirstMessage = (screen: string) =>
+  INPUT_BOX.test(screen) && !screen.includes("Preparing Kimi Code")
 
 export const kimi: Harness.HarnessDefinition = {
   id: "kimi",

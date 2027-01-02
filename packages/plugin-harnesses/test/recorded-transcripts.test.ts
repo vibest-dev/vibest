@@ -67,25 +67,28 @@ describe("conversations recorded from the real programs", () => {
 
     assert.deepStrictEqual(outline([user!]), [["user", "CASE-TOOLS"]])
 
-    assert.deepStrictEqual(outline([assistant!])[0]!.map((line) => line.replaceAll("/home/runner/walk/work/", "")), [
-      "assistant",
-      "command printf shell-ok; sleep 1 ended",
-      "read note.txt ended",
-      "edit note.txt ended",
-      "note.txt +2-1",
-      "edit made.txt ended",
-      "made.txt +2-0",
-      "search two ended",
-      "search *.txt ended",
-      "read dot.png ended",
-      "dot.png image/png",
-      "command exit 3 failed",
-      "command echo DENYME failed",
-      "other To-dos ended",
-      "other AskUserQuestion failed",
-      "reasoning",
-      "tools-done",
-    ])
+    assert.deepStrictEqual(
+      outline([assistant!])[0]!.map((line) => line.replaceAll("/home/runner/walk/work/", "")),
+      [
+        "assistant",
+        "command printf shell-ok; sleep 1 ended",
+        "read note.txt ended",
+        "edit note.txt ended",
+        "note.txt +2-1",
+        "edit made.txt ended",
+        "made.txt +2-0",
+        "search two ended",
+        "search *.txt ended",
+        "read dot.png ended",
+        "dot.png image/png",
+        "command exit 3 failed",
+        "command echo DENYME failed",
+        "other To-dos ended",
+        "other AskUserQuestion failed",
+        "reasoning",
+        "tools-done",
+      ],
+    )
     const first = assistant!.parts.find((part) => part.type === "dynamic-tool")!.callProviderMetadata.vibest
 
     assert.strictEqual(first.endedAt! - first.startedAt!, 1047)
@@ -94,7 +97,11 @@ describe("conversations recorded from the real programs", () => {
   it("Kimi Code 2.12.0: commands the person typed, a compaction, and a plan under review", () => {
     const typed = outline(kimiTranscript(linesIn("kimi-wire-typed.jsonl").map(kimiLine)))
 
-    assert.deepStrictEqual(typed[0], ["user", "!printf typed-by-the-person", "command printf typed-by-the-person ended"])
+    assert.deepStrictEqual(typed[0], [
+      "user",
+      "!printf typed-by-the-person",
+      "command printf typed-by-the-person ended",
+    ])
     assert.deepStrictEqual(typed[1], ["user", "!echo DENYME", "command echo DENYME failed"])
     assert.include(typed.flat(), "The conversation was compacted")
     const plan = outline(kimiTranscript(linesIn("kimi-wire-plan.jsonl").map(kimiLine)))
@@ -109,7 +116,11 @@ describe("conversations recorded from the real programs", () => {
 
       const files = {
         [`${session}/agents/main/wire.jsonl`]: recording("kimi-wire.jsonl").toString(),
-        [`${session}/media/meta/${id}.json`]: JSON.stringify({ key: `${id}.png`, name: "dot.png", mediaType: "image/png" }),
+        [`${session}/media/meta/${id}.json`]: JSON.stringify({
+          key: `${id}.png`,
+          name: "dot.png",
+          mediaType: "image/png",
+        }),
         [`${session}/media/${id}.png`]: "1234",
       }
 
