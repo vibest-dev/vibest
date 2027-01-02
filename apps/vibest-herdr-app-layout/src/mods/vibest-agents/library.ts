@@ -28,7 +28,7 @@ import { listBackPanel, panelOpen, toggleListPanel, updatePanel } from "../../sh
 import { RowList } from "../../shared/row-list.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, panelDivider, RADIUS, raisedSurface } from "../../shared/tokens.ts"
+import { CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, RADIUS, raisedSurface } from "../../shared/tokens.ts"
 import { fileTile, TILE_LG, TILE_SM } from "../../shared/tool-tile.ts"
 import { libraryColumns, SIZE_COLUMN } from "./library-columns.ts"
 import { LibraryFiles, type Location } from "./library-files.ts"
@@ -436,10 +436,8 @@ export class Library {
             ? paneText(t, member.machine === undefined || bundle?.loadFailed ? "Project folder unavailable" : LOADING)
             : null
 
-      const line = side === null ? null : panelDivider(t, div().size_full().min_h(0), "left").child(side)
-
       const under = (page: Element): Element =>
-        besideLayout("library-beside", page, line, width, this.listWidth, (nextWidth, cx) => {
+        besideLayout("library-beside", page, side, width, this.listWidth, (nextWidth, cx) => {
           this.listWidth = nextWidth
           cx.notify()
         })
