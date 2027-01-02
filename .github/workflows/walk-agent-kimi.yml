@@ -8,34 +8,32 @@ concurrency:
   group: walk-agent-kimi-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  record:
+  walk:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
+    env:
+      OUT: ${{ github.workspace }}/walk-out
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
-      - name: Kimi Code 2.12.0
-        run: npm install -g @moonshot-ai/kimi-code@2.12.0
-      - name: A terminal
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/e2e-tools
+      - name: Vibest
         run: |
-          if ! command -v tmux >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y tmux
-          fi
-          tmux -V
-          command -v kimi
-          kimi --version
-      - name: Record
-        run: pip install pyte==0.8.2 && python3 walk/kimi/probe.py
-        env:
-          OUT: ${{ github.workspace }}/walk-out
+          pnpm --filter @vibest/cli build:archive linux-x64 "$RUNNER_TEMP/pkg"
+          mkdir -p ~/vibest ~/.local/bin && tar -xzf "$RUNNER_TEMP/pkg/vibest-linux-x64.tar.gz" -C ~/vibest
+          ln -sf ~/vibest/bin/vibest ~/.local/bin/vibest
+          ln -sf "$(command -v bun)" ~/.local/bin/bun
+      - name: The walk
+        run: env -u CI -u GITHUB_ACTIONS bash -l walk/kimi/walk.sh 2>&1 | tee "$RUNNER_TEMP/walk.log"; mkdir -p "$OUT"; cp "$RUNNER_TEMP/walk.log" "$OUT/"
+      - name: The checks of the changed packages
+        if: always()
+        run: pnpm exec turbo run typecheck lint test --continue --filter=@vibest/plugin-harnesses --filter=@vibest/harness-kimi --filter=@vibest/plugin-builtins --filter=@vibest/cli --filter=@vibest/e2e
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: kimi-probe
+          name: walk
           path: walk-out/
+          include-hidden-files: true
           if-no-files-found: ignore
