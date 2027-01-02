@@ -27,7 +27,7 @@ jobs:
         with:
           name: patch
           path: ${{ runner.temp }}/generated.patch
-      - run: pnpm exec turbo run build typecheck lint test --continue --filter=@vibest/plugin-harnesses --filter=@vibest/harness-vibe --filter=@vibest/plugin-builtins --filter=@vibest/ui --filter=@vibest/cli
+      - run: pnpm exec turbo run build typecheck lint test --continue --filter=@vibest/plugin-harnesses --filter=@vibest/harness-vibe --filter=@vibest/plugin-builtins --filter=@vibest/ui --filter=@vibest/cli --filter=@vibest/core
       - if: always()
         run: cd e2e && bun test test/capabilities.test.ts
   walk:

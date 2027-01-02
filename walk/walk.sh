@@ -130,8 +130,8 @@ say "a picture pasted"
 N=$(ends); key $'\e[200~'"$HOME/shop/dot.png"$'\e[201~'; sleep 1; screen pasted; key $' WALK pasted\r'; await_end $((N+1)) 60; screen pasted-sent; chat pasted
 say "a picture mentioned inside a message"
 next_end "WALK look at @dot.png please"; screen mention; chat mention
-say "a message that ends in a mention"
-vibest send "$ID" -- "WALK what is on @dot.png"; sleep 15; screen mention-end; row | jq -c '{state, outcome: .execution.outcome}'; key $'\x03'; sleep 2
+say "a message that ends in a mention, with another queued behind it"
+N=$(ends); vibest send "$ID" -- "WALK what is on @dot.png"; vibest send "$ID" -- "WALK behind the mention"; await_end $((N+2)) 60; screen mention-end; chat mention-end; row | jq -c '{state, outcome: .execution.outcome}'
 ps -eo pid,args | grep '[v]ibest.sh watch' || echo "no watcher left"
 say "a usage limit"
 N=$(ends); vibest send "$ID" -- "WALK_LIMIT please"; await_end $((N+1)) 420; screen limit; vibest harness ls | jq -c '.. | objects | select(has("limit")) | {harnessId, limit}'
