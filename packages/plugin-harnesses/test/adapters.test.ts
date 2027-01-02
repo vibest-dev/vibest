@@ -12,6 +12,7 @@ import { Effect, type Schema } from "effect"
 import { agy as agyWith, agyModels, agyPlanWaits, agyStopped } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
 import { codex as codexWith } from "../src/codex.ts"
+import { copilot as copilotWith } from "../src/copilot.ts"
 import { grok, grokBoxIsEmpty, grokModels } from "../src/grok.ts"
 import { codexLimit } from "../src/limit.ts"
 import { opencode } from "../src/opencode.ts"
@@ -23,6 +24,14 @@ const reads: Array<ReadRange> = []
 const agy = agyWith(textFiles((file) => transcripts.get(file), reads))
 
 const codex = codexWith(textFiles((file) => transcripts.get(file), reads))
+
+const copilot = copilotWith(
+  textFiles(
+    () =>
+      `${JSON.stringify({ type: "user.message", data: { content: "hi" } })}\n${JSON.stringify({ type: "assistant.message", data: { content: "hello-start" } })}\n`,
+    [],
+  ),
+)
 
 const run = (end: NonNullable<Harness.HarnessDefinition["executionEnd"]>) => (event: Schema.JsonObject) =>
   Effect.runSync(end(event))
@@ -361,6 +370,43 @@ describe("HarnessAdapter", () => {
     const config = JSON.parse(content)
     assert.strictEqual(Buffer.from(config.plugins[0].options.systemBase64, "base64").toString("utf8"), systemPrompt)
     assert.notProperty(config, "instructions")
+  })
+
+  it("copilot's tool guard sees every tool, and every file of a patch", () => {
+    const call = (toolName: string, toolArgs: Schema.Json) => copilot.guardCall!({ cwd: "/w", toolName, toolArgs })
+
+    assert.deepStrictEqual(call("mcp__memory__create_entities", { entities: [] }), {
+      cwd: "/w",
+      tool_name: "mcp__memory__create_entities",
+      tool_input: { entities: [] },
+    })
+    assert.deepStrictEqual(
+      call("apply_patch", "*** Begin Patch\n*** Update File: a.js\n*** Add File: c.md\n*** End Patch\n"),
+      ["a.js", "c.md"].map((path) => ({ cwd: "/w", tool_name: "Edit", tool_input: { path } })),
+    )
+  })
+
+  it("copilot's turn ends at agentStop with the reply from its events, and at an abort or a session.error line", async () => {
+    const end = (event: Schema.JsonObject) => Effect.runPromise(copilot.executionEnd!(event))
+    const stop = { sessionId: "s1", transcriptPath: "/events.jsonl", stopReason: "end_turn" }
+
+    assert.deepStrictEqual(await end(stop), { reply: "hello-start", harnessSessionId: "s1" })
+    assert.deepStrictEqual(await end({ sessionId: "s1", line: { type: "abort", data: { reason: "user_abort" } } }), {
+      reply: "",
+      interrupted: true,
+      harnessSessionId: "s1",
+    })
+
+    const message = "Failed to get response from the AI model; retried 5 times Last error: 429 rate limit."
+
+    assert.deepStrictEqual(
+      await end({
+        sessionId: "s1",
+        line: { type: "session.error", data: { errorType: "rate_limit", message } },
+        lastError: { error: { message: JSON.stringify({ resets_at: "2027-06-01T00:00:00Z" }) } },
+      }),
+      { reply: "", failure: message, limit: { resetAt: Date.UTC(2027, 5, 1) }, harnessSessionId: "s1" },
+    )
   })
 
   it("codex loads vibest's hooks for this start only, outside its daemon, and resumes its own conversation", () => {

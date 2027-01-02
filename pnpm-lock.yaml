@@ -773,6 +773,9 @@ importers:
       '@vibest/harness-codex':
         specifier: workspace:*
         version: link:../harness-codex
+      '@vibest/harness-copilot':
+        specifier: workspace:*
+        version: link:../harness-copilot
       '@vibest/harness-grok':
         specifier: workspace:*
         version: link:../harness-grok
@@ -993,6 +996,30 @@ importers:
         version: 5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))
 
   packages/harness-codex:
+    devDependencies:
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.5.0
+      '@vibest/harness-build':
+        specifier: workspace:*
+        version: link:../../tools/harness-build
+      '@vibest/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@vibest/typescript':
+        specifier: workspace:*
+        version: link:../../tools/typescript
+      '@vibest/util':
+        specifier: workspace:*
+        version: link:../util
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))
+
+  packages/harness-copilot:
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'
