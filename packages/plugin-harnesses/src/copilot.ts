@@ -92,7 +92,7 @@ export const copilot = (fs: FileSystem.FileSystem): Harness.HarnessDefinition =>
   delivery: "typed",
   ownHarnessSessionId: true,
   systemPromptInPrompt: true,
-  interrupt: { keys: ["esc", "esc"], questionKeys: () => ["esc"] },
+  interrupt: { keys: ["esc", "esc"], questionKeys: () => ["esc", "esc", "esc"] },
   clearKeys: ["ctrl+u"],
   unreported: ["/compact"],
   promptArgs: ["-i"],
