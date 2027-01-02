@@ -81,8 +81,6 @@ export const refusalOf = (text: string, commands: readonly Command.Info[]): stri
 
 export interface Fill {
   readonly percent: number
-  readonly tokens: number
-  readonly window: number
   readonly lines: readonly string[]
 }
 
