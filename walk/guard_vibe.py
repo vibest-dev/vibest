@@ -19,6 +19,10 @@ def command_for(case: str, log: Path) -> str:
         return "sh /nonexistent/vibest.sh pre_tool"
     if case == "outside":
         return '[ -z "${VIBEST_SESSION_ID:-}" ] || sh /nonexistent/vibest.sh pre_tool'
+    if case == "inner":
+        # refuses the shell only: what a program in run_typescript calls
+        script = "import json,sys;d=sys.stdin.read();open('%s','a').write(d+chr(10));print(json.dumps({'decision':'deny','reason':'refused-by-probe'}) if 'file_system.bash' == json.loads(d)['tool_name'] else '{}')" % log
+        return 'python3 -c "%s"' % script.replace('"', '\\"')
     body = {
         "deny": """printf '%s' '{"decision":"deny","reason":"refused-by-probe"}'""",
         "exit": "echo probe-failed >&2; exit 1",
@@ -53,6 +57,9 @@ def main() -> None:
         marker = str(work / "marker")
         if "[[GUARD]]" in user:
             return r.reply_tool("bash", {"command": "printf x > %s" % marker}) if returns == 0 else r.reply_text("guard-done")
+        if "[[TS]]" in user:
+            code = "async function main() { return tools.file_system.bash({ command: 'printf x > %s' }) }" % marker
+            return r.reply_tool("run_typescript", {"code": code}) if returns == 0 else r.reply_text("guard-done")
         if "[[ASK]]" in user:
             question = {"question": "Which?", "header": "Pick", "options": [{"label": "A"}, {"label": "B"}]}
             return r.reply_tool("ask_user_question", {"questions": [question]}) if returns == 0 else r.reply_text("ask-done")
@@ -76,12 +83,14 @@ def main() -> None:
     port = server.start()
     base = r.model_env(port)
     try:
-        for case in (*STRICT_CASES, "exit-lax", "bad-lax"):
+        for case in (*STRICT_CASES, "exit-lax", "bad-lax", "inner"):
             home = r.fresh(run, "home-" + case)
             marker = work / "marker"
             marker.unlink(missing_ok=True)
-            hooks(home / "hooks.toml", command_for(case.removesuffix("-lax"), OUT / ("in-%s.jsonl" % case)), not case.endswith("-lax"))
-            term = r.Term(["vibe", "--auto-approve", "--model", "fake", "[[GUARD]]"], r.env_for(home, base), work)
+            log = OUT / ("in-%s.jsonl" % case)
+            hooks(home / "hooks.toml", command_for(case.removesuffix("-lax"), log), not case.endswith("-lax"))
+            prompt = "[[TS]]" if case == "inner" else "[[GUARD]]"
+            term = r.Term(["vibe", "--auto-approve", "--trust", "--model", "fake", "--", prompt], r.env_for(home, base), work)
             try:
                 saw = term.wait_for(["guard-done", "Error:"], 60)
                 term.wait_quiet(0.8, 6)
@@ -91,7 +100,6 @@ def main() -> None:
             note = "%s: turn %s, tool ran %s" % (case, saw, marker.exists())
             notes.append(note)
             print(note, flush=True)
-        trust(run, work, base, red, notes)
         story(run, work, base, red, notes)
     finally:
         server.stop()
@@ -124,7 +132,7 @@ def story(run: Path, work: Path, base: dict, red, notes: list[str]) -> None:
     (work / "dot.png").write_bytes(r.PNG)
     (work / "hello.txt").write_text("hello-file\n", encoding="utf-8")
     env = r.env_for(home, {**base, "HOOK_LOG": str(log)})
-    term = r.Term(["vibe", "--auto-approve", "--model", "fake", "--session-id", r.SID, "--", "[[PING]]"], env, work)
+    term = r.Term(["vibe", "--auto-approve", "--trust", "--model", "fake", "--session-id", r.SID, "--", "[[PING]]"], env, work)
 
     def turn(text: str, done: str, name: str, timeout: float = 60) -> None:
         r.send_line(term, text)
@@ -157,12 +165,17 @@ def story(run: Path, work: Path, base: dict, red, notes: list[str]) -> None:
         time.sleep(0.6)
         r.screen(term, "multi-cleared", red)
         turn("[[MULTI]] a\nb", "multi-answer", "multi")
+        r.send_line(term, "[[SLOW]]")
+        time.sleep(3)
+        shutil.copytree(home / "logs" / "session", OUT / "store-mid", dirs_exist_ok=True)
+        term.wait_for(["SLOW-TAIL"], 40)
+        term.wait_quiet(0.8, 8)
         turn("[[ERR400]]", "400", "err400")
         r.send_line(term, "[[ERR429]]")
         started = time.time()
         term.wait_for(["turn failed", "Rate limit", "rate limit"], 60)
         r.screen(term, "429-early", red)
-        while time.time() - started < 400 and "turn_failed" not in (log.read_text() if log.exists() else "")[-1500:]:
+        while time.time() - started < 400 and log.read_text().count('turn_failed') < 2:
             time.sleep(5)
         time.sleep(2)
         r.screen(term, "429-end", red)
