@@ -18,6 +18,7 @@ cat > ~/.qwen/settings.json <<END
   "model": { "name": "fake-model", "generationConfig": { "maxRetries": 0 } },
   "modelProviders": { "openai": [ { "id": "fake-model", "name": "fake-model", "baseUrl": "http://127.0.0.1:8931/v1", "envKey": "OPENAI_API_KEY", "generationConfig": { "maxRetries": 0, "modalities": { "image": true } } } ] },
   "general": { "enableAutoUpdate": false },
+  "tools": { "todoWrite": { "enabled": true } },
   "ui": { "enableFollowupSuggestions": false },
   "memory": { "enableManagedAutoMemory": false, "enableManagedAutoDream": false },
   "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "date >> ~/own-hook.log" } ] } ] }
@@ -42,9 +43,9 @@ vibest doctor 2>&1 | grep -i qwen
 
 row() { vibest ls | jq -c --arg id "$ID" '.data[] | select(.sessionId==$id)'; }
 log() { vibest api experimental.session.log --session-id "$ID" --after 0 --limit 500 --full; }
-ends() { log | jq '[.. | .type? // empty | select(test("^session.execution.(completed|failed|interrupted|unresolved)"))] | length'; }
+ends() { log | jq '[.. | .type? // empty | select(test("^session.execution.(cqwenleted|failed|interrupted|unresolved)"))] | length'; }
 await_end() { # $1: the number of ended turns to wait for
-  for _ in $(seq 60); do [ "$(ends)" -ge "$1" ] && break; sleep 1; done
+  for _ in $(seq 200); do [ "$(ends)" -ge "$1" ] && break; sleep 1; done
   sleep 2; echo "ended: $(ends)"; row | jq -c '{state, needs, outcome: .execution.outcome, summary: .execution.summary, error: .execution.error}'
 }
 screen() { say "screen: $1"; vibest read "$ID" | tee "$OUT/screen-$1.txt" | grep -v '^ *$' | tail -30; }
@@ -52,7 +53,7 @@ chat() { vibest api experimental.session.message.list --session-id "$ID" > "$OUT
 next() { echo $(($(ends) + 1)); }
 
 say "start with a task"
-vibest api session.launch --harness qwen --runtime hc --title Walk --prompt "WALK_TOOLS look at the stock" | tee "$OUT/run.json"
+vibest api session.launch --harness qwen --runtime hc --title Walk --prqwent "WALK_TOOLS look at the stock" | tee "$OUT/run.json"
 ID=$(jq -r .sessionId "$OUT/run.json" | head -1)
 [ -n "$ID" ] && [ "$ID" != null ] || exit 1
 await_end 1; screen start; chat start
@@ -65,17 +66,17 @@ n=$(next); vibest send "$ID" -- "WALK_SLOW two"; sleep 6; vibest send --steer "$
 say "stop, and send straight after"
 n=$(next); vibest send "$ID" -- "WALK_SLOW three"; sleep 6; vibest interrupt "$ID"; vibest send "$ID" -- "WALK right after the stop"; await_end $((n+1)); screen stop; chat stop
 say "a question"
-n=$(next); vibest send "$ID" -- "WALK_ASK me"; sleep 10; screen question; chat asking; vibest attention ls | tee "$OUT/attention.json" | head -c 900; echo
-ATT=$(jq -r '[.. | objects | .attentionId? // .id? // empty][0] // empty' "$OUT/attention.json")
-echo "attention $ATT"
-[ -n "$ATT" ] && vibest attention resolve "$ATT" -- "Red" 2>&1 | head -c 600
+n=$(next); vibest send "$ID" -- "WALK_ASK me"; sleep 10; screen question; chat asking; vibest api experimental.session.form.list --session-id "$ID" | tee "$OUT/forms.json" | head -c 900; echo
+FORM=$(jq -r '[.. | objects | .formId? // .id? // empty][0] // empty' "$OUT/forms.json")
+KEY=$(jq -r '[.. | objects | .fields? // empty][0] // [] | if type=="array" then .[0].key else keys[0] end' "$OUT/forms.json")
+echo "form $FORM field $KEY"
+vibest api experimental.session.form.reply --session-id "$ID" --form-id "$FORM" --answer "{\"$KEY\":\"Red\"}" 2>&1 | head -c 600
 sleep 25; screen answered; chat question; row
 say "a plan"
-n=$(next); vibest send "$ID" -- "WALK_PLAN now"; sleep 12; screen plan; row; vibest attention ls | head -c 600; echo
-PANE=$(hc pane list 2>/dev/null | tee "$OUT/panes.txt" | jq -r '[.. | objects | select(.pane_id?) ] | last | .pane_id // empty' 2>/dev/null)
-echo "pane $PANE"; head -c 900 "$OUT/panes.txt"; echo
-key() { hc pane send-keys "$PANE" "$@"; }
-typed() { hc pane send-text "$PANE" "$1" && sleep 1 && key enter; }
+n=$(next); vibest send "$ID" -- "WALK_PLAN now"; sleep 12; screen plan; row; vibest api experimental.session.form.list --session-id "$ID" | head -c 600; echo
+attach() { python3 "$kit/type.py" "$1" "$2" hc attach "$(row | jq -r .terminal.target.address)"; }
+key() { attach key "$1"; }
+typed() { attach text "$1"; }
 key enter; sleep 10; screen planned; chat plan; row
 say "a model error"
 n=$(next); vibest send "$ID" -- "WALK_ERROR please"; await_end $n; screen error; row
