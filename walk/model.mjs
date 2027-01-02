@@ -47,6 +47,8 @@ const answer = (body) => {
     ]
     return { output: done < steps.length ? steps[done]() : [said("The tools are done.")] }
   }
+  if (asked.includes("WALK_REFUSE"))
+    return { output: done === 0 ? [run("vibest harness hook /nowhere; echo ran-anyway")] : [said(`The call answered: ${JSON.stringify(input.at(-1).output).slice(0, 300)}`)] }
   if (asked.includes("WALK_SLOW")) return { output: done === 0 ? [run("sleep 25; echo slept")] : [said("The slow one is done.")] }
   return { output: [said(`Answer to: ${asked.slice(-60)}`)] }
 }

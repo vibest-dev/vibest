@@ -20,6 +20,8 @@ wire_api = "responses"
 request_max_retries = 0
 stream_max_retries = 0
 
+[tui]
+screen_reader_detection_done = true
 END
 cp ~/.codex/config.toml "$OUT/config.toml"
 echo '{"plugins":["-vibest.runtime-herdr","-vibest.runtime-rex"]}' > ~/.vibest/vibest.json
@@ -63,8 +65,10 @@ say "a model error"
 vibest send "$ID" -- "WALK_ERROR please"; await_end 9; screen error
 say "after the error"
 vibest send "$ID" -- "WALK after the error"; await_end 10
+say "a refused tool call"
+vibest send "$ID" -- "WALK_REFUSE please"; sleep 10; screen refused; chat refused; row | jq -c '{state, outcome: .execution.outcome, summary: .execution.summary}'
 say "a usage limit"
-vibest send "$ID" -- "WALK_LIMIT please"; await_end 11; screen limit; row; vibest harness ls | jq -c '.. | objects | select(has("limit")) | {harnessId, limit}'
+vibest send "$ID" -- "WALK_LIMIT please"; await_end 12; screen limit; row; vibest harness ls | jq -c '.. | objects | select(has("limit")) | {harnessId, limit}'
 say "close and resume"
 vibest stop "$ID"; sleep 3; vibest send "$ID" -- "WALK after closing"
 for i in $(seq 100); do vibest read "$ID" > "$OUT/now.txt" 2>/dev/null && cp "$OUT/now.txt" "$OUT/screen-resume.txt"; sleep 0.2; done
@@ -78,5 +82,6 @@ vibest api experimental.session.log --session-id "$ID" --after 0 --limit 500 --f
 jq -c '.. | objects | select((.type? // "") | test("^session.execution.(completed|failed|interrupted|unresolved)")) | [.type, .data]' "$OUT/session-log.json" | cut -c1-400
 cp -R ~/.codex/sessions "$OUT/rollouts"
 cp ~/.codex/config.toml "$OUT/config-after.toml"
+cmp "$OUT/config.toml" "$OUT/config-after.toml" && echo "config.toml: byte for byte the same" || diff "$OUT/config.toml" "$OUT/config-after.toml"
 cp ~/.vibest/vibestd.log "$OUT/" 2>/dev/null
 vibest harness ls | jq -c '.data[] | select(.harnessId=="codex")'
