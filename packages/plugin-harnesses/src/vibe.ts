@@ -5,11 +5,13 @@ import { vibeLimit } from "./limit.ts"
 import { noProvider, opt } from "./models.ts"
 import { record, text } from "./subscriptions/index.ts"
 import { claudeToolCall } from "./tool-call.ts"
+import { vibeRequest } from "./typed-request.ts"
 
 const HOOKS = [
   { name: "session_start", action: "start" },
   { name: "pre_agent", action: "prompt" },
   { name: "pre_tool", action: "guard", extra: "strict = true\n" },
+  { name: "post_tool", action: "request", extra: 'match = "ui.ask_user_question"\n' },
   { name: "post_agent", action: "end" },
   { name: "notification", action: "end", extra: 'match = "turn_failed"\n' },
 ] as const
@@ -53,6 +55,8 @@ export const vibeExecutionEnd = (event: Schema.JsonObject) => {
 
   if (event.hook_event_name === "post_agent") return Effect.succeed({ reply: text(event.response_text) ?? "", ...at })
 
+  if (event.hook_event_name === "turn_cancelled") return Effect.succeed({ reply: "", interrupted: true, ...at })
+
   if (event.notification_type !== "turn_failed") return Effect.succeed(undefined)
   const message = text(event.message) ?? ""
   const failure = message.startsWith(FAILED) ? message.slice(FAILED.length) : message
@@ -76,8 +80,6 @@ const vibeToolCall = claudeToolCall({
 export const vibeGuardCall = (event: Schema.JsonObject) =>
   vibeToolCall(event.cwd, event.tool_name, record(event.tool_input)) ?? event
 
-const RUNNING = /to interrupt\)/
-
 export const vibe = (vibeHome: string | undefined): Harness.HarnessDefinition => ({
   id: "vibe",
   binary: "vibe",
@@ -85,7 +87,7 @@ export const vibe = (vibeHome: string | undefined): Harness.HarnessDefinition =>
   promptStartsTurn: true,
   ownHarnessSessionId: true,
   systemPromptInPrompt: true,
-  interrupt: { keys: ["esc"], stopped: (screen) => !RUNNING.test(screen) },
+  interrupt: { keys: ["esc"] },
   restoredPromptKeys: ["ctrl+c"],
   promptArgs: ["--"],
   setup: vibeSetup(vibeHome),
@@ -107,7 +109,7 @@ export const vibe = (vibeHome: string | undefined): Harness.HarnessDefinition =>
       ? { text: event.prompt }
       : undefined,
   executionEnd: vibeExecutionEnd,
-  asksForPlan: (event) => event.tool_name === "ui.ask_user_question",
+  request: (event) => Effect.succeed(vibeRequest(event)),
   guardCall: vibeGuardCall,
   guardAnswer: (reason) => (reason ? { decision: "deny", reason } : {}),
 })

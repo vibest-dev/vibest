@@ -10,6 +10,9 @@ Mistral Vibe (`vibe`) loads no hooks for a single start, so `vibest harness setu
 - **a typed prompt**: `pre_agent` posts to `POST /api/hook/vibe/prompt`.
 - **the execution end**: `post_agent` (the reply) and a `turn_failed` `notification` post to
   `POST /api/hook/vibe/execution-end`.
+- **a stopped turn**: Vibe runs no hook for it, so the `pre_agent` hook starts a watcher that reads the session's store
+  until it says how the turn ended, and posts a stop to the same route.
+- **a question**: `pre_tool` and `post_tool` of `ask_user_question` post to `POST /api/hook/vibe/request`.
 
 Outside a vibest agent (no `VIBEST_SESSION_ID`) the hooks do nothing. The plugin ships in `@vibest/cli` under
 `harnesses/vibe`; the [definition](../plugin-harnesses/src/vibe.ts) says how Mistral Vibe is started, and

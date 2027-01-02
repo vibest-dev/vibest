@@ -9,8 +9,10 @@ import { type Dialect, type Step, TITLE_KEYS, transcriptBuilder } from "./transc
 const Part = Schema.Struct({
   type: Schema.String,
   text: Schema.optional(Schema.String),
-  data: Schema.optional(Schema.String),
   mimeType: Schema.optional(Schema.String),
+  attachment: Schema.optional(
+    Schema.Struct({ mimeType: Schema.String, source: Schema.Struct({ data: Schema.optional(Schema.String) }) }),
+  ),
 })
 
 const Entry = Schema.Struct({
@@ -28,7 +30,6 @@ const Entry = Schema.Struct({
   state: Schema.optional(
     Schema.Struct({
       status: Schema.optional(Schema.NullOr(Schema.String)),
-      decision: Schema.optional(Schema.NullOr(Schema.String)),
       reason: Schema.optional(Schema.NullOr(Schema.String)),
       outputText: Schema.optional(Schema.NullOr(Schema.String)),
       output: Schema.optional(
@@ -36,6 +37,9 @@ const Entry = Schema.Struct({
           Schema.Struct({
             content: Schema.optional(Schema.Array(Part)),
             structured_content: Schema.optional(Schema.Json),
+            stdout: Schema.optional(Schema.String),
+            stderr: Schema.optional(Schema.String),
+            _meta: Schema.optional(Schema.Json),
           }),
         ),
       ),
@@ -56,24 +60,52 @@ const NAMES = new Map([
 
 const nameOf = (toolName: string) => NAMES.get(toolName) ?? toolName.replace(/^(file_system|vibe|ui)\./, "")
 
-const vibeEdits = ({ toolName, input }: Step) => {
+const Former = Schema.Struct({ previous_content: Schema.optional(Schema.NullOr(Schema.String)) })
+
+const Blocks = Schema.Struct({
+  blocks: Schema.NonEmptyArray(
+    Schema.Struct({ old_lines: Schema.Array(Schema.String), new_lines: Schema.Array(Schema.String) }),
+  ),
+})
+
+const decodeFormer = Schema.decodeUnknownOption(Former)
+
+const decodeBlocks = Schema.decodeUnknownOption(Blocks)
+
+const vibeEdits = ({ toolName, input, detail }: Step) => {
   const path = T.field(input, ["file_path", "path"])
 
-  if (path === undefined || (toolName !== "edit" && toolName !== "write_file")) return []
-  const given = record(input)
-  const [before, after] = toolName === "edit" ? [given?.old_string, given?.new_string] : ["", given?.content]
+  if (path === undefined) return []
 
-  return [{ path, ...countsOf([replacing(String(before ?? ""), String(after ?? ""))]) }]
+  if (toolName === "edit") {
+    const replaced = Option.getOrUndefined(
+      decodeBlocks(record(record(detail)?._meta)?.["mistralai.vibe.sdk.search_replace"]),
+    )
+
+    const hunks = replaced?.blocks.map((block) => replacing(block.old_lines.join("\n"), block.new_lines.join("\n")))
+
+    return [{ path, ...(hunks !== undefined && countsOf(hunks)) }]
+  }
+
+  if (toolName !== "write_file") return []
+  const meta = record(record(detail)?._meta)?.["mistralai.vibe.sdk.write_file"]
+  const former = Option.getOrUndefined(decodeFormer(meta))?.previous_content
+  const existed = record(record(detail)?.structured_content)?.file_existed === true
+
+  if (existed && !Predicate.isString(former)) return [{ path }]
+
+  return [{ path, ...countsOf([replacing(former ?? "", String(record(input)?.content ?? ""))]) }]
 }
 
 export const VIBE: Dialect = { harness: "vibe", kinds: KINDS, titleKeys: TITLE_KEYS, editsOf: vibeEdits }
 
 const picturesIn = (entry: Entry): ReadonlyArray<T.Attached> => {
   const mediaType = entry.state?.output?.content?.find((part) => part.type === "image")?.mimeType
-  const path = T.field(entry.detail?.input ?? {}, ["path", "file_path"])
-  const size = record(entry.state?.output?.structured_content)?.file_size_bytes
+  const result = record(entry.state?.output?.structured_content)
+  const path = result?.path
+  const size = result?.file_size_bytes
 
-  return mediaType === undefined || path === undefined
+  return mediaType === undefined || !Predicate.isString(path)
     ? []
     : [{ mediaType, url: path, filename: path.split("/").at(-1), size: Predicate.isNumber(size) ? size : 0 }]
 }
@@ -99,7 +131,8 @@ export const vibeTranscript = (conversation: string, entries: ReadonlyArray<unkn
         at,
         (entry.content ?? []).flatMap((part, i): Array<T.Part> => {
           if (part.type === "text") return part.text ? [{ type: "text", text: part.text }] : []
-          const { data, mimeType: mediaType } = part
+          const data = part.attachment?.source.data
+          const mediaType = part.attachment?.mimeType
 
           return part.type === "image" && data && mediaType
             ? [T.file(`${ref}.${i}`, { mediaType, url: `data:${mediaType};base64,${data}`, size: T.bytesIn(data) })]
@@ -118,11 +151,20 @@ export const vibeTranscript = (conversation: string, entries: ReadonlyArray<unkn
       else transcript.call(ref, at, { ref, toolCallId: id, toolName: nameOf(toolName), input })
 
       if (entry.generationStatus === "in_progress") continue
+      const result = record(state?.output?.structured_content)
+      const returned = result?.returncode
+      const stdout = result?.stdout ?? state?.output?.stdout
+      const stderr = result?.stderr ?? state?.output?.stderr
       transcript.resolve(byPerson ? ref : id, {
         at: entry.updatedAt,
-        output: () => state?.outputText ?? JSON.stringify(state?.output?.structured_content ?? state?.reason ?? ""),
+        output: () =>
+          Predicate.isString(stdout)
+            ? [stdout, stderr].filter(Boolean).join("\n")
+            : (state?.outputText ?? JSON.stringify(state?.output?.structured_content ?? state?.reason ?? "")),
         failed: state?.status !== "completed",
-        ...(state?.decision === "skip" && { denied: { reason: state.reason ?? undefined } }),
+        ...(Predicate.isNumber(returned) && { exitCode: returned }),
+        ...(state?.status === "skipped" && { denied: { reason: state.reason ?? undefined } }),
+        ...(state?.output !== undefined && state.output !== null && { detail: state.output }),
         files: picturesIn(entry),
       })
     }

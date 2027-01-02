@@ -15,10 +15,12 @@ describe("the Mistral Vibe definition", () => {
 
     assert.strictEqual(vibe.setup!.file(context), "/home/u/.vibe/hooks.toml")
     assert.isTrue(added.after.startsWith(own))
-    assert.lengthOf(added.after.match(/^name = "vibest_/gm)!, 5)
+    assert.lengthOf(added.after.match(/^name = "vibest_/gm)!, 6)
     assert.include(added.after, 'type = "pre_tool"\ncommand = ')
     assert.include(added.after, "strict = true")
     assert.isUndefined(vibe.setup!.edit(added.after, context))
+    const { after: unended } = vibe.setup!.edit('[[hooks]]\nname = "lint"', context) as { readonly after: string }
+    assert.lengthOf((Bun.TOML.parse(unended) as { readonly hooks: ReadonlyArray<unknown> }).hooks, 7)
     assert.property(vibe.setup!.edit("hooks = []\n", context), "reason")
   })
 
