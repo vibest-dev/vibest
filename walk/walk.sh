@@ -65,12 +65,15 @@ say "a model error"
 vibest send "$ID" -- "WALK_ERROR please"; await_end 9; screen error
 say "after the error"
 vibest send "$ID" -- "WALK after the error"; await_end 10
-say "close and resume"
-vibest stop "$ID"; sleep 3; vibest send "$ID" -- "WALK after closing"; await_end 11; screen resume; chat resume
-say "compaction"
-vibest send "$ID" -- "/compact"; sleep 15; chat compact
 say "a usage limit"
-vibest send "$ID" -- "WALK_LIMIT please"; await_end 12; screen limit; row
+vibest send "$ID" -- "WALK_LIMIT please"; await_end 11; screen limit; row; vibest harness ls | jq -c '.. | objects | select(has("limit")) | {harnessId, limit}'
+say "close and resume"
+vibest stop "$ID"; sleep 3; vibest send "$ID" -- "WALK after closing"
+for i in $(seq 100); do vibest read "$ID" > "$OUT/now.txt" 2>/dev/null && cp "$OUT/now.txt" "$OUT/screen-resume.txt"; sleep 0.2; done
+grep -v '^ *$' "$OUT/screen-resume.txt" | tail -30; row; chat resume
+say "compaction"
+vibest send "$ID" -- "/compact"; sleep 15; screen compact; chat compact
+vibest send "$ID" -- "WALK after compacting"; sleep 15; screen after-compact; row
 
 say "what was kept"
 vibest api experimental.session.log --session-id "$ID" --after 0 --limit 500 --full > "$OUT/session-log.json"
