@@ -74,7 +74,7 @@ const qwenDefinition: Harness.HarnessDefinition = {
   ownHarnessSessionId: true,
   systemPromptInPrompt: false,
   interrupt: { keys: ["esc"], questionKeys: () => ["esc"] },
-  clearKeys: ["ctrl+u"],
+  restoredPromptKeys: ["ctrl+c"],
   unreported: ["/compress"],
   promptArgs: ["--prompt-interactive"],
   version: { min: "0.36.0" },

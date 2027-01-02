@@ -287,7 +287,9 @@ A session runs the installed `qwen` (0.36.0 or newer) with `--approval-mode yolo
 settings file in Vibest's own folder, named by `QWEN_CODE_SYSTEM_SETTINGS_PATH`; the person's hooks run beside them, and
 their sign-in, models and settings stay as they are. Messages are typed, and wait until the turn has ended; `--steer`
 stops it with Esc first. A cancelled turn is reported by the notification that Qwen Code waits for input again, so it ends
-about a second later. A call refused by the guard, or a guard that fails, does not run. A question can be answered from
+about a second later. Qwen Code can put a cancelled prompt back into its input box: it stays there to be changed, and
+directly before Vibest types the next message after an interrupted turn, `Ctrl+C` empties the box, so a draft written
+there since is cleared too. A call refused by the guard, or a guard that fails, does not run. A question can be answered from
 Vibest: Vibest closes it in the terminal and types the answer as the next message.
 
 Limits: a plan is approved in the terminal only, and with `yolo` Qwen Code enters plan mode only when asked to. No
