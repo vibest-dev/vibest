@@ -129,7 +129,7 @@ impl Drawing<'_> {
         });
         let strip = Strip {
             key,
-            glyph: words.glyph,
+            lead: self.glyph(words.glyph),
             name: [words.verb, words.object].join(" ").trim().into(),
             // In the narrowest pane the time leaves less than the verb and the gaps take.
             words: row()

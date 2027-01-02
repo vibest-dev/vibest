@@ -48,6 +48,7 @@ import { openSessionOrStart } from "./session-ui.ts"
 import { asks } from "./shared-asks.ts"
 import { BAR_HEIGHT, barInset } from "./sidebar-toggle.ts"
 import type { Theme } from "./theme-colors.ts"
+import { SIZE_READ } from "./tokens.ts"
 import {
   answerSession,
   replyAttention,
@@ -58,7 +59,7 @@ import {
 import { hubData } from "./view-state.ts"
 
 const LIST_W = 300
-const BODY_MAX_W = 680
+const BODY_MAX_W = SIZE_READ + 32
 const PAGE_SCOPE = "page"
 
 const waitingProjectId = (item: Waiting): string => ("agent" in item ? item.agent.session.projectId : item.projectId)
@@ -733,13 +734,18 @@ export class AttentionView {
             .child(
               v_flex()
                 .w_full()
-                .max_w(BODY_MAX_W)
-                .px(16)
-                .pt(8)
-                .pb(24)
-                .gap(12)
-                .child(questionTitle(t, info.id, info.title))
-                .child(body),
+                .items_center()
+                .child(
+                  v_flex()
+                    .w_full()
+                    .max_w(BODY_MAX_W)
+                    .px(16)
+                    .pt(8)
+                    .pb(24)
+                    .gap(12)
+                    .child(questionTitle(t, info.id, info.title))
+                    .child(body),
+                ),
             )
 
     const questionPane = v_flex()

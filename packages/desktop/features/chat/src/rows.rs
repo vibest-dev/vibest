@@ -29,6 +29,7 @@ pub struct Row {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[allow(clippy::large_enum_variant, reason = "most rows are the largest one")]
 pub enum Line {
     Item(Item),
     /// What the agent is writing, paired with a monotonic epoch that stays fixed across append-only updates.
@@ -244,7 +245,7 @@ pub fn turn_rows_with(
         let answer = said.reduce(|(_, said), (id, more)| (id, format!("{said}\n\n{more}")));
         let took = went.filter(|_| (steps == 0 || as_running) && (word.is_some() || answer.is_some()));
         let result = turn.result;
-        let is_empty = took.is_none() && answer.is_none() && result.files == 0 && result.failed == 0;
+        let is_empty = took.is_none() && answer.is_none() && result.failed == 0;
         let line = Line::Ended { took, result, answer };
         (!is_empty).then(|| row(format!("{}/end", turn.id), line))
     }));

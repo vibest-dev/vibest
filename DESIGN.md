@@ -191,7 +191,6 @@ opacity:
   alert_fill: 0.04 # follows alert.fill
   alert_default_dark: 0.32 # follows alert.default-dark
   bubble_own: 0.12 # ours
-  bubble_incoming: 0.04 # ours
   jump_popover: 0.9 # ours
   sidebar_active_dark: 0.12 # ours
   sidebar_hover_light: 0.67 # ours
@@ -456,6 +455,8 @@ The steps of `spacing`, and nothing between them.
 - There is one gap in the window, `pane.gap`, `1.5`: around it, between panes, and on both sides of the rows and cards of the
   sidebar. The resize handle spans `2` across the gap. While the sidebar floats it has an edge of its own, and its rows stand
   `1.5` inside that too. What stands in a pane begins `2` from its edge; words, and all of a page to read, begin `4`.
+  A page to read, such as a question, an issue, notes, a Markdown file or a settings page, is a column in the middle of its
+  place, as wide as a conversation (`size.read`); the bar over it stays at the edges.
 - A question opens in the Attention tab of its project's panel (never beside a list; other questions sit behind the "N of M" button at the right) or on the Attention page of all projects (beside its list from 860 points wide, behind the button below that); anything linked in it opens in place below the top row while the question floats as a card (at most 640 wide, 16 from foot and sides, radius `2xl`) folded to one line showing its title over its foot, with small thumbnails (56 by 40) above it when a question links two or more things. Other items open as a tab or in place with a back button.
 - `1` between icon buttons, tabs, rows with a fill, and cards one under the other; `2` between buttons with words, between an
   icon or a box and its words, and between cards side by side; `4` between parts, `6` between groups of a page. Buttons with
@@ -584,7 +585,7 @@ the 50 % that Rune's kit fixes.
 - **Choice.** Checkbox, radio, switch. Empty ones have a `control_border` line; that of coss ui is `input`, hardly seen.
 - **Card.** Page-level cards (`card`) use radius `2xl` and padding `6`; small cards inside narrow panels (`panel-card`) keep radius `lg` and padding `2`. The heading over it begins where its words do, not at its line. In a column
   it stands `1` from the edges. In the chat its words begin `3` from the line at the sides, as in a field.
-- **Chat bubble.** Own messages (`bubble_own`, 12% `foreground`) and incoming agent messages (`bubble_incoming`, 4% `foreground`) are borderless bubbles with radius `2xl`, tighter `md` corner on the sender's upper side, and padding `14`/`10`.
+- **Chat bubble.** The person's messages (`bubble_own`, 12% `foreground`) are borderless bubbles with radius `2xl`, tighter `md` corner on the sender's upper side, and padding `14`/`10`. A message of an agent or of the system is one line that opens, without a fill.
 - **Alert.** Failures, warnings, waiting prompts and empty-state notices use radius `xl` and padding `14`/`12`; error and warning alerts tint their border (`alert_border`) and fill (`alert_fill`) from `destructive` or `warning`, while default alerts use `border` and a subtle `input` fill in dark mode.
 - **Badge.** Tint and word of one colour, optional icon (`icon_xs`). The state of an agent is a coloured word without a ground.
 - **Key cap.** On `accent`, without a line.

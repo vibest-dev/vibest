@@ -50,6 +50,7 @@ import {
   PAGE_CARD_RADIUS,
   RADIUS,
   SECTION_GAP,
+  SIZE_READ,
 } from "./tokens.ts"
 import { issueOf, projectIssues } from "./vibest-source.ts"
 
@@ -59,7 +60,6 @@ const THUMB_W = 56
 const THUMB_H = 40
 const THUMB_INNER_W = 52
 const THUMB_INNER_H = 36
-const ISSUE_READ_MAX = 680
 
 const NO_GITHUB =
   "No repository of this project has a GitHub remote. Add one with git remote add to see its pull requests."
@@ -498,46 +498,51 @@ export class AttentionStageViewer {
         .child(
           v_flex()
             .w_full()
-            .max_w(ISSUE_READ_MAX)
-            .gap(SECTION_GAP * 2)
+            .items_center()
             .child(
               v_flex()
                 .w_full()
-                .px(CONTROL_INSET_X)
-                .gap(INLINE_GAP)
+                .max_w(SIZE_READ)
+                .gap(SECTION_GAP * 2)
                 .child(
-                  h_flex()
-                    .items_center()
+                  v_flex()
+                    .w_full()
+                    .px(CONTROL_INSET_X)
                     .gap(INLINE_GAP)
-                    .child(badge)
-                    .child(div().text_size(META).text_color(t.muted).child(`I-${issue.number}`)),
+                    .child(
+                      h_flex()
+                        .items_center()
+                        .gap(INLINE_GAP)
+                        .child(badge)
+                        .child(div().text_size(META).text_color(t.muted).child(`I-${issue.number}`)),
+                    )
+                    .child(
+                      div()
+                        .w_full()
+                        .whitespace_normal()
+                        .text_size(TITLE)
+                        .font_semibold()
+                        .text_color(t.foreground)
+                        .child(issue.title),
+                    )
+                    .child(
+                      div()
+                        .w_full()
+                        .whitespace_normal()
+                        .text_size(META)
+                        .text_color(t.muted)
+                        .child(`Changed ${relativeTime(issue.updatedAt, now)} · Made on ${fullDate(issue.createdAt)}`),
+                    ),
                 )
-                .child(
-                  div()
-                    .w_full()
-                    .whitespace_normal()
-                    .text_size(TITLE)
-                    .font_semibold()
-                    .text_color(t.foreground)
-                    .child(issue.title),
-                )
-                .child(
-                  div()
-                    .w_full()
-                    .whitespace_normal()
-                    .text_size(META)
-                    .text_color(t.muted)
-                    .child(`Changed ${relativeTime(issue.updatedAt, now)} · Made on ${fullDate(issue.createdAt)}`),
+                .children(sections)
+                .when(sections.length === 0, (el) =>
+                  el.child(
+                    readable("att-issue-empty", "No agent, file or pull request yet.")
+                      .px(CONTROL_INSET_X)
+                      .text_size(BODY)
+                      .text_color(t.muted),
+                  ),
                 ),
-            )
-            .children(sections)
-            .when(sections.length === 0, (el) =>
-              el.child(
-                readable("att-issue-empty", "No agent, file or pull request yet.")
-                  .px(CONTROL_INSET_X)
-                  .text_size(BODY)
-                  .text_color(t.muted),
-              ),
             ),
         )
     }

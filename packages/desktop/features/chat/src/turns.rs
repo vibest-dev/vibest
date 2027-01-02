@@ -44,10 +44,6 @@ pub enum Outcome {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TurnResult {
-    pub files: usize,
-    /// 0 where the lines of one of the files are not known: the sum would be wrong.
-    pub added: u64,
-    pub removed: u64,
     /// So many of its commands.
     pub failed: usize,
 }
@@ -315,7 +311,6 @@ fn parts(turn: Turn) -> Vec<Turn> {
 
 /// A turn that is over, as its end says it.
 fn of(id: i64, end: &SessionIdle) -> Turn {
-    let files = &end.files;
     Turn {
         id: format!("turn-{id}"),
         started_at: end.allocated_at,
@@ -327,9 +322,6 @@ fn of(id: i64, end: &SessionIdle) -> Turn {
         },
         error: end.error.as_ref().map(|error| (id, error.message.clone())),
         result: TurnResult {
-            files: files.len(),
-            added: files.iter().map(|file| file.added).sum::<Option<i64>>().unwrap_or(0) as u64,
-            removed: files.iter().map(|file| file.removed).sum::<Option<i64>>().unwrap_or(0) as u64,
             failed: end.commands.failed as usize,
         },
         items: vec![],

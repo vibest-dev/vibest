@@ -20,6 +20,7 @@ export interface Said {
   readonly text: string
   readonly sentAt: number | null
   readonly taken: boolean
+  readonly files?: readonly Attached[]
 }
 
 export interface Place {
@@ -77,8 +78,6 @@ export type Outcome = "done" | "continued" | "failed" | "stopped"
 
 export interface TurnResult {
   readonly files: number
-  readonly added: number
-  readonly removed: number
   readonly failed: number
 }
 
@@ -95,7 +94,7 @@ export interface Turn {
 
 type Draft = { -readonly [K in Exclude<keyof Turn, "items">]: Turn[K] } & { readonly items: Item[] }
 
-const NOTHING_CHANGED: TurnResult = { files: 0, added: 0, removed: 0, failed: 0 }
+const NOTHING_CHANGED: TurnResult = { files: 0, failed: 0 }
 
 const outcomeOf = (outcome: Schema.Idle["outcome"]): Outcome => {
   if (outcome === "completed") return "done"
@@ -114,9 +113,6 @@ const begun = ({ id, metadata: { executionId, time = 0 } }: Schema.Message, goes
   items: [],
 })
 
-const sumOf = (counts: ReadonlyArray<number | undefined>): number =>
-  counts.includes(undefined) ? 0 : counts.reduce<number>((sum, count = 0) => sum + count, 0)
-
 const known = (first: Schema.Message, idle: Schema.Idle): Draft => ({
   ...begun(first, false),
   startedAt: idle.allocatedAt,
@@ -126,8 +122,6 @@ const known = (first: Schema.Message, idle: Schema.Idle): Draft => ({
   failure: idle.error?.message ?? null,
   result: {
     files: idle.files.length,
-    added: sumOf(idle.files.map(({ added }) => added)),
-    removed: sumOf(idle.files.map(({ removed }) => removed)),
     failed: idle.commands.failed,
   },
 })
@@ -271,6 +265,12 @@ const addMessage = ({ items, endedAt }: Draft, message: Schema.Message) => {
   for (const { messageId, sender, text, files = [] } of delivered ?? []) {
     const id = `message-${messageId}`
     const from = shownActor(sender)
+
+    if (from.type === "session") {
+      items.push({ type: "message", id, from, text, sentAt, taken: true, files: files.map(attached) })
+
+      continue
+    }
 
     if (text !== "") items.push({ type: "message", id, from, text, sentAt, taken: true })
 

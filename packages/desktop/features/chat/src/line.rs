@@ -15,9 +15,8 @@ use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::chat::Doing;
 use vibest_state::comments::parse_page_comments_message;
-use vibest_state::model::relative_time;
+use vibest_state::model::{HERE, environment_place, relative_time};
 use vibest_ui::apps::{harness_label, row_of, tile};
-use vibest_ui::changed::line_counts;
 use vibest_ui::feedback::copy_button;
 use vibest_ui::markdown_files::{self, Layout};
 use vibest_ui::parts::{AlertTone, alert, chat_bubble, chevron, pill, raised, ringed, working_mark};
@@ -44,9 +43,8 @@ pub const INSIDE: f32 = SIZE_ICON + INLINE_GAP;
 const OPENED_MAX: f32 = 320.0;
 /// The person's message takes at most this part of the column.
 const OWN_WIDTH: f32 = 0.8;
-/// The lines a long message folds to: the person's, and another agent's.
+/// The lines a long message of the person folds to.
 const OWN_LINES: usize = 12;
-const OTHER_LINES: usize = 6;
 /// About as many letters as a line of a message has.
 const LETTERS: usize = 80;
 /// How much there is to see of a message that the agent has not taken yet.
@@ -70,7 +68,8 @@ pub struct Drawing<'a> {
 /// A line that says what was done, and may open.
 pub struct Strip<'a> {
     pub key: &'a str,
-    pub glyph: &'static Icon,
+    /// What stands before the words: a glyph, or who it is from.
+    pub lead: El,
     pub name: String,
     pub words: El,
     /// What came of it, at the right end.
@@ -179,7 +178,7 @@ impl Drawing<'_> {
     fn thought(&self, key: &str) -> El {
         self.strip(Strip {
             key,
-            glyph: &icons::LIGHTBULB,
+            lead: self.glyph(&icons::LIGHTBULB),
             name: "Thought".into(),
             words: text("Thought").font(TEXT_SM).color(self.p.muted_foreground),
             end: None,
@@ -191,7 +190,7 @@ impl Drawing<'_> {
     fn fold(&self, key: &str, glyph: &'static Icon, title: &str) -> El {
         self.strip(Strip {
             key,
-            glyph,
+            lead: self.glyph(glyph),
             name: title.into(),
             words: text(title).font(TEXT_SM).color(self.p.muted_foreground).truncate(),
             end: None,
@@ -199,9 +198,13 @@ impl Drawing<'_> {
         })
     }
 
+    /// The glyph a line begins with.
+    pub fn glyph(&self, glyph: &'static Icon) -> El {
+        icon(glyph, SIZE_ICON).color(self.p.muted_foreground)
+    }
+
     fn strip(&self, strip: Strip) -> El {
         let p = self.p;
-        let glyph = icon(strip.glyph, SIZE_ICON).color(p.muted_foreground);
         let line = row()
             .key(head_key(strip.key))
             .label(strip.name)
@@ -211,7 +214,7 @@ impl Drawing<'_> {
             .gap(INLINE_GAP)
             .center_y()
             .radius(LIST_ROW_ROUNDED)
-            .child(row().w(SIZE_ICON).center().child(glyph))
+            .child(row().w(SIZE_ICON).center().child(strip.lead))
             .child(strip.words.key("words").shrink().min_w(0.0));
         let line = match strip.opens {
             true => {
@@ -225,7 +228,10 @@ impl Drawing<'_> {
             }
             false => line,
         };
-        line.child(spacer()).children(strip.end)
+        match strip.end {
+            Some(end) => line.child(spacer()).child(end),
+            None => line,
+        }
     }
 
     /// A line, and below it what it opened to; None while that is read.
@@ -279,7 +285,7 @@ impl Drawing<'_> {
         let p = self.p;
         let max_w = self.width * OWN_WIDTH;
         let Some(segments) = own_blocks::parse(message) else {
-            return chat_bubble(col(), true, p)
+            return chat_bubble(col(), p)
                 .opacity(opacity)
                 .max_w(max_w)
                 .children(self.folded_text(key, message, OWN_LINES));
@@ -298,8 +304,8 @@ impl Drawing<'_> {
         let more = is_long.then(|| self.fold_toggle(key, is_open));
         let body = col().max_w_full().gap(INLINE_GAP).children(drawn);
         let (bubble, body) = match has_fence {
-            true => (chat_bubble(col(), true, p).opacity(opacity).w(max_w), body.w_full()),
-            false => (chat_bubble(col(), true, p).opacity(opacity).max_w(max_w), body),
+            true => (chat_bubble(col(), p).opacity(opacity).w(max_w), body.w_full()),
+            false => (chat_bubble(col(), p).opacity(opacity).max_w(max_w), body),
         };
         let body = match is_long && !is_open {
             true => {
@@ -320,7 +326,8 @@ impl Drawing<'_> {
         Some(text(time).font(TEXT_XS).color(self.p.muted_foreground))
     }
 
-    /// A message of an agent: who sent it leads to that session, but not from a reminder that this one set for itself.
+    /// A message of an agent: one line that opens. Who sent it leads to that session, but not from a reminder that
+    /// this one set for itself.
     fn agents_message(&self, key: &str, message: &Message, (machine, id): (&str, &str), title: &str) -> El {
         let p = self.p;
         let store = &self.app[&STORE];
@@ -331,9 +338,8 @@ impl Drawing<'_> {
             .or_else(|| store.past_harness(machine, id))
             .unwrap_or("");
         let name = single_line(title).font(TEXT_SM_MEDIUM).color(p.foreground);
-        let is_own = *self.pane == sender;
         let name = match session {
-            Some(session) if !is_own => {
+            Some(session) if *self.pane != sender => {
                 let (machine, id) = (session.environment_id().to_owned(), session.id().to_owned());
                 row()
                     .key(format!("chat-sender-{key}"))
@@ -346,26 +352,36 @@ impl Drawing<'_> {
             }
             _ => name,
         };
-        let to_whom = (!is_own).then(|| text("to this agent").font(TEXT_XS).color(p.muted_foreground));
-        let head = row()
-            .w_full()
-            .gap(INLINE_GAP)
-            .center_y()
-            .child(tile(row_of(harness), SIZE_TILE_SM, None, self.k))
-            .child(keeps_first(name, to_whom).gap(INLINE_GAP).grow(1.0))
-            .children(self.time(message));
-        let card = chat_bubble(col(), false, p)
-            .w_full()
-            .gap(INLINE_GAP_TIGHT)
-            .child(head)
-            .children(self.folded_text(key, &message.text, OTHER_LINES))
-            .children(self.files(&message.files));
-        col()
-            .key(format!("chat-message-{key}"))
-            .w_full()
-            .px(CONTROL_INSET_X)
-            .py(INLINE_GAP)
-            .child(card)
+        // A sender on another computer than this session goes with that computer's name.
+        let computer = store
+            .session_at(self.pane)
+            .filter(|session| session.environment_id() != machine)
+            .map(|_| {
+                let place = environment_place(&store.snapshot().state, machine);
+                let computer = place.label.unwrap_or_else(|| HERE.into());
+                text(computer).font(TEXT_XS).color(p.muted_foreground).shrink_by(0.0)
+            });
+        let strip = Strip {
+            key,
+            lead: tile(row_of(harness), SIZE_TILE_SM, None, self.k),
+            name: format!("From {title}"),
+            words: row()
+                .grow(1.0)
+                .gap(INLINE_GAP)
+                .center_y()
+                .child(name.shrink().min_w(0.0))
+                .children(computer)
+                .child(spacer())
+                .children(self.time(message)),
+            end: None,
+            opens: true,
+        };
+        let line = self.opening(strip, || {
+            let whole = words(&message.text).color(p.muted_foreground);
+            let whole = col().w_full().gap(INLINE_GAP).child(whole);
+            Some(whole.children(self.files(&message.files)))
+        });
+        line.key(format!("chat-message-{key}"))
     }
 
     /// A message of Vibest or a plugin: one quiet line that opens.
@@ -373,7 +389,7 @@ impl Drawing<'_> {
         let title = format!("{name} · {}", notice_title(&message.text));
         let strip = Strip {
             key,
-            glyph: &icons::LAYERS,
+            lead: self.glyph(&icons::LAYERS),
             words: text(title.as_str())
                 .font(TEXT_SM)
                 .color(self.p.muted_foreground)
@@ -445,51 +461,16 @@ impl Drawing<'_> {
         )
     }
 
-    /// What a turn came to: "1 file +1 −1 · 1 command failed". What copies its answer shows while the pointer is over
+    /// What a turn came to: "2m · 1 command failed". What copies its answer shows while the pointer is over
     /// them, and takes no room of its own.
     fn ended(&self, key: &str, took: Option<&str>, result: &TurnResult, answer: Option<&(String, String)>) -> El {
         let p = self.p;
         let say = |words: String| text(words).font(TEXT_XS).color(p.muted_foreground).wrap();
-        let store = &self.app[&STORE];
-        let files_session = (result.files > 0)
-            .then(|| {
-                store
-                    .session_at(self.pane)
-                    .filter(|session| store.has_changes_of(session))
-                    .cloned()
-            })
-            .flatten();
-        let files = (result.files > 0).then(|| {
-            let label = count(result.files, "file", "files");
-            let counts = line_counts(result.added, result.removed, p);
-            match files_session {
-                Some(session) => {
-                    let words = text(label.as_str())
-                        .font(TEXT_XS)
-                        .color(p.muted_foreground)
-                        .group_color(p.foreground);
-                    row()
-                        .key(format!("chat-ended-files-{key}"))
-                        .label(label.as_str())
-                        .help("Open changes")
-                        .h(BUTTON_XS_HEIGHT)
-                        .radius(RADIUS_MD)
-                        .gap(INLINE_GAP_TIGHT)
-                        .center_y()
-                        .hover_group()
-                        .hover_fill(p.accent)
-                        .focusable(true)
-                        .children([words].into_iter().chain(counts))
-                        .on_press(move |app: &mut App| app[&STORE].show_changes_of(&session))
-                }
-                None => side_by_side([say(label)].into_iter().chain(counts)).gap(INLINE_GAP_TIGHT),
-            }
-        });
         let failed = (result.failed > 0).then(|| {
             let failed = count(result.failed, "command", "commands");
             say(format!("{failed} failed"))
         });
-        let parts = took.map(|took| say(took.into())).into_iter().chain(files).chain(failed);
+        let parts = took.map(|took| say(took.into())).into_iter().chain(failed);
         let parts = parts.enumerate().flat_map(|(at, part)| {
             let dot = (at > 0).then(|| say("·".into()));
             dot.into_iter().chain([part])
@@ -499,7 +480,7 @@ impl Drawing<'_> {
             let copy = copy_button(self.app, &name, "Copy answer", answer.clone(), self.k);
             row().group_opacity(0.0, 1.0).child(copy)
         });
-        let has_words = took.is_some() || result.files > 0 || result.failed > 0;
+        let has_words = took.is_some() || result.failed > 0;
         let line = match has_words {
             true => row()
                 .min_h(BUTTON_XS_HEIGHT)

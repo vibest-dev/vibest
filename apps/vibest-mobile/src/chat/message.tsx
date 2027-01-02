@@ -1,6 +1,7 @@
+import { useLive } from "@vibest/app-api/context"
 import { noticeLine, type Said } from "@vibest/app-api/turns"
 import { oneLine } from "@vibest/state/attention"
-import { sessionKey } from "@vibest/state/vibest-model"
+import { environmentPlace, sessionKey } from "@vibest/state/vibest-model"
 import { useState } from "react"
 import { Pressable, StyleSheet, View } from "react-native"
 
@@ -10,6 +11,7 @@ import { IOS } from "../platform.ts"
 import { radius, space, useTheme } from "../theme.ts"
 import { tap, Txt } from "../ui.tsx"
 import { useChatPlace, useOpenAgent } from "./context.ts"
+import { FilesRow } from "./files.tsx"
 import { Markdown } from "./markdown.tsx"
 import { Fold } from "./step.tsx"
 
@@ -17,24 +19,7 @@ const LINE = 44
 
 const OWN_LINES = 12
 
-const OTHER_LINES = 6
-
 const linesOf = (text: string) => text.split("\n").reduce((sum, line) => sum + 1 + Math.floor(line.length / LINE), 0)
-
-const beginning = (text: string, lines: number) => {
-  const all = text.split("\n")
-  let used = 0
-
-  const end = all.findIndex((line) => {
-    used += 1 + Math.floor(line.length / LINE)
-
-    return used > lines
-  })
-
-  if (end === -1) return text
-
-  return end === 0 ? `${all[0]?.slice(0, lines * LINE)}…` : all.slice(0, end).join("\n")
-}
 
 export function ShowAll({ open, onPress }: { open: boolean; onPress: () => void }) {
   const theme = useTheme()
@@ -80,34 +65,69 @@ function OwnMessage({ said }: { said: Said }) {
 
 function AgentMessage({ said, from }: { said: Said; from: Extract<Said["from"], { readonly type: "session" }> }) {
   const theme = useTheme()
-  const { harnesses } = useChatPlace()
+  const { environmentId, harnesses, open, toggle } = useChatPlace()
+
+  const computerElsewhere = useLive((state) =>
+    from.environmentId === environmentId ? null : environmentPlace(state, from.environmentId).label,
+  )
+
   const openAgent = useOpenAgent()
-  const [open, setOpen] = useState(false)
-  const long = linesOf(said.text) > OTHER_LINES
+  const opened = open.has(said.id)
   const harness = harnesses.get(sessionKey(from)) ?? ""
+  const files = said.files ?? []
+
+  const press = () => {
+    tap()
+    toggle(said.id)
+  }
+
+  const pressed = ({ pressed }: { pressed: boolean }) => (pressed && IOS ? styles.pressed : null)
 
   return (
-    <View style={[styles.agent, { borderColor: theme.separator }]}>
-      <Pressable
-        accessibilityHint="Opens this agent"
-        accessibilityLabel={`From ${from.title}, to this agent`}
-        accessibilityRole="button"
-        hitSlop={8}
-        onPress={() => openAgent(from.environmentId, from.sessionId)}
-        style={({ pressed }) => [styles.sender, pressed && IOS ? styles.pressed : null]}
-      >
-        <View style={styles.senderMark}>
+    <View>
+      <View style={styles.agent}>
+        <Pressable accessible={false} onPress={press} style={(state) => [styles.sender, pressed(state)]}>
           <HarnessIcon harness={harness} size={TILE_SM} />
-        </View>
-        <Txt kind="label" numberOfLines={1} style={styles.title}>
-          {from.title}
-          <Txt kind="small"> to this agent</Txt>
-        </Txt>
-        {said.sentAt === null ? null : <Txt kind="small">{timeOf(said.sentAt)}</Txt>}
-        <Icon color={theme.faint} name="chevron-right" size={13} />
-      </Pressable>
-      <Markdown text={long && !open ? beginning(said.text, OTHER_LINES) : said.text} />
-      {long ? <ShowAll onPress={() => setOpen(!open)} open={open} /> : null}
+        </Pressable>
+        <Pressable
+          accessibilityHint="Opens this agent"
+          accessibilityLabel={from.title}
+          accessibilityRole="button"
+          onPress={() => {
+            tap()
+            openAgent(from.environmentId, from.sessionId)
+          }}
+          style={(state) => [styles.sender, styles.title, pressed(state)]}
+        >
+          <Txt kind="label" numberOfLines={1}>
+            {from.title}
+          </Txt>
+        </Pressable>
+        {computerElsewhere === null ? null : (
+          <Txt kind="small" numberOfLines={1}>
+            {computerElsewhere}
+          </Txt>
+        )}
+        <Pressable
+          accessibilityLabel={`From ${from.title}`}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: opened }}
+          aria-expanded={opened}
+          onPress={press}
+          style={(state) => [styles.sender, styles.rest, pressed(state)]}
+        >
+          {said.sentAt === null ? null : <Txt kind="small">{timeOf(said.sentAt)}</Txt>}
+          <View style={opened ? styles.turned : null}>
+            <Icon color={theme.faint} name="chevron-down" size={13} />
+          </View>
+        </Pressable>
+      </View>
+      {opened ? (
+        <>
+          <Markdown quiet text={said.text} />
+          {files.length === 0 ? null : <FilesRow files={files} mine={false} />}
+        </>
+      ) : null}
     </View>
   )
 }
@@ -152,17 +172,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
-  agent: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 16,
-    borderCurve: "continuous",
-    paddingHorizontal: 14,
-    paddingVertical: space.md,
-    gap: space.sm,
-    marginTop: space.lg,
-    marginBottom: space.sm,
-  },
-  sender: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 28 },
-  senderMark: { width: 17, alignItems: "center", justifyContent: "center" },
-  title: { flex: 1 },
+  agent: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 40 },
+  sender: { flexDirection: "row", alignItems: "center", alignSelf: "stretch", gap: space.sm },
+  title: { flexShrink: 1 },
+  rest: { flex: 1, justifyContent: "flex-end" },
+  turned: { transform: [{ rotate: "180deg" }] },
 })
