@@ -139,7 +139,7 @@ describe("conversations recorded from the real programs", () => {
       const [user, assistant] = outline(messages)
 
       assert.deepStrictEqual(user, ["user", "look", "shot.png image/png"])
-      assert.deepStrictEqual(assistant, ["assistant", "read ls ended", "command ls ended 2"])
+      assert.deepStrictEqual(assistant, ["assistant", "read ls ended", "command ls failed 2"])
       const file = messages[0]!.parts.find((part) => part.type === "file")!
       assert.strictEqual(file.providerMetadata?.vibest?.size, 5)
     }
