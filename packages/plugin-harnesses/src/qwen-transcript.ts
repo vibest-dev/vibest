@@ -138,7 +138,7 @@ export const qwenTranscript = (lines: ReadonlyArray<ReturnType<typeof qwenLine>>
 
   const user = (ref: string, at: string | undefined, parts: ReadonlyArray<Part>) => {
     const shownParts = parts.flatMap((part, n): Array<T.Part> => {
-      if (part.inlineData) return [T.file(`${ref}.${n}`, attachedOf(part.inlineData))]
+      if (part.inlineData?.mimeType.startsWith("image/")) return [T.file(`${ref}.${n}`, attachedOf(part.inlineData))]
 
       return part.text ? [{ type: "text", text: part.text }] : []
     })
@@ -151,13 +151,15 @@ export const qwenTranscript = (lines: ReadonlyArray<ReturnType<typeof qwenLine>>
       const own = `${ref}.${n}`
       const call = part.functionCall
 
-      if (call !== undefined)
-        return transcript.call(ref, at, {
-          ref: own,
-          toolCallId: call.id,
-          toolName: call.name,
-          input: call.args ?? {},
-        })
+      if (call !== undefined) {
+        const input = call.args ?? {}
+        transcript.call(ref, at, { ref: own, toolCallId: call.id, toolName: call.name, input })
+        const plan = call.name === "exit_plan_mode" ? T.field(input, ["plan"]) : undefined
+
+        if (plan) transcript.add(ref, at, { type: "text", text: plan })
+
+        return
+      }
 
       if (!part.text) return
 
@@ -181,7 +183,9 @@ export const qwenTranscript = (lines: ReadonlyArray<ReturnType<typeof qwenLine>>
         output: () => output,
         detail: toolCallResult?.resultDisplay,
         exitCode: exit === null ? undefined : Number(exit[1]),
-        files: [...attached, ...parts].flatMap(({ inlineData }) => (inlineData ? attachedOf(inlineData) : [])),
+        files: [...attached, ...parts].flatMap(({ inlineData }) =>
+          inlineData?.mimeType.startsWith("image/") ? attachedOf(inlineData) : [],
+        ),
       })
     }
   }

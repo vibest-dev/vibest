@@ -63,7 +63,8 @@ const qwenToolCall = claudeToolCall({
   paths: ["file_path", "notebook_path", "path"],
 })
 
-export const qwenGuardCall = (event: Schema.JsonObject) => qwenToolCall(event.cwd, event.tool_name, event.tool_input)
+export const qwenGuardCall = (event: Schema.JsonObject) =>
+  qwenToolCall(event.cwd, event.tool_name, event.tool_input) ?? event
 
 const qwenDefinition: Harness.HarnessDefinition = {
   id: "qwen",
