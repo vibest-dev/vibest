@@ -71,4 +71,33 @@ esac
 exit 0
 `
 
-export const files = (version: string) => ({ "hooks/vibest.sh": hookScript(version) })
+const HOOKS = [
+  { type: "session_start", action: "start" },
+  { type: "pre_agent", action: "prompt" },
+  { type: "pre_tool", action: "guard", extra: "strict = true\n" },
+  { type: "post_tool", action: "request", extra: 'match = "ui.ask_user_question"\n' },
+  { type: "post_agent", action: "end" },
+  { type: "notification", action: "end", extra: 'match = "turn_failed"\n' },
+] as const
+
+const hooksToml = HOOKS.map((hook) => {
+  const command = `[ -z "\${VIBEST_SESSION_ID:-}" ] || sh "$PLUGIN_ROOT/hooks/vibest.sh" ${hook.action}`
+
+  return `[[hooks]]\nname = "${hook.type}"\ntype = "${hook.type}"\ncommand = ${JSON.stringify(command)}\n${"extra" in hook ? hook.extra : ""}`
+}).join("\n")
+
+export const files = (version: string) => ({
+  "plugin.json": `${JSON.stringify(
+    {
+      $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+      name: "vibest",
+      version,
+      description: "Reports a vibest session's work to vibestd and checks its tool calls; does nothing elsewhere",
+      extensions: { "ai.mistral.vibe": { schemaVersion: 1 } },
+    },
+    null,
+    2,
+  )}\n`,
+  "ai.mistral.vibe/hooks.toml": hooksToml,
+  "hooks/vibest.sh": hookScript(version),
+})

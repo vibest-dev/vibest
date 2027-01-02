@@ -15,7 +15,7 @@ const input: Parameters<typeof kimi.launchArgs>[0] = {
   model: null,
   harnessSessionId: null,
   resume: false,
-  pluginDir: "/h/.vibest/harnesses/kimi",
+  pluginDir: "/h/.vibest/harness/plugins/kimi",
   env: {},
 }
 
@@ -71,20 +71,24 @@ describe("kimi", () => {
   })
 
   it("kimi's setup turns its own entry on again, and refuses another plugin under its name", () => {
-    const context = { userHome: "/h", pluginDir: "/h/.vibest/harnesses/kimi" }
+    const context = { userHome: "/h", pluginDir: "/h/.vibest/harness/plugins/kimi" }
+    const setup = kimi.setup!
+    assert("edit" in setup)
     const holding = (entry: Schema.JsonObject) => JSON.stringify({ version: 1, plugins: [entry] })
     const off = { id: "vibest", root: context.pluginDir, enabled: false }
 
-    assert.deepStrictEqual(kimi.setup!.edit(holding(off), context), {
+    assert.deepStrictEqual(setup.edit(holding(off), context), {
       after: `${JSON.stringify({ version: 1, plugins: [{ ...off, enabled: true }] }, null, 2)}\n`,
     })
-    assert.property(kimi.setup!.edit(holding({ id: "vibest", root: "/theirs", enabled: true }), context), "reason")
+    assert.property(setup.edit(holding({ id: "vibest", root: "/theirs", enabled: true }), context), "reason")
   })
 
   it("kimi's setup adds one entry and keeps what stood there", () => {
-    const context = { userHome: "/h", pluginDir: "/h/.vibest/harnesses/kimi" }
+    const context = { userHome: "/h", pluginDir: "/h/.vibest/harness/plugins/kimi" }
+    const setup = kimi.setup!
+    assert("edit" in setup)
     const theirs = { id: "somebody", root: "/s", enabled: true }
-    const edit = kimi.setup!.edit(JSON.stringify({ version: 1, plugins: [theirs] }), context)
+    const edit = setup.edit(JSON.stringify({ version: 1, plugins: [theirs] }), context)
 
     assert.isTrue(edit !== undefined && "after" in edit)
     const after = (edit as { after: string }).after
@@ -92,8 +96,8 @@ describe("kimi", () => {
 
     assert.deepStrictEqual(first, theirs)
     assert.deepStrictEqual([ours.id, ours.root, ours.enabled], ["vibest", context.pluginDir, true])
-    assert.isUndefined(kimi.setup!.edit(after, context))
-    assert.strictEqual(kimi.setup!.file(context), "/h/.kimi-code/plugins/installed.json")
-    assert.strictEqual(kimi.setup!.file({ ...context, configDir: "/k" }), "/k/plugins/installed.json")
+    assert.isUndefined(setup.edit(after, context))
+    assert.strictEqual(setup.file(context), "/h/.kimi-code/plugins/installed.json")
+    assert.strictEqual(setup.file({ ...context, configDir: "/k" }), "/k/plugins/installed.json")
   })
 })

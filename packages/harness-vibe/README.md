@@ -1,7 +1,8 @@
 # @vibest/harness-vibe: the vibest Mistral Vibe hooks
 
-Mistral Vibe (`vibe`) loads no hooks for a single start, so `vibest harness setup vibe` adds them at the end of its
-`hooks.toml` after showing the change. Each entry runs `hooks/vibest.sh <action>`, which pipes its payload to
+Mistral Vibe (`vibe`) loads no hooks for a single start, so this folder is a Vibe plugin (`plugin.json`,
+`ai.mistral.vibe/hooks.toml`), and `vibest harness setup vibe` asks to link `~/.vibe/plugins/vibest` to it. Vibe gives
+each session its own copy of the plugin. Each hook runs `hooks/vibest.sh <action>`, which pipes its payload to
 `"$VIBEST_CLI_PATH" harness hook <route>`:
 
 - **the tool guard**: `pre_tool`, with `strict = true`, posts to `POST /api/hook/vibe/guard`. It answers deny itself,

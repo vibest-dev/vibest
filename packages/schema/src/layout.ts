@@ -89,7 +89,7 @@ export class Layout extends Context.Service<
         secrets: path.join(home, "secrets.enc"),
         secretKey: path.join(home, "secrets.key"),
         irohKey: path.join(home, "iroh.key"),
-        harnesses: path.join(home, "harnesses"),
+        harnesses: path.join(home, "harness", "plugins"),
         cache: path.join(home, "cache"),
         toolOutput: path.join(home, "tool-output"),
         heap: path.join(home, "heap"),

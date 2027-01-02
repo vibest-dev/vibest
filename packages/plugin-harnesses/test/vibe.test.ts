@@ -8,21 +8,12 @@ import { vibe } from "../src/vibe.ts"
 const end = (event: Schema.JsonObject) => Effect.runSync(vibe.executionEnd!(event))
 
 describe("the Mistral Vibe definition", () => {
-  it("vibe's setup adds its hooks after what stands in the file, once", () => {
-    const context = { userHome: "/home/u", pluginDir: "/h/.vibest/harnesses/vibe" }
-    const own = '# mine\n[[hooks]]\nname = "lint"\ntype = "post_tool"\ncommand = "true"\n'
-    const added = vibe.setup!.edit(own, context) as { readonly after: string }
+  it("vibe's setup is one link to the plugin, in Vibe's own plugins folder", () => {
+    const context = { userHome: "/home/u", pluginDir: "/h/.vibest/harness/plugins/vibe" }
 
-    assert.strictEqual(vibe.setup!.file(context), "/home/u/.vibe/hooks.toml")
-    assert.strictEqual(vibe.setup!.file({ ...context, configDir: "/v" }), "/v/hooks.toml")
-    assert.isTrue(added.after.startsWith(own))
-    assert.lengthOf(added.after.match(/^name = "vibest_/gm)!, 6)
-    assert.include(added.after, 'type = "pre_tool"\ncommand = ')
-    assert.include(added.after, "strict = true")
-    assert.isUndefined(vibe.setup!.edit(added.after, context))
-    const { after: unended } = vibe.setup!.edit('[[hooks]]\nname = "lint"', context) as { readonly after: string }
-    assert.lengthOf((Bun.TOML.parse(unended) as { readonly hooks: ReadonlyArray<unknown> }).hooks, 7)
-    assert.property(vibe.setup!.edit("hooks = []\n", context), "reason")
+    assert.strictEqual(vibe.setup!.file(context), "/home/u/.vibe/plugins/vibest")
+    assert.strictEqual(vibe.setup!.file({ ...context, configDir: "/v" }), "/v/plugins/vibest")
+    assert.property(vibe.setup!, "link")
   })
 
   it("vibe's question keeps whether several may be chosen and whether words of one's own are an answer", () => {

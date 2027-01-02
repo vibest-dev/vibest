@@ -25,8 +25,8 @@ vibest server stop &&
 rm -rf ~/.local/share/vibest ~/.local/bin/vibest
 ```
 
-An npm install is removed with `npm rm -g @vibest/cli` instead of those two directories (pnpm: `pnpm remove -g @vibest/cli`, bun: `bun remove -g @vibest/cli @vibest/cli-<target>`). If agy was registered (`vibest harness setup agy`, or choosing agy on the first run), remove the `~/.vibest/harnesses/agy` entry from `~/.gemini/config/plugins.json`.
+An npm install is removed with `npm rm -g @vibest/cli` instead of those two directories (pnpm: `pnpm remove -g @vibest/cli`, bun: `bun remove -g @vibest/cli @vibest/cli-<target>`). What `vibest harness setup` (or the first run) added to another program is removed by hand: the `~/.vibest/harness/plugins/agy` entry (`~/.vibest/harnesses/agy` from 0.0.13 or before) in `~/.gemini/config/plugins.json`, the `vibest` entry in `~/.kimi-code/plugins/installed.json`, and the link `~/.vibe/plugins/vibest`.
 
 herdr-core is left alone, also when the first run installed it, because other programs may use it: it keeps running with the agents still open in it. `hc server stop` ends it and everything in it. What stays is `hc` and `herdr-core` in `~/.local/bin`, `~/.local/state/herdr-core`, and on macOS the app in `~/.local/share/herdr-core`.
 
-Deleting `~/.vibest` is separate and optional. It removes sessions, projects and the rest of the data, including the `~/.vibest/harnesses` link.
+Deleting `~/.vibest` is separate and optional. It removes sessions, projects and the rest of the data, including the `~/.vibest/harness/plugins` link (and the `~/.vibest/harnesses` link an upgrade from 0.0.13 leaves for agy sessions that were open).

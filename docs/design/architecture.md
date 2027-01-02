@@ -300,9 +300,11 @@ id. Each CLI runs as installed on the machine, with its own login.
   its home and passes them to each session it starts, beside the user's own plugins. An installed plugin would run in
   every session of the user, not only vibest's, could differ from the vibest it talks to, and would leave changes in the
   user's config.
-- **agy is the exception.** It cannot load a plugin's hooks at launch, so `vibest harness setup agy` registers vibest's plugin
-  in `~/.gemini/config/plugins.json` after the user confirms the shown change. Every agy session then lists vibest's
-  skills; its hooks act only inside vibest sessions.
+- **agy, Kimi Code and Mistral Vibe are the exceptions.** They cannot load a plugin's hooks at launch, so
+  `vibest harness setup <id>` asks, then adds one entry (`~/.gemini/config/plugins.json`,
+  `~/.kimi-code/plugins/installed.json`) or one link (`~/.vibe/plugins/vibest`) to
+  `~/.vibest/harness/plugins/<id>`. The plugin is then loaded by every session of that harness (agy lists vibest's
+  skills, Vibe lists the plugin and names it to the model); its hooks act only inside vibest sessions.
 - **No plugin, no start.** Results come only from the integration's report, so a harness whose vibest plugin is missing is
   refused before it opens.
 - **The harness's own variables win.** The start command writes the variables a definition sets in `launchEnv` last, so they

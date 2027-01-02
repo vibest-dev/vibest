@@ -195,7 +195,7 @@ func confirmPrompt(prompt string, defaultYes bool) string {
 	if defaultYes {
 		return prompt + " [Y/n]: "
 	}
-	return prompt + " [y/N]: "
+	return prompt + " [y/N] "
 }
 
 func askConfirmWith(prompt string, defaultYes bool, reader *bufio.Reader, writer io.Writer) bool {
@@ -210,42 +210,4 @@ func askConfirmTimeout(prompt string, defaultYes bool, timeout time.Duration) bo
 
 func askConfirm(prompt string, defaultYes bool) bool {
 	return askConfirmTimeout(prompt, defaultYes, defaultPromptTimeout)
-}
-
-func lineDiff(before, after string) []string {
-	split := func(text string) []string {
-		return strings.Split(strings.TrimSuffix(text, "\n"), "\n")
-	}
-	var a []string
-	if before != "" {
-		a = split(before)
-	}
-	b := split(after)
-	cols := len(b) + 1
-	common := make([]int, (len(a)+1)*cols)
-	for i := len(a) - 1; i >= 0; i-- {
-		for j := len(b) - 1; j >= 0; j-- {
-			if a[i] == b[j] {
-				common[i*cols+j] = common[(i+1)*cols+j+1] + 1
-			} else {
-				common[i*cols+j] = max(common[(i+1)*cols+j], common[i*cols+j+1])
-			}
-		}
-	}
-	var lines []string
-	i, j := 0, 0
-	for i < len(a) || j < len(b) {
-		switch {
-		case i < len(a) && j < len(b) && a[i] == b[j]:
-			lines = append(lines, " "+a[i])
-			i, j = i+1, j+1
-		case j < len(b) && (i == len(a) || common[i*cols+j+1] >= common[(i+1)*cols+j]):
-			lines = append(lines, "+"+b[j])
-			j++
-		default:
-			lines = append(lines, "-"+a[i])
-			i++
-		}
-	}
-	return lines
 }

@@ -3,7 +3,6 @@ package cli
 import (
 	"bufio"
 	"bytes"
-	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -52,17 +51,17 @@ func TestAskConfirmHandlesDefaultsCaseInsensitivityAndEOF(t *testing.T) {
 		want       bool
 		prompt     string
 	}{
-		{"\n", false, false, "Apply? [y/N]: "},
+		{"\n", false, false, "Apply? [y/N] "},
 		{"   \r\n", true, true, "Save? [Y/n]: "},
-		{"y\n", false, true, "Apply? [y/N]: "},
-		{"Y\n", false, true, "Apply? [y/N]: "},
-		{"yes\n", false, true, "Apply? [y/N]: "},
-		{"  YeS \n", false, true, "Apply? [y/N]: "},
+		{"y\n", false, true, "Apply? [y/N] "},
+		{"Y\n", false, true, "Apply? [y/N] "},
+		{"yes\n", false, true, "Apply? [y/N] "},
+		{"  YeS \n", false, true, "Apply? [y/N] "},
 		{"n\n", true, false, "Save? [Y/n]: "},
 		{"no\n", true, false, "Save? [Y/n]: "},
 		{"ye\n", true, false, "Save? [Y/n]: "},
 		{"yess\n", true, false, "Save? [Y/n]: "},
-		{"", false, false, "Apply? [y/N]: "},
+		{"", false, false, "Apply? [y/N] "},
 		{"", true, false, "Save? [Y/n]: "},
 	}
 	for _, c := range cases {
@@ -91,27 +90,6 @@ func TestPastedMultilineAnswersFlowAcrossConsecutivePrompts(t *testing.T) {
 	}
 	if !askConfirmWith("Save harness?", true, input, &out) {
 		t.Error("save harness")
-	}
-}
-
-func TestLineDiffMatchesTypescriptLCSSemantics(t *testing.T) {
-	cases := []struct {
-		before, after string
-		want          []string
-	}{
-		{"", "{\n  \"entries\": []\n}\n", []string{"+{", "+  \"entries\": []", "+}"}},
-		{"", "", []string{"+"}},
-		{"a\nb\n", "a\nb\n", []string{" a", " b"}},
-		{`{"entries":[]}`, `{"entries":[{"path":"/p"}]}`, []string{`+{"entries":[{"path":"/p"}]}`, `-{"entries":[]}`}},
-		{"keep\nold\nend\n", "keep\nnew\nend\n", []string{" keep", "+new", "-old", " end"}},
-		{"a\nb\nc\n", "a\nc\nd\n", []string{" a", "-b", " c", "+d"}},
-		{"a\n\n", "a\n", []string{" a", "-"}},
-		{"a\n", "", []string{"+", "-a"}},
-	}
-	for _, c := range cases {
-		if got := lineDiff(c.before, c.after); !slices.Equal(got, c.want) {
-			t.Errorf("%q -> %q: got %q", c.before, c.after, got)
-		}
 	}
 }
 

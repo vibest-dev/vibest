@@ -1,7 +1,7 @@
 {
   "name": "@vibest/harness-vibe",
   "private": true,
-  "description": "vibest's Mistral Vibe hooks: a session's execution-end result and the tool guard, run from the entries `vibest harness setup vibe` adds.",
+  "description": "vibest's Mistral Vibe hooks: a session's execution-end result and the tool guard, loaded from the link `vibest harness setup vibe` adds.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

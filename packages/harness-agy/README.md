@@ -1,7 +1,7 @@
 # @vibest/harness-agy: the vibest Antigravity CLI plugin
 
-The [Antigravity CLI](https://antigravity.google/docs/cli) loads the plugin from `$VIBEST_HOME/harnesses/agy`
-(default `~/.vibest/harnesses/agy`). `harnesses` is the versionless link to the installed bundles.
+The [Antigravity CLI](https://antigravity.google/docs/cli) loads the plugin from `$VIBEST_HOME/harness/plugins/agy`
+(default `~/.vibest/harness/plugins/agy`). `harness/plugins` is the versionless link to the installed bundles.
 `agy/vibest/` holds `plugin.json`, `hooks.json`, `hook.sh` and the built-in skills.
 
 - **the conversation and the execution start**: `SessionStart` (after the first input) and `PreInvocation` (before each
@@ -44,8 +44,8 @@ The [Antigravity CLI](https://antigravity.google/docs/cli) loads the plugin from
 
 ## Use
 
-Run `vibest harness setup agy` (or choose agy on the first run) once: it shows the entry it adds to
-`~/.gemini/config/plugins.json` and writes it only when you answer yes or press Enter. Until then `vibest harness ls` shows agy
+Run `vibest harness setup agy` (or choose agy on the first run) once: it asks to add one entry to
+`~/.gemini/config/plugins.json` and writes it only when you answer `y` or `yes`. Until then `vibest harness ls` shows agy
 unavailable. The plugin ships inside `@vibest/cli` (`harnesses/agy`, written by its build from `src/plugin.ts`), and
 the registered path does not change across updates. Outside a vibest session (no `VIBEST_SESSION_ID`) its hooks report
 nothing and allow every tool call; vibest's skills are still listed in every agy session.

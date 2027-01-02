@@ -126,9 +126,10 @@ run and the session continues. If the hook cannot start or times out, agy runs t
 
 ## H13. agy loads vibest's plugin for the session only
 
-An agy session vibest starts loads vibest's hooks and skills from `~/.vibest/harnesses/agy`, a versionless link to the
-install's `harnesses/agy` that vibestd keeps current. agy loads it once `vibest harness setup agy` (or choosing agy on the first run, S69)
-has added that folder to `~/.gemini/config/plugins.json`, after showing the change and the user answering yes or pressing Enter; until
+An agy session vibest starts loads vibest's hooks and skills from `~/.vibest/harness/plugins/agy`; `harness/plugins` is a
+versionless link to the install's plugins that vibestd keeps current, so an upgrade asks nothing again. agy loads it once `vibest harness setup agy` (or choosing agy on the first run, S69)
+has added that folder to `~/.gemini/config/plugins.json`, after asking (S69 and `vibest harness setup` ask in three lines,
+and only `y` or `yes` writes). An entry vibest 0.0.13 or before added (`~/.vibest/harnesses/agy`) is replaced the same way; until
 then `vibest harness ls` shows agy unavailable, naming the command. The launch adds no folder to agy's workspace
 (`--settings {"allowNonWorkspaceAccess":true}` reaches the project folder and scratchpad), agy's other settings are not
 changed, the hooks act only inside vibest sessions (vibest's skills are listed in every agy session), and vibest sets no status line and no title.
@@ -336,8 +337,9 @@ Code gets no Vibest skills from files; its agents read them with `vibest skill g
 
 ## H31. A Kimi Code session runs on a plugin set up once
 
-Kimi Code loads no hooks for a single start, so `vibest harness setup kimi` shows the one entry it adds to
-`~/.kimi-code/plugins/installed.json` (under `KIMI_CODE_HOME` when your login shell sets it) and writes it after showing the change and the user answering yes or pressing Enter; until then `kimi` is not available. An entry of vibest's that was turned off is turned on again the same way; another plugin named `vibest` is refused. Everything else in
+Kimi Code loads no hooks for a single start, so `vibest harness setup kimi` asks to add one entry to
+`~/.kimi-code/plugins/installed.json` (under `KIMI_CODE_HOME` when your login shell sets it) that names
+`~/.vibest/harness/plugins/kimi`, and writes it only when the user answers `y` or `yes`; until then `kimi` is not available. An entry of vibest's that was turned off is turned on again the same way; another plugin named `vibest` is refused. Everything else in
 that file stays, and outside a vibest session the hooks do nothing. A start is `kimi --auto` with the session's folder
 trusted for that start only (`KIMI_CODE_TRUST_WORKSPACE`); the system prompt and the task are the first message, typed
 once the input box is ready. The chat reads the session's `wire.jsonl` (`KIMI_CODE_HOME` is honoured): messages,
@@ -352,9 +354,12 @@ commands, and its subagents are left out.
 
 ## H32. Mistral Vibe (vibe)
 
-Mistral Vibe loads no hooks for one start, so `vibest harness setup vibe` shows the entries it would add at the end of
-`~/.vibe/hooks.toml` (`VIBE_HOME` is honoured) and writes only after a yes; what stood there is kept, and the entries do
-nothing outside a vibest session. Until then the harness shows that it needs the setup. `vibest run --harness vibe`
+Mistral Vibe loads no hooks for one start, so `vibest harness setup vibe` asks to add one link,
+`~/.vibe/plugins/vibest` (`VIBE_HOME` is honoured) to `~/.vibest/harness/plugins/vibe`, and adds it only when the user
+answers `y` or `yes`. Vibe's own files are not changed, and something else standing at that path is left as it is. Vibe
+shows it as an ordinary plugin (`/plugins` turns it off), lists it in every session of yours and names it to the model;
+its hooks do nothing outside a vibest session, and a session that is open keeps the hooks it started with. Until the link
+is there the harness shows that it needs the setup. `vibest run --harness vibe`
 (3.2.10 or newer) starts `vibe --auto-approve --trust` with vibest's session id (`--session-id`, or `--resume`); the trust
 is for that start only and loads the folder's own Vibe settings and hooks, also in a folder you never trusted. The task is its first prompt, which also
 carries vibest's system prompt. A message sent while it works is queued, and `vibest interrupt` sends `Esc`.
