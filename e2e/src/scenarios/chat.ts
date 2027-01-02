@@ -652,8 +652,19 @@ const edited = (harness: StatusHarness): Check => ({
       expect(turnsSeen?.n === turns + 1, `${turnsSeen?.n} turns for ${turns + 1} messages`)
 
       await w.ok(["send", agent, "--", "word-fails"], at)
-      await model.next({ error: "REFUSED-BY-MODEL", status: 400 })
-      await ended(turns + 2)
+
+      let isOver = false
+
+      const over = ended(turns + 2).finally(() => {
+        isOver = true
+      })
+
+      while (!isOver) {
+        if (model.waiting.length > 0) await model.next({ error: "REFUSED-BY-MODEL", status: 400 })
+        else await Bun.sleep(200)
+      }
+
+      await over
       const failed = await messages()
       await w.writeEvidence(path.join(evidence, `S101-${harness}-failed.json`), JSON.stringify(failed, null, 2))
       expect(JSON.stringify(failed).includes("REFUSED-BY-MODEL"), "the failed turn does not show its error")
