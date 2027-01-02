@@ -44,12 +44,13 @@ async fn a_path_that_is_not_in_the_terminals_folder_opens_from_the_projects() {
     let vibest_project = Some(("env".into(), "prj".into(), "cards".into()));
     let links = vec!["artifacts/a.png".into()];
     store.open_link(Some("m1".into()), Some("/work".into()), links, vibest_project);
+    // A file of the project's folder opens in Library.
     until(&woken, || {
         store.poll();
-        store.panel().focused().active().file().is_some()
+        store.panel().lists.open(PanelTab::Library).is_some()
     })
     .await;
-    let file = store.panel().focused().active().file().unwrap().clone();
+    let file = store.panel().lists.open(PanelTab::Library).unwrap().clone();
     assert_eq!((file.path.as_str(), file.on.as_deref()), (picture.as_str(), Some("m1")));
     assert_eq!(file.project.map(|found| found.directory).as_deref(), Some(project));
 }
