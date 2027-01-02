@@ -9,6 +9,7 @@ import { SqlClient } from "effect/sql"
 
 import { agyReader } from "../src/agy-transcript.ts"
 import { claudeLine } from "../src/claude-transcript.ts"
+import { copilotLine, copilotTranscript } from "../src/copilot-transcript.ts"
 import { grokReader } from "../src/grok-transcript.ts"
 import { opencodeReader } from "../src/opencode-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
@@ -341,4 +342,24 @@ describe("conversations recorded from the real programs", () => {
       ])
     }).pipe(Effect.provide(memorySqlOnly)),
   )
+
+  it("Copilot CLI 1.0.129", () => {
+    const messages = copilotTranscript(linesIn("copilot-session.jsonl").map((line) => copilotLine(line, false)))
+
+    assert.deepStrictEqual(outline(messages), [
+      ["user", "CASE tools. Run a shell command, read note.txt, then edit note.txt."],
+      [
+        "assistant",
+        "command echo SHELL-OK ended",
+        "read note.txt ended",
+        "edit note.txt ended",
+        "note.txt +1-1",
+        "tools-done",
+      ],
+      ["user", "CASE deny. Run a shell command."],
+      ["assistant", "command echo MARKER-DENY denied", "blocked-ack"],
+      ["user", "CASE think. Look at @pic.png and reply with exactly think-ack.", "pic.png image/png"],
+      ["assistant", "reasoning", "think-ack"],
+    ])
+  })
 })

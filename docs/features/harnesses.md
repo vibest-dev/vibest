@@ -1,11 +1,12 @@
 # Harnesses and models
 
-Vibest ships integrations for Claude Code, Pi, Antigravity (`agy`), Grok Build (`grok`) and OpenCode (`opencode`).
+Vibest ships integrations for Claude Code, Pi, Antigravity (`agy`), Grok Build (`grok`), OpenCode (`opencode`) and
+GitHub Copilot CLI (`copilot`).
 Install the coding CLIs you want to use separately.
 
 ## H1. Listing harnesses
 
-`vibest harness ls` shows one entry per loaded harness (Claude, Pi, agy, grok and opencode): its id, binary, version, a
+`vibest harness ls` shows one entry per loaded harness (Claude, Pi, agy, grok, opencode and copilot): its id, binary, version, a
 `status` (`available`, or `missing`, `outdated`, `setup` or `plugin` with the message saying why it cannot start) and a
 `listing` (`pending` until its first model listing ends, then `listed` with `listedAt` or `failed` with `listedAt` and the
 reason). A harness whose CLI is missing says so. `status` is worked out again on every read; nothing watches the binary, the plugin files or the harness's config. The event stream sends a `harness.updated` row when a listing ends (start-up, a background listing after the 5 minutes, or a replaced or removed binary), after `vibest harness setup` applies a change, when a read sees that the binary changed (the row then shows `pending`), and when a read sees `status` change kind (for example a plugin folder that disappeared or a config edited outside vibest), so the stream and the list differ for at most one read. A client reads the list after the stream's `server.connected` and applies the rows that arrive after it. A peer's rows arrive on the same stream with its `environmentId`. On its relayed `server.connected`, refresh
@@ -66,7 +67,7 @@ terminal asks or takes the only usable harness (S69). Otherwise the error names 
 
 ## H8. Every shipped harness is loaded
 
-Without any config, `vibest harness ls` lists all five integrations. A binary missing from both vibestd's `PATH` and
+Without any config, `vibest harness ls` lists all six integrations. A binary missing from both vibestd's `PATH` and
 its login shell's `PATH` is unavailable but does not block startup. vibestd starts with the login shell's `PATH`
 ([D2](server.md#d2-starting-the-server)) and reads it once more in the background when it is up. vibestd's own list, also the one a harness is chosen from, waits for no login shell. A lookup by name, such as `vibest harness models <harness>`, reads it again when the harness is missing,
 too old ([H15](#h15-a-harness-older-than-its-minimum-version-cannot-start)) or does not start, so a new install or a changed Node.js works without restarting vibestd. So do every start for its own harness, `vibest harness upgrade`, `vibest harness ls` and `vibest doctor`, and bare `vibest` before it says that no coding agent can start (S69).
@@ -264,3 +265,21 @@ listed. They change when an execution ends.
 
 When Claude ends an execution on an API error with a window used up, the execution fails as a usage limit
 ([U5](update.md#u5-a-usage-limit-fails-the-execution)).
+
+## H29. GitHub Copilot CLI (copilot)
+
+`vibest run --harness copilot` starts `copilot` with vibest's session id, `--allow-all` and vibest's plugin
+(`--plugin-dir`); your own home, sign-in, servers and update setting stay as they are. The task is its first prompt,
+which also carries vibest's system prompt. A message sent while it works waits for the turn to end; `--steer` and
+`vibest interrupt` press Escape twice first. The chat shows the messages, tool steps with counts of changed lines,
+that it thought and attached pictures, read from `session-state/<id>/events.jsonl` under `COPILOT_HOME` or
+`~/.copilot`. A question it asks (`ask_user`) can be answered from vibest. See the
+[plugin](../../packages/harness-copilot/README.md).
+
+Limits (Copilot CLI 1.0.129):
+
+- A guard hook that does not answer within 30 seconds lets the tool run.
+- No command lists models without a turn: `vibest harness models copilot` names only `auto`, and `--model` takes any
+  name, which Copilot judges.
+- A failed turn ends after Copilot gave up its own retries; a usage limit's reset time is the provider's `resets_at`.
+- No usage or subscription reading.
