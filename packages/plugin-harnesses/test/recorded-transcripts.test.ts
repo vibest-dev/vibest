@@ -563,7 +563,9 @@ describe("conversations recorded from the real programs", () => {
 
       assert.deepStrictEqual(yield* read, [["input-available", 1000, undefined]])
       const before = yield* reader.version("/store/CURRENT")
+
       for (const [file, text] of Object.entries(generation("b", 5, [done]))) store.set(file, text)
+
       assert.notStrictEqual(yield* reader.version("/store/CURRENT"), before)
       assert.deepStrictEqual(yield* read, [["output-available", 1000, 6000]])
     }),
