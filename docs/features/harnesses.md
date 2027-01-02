@@ -278,6 +278,8 @@ that it thought and attached pictures, read from `session-state/<id>/events.json
 
 Limits (Copilot CLI 1.0.129):
 
+- In a folder it does not trust yet, Copilot first asks in its terminal whether to trust it. The task starts once you
+  answer; a task that waits too long is reported as not started.
 - A guard hook that does not answer within 30 seconds lets the tool run.
 - No command lists models without a turn: `vibest harness models copilot` names only `auto`, and `--model` takes any
   name, which Copilot judges.

@@ -51,7 +51,12 @@ case "\${1:-}" in
     events="\${COPILOT_HOME:-$HOME/.copilot}/session-state/$session/events.jsonl"
     mkdir -p -m 700 "\${seen%/*}"
     rm -f "$seen.error"
-    watch_turn "$PPID" "$session" "$events" "$(cat "$events" 2>/dev/null | wc -l)" </dev/null >/dev/null 2>&1 &
+    # exec, not a redirect on the call: dash keeps a copy of the hook's output open for a redirected function, and
+    # Copilot waits for that output to close.
+    (
+      exec </dev/null >/dev/null 2>&1
+      watch_turn "$PPID" "$session" "$events" "$(cat "$events" 2>/dev/null | wc -l)"
+    ) &
     ;;
   error)
     mkdir -p -m 700 "\${seen%/*}"
