@@ -37,7 +37,9 @@ entry() { vibest harness ls | jq -c '.data[] | select(.harnessId=="kimi")'; }
 say "before the program"
 entry
 npm install -g --no-audit --no-fund @moonshot-ai/kimi-code@2.12.0 | tail -1
-ln -sf "$(command -v kimi)" ~/.local/bin/kimi
+real=$(command -v kimi)
+printf '#!/bin/sh\necho "$(date +%%T) start $$ $# args, first: $1 $2, tty $(tty)" >>%s/kimi-run.log\n%s "$@" 2>>%s/kimi-stderr.log\ncode=$?\necho "$(date +%%T) exit $$ $code" >>%s/kimi-run.log\ncp /tmp/vibest-*/*/launch.sh %s/ 2>/dev/null\nexit $code\n' "$OUT" "$real" "$OUT" "$OUT" "$OUT" > ~/.local/bin/kimi
+chmod +x ~/.local/bin/kimi
 kimi --version
 say "before setup"
 entry
@@ -73,7 +75,8 @@ say "start with a task"
 vibest api session.launch --harness kimi --runtime hc --title Walk --prompt "WALK_TOOLS look at the stock" | tee "$OUT/run.json"
 ID=$(jq -r .sessionId "$OUT/run.json" | head -1)
 [ -n "$ID" ] && [ "$ID" != null ] || exit 1
-for i in $(seq 14); do echo "--- t=$i"; vibest read "$ID" 2>&1 | grep -v '^ *$' | tail -14 | cut -c1-160; sleep 1; done
+(for j in $(seq 40); do cat /tmp/vibest-*/"$ID"/launch.sh > "$OUT/launch-first.sh" 2>/dev/null && break; sleep 0.1; done) &
+for i in $(seq 4); do echo "--- t=$i"; vibest read "$ID" 2>&1 | grep -v '^ *$' | tail -14 | cut -c1-160; sleep 1; done
 row
 await_end 1; screen start; chat start; head stock.js notes.md; ls
 say "a second message"
@@ -99,6 +102,7 @@ typed "!git status"; sleep 10; row | jq -c '{state}'; chat shell
 n=$(next); vibest send "$ID" -- "WALK after the command"; await_end $n
 
 say "what was kept"
+cat "$OUT/kimi-run.log"; tail -c 3000 "$OUT/kimi-stderr.log"; cat "$OUT/launch-first.sh"
 python3 -c "import PIL" 2>/dev/null || pip install -q --break-system-packages pillow
 python3 "$kit/shot.py" "$OUT"/screen-start.txt "$OUT"/screen-queued.txt "$OUT"/screen-error.txt
 log > "$OUT/session-log.json"
