@@ -55,12 +55,14 @@ export type HarnessEvent = Schema.JsonObject
 export interface SetupContext {
   readonly userHome: string
   readonly pluginDir: string
+  readonly configDir?: string | undefined
 }
 
 export type SetupEdit = { readonly after: string } | { readonly reason: string } | undefined
 
 export interface Setup {
   readonly description: string
+  readonly configDirEnv?: string
   readonly file: (context: SetupContext) => string
   readonly edit: (current: string | undefined, context: SetupContext) => SetupEdit
 }

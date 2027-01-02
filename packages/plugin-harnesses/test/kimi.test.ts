@@ -76,5 +76,7 @@ describe("kimi", () => {
     assert.deepStrictEqual(first, theirs)
     assert.deepStrictEqual([ours.id, ours.root, ours.enabled], ["vibest", context.pluginDir, true])
     assert.isUndefined(kimi.setup!.edit(after, context))
+    assert.strictEqual(kimi.setup!.file(context), "/h/.kimi-code/plugins/installed.json")
+    assert.strictEqual(kimi.setup!.file({ ...context, configDir: "/k" }), "/k/plugins/installed.json")
   })
 })

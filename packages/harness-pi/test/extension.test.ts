@@ -81,6 +81,7 @@ describe("@vibest/harness-pi extension", () => {
           sendMessage: (message, options) => {
             messages.push({ message, options })
           },
+          appendEntry: () => {},
           sendUserMessage: () => {},
           setModel: async () => true,
           getThinkingLevel: () => "medium",
@@ -196,6 +197,7 @@ describe("@vibest/harness-pi extension", () => {
       const api: PiApi = {
         on: on as PiApi["on"],
         sendMessage: (_message, options) => void sent.push(options),
+        appendEntry: () => {},
         sendUserMessage: () => {},
         setModel: async () => true,
         getThinkingLevel: () => "medium",
