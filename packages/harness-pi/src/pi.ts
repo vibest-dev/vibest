@@ -23,7 +23,73 @@ import type {
   ToolExecutionStartEvent,
   TurnEndEvent,
 } from "@earendil-works/pi-coding-agent"
-import { Context, Effect, Exit, FiberSet, Layer, Scope } from "effect"
+import { Context, Effect, Exit, FiberSet, Layer, type Schema, Scope } from "effect"
+
+export interface HostFacts {
+  readonly id: "pi" | "omp"
+  readonly name: string
+  readonly terminalCommands: ReadonlyArray<string>
+  readonly settlesOnAgentEnd: boolean
+  readonly plainQuestions: boolean
+  readonly turnStartsAtMessage: boolean
+  readonly commandsRunInTerminal: boolean
+}
+
+export const PI: HostFacts = {
+  id: "pi",
+  name: "Pi",
+  terminalCommands: [
+    "settings",
+    "model",
+    "tree",
+    "thinking",
+    "scoped-models",
+    "export",
+    "import",
+    "share",
+    "bug",
+    "copy",
+    "name",
+    "session",
+    "changelog",
+    "hotkeys",
+    "fork",
+    "clone",
+    "trust",
+    "login",
+    "logout",
+    "new",
+    "resume",
+    "reload",
+    "quit",
+  ],
+  settlesOnAgentEnd: false,
+  plainQuestions: false,
+  turnStartsAtMessage: false,
+  commandsRunInTerminal: false,
+}
+
+export const Host = Context.Reference<HostFacts>("@vibest/harness-pi/Host", { defaultValue: () => PI })
+
+interface PlanReview {
+  readonly type: "plan_review_requested"
+  readonly planContent: string
+}
+
+interface SessionSwitch {
+  readonly type: "session_switch"
+}
+
+declare module "@earendil-works/pi-coding-agent" {
+  interface ExtensionAPI {
+    on(event: "session_switch", handler: (event: SessionSwitch, ctx: ExtensionContext) => Promise<void>): () => void
+    on(event: "plan_review_requested", handler: (event: PlanReview, ctx: ExtensionContext) => Promise<void>): () => void
+    registerMessageRenderer(
+      customType: string,
+      renderer: (message: { readonly details?: unknown }) => string | undefined,
+    ): void
+  }
+}
 
 interface Events {
   readonly project_trust: {
@@ -32,6 +98,8 @@ interface Events {
     readonly ctx: ProjectTrustContext
   }
   readonly session_start: { readonly event: SessionStartEvent; readonly result: void }
+  readonly session_switch: { readonly event: SessionSwitch; readonly result: void }
+  readonly plan_review_requested: { readonly event: PlanReview; readonly result: void }
   readonly resources_discover: {
     readonly event: ResourcesDiscoverEvent
     readonly result: ResourcesDiscoverResult | void
@@ -59,9 +127,17 @@ type Registrars = {
   ) => () => void
 }
 
-const registrars = (api: Pick<ExtensionAPI, "on">): Registrars => ({
+const interrupted = (messages: AgentEndEvent["messages"]) => {
+  const last = messages.findLast((message) => message.role === "assistant")
+
+  return last?.stopReason === "aborted" && last.errorMessage !== "__omp.silent_abort__"
+}
+
+const registrars = (api: Pick<ExtensionAPI, "on">, host: HostFacts): Registrars => ({
   project_trust: (handler) => api.on("project_trust", handler),
   session_start: (handler) => api.on("session_start", handler),
+  session_switch: (handler) => api.on("session_switch", handler),
+  plan_review_requested: (handler) => api.on("plan_review_requested", handler),
   resources_discover: (handler) => api.on("resources_discover", handler),
   input: (handler) => api.on("input", handler),
   tool_call: (handler) => api.on("tool_call", handler),
@@ -70,7 +146,14 @@ const registrars = (api: Pick<ExtensionAPI, "on">): Registrars => ({
   tool_execution_start: (handler) => api.on("tool_execution_start", handler),
   turn_end: (handler) => api.on("turn_end", handler),
   agent_end: (handler) => api.on("agent_end", handler),
-  agent_settled: (handler) => api.on("agent_settled", handler),
+  agent_settled: (handler) =>
+    host.settlesOnAgentEnd
+      ? api.on("agent_end", async (e, ctx) => {
+          if ("willContinue" in e && e.willContinue === true) return
+
+          await handler({ type: "agent_settled", aborted: interrupted(e.messages) }, ctx)
+        })
+      : api.on("agent_settled", handler),
   model_select: (handler) => api.on("model_select", handler),
   thinking_level_select: (handler) => api.on("thinking_level_select", handler),
   session_before_compact: (handler) => api.on("session_before_compact", handler),
@@ -80,7 +163,7 @@ const registrars = (api: Pick<ExtensionAPI, "on">): Registrars => ({
 
 export type PiApi = Pick<
   ExtensionAPI,
-  "on" | "sendMessage" | "sendUserMessage" | "setModel" | "getThinkingLevel" | "getCommands"
+  "on" | "appendEntry" | "sendMessage" | "sendUserMessage" | "setModel" | "getThinkingLevel" | "getCommands"
 > & { setThinkingLevel(level: string): void }
 
 export class Pi extends Context.Service<
@@ -90,6 +173,7 @@ export class Pi extends Context.Service<
       event: K,
       f: (event: Events[K]["event"], ctx: Ctx<K>) => Effect.Effect<Events[K]["result"], E, R>,
     ) => Effect.Effect<void, never, R | Scope.Scope>
+    readonly appendEntry: (customType: string, data: Schema.JsonObject) => Effect.Effect<void>
     readonly sendMessage: (...args: Parameters<ExtensionAPI["sendMessage"]>) => Effect.Effect<void>
     readonly sendUserMessage: (...args: Parameters<ExtensionAPI["sendUserMessage"]>) => Effect.Effect<void>
     readonly setModel: (...args: Parameters<ExtensionAPI["setModel"]>) => Effect.Effect<boolean>
@@ -99,38 +183,41 @@ export class Pi extends Context.Service<
   }
 >()("@vibest/harness-pi/Pi") {
   static readonly layer = (api: PiApi) =>
-    Layer.succeed(
+    Layer.effect(
       Pi,
-      Pi.of({
-        handle: <K extends keyof Events, E, R>(
-          event: K,
-          f: (event: Events[K]["event"], ctx: Ctx<K>) => Effect.Effect<Events[K]["result"], E, R>,
-        ) =>
-          Effect.gen(function* () {
-            const run = yield* FiberSet.makeRuntimePromise<R>()
+      Effect.map(Effect.service(Host), (host) =>
+        Pi.of({
+          handle: <K extends keyof Events, E, R>(
+            event: K,
+            f: (event: Events[K]["event"], ctx: Ctx<K>) => Effect.Effect<Events[K]["result"], E, R>,
+          ) =>
+            Effect.gen(function* () {
+              const run = yield* FiberSet.makeRuntimePromise<R>()
 
-            const on = registrars(api)[event]
+              const on = registrars(api, host)[event]
 
-            yield* Effect.acquireRelease(
-              Effect.sync(() => on((e, ctx) => run(f(e, ctx)))),
-              (off) => Effect.sync(off),
-            )
-          }),
-        sendMessage: (...args) => Effect.sync(() => api.sendMessage(...args)),
-        sendUserMessage: (...args) => Effect.sync(() => api.sendUserMessage(...args)),
-        setModel: (...args) => Effect.promise(() => api.setModel(...args)),
-        thinkingLevel: Effect.sync(() => api.getThinkingLevel()),
-        setThinkingLevel: (level) => Effect.sync(() => api.setThinkingLevel(level)),
-        commands: Effect.sync(() => api.getCommands()),
-      }),
+              yield* Effect.acquireRelease(
+                Effect.sync(() => on((e, ctx) => run(f(e, ctx)))),
+                (off) => Effect.sync(() => off?.()),
+              )
+            }),
+          appendEntry: (customType, data) => Effect.sync(() => api.appendEntry(customType, data)),
+          sendMessage: (...args) => Effect.sync(() => api.sendMessage(...args)),
+          sendUserMessage: (...args) => Effect.sync(() => api.sendUserMessage(...args)),
+          setModel: (...args) => Effect.promise(() => api.setModel(...args)),
+          thinkingLevel: Effect.sync(() => api.getThinkingLevel()),
+          setThinkingLevel: (level) => Effect.sync(() => api.setThinkingLevel(level)),
+          commands: Effect.sync(() => api.getCommands()),
+        }),
+      ),
     )
 
-  static readonly runMain = <E>(api: PiApi, extension: Layer.Layer<never, E, Pi>) =>
+  static readonly runMain = <E>(api: PiApi, extension: Layer.Layer<never, E, Pi>, host: HostFacts = PI) =>
     Effect.runPromise(
       Effect.gen(function* () {
         const scope = yield* Scope.make()
         api.on("session_shutdown", () => Effect.runPromise(Scope.close(scope, Exit.void)))
         yield* Layer.buildWithScope(extension, scope).pipe(Effect.provide(Pi.layer(api)))
-      }),
+      }).pipe(Effect.provideService(Host, host)),
     )
 }

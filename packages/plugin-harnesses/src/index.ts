@@ -12,8 +12,8 @@ import { grok } from "./grok.ts"
 import { harnessPlugin } from "./harness-plugin.ts"
 import { opencodeReader } from "./opencode-transcript.ts"
 import { opencode } from "./opencode.ts"
-import { piReader } from "./pi-transcript.ts"
-import { pi } from "./pi.ts"
+import { ompReader, piReader } from "./pi-transcript.ts"
+import { omp, pi } from "./pi.ts"
 import { qwen } from "./qwen.ts"
 import { SqliteFile } from "./sqlite-file.ts"
 import { claudeSubscription } from "./subscriptions/claude.ts"
@@ -25,6 +25,8 @@ const stores = Effect.service(SqliteFile.Service)
 export const piPlugin = Effect.flatMap(files, (fs) =>
   harnessPlugin({ ...pi, transcript: piReader(fs) }, piSubscription),
 )
+
+export const ompPlugin = Effect.flatMap(files, (fs) => harnessPlugin({ ...omp, transcript: ompReader(fs) }))
 
 export const claudePlugin = Effect.flatMap(files, (fs) =>
   harnessPlugin({ ...claude, request: claudeRequests(fs), transcript: claudeReader(fs) }, claudeSubscription),
@@ -44,4 +46,4 @@ export const copilotPlugin = Effect.flatMap(files, (fs) => harnessPlugin(copilot
 
 export const qwenPlugin = Effect.flatMap(files, (fs) => harnessPlugin(qwen(fs)))
 
-export { agy, claude, codex, copilot, grok, opencode, pi, qwen }
+export { agy, claude, codex, copilot, grok, omp, opencode, pi, qwen }
