@@ -554,6 +554,7 @@ export const make = Effect.gen(function* () {
       const near = beside === undefined ? undefined : terminalOf(beside)?.target
       yield* fs.makeDirectory(layout.artifacts(session.projectId), { recursive: true })
       const plan = yield* launching(session, first, now.env)
+      yield* Effect.logWarning(`WALKDBG start first=${first !== undefined} opening`)
 
       const terminal = yield* plan.starting(
         undoOnFailure(
@@ -572,7 +573,9 @@ export const make = Effect.gen(function* () {
         ),
       )
 
+      yield* Effect.logWarning("WALKDBG opened, delivering")
       const pickup = yield* plan.deliver(h, session, terminal)
+      yield* Effect.logWarning(`WALKDBG delivered ${pickup._tag}`)
 
       if (Predicate.isTagged(pickup, "NotStarted")) yield* notice(session, pickup.message)
 
