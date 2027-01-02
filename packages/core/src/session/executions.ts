@@ -166,6 +166,7 @@ export const make = Effect.gen(function* () {
     })
 
     const state = sessionStore.executionStatus(session.id, execution)
+    yield* Effect.logWarning(`WALKDBG launched startup=${adapter.startup !== undefined} typedFirst=${takesFirstMessage === undefined} state=${yield* state}`)
 
     const seenRunning = yield* Ref.make(false)
 
@@ -207,6 +208,7 @@ export const make = Effect.gen(function* () {
       Effect.raceFirst(exited),
     )
 
+    yield* Effect.logWarning(`WALKDBG took=${took === undefined ? "timeout" : took._tag} state=${yield* state}`)
     if (took !== undefined) return took
     const shows = yield* screen.lastLinesOrHint(h, terminal, session)
     const notReady = pulls(adapter) && (yield* sessionStore.readyAt(session.id)) === undefined
