@@ -73,3 +73,8 @@ export const countsIn = (patch: string) => {
 
   return countsOf(hunks.map((hunk) => ({ lines: hunk.split("\n").slice(1) })))
 }
+
+const PATCH_FILE = /^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$/gm
+
+export const patchFiles = (patch: string): ReadonlyArray<string> =>
+  [...patch.matchAll(PATCH_FILE)].map(([, path]) => path!)

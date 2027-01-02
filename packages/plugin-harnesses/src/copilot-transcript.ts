@@ -23,9 +23,15 @@ const Line = Schema.Struct({
     toolCallId: Schema.optional(Schema.String),
     toolName: Schema.optional(Schema.String),
     arguments: Schema.optional(Schema.Json),
+    isAutopilotContinuation: Schema.optional(Schema.Boolean),
+    isUserRequested: Schema.optional(Schema.Boolean),
     success: Schema.optional(Schema.Boolean),
     result: Schema.optional(
-      Schema.Struct({ content: Schema.optional(Schema.String), detailedContent: Schema.optional(Schema.String) }),
+      Schema.Struct({
+        content: Schema.optional(Schema.String),
+        detailedContent: Schema.optional(Schema.String),
+        binaryResultsForLlm: Schema.optional(Schema.Array(Schema.Struct({ assetId: Schema.optional(Schema.String) }))),
+      }),
     ),
     error: Schema.optional(Schema.Struct({ message: Schema.String, code: Schema.optional(Schema.String) })),
     shellExecution: Schema.optional(Schema.Struct({ exitCode: Schema.optional(Schema.Number) })),
@@ -58,6 +64,7 @@ const KINDS = {
   view: "read",
   edit: "edit",
   create: "edit",
+  apply_patch: "edit",
   web_fetch: "web",
   grep: "search",
   glob: "search",
@@ -81,6 +88,10 @@ export const copilotTranscript = (lines: ReadonlyArray<ReturnType<typeof copilot
   })
 
   const assets = new Map<string, T.Attached>()
+  const typed = new Map<string, string>()
+
+  const picturesOf = (held: ReadonlyArray<{ readonly assetId?: string | undefined }> | undefined) =>
+    (held ?? []).flatMap(({ assetId }) => assets.get(assetId ?? "") ?? [])
 
   for (const { ref, entry } of lines) {
     if (entry === undefined) {
@@ -92,14 +103,14 @@ export const copilotTranscript = (lines: ReadonlyArray<ReturnType<typeof copilot
     const { type, timestamp: at, data } = entry
     const { toolCallId, toolName, content, assetId, mimeType } = data
 
-    if (type === "session.binary_asset" && assetId !== undefined && mimeType !== undefined)
+    if (type === "session.binary_asset" && assetId !== undefined && mimeType?.startsWith("image/"))
       assets.set(assetId, {
         mediaType: mimeType,
         url: `data:${mimeType};base64,${data.data ?? ""}`,
         size: data.byteLength,
       })
 
-    if (type === "user.message" && content !== undefined)
+    if (type === "user.message" && content !== undefined && !data.isAutopilotContinuation)
       transcript.user(ref, at, [
         { type: "text", text: content },
         ...(data.attachments ?? []).flatMap((attachment, n) => {
@@ -117,19 +128,33 @@ export const copilotTranscript = (lines: ReadonlyArray<ReturnType<typeof copilot
       if (content) transcript.add(ref, at, { type: "text", text: content })
     }
 
-    if (type === "tool.execution_start" && toolCallId !== undefined && toolName !== undefined)
-      transcript.call(ref, at, { ref, toolCallId, toolName, input: data.arguments ?? {} })
+    if (type === "tool.user_requested" && toolCallId !== undefined) {
+      const command = T.field(data.arguments, ["command"])
+
+      if (command !== undefined) {
+        typed.set(toolCallId, ref)
+        transcript.ran(ref, at, "bash", command)
+      }
+    }
+
+    if (type === "tool.execution_start" && toolCallId !== undefined && toolName !== undefined) {
+      const plan = toolName === "exit_plan_mode" ? T.field(data.arguments, ["summary"]) : undefined
+
+      if (plan === undefined) transcript.call(ref, at, { ref, toolCallId, toolName, input: data.arguments ?? {} })
+      else transcript.add(ref, at, { type: "text", text: plan })
+    }
 
     if (type === "tool.execution_complete" && toolCallId !== undefined) {
       const denied = data.error?.code === "denied"
 
-      transcript.resolve(toolCallId, {
+      transcript.resolve(typed.get(toolCallId) ?? toolCallId, {
         at,
         failed: data.success === false,
         ...(denied && { denied: { reason: data.error?.message } }),
         output: () => data.result?.content ?? data.error?.message ?? "",
         detail: data.result?.detailedContent,
         exitCode: data.shellExecution?.exitCode,
+        files: picturesOf(data.result?.binaryResultsForLlm),
       })
     }
   }
