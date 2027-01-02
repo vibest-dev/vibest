@@ -97,6 +97,8 @@ say "/new in the terminal"
 typed "/new"; sleep 5; screen new; n=$(next); vibest send "$ID" -- "WALK in the new conversation"; await_end $n; chat new
 
 say "what was kept"
+python3 -c "import PIL" 2>/dev/null || pip install -q --break-system-packages pillow
+python3 "$kit/shot.py" "$OUT"/screen-start.txt "$OUT"/screen-question.txt "$OUT"/screen-limit.txt
 log > "$OUT/session-log.json"
 jq -c '.. | objects | select((.type? // "") | test("^session.execution.(completed|failed|interrupted|unresolved)")) | [.type, .data]' "$OUT/session-log.json" | cut -c1-300
 cp -R ~/.omp/agent/sessions "$OUT/sessions"; cp -R ~/.omp/agent/blobs "$OUT/blobs"
