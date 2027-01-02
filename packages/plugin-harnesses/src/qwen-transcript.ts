@@ -39,7 +39,11 @@ const Line = Schema.Struct({
   message: Schema.optional(Schema.Struct({ parts: Schema.optional(Schema.Array(Part)) })),
   systemPayload: Schema.optional(Schema.Json),
   toolCallResult: Schema.optional(
-    Schema.Struct({ status: Schema.optional(Schema.String), resultDisplay: Schema.optional(Schema.Json) }),
+    Schema.Struct({
+      status: Schema.optional(Schema.String),
+      errorType: Schema.optional(Schema.String),
+      resultDisplay: Schema.optional(Schema.Json),
+    }),
   ),
 })
 
@@ -173,6 +177,7 @@ export const qwenTranscript = (lines: ReadonlyArray<ReturnType<typeof qwenLine>>
       transcript.resolve(id, {
         at,
         failed: toolCallResult?.status !== "success",
+        ...(toolCallResult?.errorType === "execution_denied" && { denied: { reason: output } }),
         output: () => output,
         detail: toolCallResult?.resultDisplay,
         exitCode: exit === null ? undefined : Number(exit[1]),

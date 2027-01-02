@@ -11,6 +11,7 @@ import { agyReader } from "../src/agy-transcript.ts"
 import { claudeLine } from "../src/claude-transcript.ts"
 import { grokReader } from "../src/grok-transcript.ts"
 import { opencodeReader } from "../src/opencode-transcript.ts"
+import { qwenLine, qwenTranscript } from "../src/qwen-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
 import { agyMessages, claudeMessages, countsOf, piMessages, readFrom } from "./shown.ts"
 
@@ -59,6 +60,44 @@ const outline = (messages: ReadonlyArray<T.Message>) =>
   ])
 
 describe("conversations recorded from the real programs", () => {
+  it("Qwen Code 0.36.0", () => {
+    const messages = qwenTranscript(linesIn("qwen-session.jsonl").map((line) => qwenLine(line, true)))
+
+    const here = outline(messages).map(([role, ...parts]) => [
+      role,
+      ...parts.map((p) => p!.replace("/home/runner/shop/", "")),
+    ])
+
+    assert.deepStrictEqual(here.slice(0, 2), [
+      ["user", "WALK_TOOLS look at the stock"],
+      [
+        "assistant",
+        "reasoning",
+        "read stock.js ended",
+        "reasoning",
+        "edit stock.js ended",
+        "stock.js +1-1",
+        "reasoning",
+        "command echo hello-from-qwen; ls; false failed 1",
+        "reasoning",
+        "edit notes.md ended",
+        "notes.md +1-0",
+        "reasoning",
+        "search stock ended",
+        "reasoning",
+        "search *.js ended",
+        "reasoning",
+        "read noise.png ended",
+        "noise.png image/jpeg",
+        "reasoning",
+        "other To-dos · Tell the shop · 2 of 2 ended",
+        "reasoning",
+        "The tools are done.",
+      ],
+    ])
+    assert.include(here.flat(), "command vibest harness hook qwen guard denied")
+  })
+
   it("Pi 1.10.0", () => {
     assert.deepStrictEqual(outline(piMessages(linesIn("pi-session.jsonl"))), [
       ["user", "The cart asks for the stock of each plant on its own. Ask for all of t"],
