@@ -1,6 +1,6 @@
 import type { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
+import { Effect, type FileSystem, Option, Schema } from "effect"
 
 import { countsIn } from "./patch.ts"
 import { edgesOf, openLines, sizeOf } from "./transcript-file.ts"
@@ -43,8 +43,9 @@ const decodeLine = Schema.decodeUnknownOption(Schema.fromJsonString(Line))
 export const copilotLine = ({ ref, text }: T.Line, isWhole: boolean) => {
   const entry = Option.getOrUndefined(decodeLine(text))
 
-  if (isWhole || entry === undefined) return { ref, entry }
+  if (entry === undefined) return { ref, entry }
   const { data, result } = entry.data
+  const { content, detailedContent, binaryResultsForLlm } = result ?? {}
 
   return {
     ref,
@@ -52,8 +53,12 @@ export const copilotLine = ({ ref, text }: T.Line, isWhole: boolean) => {
       ...entry,
       data: {
         ...entry.data,
-        ...(data !== undefined && { data: "" }),
-        ...(result?.content !== undefined && { result: { ...result, content: edgesOf(result.content) } }),
+        data: isWhole || data === undefined ? data : "",
+        result: result && {
+          content: isWhole || content === undefined ? content : edgesOf(content),
+          counts: detailedContent === undefined ? undefined : countsIn(detailedContent),
+          binaryResultsForLlm,
+        },
       },
     },
   }
@@ -71,24 +76,27 @@ const KINDS = {
   task: "agent",
 } as const
 
+const decodeCounts = Schema.decodeUnknownOption(Schema.Struct({ added: Schema.Int, removed: Schema.Int }))
+
 const copilotEdits = ({ toolName, input, detail }: Step): ReadonlyArray<T.FileCounts> => {
   const path = T.field(input, ["path"])
 
   if (path === undefined || (toolName !== "edit" && toolName !== "create")) return []
 
-  return [{ path, ...(Predicate.isString(detail) && countsIn(detail)) }]
+  return [{ path, ...Option.getOrUndefined(decodeCounts(detail)) }]
 }
 
 export const copilotTranscript = (lines: ReadonlyArray<ReturnType<typeof copilotLine>>) => {
   const transcript = transcriptBuilder({
     harness: "copilot",
     kinds: KINDS,
-    titleKeys: TITLE_KEYS,
+    titleKeys: [...TITLE_KEYS, "message"],
     editsOf: copilotEdits,
   })
 
   const assets = new Map<string, T.Attached>()
   const typed = new Map<string, string>()
+  let picturesBeforeMessage: string | undefined
 
   const picturesOf = (held: ReadonlyArray<{ readonly assetId?: string | undefined }> | undefined) =>
     (held ?? []).flatMap(({ assetId }) => assets.get(assetId ?? "") ?? [])
@@ -103,24 +111,32 @@ export const copilotTranscript = (lines: ReadonlyArray<ReturnType<typeof copilot
     const { type, timestamp: at, data } = entry
     const { toolCallId, toolName, content, assetId, mimeType } = data
 
-    if (type === "session.binary_asset" && assetId !== undefined && mimeType?.startsWith("image/"))
+    if (type === "session.binary_asset" && assetId !== undefined && mimeType?.startsWith("image/")) {
+      picturesBeforeMessage ??= ref
       assets.set(assetId, {
         mediaType: mimeType,
         url: `data:${mimeType};base64,${data.data ?? ""}`,
         size: data.byteLength,
       })
+    }
 
-    if (type === "user.message" && content !== undefined && !data.isAutopilotContinuation)
-      transcript.user(ref, at, [
+    if (type === "user.message" && content !== undefined && !data.isAutopilotContinuation) {
+      const files = (data.attachments ?? []).flatMap((attachment, n) => {
+        const asset = assets.get(attachment.assetId ?? "")
+
+        return asset === undefined
+          ? []
+          : [T.file(`${ref}.${n}`, { ...asset, filename: attachment.path?.split("/").at(-1) })]
+      })
+
+      transcript.user((files.length > 0 && picturesBeforeMessage) || ref, at, [
         { type: "text", text: content },
-        ...(data.attachments ?? []).flatMap((attachment, n) => {
-          const asset = assets.get(attachment.assetId ?? "")
-
-          return asset === undefined
-            ? []
-            : [T.file(`${ref}.${n}`, { ...asset, filename: attachment.path?.split("/").at(-1) })]
-        }),
+        ...files,
       ])
+    }
+
+    if (type === "user.message" || type === "assistant.message" || type === "tool.execution_complete")
+      picturesBeforeMessage = undefined
 
     if (type === "assistant.message") {
       if (data.reasoningText) transcript.add(ref, at, T.reasoning(`${ref}.thought`))
@@ -152,7 +168,7 @@ export const copilotTranscript = (lines: ReadonlyArray<ReturnType<typeof copilot
         failed: data.success === false,
         ...(denied && { denied: { reason: data.error?.message } }),
         output: () => data.result?.content ?? data.error?.message ?? "",
-        detail: data.result?.detailedContent,
+        detail: data.result?.counts,
         exitCode: data.shellExecution?.exitCode,
         files: picturesOf(data.result?.binaryResultsForLlm),
       })

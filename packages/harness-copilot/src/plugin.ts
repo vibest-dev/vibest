@@ -12,14 +12,35 @@ seen="\${TMPDIR:-/tmp}/vibest-$(id -u)/copilot-\${VIBEST_SESSION_ID:-}-\${VIBEST
 # from the prompt until that line or the turn's agentStop. It reports agentStop too: Copilot writes the file late, and
 # the reply is in it once the hook's own line is. A turn stopped before any answer leaves no line: Copilot cuts it out
 # of the file again, so the watcher also ends the turn when the prompt's own line is gone.
+stopped_at() {
+  sed -n 's/.*"timestamp" *: *\\([0-9]*\\).*/\\1/p' "$seen.stop" 2>/dev/null
+}
+written_stop() {
+  grep -q "\\"hookType\\":\\"agentStop\\".*\\"timestamp\\":$1" "$2" 2>/dev/null
+}
+post_stop() {
+  post /api/hook/copilot/execution-end "$(cat "$seen.stop")" >/dev/null
+  rm -f "$seen.stop"
+}
+# Copilot starts a message queued with Ctrl+Q as soon as a turn stops, maybe before the watcher has reported that
+# end: the next prompt reports it first, so each answer stays with its own message.
+settle() {
+  stopped=$(stopped_at)
+  [ -n "$stopped" ] || return 0
+  for _ in 1 2 3 4 5; do
+    written_stop "$stopped" "$1" && break
+    sleep 1
+  done
+  post_stop
+}
 watch_turn() {
   token=$(date +%s).$$
   written=
   printf '%s' "$token" >"$seen.watch"
   while [ "$(cat "$seen.watch" 2>/dev/null)" = "$token" ] && kill -0 "$1" 2>/dev/null; do
-    stopped=$(sed -n 's/.*"timestamp" *: *\\([0-9]*\\).*/\\1/p' "$seen.stop" 2>/dev/null)
-    if [ -n "$stopped" ] && grep -q "\\"hookType\\":\\"agentStop\\".*\\"timestamp\\":$stopped" "$3"; then
-      post /api/hook/copilot/execution-end "$(cat "$seen.stop")" >/dev/null
+    stopped=$(stopped_at)
+    if [ -n "$stopped" ] && written_stop "$stopped" "$3"; then
+      post_stop
       return
     fi
     if grep -q "\\"hookType\\":\\"userPromptSubmitted\\".*\\"timestamp\\":$5" "$3" 2>/dev/null; then
@@ -57,12 +78,13 @@ case "\${1:-}" in
     post /api/hook/copilot/ready '{}' 'application/json' >/dev/null
     ;;
   prompt)
-    post /api/hook/copilot/prompt "$input" >/dev/null
     session=$(printf '%s' "$input" | tr '\\n' ' ' | sed -n 's/.*"sessionId" *: *"\\([^"]*\\)".*/\\1/p')
     events="\${COPILOT_HOME:-$HOME/.copilot}/session-state/$session/events.jsonl"
     sent=$(printf '%s' "$input" | tr '\\n' ' ' | sed -n 's/.*"timestamp" *: *\\([0-9]*\\).*/\\1/p')
+    settle "$events"
+    post /api/hook/copilot/prompt "$input" >/dev/null
     mkdir -p -m 700 "\${seen%/*}"
-    rm -f "$seen.error" "$seen.stop"
+    rm -f "$seen.error"
     # exec, not a redirect on the call: dash keeps a copy of the hook's output open for a redirected function, and
     # Copilot waits for that output to close.
     (

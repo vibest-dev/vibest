@@ -11,13 +11,21 @@ import { copilotRequest } from "./typed-request.ts"
 
 const TAIL = 1024 * 1024
 
-export const copilotReply = (events: string): string => {
+const isStop = (event: Schema.JsonObject, stopped: number) => {
+  const data = record(event.data)
+
+  return data?.hookType === "agentStop" && record(data.input)?.timestamp === stopped
+}
+
+export const copilotReply = (events: string, stopped?: Schema.Json): string => {
   let reply = ""
 
   for (const line of events.split("\n")) {
     const event = record(parseJson(line))
 
     if (event === undefined || event.agentId !== undefined) continue
+
+    if (event.type === "hook.start" && Predicate.isNumber(stopped) && isStop(event, stopped)) break
 
     if (event.type === "user.message" && !record(event.data)?.isAutopilotContinuation) reply = ""
 
@@ -68,7 +76,7 @@ const copilotExecutionEnd = (fs: FileSystem.FileSystem) => (event: Schema.JsonOb
 
   if (event.stopReason !== "end_turn" || !Predicate.isString(transcript)) return Effect.succeed(undefined)
 
-  return Effect.map(tailOf(fs, transcript), (events) => ({ reply: copilotReply(events), ...at }))
+  return Effect.map(tailOf(fs, transcript), (events) => ({ reply: copilotReply(events, event.timestamp), ...at }))
 }
 
 const copilotToolCall = claudeToolCall({
@@ -140,6 +148,7 @@ export const copilot = (fs: FileSystem.FileSystem): Harness.HarnessDefinition =>
   executionEnd: copilotExecutionEnd(fs),
   request: (event) => Effect.succeed(copilotRequest(event)),
   guardCall: copilotGuardCall,
+  asksForPlan: (event) => event.toolName === "exit_plan_mode",
   guardAnswer: (reason) => (reason ? { permissionDecision: "deny", permissionDecisionReason: reason } : {}),
   transcript: copilotReader(fs),
 })
