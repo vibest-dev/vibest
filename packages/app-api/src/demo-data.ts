@@ -237,6 +237,7 @@ const harness = (
   status,
   listing: { type: "pending" },
   switchModel,
+  editMessages: true,
 })
 
 const AVAILABLE = { type: "available" } as const
