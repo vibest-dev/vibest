@@ -40,5 +40,8 @@
     "any(.elements[]; .key == \"image-preview-zoom-level\")",
     "any(.elements[]; .label == \"Open sign.svg\")",
     "any(.elements[]; .key == \"picture-veil\" and .backdropBlur > 0)"
-  ]
+  ],
+  "frames": {
+    "2.2": ["any(.elements[]; .label == \"Open sign.svg\" and .rect[2] == 96 and .rect[3] == 24)"]
+  }
 }
