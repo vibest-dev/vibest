@@ -77,6 +77,26 @@ describe("conversations recorded from the real programs", () => {
     ])
   })
 
+  it("Codex 0.180.0: a picture it looked at, a command the person typed, a plan, and each step's own times", () => {
+    const messages = codexTranscript(linesIn("codex-rollout-more.jsonl").map(codexLine))
+
+    assert.deepStrictEqual(outline(messages), [
+      ["assistant", "read /home/runner/shop/dot.png ended", "dot.png image/png"],
+      ["user", "!echo typed-by-the-person", "command echo typed-by-the-person ended"],
+      ["assistant", "1. Count the stock twice. 2. Write it down. "],
+    ])
+
+    const times = messages
+      .flatMap(({ parts }) => parts)
+      .flatMap((part) => (part.type === "dynamic-tool" ? [part.callProviderMetadata.vibest] : []))
+      .map(({ startedAt, endedAt }) => [startedAt, endedAt])
+
+    assert.deepStrictEqual(times, [
+      [1798879871807, 1798879871807],
+      [1798879993163, 1798879993189],
+    ])
+  })
+
   it("Pi 1.10.0", () => {
     assert.deepStrictEqual(outline(piMessages(linesIn("pi-session.jsonl"))), [
       ["user", "The cart asks for the stock of each plant on its own. Ask for all of t"],

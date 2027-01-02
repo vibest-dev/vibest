@@ -243,7 +243,10 @@ describe("HarnessAdapter", () => {
       tool_name: "Read",
       tool_input: { path: "/w/a.txt" },
     })
-    assert.deepStrictEqual(call("edit_file", { Path: "/w/b.txt", Target: "hi", Replacement: "bye" })?.tool_name, "Edit")
+    assert.deepStrictEqual(
+      [call("edit_file", { Path: "/w/b.txt", Target: "hi", Replacement: "bye" })].flat()[0]?.tool_name,
+      "Edit",
+    )
     assert.isUndefined(call("invoke_subagent", { Prompt: "x" }))
   })
 
