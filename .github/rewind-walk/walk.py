@@ -21,7 +21,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-ROOT = Path("rewind-out")
+ROOT = Path("rewind-out").resolve()
 ONE, TWO, THREE, NEW = "word-one", "word-two-old", "word-three", "word-two-new"
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07|\x1b.")
 
@@ -237,15 +237,22 @@ def write_screen(path: Path, text: str) -> None:
 
 def base_env(home: Path, extra: dict) -> dict:
     env = {k: v for k, v in os.environ.items() if k not in {"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "XAI_API_KEY"}}
-    env.update(
-        {
-            "HOME": str(home),
-            "TERM": "xterm-256color",
-            "NO_COLOR": "1",
-            **extra,
-        }
-    )
+    env.update({"HOME": str(home.resolve()), "TERM": "xterm-256color", "NO_COLOR": "1", **extra})
     return env
+
+
+def answer_gates(term: "Term") -> None:
+    for _ in range(8):
+        screen = term.screen()
+        if "Trust project folder" in screen or "Choose the text style" in screen or "text style that looks best" in screen:
+            term.send("\r")
+            time.sleep(0.8)
+            continue
+        if "use this API key" in screen:
+            term.send("\x1b[A\r")
+            time.sleep(0.8)
+            continue
+        return
 
 
 def pi_extension(path: Path) -> None:
@@ -271,12 +278,12 @@ export default function (pi) {
 
 
 def run_pi(url: str, log: Log, out: Path) -> dict:
-    home = out / "home"
+    home = (out / "home").resolve()
     agent = home / "pi-agent"
-    work = out / "work"
-    home.mkdir()
+    work = Path("/tmp/rewind-work/pi")
+    home.mkdir(parents=True)
     agent.mkdir()
-    work.mkdir()
+    work.mkdir(parents=True)
     (agent / "settings.json").write_text(json.dumps({"defaultProvider": "fake", "defaultModel": "m"}))
     (agent / "models.json").write_text(
         json.dumps(
@@ -293,9 +300,10 @@ def run_pi(url: str, log: Log, out: Path) -> dict:
         )
     )
     (agent / "trust.json").write_text(json.dumps({str(work.resolve()): True}))
-    pi_extension(out / "cut.mjs")
+    extension = (out / "cut.mjs").resolve()
+    pi_extension(extension)
     term = Term(
-        ["pi", "-e", str(out / "cut.mjs"), "--provider", "fake", "--model", "m"],
+        ["pi", "-e", str(extension), "--provider", "fake", "--model", "m"],
         base_env(home, {"PI_CODING_AGENT_DIR": str(agent)}),
         work,
     )
@@ -309,12 +317,16 @@ def pi_cut(term: Term) -> None:
 
 
 def run_opencode(url: str, log: Log, out: Path) -> dict:
-    home = out / "home"
+    home = (out / "home").resolve()
     xdg = home / "xdg"
-    work = out / "work"
+    work = Path("/tmp/rewind-work/opencode")
     for path in (home, xdg, work):
-        path.mkdir(parents=True)
+        path.mkdir(parents=True, exist_ok=True)
     config = home / "opencode.json"
+    offered = {
+        "capabilities": {"input": ["text", "image"], "reasoning": {"supported": True, "effort": ["low", "high"]}},
+        "limit": {"context": 100000, "output": 1000},
+    }
     config.write_text(
         json.dumps(
             {
@@ -323,7 +335,7 @@ def run_opencode(url: str, log: Log, out: Path) -> dict:
                         "name": "Fake",
                         "package": "@opencode/ai/providers/openai-compatible",
                         "settings": {"baseURL": url, "apiKey": "fake"},
-                        "models": {"m": {"name": "M"}},
+                        "models": {"m": {"name": "M", **offered}},
                     }
                 },
                 "model": "fake/m",
@@ -360,21 +372,23 @@ def opencode_cut(term: Term) -> None:
 
 
 def run_claude(url: str, log: Log, out: Path) -> dict:
-    home = out / "home"
+    home = (out / "home").resolve()
     config = home / ".claude"
-    work = out / "work"
+    work = Path("/tmp/rewind-work/claude")
     config.mkdir(parents=True)
-    work.mkdir()
+    work.mkdir(parents=True)
     key = "sk-ant-e2e-fake-0123456789abcdefghijklmnop"
-    (home / ".claude.json").write_text(
-        json.dumps(
-            {
-                "hasCompletedOnboarding": True,
-                "customApiKeyResponses": {"approved": [key[-20:]], "rejected": []},
-            }
-        )
+    state = {
+        "hasCompletedOnboarding": True,
+        "lastOnboardingVersion": "2.1.337",
+        "customApiKeyResponses": {"approved": [key[-20:]], "rejected": []},
+        "projects": {str(work.resolve()): {"hasTrustDialogAccepted": True}},
+    }
+    (config / ".claude.json").write_text(json.dumps(state))
+    (home / ".claude.json").write_text(json.dumps(state))
+    (config / "settings.json").write_text(
+        json.dumps({"theme": "dark", "disableAutoMode": "disable", "permissions": {"defaultMode": "bypassPermissions", "disableAutoMode": "disable"}})
     )
-    (config / "settings.json").write_text(json.dumps({"permissions": {"defaultMode": "bypassPermissions"}}))
     env = base_env(
         home,
         {
@@ -394,14 +408,13 @@ def claude_cut(term: Term) -> None:
     time.sleep(1.5)
     term.pump()
     write_screen(term.out_dir / "screen-picker.txt", term.screen())
-    term.send("\x1b[B")  # down one, newest-first would be the second message; the screen says if that is wrong
+    term.send("\x1b[B")
     time.sleep(0.4)
     term.pump()
     term.send("\r")
     time.sleep(1.2)
     term.pump()
     write_screen(term.out_dir / "screen-picker-chosen.txt", term.screen())
-    # Conversation only, if a second menu is up. Enter accepts the highlighted row; the screen shows the words.
     term.send("\r")
     time.sleep(1.0)
     term.pump()
@@ -410,13 +423,16 @@ def claude_cut(term: Term) -> None:
 
 
 def run_grok(url: str, log: Log, out: Path) -> dict:
-    home = out / "home"
+    home = (out / "home").resolve()
     grok_home = home / ".grok"
-    work = out / "work"
+    work = Path("/tmp/rewind-work/grok")
     grok_home.mkdir(parents=True)
-    work.mkdir()
+    work.mkdir(parents=True)
     (grok_home / "config.toml").write_text(
         f"""
+[auth]
+preferred_method = "api_key"
+
 [models]
 default = "fake"
 
@@ -433,7 +449,7 @@ max_completion_tokens = 200
 confirm_before_rewind = false
 """.lstrip()
     )
-    term = Term(["grok", "--no-leader", "--trust", "-m", "fake"], base_env(home, {}), work)
+    term = Term(["grok", "--no-leader", "--trust", "-m", "fake"], base_env(home, {"XAI_API_KEY": "fake"}), work)
     return drive(term, log, out, grok_home, grok_cut)
 
 
@@ -460,6 +476,7 @@ def drive(term: Term, log: Log, out: Path, store: Path, cut) -> dict:
         ready = term.wait(lambda: len(term.screen()) > 20, 45)
         if not ready:
             note.append("no screen after start")
+        answer_gates(term)
         for marker in (ONE, TWO, THREE):
             term.send(f"{marker}\r")
             if not term.wait(lambda m=marker: log.seen(m), 90):
