@@ -86,7 +86,7 @@ impl Drawing<'_> {
     /// A line of the page.
     pub fn line(&self, line: &Row) -> El {
         let (p, key) = (self.p, line.key.as_str());
-        let drawn = match &line.line {
+        match &line.line {
             Line::Item(item) => self.item(key, item),
             Line::Writes(text, epoch) => self.words(key, key, text, Some(*epoch)),
             Line::Group { title, is_looks } => {
@@ -116,10 +116,6 @@ impl Drawing<'_> {
             }
             Line::Ended { took, result, answer } => self.ended(key, took.as_deref(), result, answer.as_ref()),
             Line::Now(now) => self.now(now),
-        };
-        match line.is_inside {
-            true => col().w_full().pl(INSIDE).child(drawn),
-            false => drawn,
         }
     }
 

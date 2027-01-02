@@ -98,7 +98,6 @@ mod tests {
         let untimed = vec![
             Row {
                 key: "own".into(),
-                is_inside: false,
                 line: Line::Item(Item::Message(Message {
                     id: "m1".into(),
                     from: Sender::Person,
@@ -110,7 +109,6 @@ mod tests {
             },
             Row {
                 key: "notice".into(),
-                is_inside: false,
                 line: Line::Item(Item::Message(Message {
                     id: "m2".into(),
                     from: Sender::System("vibest".into()),
@@ -122,7 +120,6 @@ mod tests {
             },
             Row {
                 key: "reply".into(),
-                is_inside: false,
                 line: Line::Item(Item::Text {
                     id: "t1".into(),
                     text: "All done.".into(),
@@ -130,7 +127,6 @@ mod tests {
             },
             Row {
                 key: "end".into(),
-                is_inside: false,
                 line: Line::Ended {
                     took: None,
                     result: TurnResult::default(),
@@ -156,7 +152,6 @@ mod tests {
             for (key, id, sent_at) in [("peer", "m3", start_ms - 17_345), ("peer-2", "m4", start_ms - 43_210)] {
                 page.rows.push(Row {
                     key: key.into(),
-                    is_inside: false,
                     line: Line::Item(Item::Message(Message {
                         id: id.into(),
                         from: Sender::Session {
@@ -213,7 +208,6 @@ mod tests {
             let page = page_of(app, &pane);
             page.rows = vec![Row {
                 key: NOW.into(),
-                is_inside: false,
                 line: Line::Now(doing),
             }];
             page.version = version;

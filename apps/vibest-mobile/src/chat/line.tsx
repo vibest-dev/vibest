@@ -42,14 +42,14 @@ function Note({ text }: { text: string }) {
   )
 }
 
-function ItemView({ item, inside }: { item: Item; inside: boolean }) {
+function ItemView({ item }: { item: Item }) {
   switch (item.type) {
     case "message":
       return <Message said={item} />
     case "files":
       return <FilesRow files={item.files} mine={item.mine} />
     case "step":
-      return <StepRow inside={inside} step={item} />
+      return <StepRow step={item} />
     case "text":
       return (
         <View style={styles.text}>
@@ -179,7 +179,7 @@ function LineView({ row }: { row: Row }) {
 
   switch (line.type) {
     case "item":
-      return <ItemView inside={row.inside} item={line.item} />
+      return <ItemView item={line.item} />
     case "group":
       return <GroupLine looks={line.looks} row={row} title={line.title} />
     case "worked":

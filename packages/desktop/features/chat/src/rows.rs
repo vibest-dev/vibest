@@ -25,8 +25,6 @@ pub const NOW: &str = "now";
 pub struct Row {
     /// Stays the same while the line changes.
     pub key: String,
-    /// Belongs to the group above it.
-    pub is_inside: bool,
     pub line: Line,
 }
 
@@ -93,11 +91,7 @@ pub fn turn_rows_with(
     open: impl Fn(&str) -> bool,
     mut on_group: impl FnMut(&str, &str),
 ) -> Vec<Row> {
-    let row = |key: String, line: Line| Row {
-        key,
-        is_inside: false,
-        line,
-    };
+    let row = |key: String, line: Line| Row { key, line };
     let items = &turn.items;
     let sent = sent_pictures_in(items);
     let after_steps = items
@@ -225,7 +219,6 @@ pub fn turn_rows_with(
                     .filter(|item| !(as_running && matches!(item, Item::Reasoning { .. })))
                     .map(|item| Row {
                         key: item.id().into(),
-                        is_inside: grouped > 0,
                         line: Line::Item(item.clone()),
                     }),
             );
@@ -336,7 +329,6 @@ fn pictures<'a>(
     }
     (!files.is_empty()).then(|| Row {
         key: format!("{fold}/pictures"),
-        is_inside: false,
         line: Line::Pictures {
             fold: fold.into(),
             groups,

@@ -152,17 +152,6 @@ describe("the lines of a turn", () => {
 
     expect(keys(rows)).toEqual(["m", "turn-1/worked", "s1/group", "s3", "s4", "a/4", "turn-1/end"])
     expect(rows[2]!.line).toEqual({ type: "group", title: "Read 1 file, searched 1 time", looks: true })
-    expect(turnRows(over, new Set(["turn-1/worked", "s1/group"])).map(({ inside }) => inside)).toEqual([
-      false,
-      false,
-      false,
-      true,
-      true,
-      false,
-      false,
-      false,
-      false,
-    ])
   })
 
   it("folds consecutive steps of any kind from the first step on while a turn runs and names failures", () => {
@@ -199,7 +188,6 @@ describe("the lines of a turn", () => {
     const opened = turnRows(mixed, new Set(["s1/group"]))
 
     expect(keys(opened)).toEqual(["m", "s1/group", "s1", "s2", "s3", "s4", "s5", "s6"])
-    expect(opened.slice(2).every(({ inside }) => inside)).toBe(true)
 
     const withMore = running([
       thought("r0"),
@@ -262,9 +250,6 @@ describe("the lines of a turn", () => {
     const rows = turnRows(running!, NONE)
 
     expect(keys(rows)).toEqual(["m", "own1", "s1/group", "s1/group/pictures", "a/2", "q1", "p1", "s2/group", "a/6"])
-    expect(rows[1]!.inside).toBe(false)
-    expect(rows[5]!.inside).toBe(false)
-    expect(rows[6]!.inside).toBe(false)
   })
 
   it("hides reasoning rows while a turn runs and keeps Thought when an ended turn is opened", () => {
@@ -388,7 +373,7 @@ describe("the lines of a turn", () => {
     )
 
     expect(turns).toHaveLength(2)
-    expect(turnRows(turns[1]!, NONE)).toEqual([{ key: "turn-2/failed", inside: false, line: { type: "failed", why } }])
+    expect(turnRows(turns[1]!, NONE)).toEqual([{ key: "turn-2/failed", line: { type: "failed", why } }])
   })
 
   it("says no time for less than a second", () => {

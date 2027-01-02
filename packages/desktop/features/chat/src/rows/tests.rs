@@ -184,7 +184,6 @@ fn steps_that_only_look_are_one_line_in_an_opened_ended_turn_and_a_failed_one_is
     assert_eq!(rows[2].line, group);
     let rows = turn_rows(&turn, None, |key| key == "turn-1/worked" || key == "s1/group");
     assert_eq!(keys(&rows)[2..5], ["s1/group", "s1", "s2"]);
-    assert!(rows[4].is_inside && !rows[5].is_inside);
 }
 
 #[test]
@@ -612,7 +611,6 @@ fn writes_epoch_stays_fixed_on_append_and_bumps_on_rewrite() {
     let first = writes_epoch(&[], "live-1", "Hello");
     let row = Row {
         key: "live-1".into(),
-        is_inside: false,
         line: Line::Writes("Hello".into(), first),
     };
     assert_eq!(writes_epoch(std::slice::from_ref(&row), "live-1", "Hello world"), first);

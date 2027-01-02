@@ -35,7 +35,6 @@ export type Line =
 
 export interface Row {
   readonly key: string
-  readonly inside: boolean
   readonly line: Line
 }
 
@@ -186,9 +185,7 @@ const picturesUnder = (
 
   const folds = [fold, ...items.map(groupKey)]
 
-  return files.length === 0
-    ? []
-    : [{ key: `${fold}/pictures`, inside: false, line: { type: "pictures", folds, files } }]
+  return files.length === 0 ? [] : [{ key: `${fold}/pictures`, line: { type: "pictures", folds, files } }]
 }
 
 const isNote = ({ line }: Row) => line.type === "item" && line.item.type === "note"
@@ -250,7 +247,6 @@ export const turnRows = (
     if (at === firstFolded)
       rows.push({
         key: worked,
-        inside: false,
         line: {
           type: "worked",
           went: wentOf(turn, took),
@@ -278,7 +274,6 @@ export const turnRows = (
 
       rows.push({
         key: group,
-        inside: false,
         line: {
           type: "group",
           title,
@@ -295,7 +290,6 @@ export const turnRows = (
           .filter((each) => !asRunning || each.type !== "thought")
           .map((each) => ({
             key: each.id,
-            inside: end > at,
             line: { type: "item" as const, item: each },
           })),
       )
@@ -305,8 +299,7 @@ export const turnRows = (
 
   const notes = rows.splice(rows.findLastIndex((row) => !isNote(row)) + 1)
 
-  if (turn.failure !== null)
-    rows.push({ key: `${turn.id}/failed`, inside: false, line: { type: "failed", why: turn.failure } })
+  if (turn.failure !== null) rows.push({ key: `${turn.id}/failed`, line: { type: "failed", why: turn.failure } })
 
   const well = outcome === "done" || outcome === "continued"
   const nothingToSay = well ? answer === "" : turn.failure !== null && took === null
@@ -315,7 +308,6 @@ export const turnRows = (
   if (over && (says !== null || answer !== "" || result.files > 0))
     rows.push({
       key: `${turn.id}/end`,
-      inside: false,
       line: { type: "ended", took: says, result, answer: answer === "" ? null : answer },
     })
 
