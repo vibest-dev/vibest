@@ -67,11 +67,7 @@ export interface Client {
       readonly path: { readonly id: string }
     }) => Promise<Answered<{ readonly parentID?: string }>>
     readonly create: (input: { readonly body: object }) => Promise<Answered<{ readonly id: string }>>
-    readonly messages: (input: {
-      readonly path: { readonly id: string }
-    }) => Promise<
-      Answered<ReadonlyArray<{ readonly info: { readonly role: string }; readonly parts: ReadonlyArray<Part> }>>
-    >
+    readonly messages: (input: { readonly path: { readonly id: string } }) => Promise<Answered<ReadonlyArray<Message>>>
     readonly promptAsync: (input: {
       readonly path: { readonly id: string }
       readonly body: {
