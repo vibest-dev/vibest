@@ -31,6 +31,7 @@ pub mod prose;
 pub mod qr;
 pub mod reading;
 pub mod recovery;
+pub mod see_through;
 pub mod split;
 pub mod still;
 pub mod stories;

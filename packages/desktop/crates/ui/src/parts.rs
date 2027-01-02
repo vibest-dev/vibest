@@ -23,6 +23,7 @@ use vibest_state::workflow::StepState;
 use crate::look::tint;
 use crate::motion;
 use crate::prose::selectable;
+use crate::see_through::PaneGround;
 use crate::style::{
     ALERT_PADDING_X, ALERT_PADDING_Y, ALERT_ROUNDED, BADGE_ICON, BADGE_TYPOGRAPHY, BAR_PAD, BORDER_FOCUS, BORDER_LINE,
     BORDER_PANE, BUTTON_ICON_SM_SIZE, CHAT_BUBBLE_PADDING_X, CHAT_BUBBLE_PADDING_Y, CHAT_BUBBLE_ROUNDED,
@@ -104,11 +105,12 @@ pub const LIGHTS_GAP: f32 = Chrome::TRAFFIC_PITCH - Chrome::TRAFFIC_LIGHT;
 pub fn pane(k: &Kit, contents: El) -> El {
     let p = k.ext::<Palette>();
     let shadow = shadow_pane();
+    let ground = p.background.a * k.ext::<PaneGround>().0;
     // Clip only the contents: the outline and shadow fall outside the face.
     col()
         .h_full()
         .min_w(0.0)
-        .fill(p.background)
+        .fill(p.background.alpha(ground))
         .radius(PANE_ROUNDED)
         .outline(BORDER_PANE, 0., p.pane_border)
         .shadow(shadow.y, shadow.blur, shadow.color)

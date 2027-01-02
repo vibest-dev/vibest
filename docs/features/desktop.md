@@ -453,8 +453,10 @@ something: that it finished or failed goes to the agent that started it.
 
 ## Settings
 
-Look: light, dark or as the system is, themes, sidebar transparency on macOS (0% to 40%, solid at 0% and while macOS
-reduces transparency), fonts, sizes and spacing, and which Option key is Alt in a terminal.
+Look: light, dark or as the system is, and a theme for each, all chosen by small pictures of the window; on macOS
+transparency (0% to 40%, solid at 0% and while macOS reduces transparency) of the sidebar and, with "Panes too", of the
+conversation and the right panel (terminals, menus, dialogs and the message field stay solid), and how far what shines
+through is blurred; fonts, sizes and spacing, and which Option key is Alt in a terminal.
 Alerts: whether the messages sound, and with what. Environments: add one by its address, a host of the ssh settings or
 an invite code, remove it, log in, and update vibest there or herdr-core here; under Devices, connect a phone or tablet
 with a one-time QR code or link (also from "Connect a phone" in the command palette), see every device that came in by

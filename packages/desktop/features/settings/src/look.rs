@@ -7,59 +7,31 @@ use rune::Cx;
 use rune::text::installed_families;
 use vibest_client::settings::files::FILES;
 use vibest_client::settings::{
-    CELL_WIDTH, CONTRAST, ColorMode, FONT_SIZE, FONT_WEIGHT, LINE_HEIGHT, OptionKey, SCROLL_SPEED,
-    SIDEBAR_TRANSPARENCY, ThemeName, theme_label,
+    BLUR, CELL_WIDTH, CONTRAST, FONT_SIZE, FONT_WEIGHT, LINE_HEIGHT, OptionKey, SCROLL_SPEED, SIDEBAR_TRANSPARENCY,
 };
 use vibest_kernel::App;
 use vibest_ui::look::{
-    GEIST_MONO, MONO, SANS, preview_sidebar_transparency, sidebar_transparency_available, sidebar_transparency_preview,
+    GEIST_MONO, MONO, SANS, blur_available, blur_preview, preview_blur, preview_sidebar_transparency,
+    sidebar_transparency_available, sidebar_transparency_preview,
 };
 
-use crate::Group;
-use crate::rows::{Row, choice, labeled, named, number, slider, switch};
+use crate::rows::{Row, choice, named, number, slider, switch};
+use crate::{Group, pictures};
 
 pub fn page(app: &App, cx: &Cx<App>) -> Vec<Group> {
     let mut appearance = vec![
-        choice(
-            app,
-            "Color mode",
-            &[
-                (ColorMode::System, "System"),
-                (ColorMode::Light, "Light"),
-                (ColorMode::Dark, "Dark"),
-            ],
-            |s| s.color_mode,
-            |s, mode| s.color_mode = mode,
-        ),
-        labeled(
-            app,
-            "Light theme",
-            |app| app[&FILES].themes(),
-            theme_label,
-            |s| s.theme.light().into(),
-            |s, light| {
-                let (light, dark) = (light.into(), s.theme.dark().into());
-                s.theme = ThemeName::ByMode { light, dark };
-            },
-        ),
-        labeled(
-            app,
-            "Dark theme",
-            |app| app[&FILES].themes(),
-            theme_label,
-            |s| s.theme.dark().into(),
-            |s, dark| {
-                let (light, dark) = (s.theme.light().into(), dark.into());
-                s.theme = ThemeName::ByMode { light, dark };
-            },
-        ),
+        pictures::color_mode(app, cx),
+        pictures::theme(app, cx, false),
+        pictures::theme(app, cx, true),
     ];
     if sidebar_transparency_available() {
+        let shown = sidebar_transparency_preview(app).unwrap_or(app[&FILES].settings().sidebar_transparency);
+        let is_solid = shown == 0 || cx.system_reduced_transparency();
         let mut transparency = slider(
             app,
-            "Sidebar transparency",
+            "Transparency",
             SIDEBAR_TRANSPARENCY,
-            |value| format!("{value:.0}%"),
+            |percent| format!("{percent:.0}%"),
             (
                 |s| f64::from(s.sidebar_transparency),
                 |s, value| s.sidebar_transparency = value.round() as u8,
@@ -73,6 +45,25 @@ pub fn page(app: &App, cx: &Cx<App>) -> Vec<Group> {
             transparency = transparency.about("Off while macOS reduces transparency.");
         }
         appearance.push(transparency);
+        appearance.push(switch(app, "Panes too", |s| s.panes_too, |s, on| s.panes_too = on).disabled(is_solid));
+        if blur_available() {
+            let blur = slider(
+                app,
+                "Blur",
+                BLUR,
+                |points| match points {
+                    0.0 => "Sharp".into(),
+                    ..=32.0 => "Soft".into(),
+                    _ => "More".into(),
+                },
+                (|s| f64::from(s.blur), |s, value| s.blur = value.round() as u8),
+                (
+                    |app| blur_preview(app).map(f64::from),
+                    |app, value| preview_blur(app, value.map(|v| v.round() as u8)),
+                ),
+            );
+            appearance.push(blur.disabled(is_solid));
+        }
     }
     appearance.extend([
         zoom(app).about("Everything in the window."),

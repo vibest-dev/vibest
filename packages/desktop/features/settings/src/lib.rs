@@ -11,6 +11,7 @@ mod alerts;
 mod devices;
 mod look;
 mod machines;
+mod pictures;
 mod rows;
 
 use std::collections::BTreeMap;

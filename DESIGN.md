@@ -523,6 +523,11 @@ What a page does when it is used. Each of these was decided after it had been bu
 - A line is for what stands in the page: card, field, button. A shadow is for what is above it: `control` under a button and a
   field, `float` under a float. Nothing has only a shadow.
 - Floats are opaque. A dialog dims the window by `scrim`, without blur.
+- The window can let the desktop through, by the person's setting (0 to 40%, not a theme's). The sidebar does first. With
+  "Panes too" the conversation and the right panel do by half of that in dark and by three tenths in light; there
+  `muted_foreground` and `dim` are one grey, which moves toward `foreground` by the sidebar's share, and the state colours by
+  half of it. Terminals, menus, popovers, dialogs, tooltips, the floating sidebar and the message field stay solid, and
+  with "Reduce transparency" everything is. One material view lies behind the whole window.
 - An outlined button and a field also have a hair at an edge: `accent` at the bottom in light, `border` at the top in dark.
 - Panes keep their own thin outline (`pane_border`) and wide soft shadow, whatever coss ui does. No coloured line beside a
   pane.
@@ -593,7 +598,8 @@ the 50 % that Rune's kit fixes.
 - Do take a size, colour or text style from here. A number in a view is only for its own measure, such as a column's width: a
   test of the desktop client refuses any other.
 - Do add a value here first when none fits, with its reason.
-- Don't mark what is chosen in any other way than by its fill. Only the current row of the sidebar also has a shadow.
+- Don't mark what is chosen in any other way than by its fill. Only the current row of the sidebar also has a shadow, and a
+  chosen picture of the window has a ring, since its fill is the theme it shows.
 - Don't use colour for decoration, or `link` for a state.
 - Don't put a card in a card, or a line around something that is filled.
 - Don't blur what is behind a float.

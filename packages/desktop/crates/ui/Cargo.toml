@@ -19,5 +19,8 @@ vibest-api.workspace = true
 vibest-kernel.workspace = true
 vibest-state.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+rune-objc.workspace = true
+
 [lints]
 workspace = true

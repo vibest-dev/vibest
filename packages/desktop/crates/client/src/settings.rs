@@ -10,6 +10,7 @@ use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use vibest_ui::look::{MONO, SANS, TERMINAL_BOLD};
+use vibest_ui::see_through::BLUR_USUAL;
 use vibest_ui::style::TEXT_SM_MONO;
 use vibest_ui::theme;
 
@@ -89,6 +90,10 @@ pub struct Settings {
     pub color_mode: ColorMode,
     pub theme: ThemeName,
     pub sidebar_transparency: u8,
+    /// The conversation and the right panel let a part of it through too.
+    pub panes_too: bool,
+    /// How far what lies behind the window is blurred, in points.
+    pub blur: u8,
     /// Single colours over the theme's, by name.
     pub colors: BTreeMap<String, String>,
     pub zoom: f64,
@@ -129,6 +134,8 @@ impl Default for Settings {
                 dark: DARK.into(),
             },
             sidebar_transparency: 0,
+            panes_too: false,
+            blur: BLUR_USUAL,
             colors: BTreeMap::new(),
             zoom: 1.,
             interface_font: SANS.into(),
@@ -177,6 +184,7 @@ pub const CELL_WIDTH: Range = range(0.8, 2., 0.05);
 pub const SCROLL_SPEED: Range = range(0.1, 5., 0.1);
 pub const PANE_FADE: Range = range(0., 1., 0.05);
 pub const SIDEBAR_TRANSPARENCY: Range = range(0., 40., 5.);
+pub const BLUR: Range = range(0., 64., 4.);
 
 impl Settings {
     pub fn parse(text: &str) -> Result<Self, String> {
@@ -200,6 +208,7 @@ impl Settings {
                 settings.sidebar_transparency.into(),
                 SIDEBAR_TRANSPARENCY,
             ),
+            ("blur", settings.blur.into(), BLUR),
         ] {
             if !(range.min..=range.max).contains(&value) {
                 return Err(format!(

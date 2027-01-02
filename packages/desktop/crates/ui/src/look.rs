@@ -15,6 +15,7 @@ use vibest_kernel::{App, Slot};
 use crate::icons;
 use crate::motion;
 use crate::parts::icon_place;
+use crate::see_through::{BLUR_USUAL, for_pane};
 use crate::style::{
     BADGE_HEIGHT, BADGE_PADDING, BADGE_ROUNDED, BORDER_FOCUS, BORDER_LINE, BUTTON_HEIGHT, BUTTON_ICON,
     BUTTON_ICON_ICON, BUTTON_ICON_ROUNDED, BUTTON_ICON_SIZE, BUTTON_ICON_SM_ICON, BUTTON_ICON_SM_ROUNDED,
@@ -49,6 +50,16 @@ pub const fn sidebar_transparency_available() -> bool {
     cfg!(any(target_os = "macos", feature = "tooling"))
 }
 
+/// Whether this Mac can blur what lies behind the window by as much as the person says. Elsewhere the tooling build
+/// stands in, as for the transparency.
+pub fn blur_available() -> bool {
+    #[cfg(target_os = "macos")]
+    let found = rune_objc::lookup_class(c"CABackdropLayer").is_some() && rune_objc::lookup_class(c"CAFilter").is_some();
+    #[cfg(not(target_os = "macos"))]
+    let found = cfg!(feature = "tooling");
+    found
+}
+
 /// Muted ink on the see-through sidebar: at `share` (0..=1), that share of the way toward `foreground`.
 pub fn sidebar_muted(muted: Color, foreground: Color, share: f32) -> Color {
     if share <= 0.0 {
@@ -68,6 +79,8 @@ pub struct Look {
     pub light: Palette,
     pub dark: Palette,
     pub sidebar_transparency: u8,
+    /// How far what lies behind the window is blurred, in points.
+    pub blur: u8,
 }
 
 impl Default for Look {
@@ -80,6 +93,7 @@ impl Default for Look {
             light: LIGHT.clone(),
             dark: DARK.clone(),
             sidebar_transparency: 0,
+            blur: BLUR_USUAL,
         }
     }
 }
@@ -91,8 +105,11 @@ pub(crate) struct Worn {
     look: Look,
     /// Temporary sidebar transparency while its slider is dragged; `None` outside a drag.
     sidebar_preview: Option<u8>,
+    /// The same of the blur.
+    blur_preview: Option<u8>,
     theme: KitTheme,
     sidebar_theme: KitTheme,
+    pane_theme: KitTheme,
 }
 
 impl Default for Worn {
@@ -105,11 +122,14 @@ impl Worn {
     fn new(look: Look) -> Self {
         let theme = kit_theme(&look);
         let sidebar_theme = sidebar_kit_theme(&theme, look.sidebar_transparency);
+        let pane_theme = pane_kit_theme(&theme, look.sidebar_transparency);
         Self {
             look,
             sidebar_preview: None,
+            blur_preview: None,
             theme,
             sidebar_theme,
+            pane_theme,
         }
     }
 
@@ -141,6 +161,33 @@ fn sidebar_kit_theme(base: &KitTheme, percent: u8) -> KitTheme {
     KitTheme::new(move |env| for_sidebar(&base.kit(env), share))
 }
 
+fn pane_kit_theme(base: &KitTheme, percent: u8) -> KitTheme {
+    if percent == 0 {
+        return base.clone();
+    }
+    let base = base.clone();
+    let share = f32::from(percent) / 100.0;
+    KitTheme::new(move |env| for_pane(&base.kit(env), share))
+}
+
+/// The blur being shown, as [`sidebar_transparency`].
+pub fn blur(app: &App) -> u8 {
+    let worn = &app[&LOOK];
+    worn.blur_preview.unwrap_or(worn.look.blur)
+}
+
+/// Temporary blur while its slider is dragged; `None` outside a drag.
+pub fn blur_preview(app: &App) -> Option<u8> {
+    app[&LOOK].blur_preview
+}
+
+/// Previews a blur while its slider is dragged, or drops the preview (`None`).
+pub fn preview_blur(app: &mut App, points: Option<u8>) {
+    if app[&LOOK].blur_preview != points {
+        app[&LOOK].blur_preview = points;
+    }
+}
+
 pub fn look(app: &App) -> &Look {
     &app[&LOOK].look
 }
@@ -166,6 +213,7 @@ pub fn preview_sidebar_transparency(app: &mut App, percent: Option<u8>) {
     let after = worn.shown_sidebar_transparency();
     if before != after {
         worn.sidebar_theme = sidebar_kit_theme(&worn.theme, after);
+        worn.pane_theme = pane_kit_theme(&worn.theme, after);
     }
 }
 
@@ -184,22 +232,33 @@ pub fn set(app: &mut App, look: Look, tx: &mut Tx) {
     } else {
         kit_theme(&look)
     };
-    let sidebar_theme = if same_sidebar {
-        prev.sidebar_theme.clone()
+    let (sidebar_theme, pane_theme) = if same_sidebar {
+        (prev.sidebar_theme.clone(), prev.pane_theme.clone())
     } else {
-        sidebar_kit_theme(&theme, next_shown)
+        (
+            sidebar_kit_theme(&theme, next_shown),
+            pane_kit_theme(&theme, next_shown),
+        )
     };
+    let blur_preview = prev.blur_preview;
     app[&LOOK] = Worn {
         look,
         sidebar_preview,
+        blur_preview,
         theme,
         sidebar_theme,
+        pane_theme,
     };
 }
 
 /// Draws what stands on the see-through sidebar with its greys and state colours shifted toward `foreground`.
 pub fn wear_sidebar(app: &App, cx: &mut Cx<App>, part: impl FnOnce(&mut Cx<App>) -> El) -> El {
     cx.with_kit(&app[&LOOK].sidebar_theme, part)
+}
+
+/// Draws a see-through conversation or panel.
+pub fn wear_pane(app: &App, cx: &mut Cx<App>, part: impl FnOnce(&mut Cx<App>) -> El) -> El {
+    cx.with_kit(&app[&LOOK].pane_theme, part)
 }
 
 /// Draws any surface (the main window or an overlay) in `theme`.

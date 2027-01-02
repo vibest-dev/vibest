@@ -22,7 +22,7 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"settings-page-look\")",
-    "first(.elements[] | select(.key == \"settings-room\") | .rect) as $room | [.elements[] | select(.key == \"color-mode-trigger\" or .key == \"zoom-trigger\") | .rect] | length == 2 and all(.[]; .[0] + .[2] <= $room[0] + $room[2])",
+    "first(.elements[] | select(.key == \"settings-room\") | .rect) as $room | [.elements[] | select(.key == \"color-mode-pictures\" or .key == \"zoom-trigger\") | .rect] | length == 2 and all(.[]; .[0] + .[2] <= $room[0] + $room[2])",
     "first(.elements[] | select(.key == \"settings-look\") | .rect[1]) < first(.elements[] | select(.key == \"settings-page-look\") | .rect[1])"
   ]
 }

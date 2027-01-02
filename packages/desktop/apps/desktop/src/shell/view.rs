@@ -9,11 +9,13 @@
 //! where it is. So nothing here takes its new width at once: text that breaks at that width does, where it is drawn.
 
 use rune::{
-    Cx, Drag, El, Icon, Phase, PointerButton, PointerEvent, SystemMaterial, Transition, Tx, col, el, row, text,
+    Cx, Drag, El, Icon, MaterialParams, Phase, PointerButton, PointerEvent, SystemMaterial, Transition, Tx, col, el,
+    row, text,
 };
 use rune_kit::headless::dialog_focus_shield;
 use rune_kit::{Kit, KitCx as _, popover};
 use vibest_client::live::Problem;
+use vibest_client::settings::files::FILES;
 use vibest_client::store::drops::{Landing, Spot};
 use vibest_client::store::{Page, PanelMode, STORE, Store};
 use vibest_kernel::App;
@@ -78,10 +80,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         0.
     };
     let shell = el().w_full().h_full().fill(p.sidebar);
-    let shell = if see_through > 0.0 {
-        shell.system_material(SystemMaterial::Sidebar)
-    } else {
-        shell
+    // The one material view of the window: a blur the person sets where this Mac has one, else the sidebar's.
+    let shell = match (see_through > 0.0, look::blur_available()) {
+        (true, true) => {
+            let blur = MaterialParams::new().blur(f32::from(look::blur(app)));
+            shell.system_material_with(SystemMaterial::Backdrop, blur)
+        }
+        (true, false) => shell.system_material(SystemMaterial::Sidebar),
+        (false, _) => shell,
     };
     let toggle = if is_open && see_through > 0.0 {
         look::wear_sidebar(app, cx, |cx| sidebar_toggle(cx, is_open))
@@ -195,6 +201,15 @@ fn page_key(store: &Store) -> String {
     format!("page-{:?}", store.page())
 }
 
+/// A conversation or the right panel, which lets the desktop through with "Panes too".
+fn see_through_too(app: &App, cx: &mut Cx<App>, part: impl FnOnce(&mut Cx<App>) -> El) -> El {
+    if app[&FILES].settings().panes_too && sidebar_transparency(app, cx) > 0.0 {
+        look::wear_pane(app, cx, part)
+    } else {
+        part(cx)
+    }
+}
+
 fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     let k = cx.kit();
     let store = &app[&STORE];
@@ -237,23 +252,22 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
             .shrink(),
         (Page::Automation, _) => main(vibest_feature_hub::view(app, cx, first.into_el().key("main-bar"))),
         (Page::Settings, _) => main(vibest_feature_settings::view(app, cx, first.into_el().key("main-bar"))),
-        (_, Some(PanelMode::Panel)) => hears_clicks(
-            vibest_feature_project::places(app, cx, first.into_el().key("main-bar"), panel_page)
-                .key("main")
-                .grow(1.)
-                .shrink(),
-        ),
+        (_, Some(PanelMode::Panel)) => see_through_too(app, cx, |cx| {
+            let places = vibest_feature_project::places(app, cx, first.into_el().key("main-bar"), panel_page);
+            hears_clicks(places.key("main").grow(1.).shrink())
+        }),
         // The panel's tabs stand over the conversation then.
-        (_, Some(PanelMode::Chat)) => {
+        (_, Some(PanelMode::Chat)) => see_through_too(app, cx, |cx| {
             let id = store.panel().layout.tree.focused();
             let tabs = vibest_feature_project::tabs(app, cx, first.into_el().key("main-bar"), id, true, true);
-            main(col().child(hears_clicks(tabs)).child(projects(cx, Bar::pane())))
-        }
+            let contents = col().child(hears_clicks(tabs)).child(projects(cx, Bar::pane()));
+            pane(&cx.kit(), contents).key("main").grow(1.0).shrink()
+        }),
         // The joined item shares one room.
-        _ => {
+        _ => see_through_too(app, cx, |cx| {
             let main = col().key("main").grow(1.0).shrink().min_w(0.0).h_full();
             main.child(projects(cx, first))
-        }
+        }),
     };
     let page = row().w_full().grow(1.0).shrink().min_h(0.0).child(main);
     // Another page or project is there at once.
@@ -268,12 +282,14 @@ fn page(app: &App, cx: &mut Cx<App>, window: f32) -> El {
     let sidebar = (store.sidebar_width(), store.sidebar_open());
     let widths = share_out(window, sidebar, Some(store.main_share()));
     let (main, wide) = (widths.main, widths.panel);
+    let places = see_through_too(app, cx, |cx| {
+        hears_clicks(vibest_feature_project::places(app, cx, bar(), panel_page).w(wide))
+    });
+    let place = el().key(format!("panel-of-{}", project.key)).h_full().child(places);
     let panel = row()
         .pin(Some(0.0), Some(0.0), None, Some(0.0))
         .pl(PANE_GAP)
-        .child(at_once(el().key(format!("panel-of-{}", project.key)).h_full().child(
-            hears_clicks(vibest_feature_project::places(app, cx, bar(), panel_page).w(wide)),
-        )));
+        .child(at_once(place));
     let edge = (mode == PanelMode::Split).then(|| {
         divider("panel-edge")
             .w(PANE_HANDLE)
