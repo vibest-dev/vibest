@@ -42,8 +42,16 @@ next() { echo $(($(ends) + 1)); }
 
 forms() { vibest api experimental.session.form.list --session-id "$ID"; }
 
+say "an empty start, then a first message"
+vibest api session.launch --harness copilot --runtime hc --title Empty | tee "$OUT/empty.json"
+ID=$(jq -r .sessionId "$OUT/empty.json" | head -1)
+sleep 10; screen empty; row
+hc keys "$(jq -r .terminal.address "$OUT/empty.json" | head -1)" enter; sleep 3
+vibest send "$ID" -- "WALK first message"; sleep 5; await_end 1; screen empty-sent
+
+PARENT=$ID
 say "start with a task"
-vibest run --harness copilot --runtime hc --title Walk -- "WALK_TOOLS look at the note" | tee "$OUT/run.json"
+VIBEST_SESSION_ID=$PARENT vibest run --harness copilot --runtime hc --title Walk -- "WALK_TOOLS look at the note" | tee "$OUT/run.json"
 ID=$(grep -o 'ses_[A-Za-z0-9]*' "$OUT/run.json" | head -1)
 await_end 1; screen start; chat start; cat note.txt
 say "a second message"
@@ -83,13 +91,6 @@ vibest server start; sleep 10; screen guard-after
 say "what was kept"
 vibest api experimental.session.log --session-id "$ID" --after 0 --limit 500 --full > "$OUT/session-log.json"
 jq -c '.. | objects | select((.type? // "") | test("^session.execution.(completed|failed|interrupted|unresolved)")) | [.type, .data]' "$OUT/session-log.json" | cut -c1-400
-
-say "an empty start, then a first message"
-vibest api session.launch --harness copilot --runtime hc --title Empty | tee "$OUT/empty.json"
-ID=$(jq -r .sessionId "$OUT/empty.json" | head -1)
-sleep 10; screen empty; row
-hc keys "$(jq -r .terminal.address "$OUT/empty.json" | head -1)" enter; sleep 3
-vibest send "$ID" -- "WALK first message"; sleep 5; await_end 1; screen empty-sent
 
 cp -R ~/.copilot/session-state "$OUT/session-state"
 cp ~/.vibest/vibestd.log "$OUT/" 2>/dev/null
