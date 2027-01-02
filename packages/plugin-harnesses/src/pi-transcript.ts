@@ -33,7 +33,14 @@ const Message = Schema.Struct({
   toolCallId: Schema.optional(Schema.String),
   details: Schema.optional(
     Schema.Union([
-      Schema.Struct({ patch: Schema.optionalKey(Schema.Json), todos: Schema.optionalKey(Schema.Json) }),
+      Schema.Struct({
+        patch: Schema.optionalKey(Schema.Json),
+        todos: Schema.optionalKey(Schema.Json),
+        exitCode: Schema.optionalKey(Schema.Json),
+        path: Schema.optionalKey(Schema.Json),
+        diff: Schema.optionalKey(Schema.Json),
+        perFileResults: Schema.optionalKey(Schema.Json),
+      }),
       Schema.Json,
     ]),
   ),
@@ -113,6 +120,8 @@ const OMP_KINDS = {
   task: "agent",
   eval: "command",
 } as const
+
+const OPENED = /^@@:open (.+)$/m
 
 const OmpFile = Schema.Struct({ path: Schema.String, diff: Schema.String })
 
@@ -205,13 +214,16 @@ export const piTranscript = (
 
       if (block.type === "thinking") return block.thinking ? transcript.add(ref, at, T.reasoning(part)) : undefined
 
-      if (block.type === "toolCall" && block.id !== undefined && block.name !== undefined)
+      if (block.type === "toolCall" && block.id !== undefined && block.name !== undefined) {
+        const opened = OPENED.exec(T.field(block.arguments, ["input"]) ?? "")?.[1]
+
         return transcript.call(ref, at, {
           ref: part,
           toolCallId: block.id,
           toolName: block.name,
-          input: block.arguments ?? {},
+          input: opened === undefined ? (block.arguments ?? {}) : { path: opened },
         })
+      }
 
       transcript.add(ref, at, T.notice("unsupported", `a Pi ${block.type} block`))
     })
