@@ -109,7 +109,7 @@ export function Composer({
                 testID="add-files"
               />
             )}
-            <View style={styles.settings}>
+            <View style={[styles.settings, chat.rewording && styles.alone]}>
               {chosen === "" ? null : canOpenSettings ? (
                 <Pressable
                   accessibilityHint={hasEffort ? "Changes the model and the effort" : "Changes the model"}
@@ -157,6 +157,7 @@ const styles = StyleSheet.create({
   about: { flex: 1 },
   rewording: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingLeft: space.lg },
   settings: { flex: 1, flexDirection: "row" },
+  alone: { paddingLeft: space.md },
   setting: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44, flexShrink: 1 },
   chosen: { flexShrink: 1 },
 })
