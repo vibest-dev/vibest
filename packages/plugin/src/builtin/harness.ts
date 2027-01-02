@@ -8,6 +8,7 @@ import { Effect, Predicate, type Schema, type Types } from "effect"
 import type { Transform } from "./registration.ts"
 
 export interface LaunchInput {
+  readonly directory: string
   readonly projectDir: string
   readonly scratchpadDir?: string | undefined
   readonly systemPrompt: string
@@ -155,13 +156,13 @@ export interface HarnessDefinition {
   readonly checkProvider?: (provider: string | null) => string | undefined
   readonly launchArgs: (input: LaunchInput) => ReadonlyArray<string>
   readonly launchEnv?: (input: LaunchInput) => Readonly<Record<string, string>>
-  readonly models: ModelLister
+  readonly models?: ModelLister
   readonly setup?: Setup
   readonly version?: HarnessVersion
   readonly selfUpdate?: SelfUpdate
   readonly subscription?: (userHome: string, binary: string) => Effect.Effect<ReadonlyArray<SubscriptionRead>>
   readonly guardAnswer?: (reason: string | undefined) => Schema.Json
-  readonly guardCall?: (event: HarnessEvent) => HarnessEvent | undefined
+  readonly guardCall?: (event: HarnessEvent) => HarnessEvent | ReadonlyArray<HarnessEvent> | undefined
   readonly executionEnd?: (event: HarnessEvent) => Effect.Effect<
     | {
         readonly reply: string
