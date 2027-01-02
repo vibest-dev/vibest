@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, type Schema } from "effect"
 
+import { vibeRequest } from "../src/typed-request.ts"
+import { VIBE } from "../src/vibe-transcript.ts"
 import { vibe } from "../src/vibe.ts"
 
 const end = (event: Schema.JsonObject) => Effect.runSync(vibe.executionEnd!(event))
@@ -21,6 +23,36 @@ describe("the Mistral Vibe definition", () => {
     const { after: unended } = vibe.setup!.edit('[[hooks]]\nname = "lint"', context) as { readonly after: string }
     assert.lengthOf((Bun.TOML.parse(unended) as { readonly hooks: ReadonlyArray<unknown> }).hooks, 7)
     assert.property(vibe.setup!.edit("hooks = []\n", context), "reason")
+  })
+
+  it("vibe's question keeps whether several may be chosen and whether words of one's own are an answer", () => {
+    const request = vibeRequest({
+      hook_event_name: "pre_tool",
+      tool_name: "ui.ask_user_question",
+      tool_call_id: "c1",
+      parent_session_id: null,
+      tool_input: {
+        questions: [{ question: "Which?", options: [{ label: "A" }], multiSelect: true, hideOther: true }],
+      },
+    })
+
+    assert.deepInclude(request?.asks?.type === "form" ? request.asks.form.fields[0] : {}, {
+      type: "multiselect",
+      custom: false,
+    })
+  })
+
+  it("vibe's edit counts the lines as Vibe hands them, each with its ending", () => {
+    const blocks = [{ old_lines: ["one\n"], new_lines: ["two\n", "three\n"] }]
+
+    assert.deepStrictEqual(
+      VIBE.editsOf({
+        toolName: "edit",
+        input: { file_path: "/a" },
+        detail: { _meta: { "mistralai.vibe.sdk.search_replace": { blocks } } },
+      }),
+      [{ path: "/a", added: 2, removed: 1 }],
+    )
   })
 
   it("vibe's tool guard sees every tool, under the names vibestd checks", () => {

@@ -574,7 +574,7 @@ things:
     tile: "#000000"
     ink: "#ffffff"
   kimi:
-    label: Kimi
+    label: Kimi Code
     mark: brand
     harness: true
     commands: [kimi-code, kimicodecli]

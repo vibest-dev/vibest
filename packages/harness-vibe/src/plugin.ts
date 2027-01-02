@@ -53,7 +53,7 @@ case "\${1:-}" in
         session=$(field session_id)
         # Vibe kills a hook's process group when the hook ends, so the watcher gets its own before that.
         perl -e 'use POSIX; my $pid = fork; if (!$pid) { POSIX::setpgid(0, 0); exec @ARGV } POSIX::setpgid($pid, $pid)' \\
-          sh "$0" watch "$(ps -o ppid= -p "$PPID" | tr -d ' ')" "\${VIBE_HOME:-$HOME/.vibe}/logs/session/unified/$session" \\
+          sh "$0" watch "$(ps -o ppid= -p "$PPID" | tr -d ' ')" "$(field transcript_path)" \\
           "$(field turn_id)" "$session" </dev/null >/dev/null 2>&1
         ;;
     esac
