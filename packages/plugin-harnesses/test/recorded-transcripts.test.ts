@@ -524,7 +524,30 @@ describe("conversations recorded from the real programs", () => {
       const opened = yield* reader.open("/store/CURRENT", "key")
       const { messages } = yield* opened.earlier(0)
 
-      assert.deepStrictEqual(outline(messages), [])
+      assert.deepStrictEqual(outline(messages), [
+        ["user", "[[PING]]"],
+        ["assistant", "reasoning", "pong"],
+        ["user", "[[TOOLS]]"],
+        [
+          "assistant",
+          "command printf RAN_SHELL ended",
+          "read /home/runner/shop/hello.txt ended",
+          "edit /home/runner/shop/hello.txt ended",
+          "/home/runner/shop/hello.txt +1-1",
+          "tools-done",
+        ],
+        ["user", "[[WRITE]]"],
+        ["assistant", "edit /home/runner/shop/new.txt ended", "/home/runner/shop/new.txt +2-0", "write-done"],
+        ["user", "[[PICTURE]]"],
+        ["assistant", "read /home/runner/shop/dot.png ended", "dot.png image/png", "picture-done"],
+        ["user", "!echo typed-by-person"],
+        ["command echo typed-by-person ended"],
+        ["user", "[[ASK]]"],
+        ["assistant", "other Question ended", "ask-done"],
+        ["user", "[[MULTI]] a b"],
+        ["assistant", "multi-answer"],
+        ["user", "[[SLOW]]"],
+      ])
 
       const step = messages.flatMap(({ parts }) => parts).find((part) => part.type === "dynamic-tool")!
 

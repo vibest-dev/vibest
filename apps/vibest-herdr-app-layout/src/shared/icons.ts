@@ -160,7 +160,7 @@ export const THINGS = {
     ink: "#ffffff",
     commands: ["github-copilot"],
   },
-  vibe: { label: "Mistral Vibe", mark: "marks/vibe.svg", tile: "#fa500f", ink: "#ffffff", commands: ["vibe"] },
+  vibe: { label: "Mistral Vibe", mark: "marks/vibe.svg", tile: "#fa500f", ink: "#ffffff" },
   cursor: {
     label: "Cursor",
     mark: "marks/cursor.svg",

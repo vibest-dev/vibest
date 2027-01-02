@@ -318,6 +318,7 @@ command lists the models without starting a turn, so `vibest harness models qwen
 offer no model to choose; a run without a model uses Qwen Code's own, and a given name is passed to Qwen Code unchecked.
 A machine-wide Qwen Code system settings file is not read in a Vibest session. Qwen
 Code gets no Vibest skills from files; its agents read them with `vibest skill get <name>`.
+
 ## H32. Mistral Vibe (vibe)
 
 Mistral Vibe loads no hooks for one start, so `vibest harness setup vibe` shows the entries it would add at the end of
