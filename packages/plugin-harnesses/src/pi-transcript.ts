@@ -63,6 +63,9 @@ const Entry = Schema.Struct({
   content: Schema.optional(Content),
   display: Schema.optional(Schema.Boolean),
   details: Schema.optional(Schema.Json),
+  attribution: Schema.optional(Schema.String),
+  customType: Schema.optional(Schema.String),
+  data: Schema.optional(Schema.Json),
 })
 
 type Entry = typeof Entry.Type
@@ -121,8 +124,6 @@ const OMP_KINDS = {
   eval: "command",
 } as const
 
-const PLAN_FILE = /^local:\/\/.*-plan\.md$/
-
 const OPENED = /^@@:open (.+)$/m
 
 const OmpFile = Schema.Struct({ path: Schema.String, diff: Schema.String })
@@ -158,6 +159,16 @@ const EXIT_CODE = /Command exited with code (\d+)$/
 
 const exitCodeOf = (details: Schema.Json | undefined) =>
   isJsonObject(details) && Predicate.isNumber(details.exitCode) ? details.exitCode : undefined
+
+const decodeJobs = Schema.decodeUnknownOption(
+  Schema.Struct({ jobs: Schema.Array(Schema.Struct({ label: Schema.String })) }),
+)
+
+const reportTitle = ({ customType, details }: Entry) =>
+  Option.match(decodeJobs(details), {
+    onNone: () => customType ?? "Notice",
+    onSome: ({ jobs }) => jobs.map((job) => job.label).join(", "),
+  })
 
 const attachedOf = ({ type, data, mimeType, size }: Block): T.Attached | undefined =>
   type === "image" && data !== undefined && !isBlob(data) && mimeType !== undefined
@@ -217,10 +228,6 @@ export const piTranscript = (
       if (block.type === "thinking") return block.thinking ? transcript.add(ref, at, T.reasoning(part)) : undefined
 
       if (block.type === "toolCall" && block.id !== undefined && block.name !== undefined) {
-        const plan = block.name === "write" && PLAN_FILE.test(T.field(block.arguments, ["path"]) ?? "")
-
-        if (plan) transcript.add(ref, at, { type: "text", text: T.field(block.arguments, ["content"]) ?? "" })
-
         const opened = OPENED.exec(T.field(block.arguments, ["input"]) ?? "")?.[1]
 
         return transcript.call(ref, at, {
@@ -261,9 +268,14 @@ export const piTranscript = (
     transcript.resolve(ref, { at, failed: exitCode === undefined, output: () => output, exitCode })
   }
 
-  const custom = (ref: string, { timestamp, content, details }: Entry) => {
+  const custom = (ref: string, entry: Entry) => {
+    const { timestamp, content, details } = entry
+
     if (content === undefined) return
     const delivery = Option.getOrUndefined(decodeDelivery(details))
+
+    if (delivery === undefined && entry.attribution === "agent")
+      return transcript.reported(ref, timestamp, reportTitle(entry))
 
     if (delivery === undefined) return user(ref, timestamp, content)
     user(ref, timestamp, formatDelivery(delivery.detail))
@@ -281,6 +293,11 @@ export const piTranscript = (
     if (entry.type === "message" && entry.message !== undefined) said(ref, entry.timestamp, entry.message)
 
     if (entry.type === "custom_message" && entry.display === true) custom(ref, entry)
+
+    const plan =
+      entry.type === "custom" && entry.customType === "vibest-plan" ? T.field(entry.data, ["plan"]) : undefined
+
+    if (plan !== undefined) transcript.add(ref, entry.timestamp, { type: "text", text: plan })
 
     if (entry.type === "compaction")
       transcript.add(ref, entry.timestamp, T.notice("compacted", "The conversation was compacted"))

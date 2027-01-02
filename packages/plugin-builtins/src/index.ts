@@ -1,4 +1,12 @@
-import { agyPlugin, claudePlugin, grokPlugin, ompPlugin, opencodePlugin, piPlugin } from "@vibest/plugin-harnesses"
+import {
+  agyPlugin,
+  claudePlugin,
+  codexPlugin,
+  grokPlugin,
+  ompPlugin,
+  opencodePlugin,
+  piPlugin,
+} from "@vibest/plugin-harnesses"
 import idleStop from "@vibest/plugin-idle-stop"
 import reportReminder from "@vibest/plugin-report-reminder"
 import type { Plugin } from "@vibest/plugin/builtin"
@@ -37,6 +45,7 @@ export const pre = (home: string) =>
     const pi = yield* piPlugin
     const omp = yield* ompPlugin
     const claude = yield* claudePlugin
+    const codex = yield* codexPlugin
     const agy = yield* agyPlugin
     const grok = yield* grokPlugin
     const opencode = yield* opencodePlugin
@@ -51,6 +60,7 @@ export const pre = (home: string) =>
       builtin(pi),
       builtin(omp),
       builtin(claude),
+      builtin(codex),
       builtin(agy),
       builtin(grok),
       builtin(opencode),

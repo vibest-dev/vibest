@@ -24,7 +24,13 @@ const PiModel = Schema.Struct({
   contextWindow: Schema.NullOr(Schema.Number),
   maxTokens: Schema.NullOr(Schema.Number),
   reasoning: Schema.optional(Schema.Boolean),
-  thinking: Schema.optional(Schema.Struct({ efforts: Schema.Array(Schema.String) })),
+  thinking: Schema.optional(
+    Schema.Struct({
+      efforts: Schema.Array(Schema.String),
+      requiresEffort: Schema.optional(Schema.Boolean),
+      suppressWhenOff: Schema.optional(Schema.Boolean),
+    }),
+  ),
   thinkingLevelMap: Schema.optional(Schema.Record(Schema.String, Schema.NullOr(Schema.String))),
 })
 
@@ -34,7 +40,7 @@ const ONLY_WHEN_MAPPED = new Set(["xhigh", "max"])
 
 const effortsOf = ({ reasoning, thinking, thinkingLevelMap: mapped }: (typeof PiModel)["Type"]) =>
   thinking
-    ? ["off", ...thinking.efforts]
+    ? [...(thinking.requiresEffort && !thinking.suppressWhenOff ? [] : ["off"]), ...thinking.efforts]
     : reasoning
       ? LEVELS.filter(
           (level) => mapped?.[level] !== null && (mapped?.[level] !== undefined || !ONLY_WHEN_MAPPED.has(level)),

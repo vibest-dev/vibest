@@ -37,10 +37,20 @@ const answer = (body) => {
     ]
     return done < steps.length ? steps[done] : { text: "The tools are done.", think: "All seven ran." }
   }
-  if (asked.includes("WALK_PLAN"))
+  if (asked.includes("WALK_PLAN")) {
+    if (done === 0) return call("write", { path: "local://stock-plan.md", content: "# Plan\n\nCount the stock twice." })
+    if (done > 1) return { text: "The plan is written." }
+    return (body.tools ?? []).some((t) => t.function?.name === "propose")
+      ? call("propose", { title: "stock" })
+      : call("bash", { command: "propose stock" })
+  }
+  if (asked.includes("WALK_TWO"))
     return done === 0
-      ? call("write", { path: "local://stock-plan.md", content: "# Plan\n\nCount the stock twice." })
-      : { text: "The plan is written." }
+      ? call("edit", {
+          input:
+            "@@:open stock.js\n@@:find\nexport const stock = 2\n@@:rep\nexport const stock = 3\n@@:open kept.js\n@@:find\nexport const kept = 1\n@@:rep\nexport const kept = 2\n",
+        })
+      : { text: "The edit was tried." }
   if (asked.includes("WALK_ASK")) return done === 0 ? call("ask", { html: FORM }) : { text: "Thanks for the color." }
   if (asked.includes("WALK_SLOW"))
     return done === 0 ? call("bash", { command: "sleep 25; echo slept" }) : { text: "The slow one is done." }

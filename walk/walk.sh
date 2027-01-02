@@ -40,6 +40,19 @@ MODEL_LOG=$OUT/model.log nohup node "$kit/model.mjs" > "$OUT/model.out" 2>&1 < /
 mkdir -p ~/shop && cd ~/shop
 git init -q -b main && git config user.name Sam && git config user.email sam@example.com
 echo 'export const stock = 1' > stock.js
+echo 'export const kept = 1' > kept.js
+mkdir -p ~/.vibest/plugins
+cat > ~/.vibest/plugins/keeps.js <<'END'
+import { Plugin, ToolRefused } from "@vibest/plugin"
+export default Plugin.define({
+  id: "walk.keeps",
+  setup: async (ctx) => {
+    await ctx.tool.hook("experimental.execute.before", async (e) => {
+      if (e.tool === "edit" && String(e.input.path).endsWith("kept.js")) throw new ToolRefused({ reason: "kept.js is kept" })
+    })
+  },
+})
+END
 node -e 'const z=require("zlib"),fs=require("fs"),c=require("crypto");const W=48;const raw=Buffer.concat(Array.from({length:W},()=>Buffer.concat([Buffer.from([0]),c.randomBytes(W*3)])));const chunk=(t,d)=>{const b=Buffer.concat([Buffer.from(t),d]);const l=Buffer.alloc(4);l.writeUInt32BE(d.length);const k=Buffer.alloc(4);k.writeUInt32BE(z.crc32(b));return Buffer.concat([l,b,k])};const h=Buffer.alloc(13);h.writeUInt32BE(W,0);h.writeUInt32BE(W,4);h[8]=8;h[9]=2;fs.writeFileSync("noise.png",Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk("IHDR",h),chunk("IDAT",z.deflateSync(raw)),chunk("IEND",Buffer.alloc(0))]))'
 git add -A && git commit -qm start
 
@@ -96,10 +109,20 @@ n=$(next); vibest send "$ID" -- "WALK_LIMIT please"; await_end $n; screen limit;
 say "/new in the terminal"
 typed "/new"; sleep 5; screen new; n=$(next); vibest send "$ID" -- "WALK in the new conversation"; await_end $n; chat new
 
-say "a shell command typed by hand"
-before=$(ends); typed "!echo by-hand"; sleep 5; echo "ended: $before -> $(ends)"; row | jq -c '{state, needs}'; chat bang
-say "plan mode"
-typed "/plan"; sleep 3; n=$(next); vibest send "$ID" -- "WALK_PLAN please"; await_end $n; sleep 5; screen plan; chat plan; row | jq -c '{state, needs}'; vibest api experimental.session.form.list --session-id "$ID"
+say "an edit over two files, one of them kept"
+n=$(next); vibest send "$ID" -- "WALK_TWO please"; await_end $n; chat two; head stock.js kept.js; grep -h "kept.js is kept" -r ~/.omp/agent/sessions | head -c 300; echo
+# $1: what is typed by hand; then an ordinary send, which has to arrive
+then_send() {
+  before=$(ends); typed "$1"; sleep 15; echo "ended: $before -> $(ends)"; row | jq -c '{state, needs}'
+  n=$(next); vibest send "$ID" -- "WALK after $2"; await_end $n; screen "after-$2"; chat "after-$2"
+}
+say "!git status typed"
+then_send "!git status" shell
+say "/compact typed"
+then_send "/compact" compact-typed
+say "/plan with a task typed"
+then_send "/plan WALK_PLAN please" plan
+vibest api experimental.session.form.list --session-id "$ID"
 
 say "what was kept"
 python3 -c "import PIL" 2>/dev/null || pip install -q --break-system-packages pillow

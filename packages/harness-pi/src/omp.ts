@@ -95,6 +95,8 @@ export const OMP: HostFacts = {
   ],
   settlesOnAgentEnd: true,
   plainQuestions: true,
+  turnStartsAtMessage: true,
+  commandsRunInTerminal: true,
 }
 
 export default (api: ExtensionAPI) => {

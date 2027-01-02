@@ -9,6 +9,7 @@ import { SqlClient } from "effect/sql"
 
 import { agyReader } from "../src/agy-transcript.ts"
 import { claudeLine } from "../src/claude-transcript.ts"
+import { codexLine, codexTranscript } from "../src/codex-transcript.ts"
 import { grokReader } from "../src/grok-transcript.ts"
 import { opencodeReader } from "../src/opencode-transcript.ts"
 import { ompReader } from "../src/pi-transcript.ts"
@@ -60,6 +61,43 @@ const outline = (messages: ReadonlyArray<T.Message>) =>
   ])
 
 describe("conversations recorded from the real programs", () => {
+  it("Codex 0.180.0", () => {
+    const [user, assistant] = outline(codexTranscript(linesIn("codex-rollout.jsonl").map(codexLine)))
+
+    assert.deepStrictEqual(user, ["user", "WALK_TOOLS look at the stock"])
+    assert.deepStrictEqual(assistant, [
+      "assistant",
+      "reasoning",
+      "command cat stock.js; echo hello-from-codex ended",
+      "edit /home/runner/shop/notes.md ended",
+      "/home/runner/shop/notes.md +1-0",
+      "/home/runner/shop/stock.js +1-1",
+      "command ls; false failed 1",
+      "The tools are done.",
+      "The conversation was compacted",
+    ])
+  })
+
+  it("Codex 0.180.0: a picture it looked at, a command the person typed, a plan, and each step's own times", () => {
+    const messages = codexTranscript(linesIn("codex-rollout-more.jsonl").map(codexLine))
+
+    assert.deepStrictEqual(outline(messages), [
+      ["assistant", "read /home/runner/shop/dot.png ended", "dot.png image/png"],
+      ["user", "!echo typed-by-the-person", "command echo typed-by-the-person ended"],
+      ["assistant", "1. Count the stock twice. 2. Write it down. "],
+    ])
+
+    const times = messages
+      .flatMap(({ parts }) => parts)
+      .flatMap((part) => (part.type === "dynamic-tool" ? [part.callProviderMetadata.vibest] : []))
+      .map(({ startedAt, endedAt }) => [startedAt, endedAt])
+
+    assert.deepStrictEqual(times, [
+      [1798879871807, 1798879871807],
+      [1798879993163, 1798879993189],
+    ])
+  })
+
   it("Pi 1.10.0", () => {
     assert.deepStrictEqual(outline(piMessages(linesIn("pi-session.jsonl"))), [
       ["user", "The cart asks for the stock of each plant on its own. Ask for all of t"],
@@ -113,11 +151,18 @@ describe("conversations recorded from the real programs", () => {
         FileSystem.makeNoop({
           stream: () => Stream.make(new Uint8Array(recording("omp-session.jsonl"))),
           stat: () => Effect.succeed(fileInfo(0)),
-          readFile: () => Effect.succeed(new Uint8Array([1])),
+          readFile: (path) =>
+            Effect.succeed(
+              new Uint8Array(
+                path === "/h/.omp/agent/blobs/7df025ec36207b918e94ba33e5866ef0e6b57e9ff2f0a13b6eb5a10f89669a0d"
+                  ? [1]
+                  : [],
+              ),
+            ),
         }),
       )
 
-      const messages = yield* readFrom(reader, "", "key", 0)
+      const messages = yield* readFrom(reader, "/h/.omp/agent/sessions/shop/a.jsonl", "key", 0)
       const parts = messages.flatMap((message) => message.parts)
 
       assert.deepStrictEqual(
@@ -129,8 +174,10 @@ describe("conversations recorded from the real programs", () => {
         [[Date.parse("2027-01-02T08:36:18.446Z"), Date.parse("2027-01-02T08:36:18.522Z")]],
       )
       assert.deepStrictEqual(
-        parts.flatMap((part) => (part.type === "file" ? [[part.filename, part.providerMetadata.vibest.size]] : [])),
-        [["noise.png", 1]],
+        parts.flatMap((part) =>
+          part.type === "file" ? [[part.filename, part.url, part.providerMetadata.vibest.size]] : [],
+        ),
+        [["noise.png", "data:image/webp;base64,AQ==", 1]],
       )
       assert.deepStrictEqual(outline(messages), [
         ["user", "WALK_TOOLS look at the stock"],
@@ -158,6 +205,7 @@ describe("conversations recorded from the real programs", () => {
         ],
         ["user", "Message from User WALK second message"],
         ["assistant", "Answer to: WALK second message"],
+        ["assistant", "other sleep 25; echo slept ended", "# Plan"],
       ])
     }),
   )

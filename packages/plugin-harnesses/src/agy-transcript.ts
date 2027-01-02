@@ -255,9 +255,9 @@ export const agyTranscript = (lines: ReadonlyArray<ReturnType<typeof agyLine>>, 
 
 const FULL = "transcript_full.jsonl"
 
-const withPictures = (fs: FileSystem.FileSystem) => (message: T.Read) =>
+export const withPictures = (fs: FileSystem.FileSystem) => (message: T.Read) =>
   Effect.forEach(message.parts, (part) =>
-    part.type === "file"
+    part.type === "file" && !part.url.startsWith("data:")
       ? fs.stat(part.url).pipe(
           Effect.map(({ size }) => [T.file(part.providerMetadata.vibest.ref, { ...part, size: Number(size) })]),
           Effect.orElseSucceed((): Array<T.Part> => []),
