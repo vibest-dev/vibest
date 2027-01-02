@@ -113,6 +113,7 @@ class State:
         self.holding = ""
         self.release_slow = False
         self.release_stop = False
+        self.release_hold = False
         self.seen = []
         self.tool_names = []
         self.call = 0
@@ -245,6 +246,19 @@ def decide(body, work):
     messages = body.get("messages") if isinstance(body.get("messages"), list) else []
     user = cue_of(messages)
     returns = returns_since_user(messages)
+    if "QWEN_MARK_AFTER_NONE" in user:
+        return "after-none", reply_text("QWEN_MARK_AFTER_NONE")
+    if "QWEN_MARK_AFTER_MID" in user:
+        return "after-mid", reply_text("QWEN_MARK_AFTER_MID")
+    if "QWEN_MARK_AFTER_SHELL" in user:
+        return "after-shell", reply_text("QWEN_MARK_AFTER_SHELL")
+    if "QWEN_MARK_SHELL" in user:
+        if returns == 0:
+            return "shell-hold", reply_tool(
+                "run_shell_command",
+                {"command": "sleep 8 # intentional-sleep: hold so cancel can be tested"},
+            )
+        return "shell-done", reply_text("QWEN_MARK_SHELL_DONE")
     note = work / "note.txt"
     picture = work / "dot.png"
     if "QWEN_MARK_TOOLS" in user:
@@ -313,6 +327,35 @@ def hold_then(handler, first, rest, flag_name, label):
         STATE.holding = ""
 
 
+def open_stream(handler):
+    handler.send_response(200)
+    handler.send_header("Content-Type", "text/event-stream")
+    handler.send_header("Cache-Control", "no-cache")
+    handler.send_header("Connection", "close")
+    handler.end_headers()
+
+
+def hold_open(handler, label, first=b"", seconds=12):
+    STATE.holding = label
+    outcome = "timeout"
+    try:
+        if first:
+            handler.wfile.write(first)
+            handler.wfile.flush()
+        deadline = time.time() + seconds
+        while time.time() < deadline:
+            if STATE.release_hold:
+                outcome = "released"
+                break
+            time.sleep(0.05)
+    except (BrokenPipeError, ConnectionResetError, OSError):
+        outcome = "aborted"
+    finally:
+        STATE.holding = ""
+    STATE.add({"decision": "%s-%s" % (label, outcome)})
+    return outcome
+
+
 class Handler(BaseHTTPRequestHandler):
     work = Path(".")
 
@@ -365,6 +408,19 @@ class Handler(BaseHTTPRequestHandler):
             "tool_returns": tool_returns(messages),
             "tool_count": len(names),
         }
+        since = returns_since_user(messages)
+        if "QWEN_MARK_AFTER_" not in user and since == 0 and "QWEN_MARK_NONE" in user:
+            record["decision"] = "none"
+            STATE.add(record)
+            open_stream(self)
+            hold_open(self, "none")
+            return
+        if "QWEN_MARK_AFTER_" not in user and since == 0 and "QWEN_MARK_MID" in user:
+            record["decision"] = "mid"
+            STATE.add(record)
+            open_stream(self)
+            hold_open(self, "mid", sse_chunk({"role": "assistant", "content": "Hel"}, None))
+            return
         if body.get("stream") is not True:
             record["decision"] = "side"
             STATE.add(record)
@@ -897,6 +953,132 @@ def main():
         screen(term, name)
         notes.append("%s marker %s requests %d holding %s" % (name, found_marker, STATE.count() - before, STATE.holding))
         return found_marker
+
+    if os.environ.get("QWEN_RECORD_CANCEL") == "1":
+        report = []
+
+        def hook_size():
+            path = OUT / "hooks.log"
+            return path.stat().st_size if path.exists() else 0
+
+        def hooks_since(pos):
+            path = OUT / "hooks.log"
+            if not path.exists():
+                return []
+            text = path.read_bytes()[pos:].decode("utf-8", "replace")
+            found = []
+            for line in text.splitlines():
+                line = line.strip()
+                if not line.startswith("{"):
+                    continue
+                try:
+                    obj = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                found.append("%s:%s" % (obj.get("who"), obj.get("event")))
+            return found
+
+        def chat_note():
+            rows = []
+            for path in chat_files(home):
+                if "/chats/" not in str(path).replace("\\", "/") and "chats" not in path.parts:
+                    continue
+                raw_lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+                rows.append("FILE %s lines=%d bytes=%d" % (redact(str(path)), len(raw_lines), path.stat().st_size))
+                for line in raw_lines[-8:]:
+                    try:
+                        obj = json.loads(line)
+                    except json.JSONDecodeError:
+                        rows.append("  not-json")
+                        continue
+                    blob = json.dumps(obj)
+                    mark = " CANCEL" if "cancel" in blob.lower() else ""
+                    message = obj.get("message")
+                    text = ""
+                    if isinstance(message, dict):
+                        content = message.get("content")
+                        if isinstance(content, list):
+                            text = json.dumps(content)[:180]
+                        else:
+                            text = str(content or message.get("text") or "")[:180]
+                    elif isinstance(message, str):
+                        text = message[:180]
+                    if not text and obj.get("toolCallResult") is not None:
+                        text = json.dumps(obj.get("toolCallResult"))[:180]
+                    if not text:
+                        text = blob[:200]
+                    rows.append("  %s %s%s %s" % (obj.get("type"), obj.get("subtype"), mark, redact(text.replace("\n", " "))))
+            return "\n".join(rows)
+
+        def decisions_since(start):
+            with STATE.lock:
+                return [item.get("decision") for item in STATE.requests[start:]]
+
+        def one(name, prompt, wait_holding, wait_text, after, after_decision):
+            STATE.release_hold = False
+            if STATE.holding:
+                STATE.release_hold = True
+                end = time.time() + 8
+                while STATE.holding and time.time() < end:
+                    time.sleep(0.1)
+                STATE.release_hold = False
+            term.wait_quiet(0.6, 8)
+            req0 = STATE.count()
+            hook0 = hook_size()
+            start = term.mark()
+            send_line(term, prompt)
+            end = time.time() + 20
+            while time.time() < end:
+                if wait_holding and STATE.holding == wait_holding:
+                    break
+                with term.lock:
+                    fresh = bytes(term.buf[start:])
+                if wait_text and wait_text in strip_ansi(fresh):
+                    break
+                if term.proc.poll() is not None:
+                    break
+                time.sleep(0.1)
+            time.sleep(0.5)
+            screen(term, "cancel-%s-before" % name)
+            report.append("== %s before ==" % name)
+            report.append("holding %s decisions %s" % (STATE.holding, decisions_since(req0)))
+            term.write(b"\x1b")
+            time.sleep(1.2)
+            screen(term, "cancel-%s-esc" % name)
+            report.append("after esc holding %s decisions %s" % (STATE.holding, decisions_since(req0)))
+            report.append("hooks %s" % ", ".join(hooks_since(hook0)))
+            report.append(chat_note())
+            term.write(b"\x15")
+            time.sleep(0.4)
+            screen(term, "cancel-%s-ctrl-u" % name)
+            req1 = STATE.count()
+            send_line(term, after)
+            found = wait_decision(after_decision, 20, req1)
+            if found is None and STATE.holding:
+                STATE.release_hold = True
+                time.sleep(0.6)
+                found = wait_decision(after_decision, 15, req1)
+            term.wait_quiet(0.6, 6)
+            screen(term, "cancel-%s-next" % name)
+            report.append("next %s decisions %s" % (found, decisions_since(req1)))
+            report.append("hooks after next %s" % ", ".join(hooks_since(hook0)))
+            report.append(chat_note())
+            if STATE.holding:
+                STATE.release_hold = True
+                end = time.time() + 8
+                while STATE.holding and time.time() < end:
+                    time.sleep(0.1)
+
+        one("none", "Say exactly QWEN_MARK_NONE", "none", None, "Say exactly QWEN_MARK_AFTER_NONE", "after-none")
+        one("mid", "Say exactly QWEN_MARK_MID", "mid", "Hel", "Say exactly QWEN_MARK_AFTER_MID", "after-mid")
+        one("shell", "Run one shell for QWEN_MARK_SHELL", None, "sleep", "Say exactly QWEN_MARK_AFTER_SHELL", "after-shell")
+        save_text(OUT / "cancel-report.txt", "\n".join(report))
+        save_text(OUT / "requests.jsonl", "\n".join(json.dumps(redact_item(item)) for item in STATE.requests))
+        save_text(OUT / "observed.txt", "\n".join(redact(line) for line in notes))
+        index_chats(home, "chat-index-cancel")
+        term.close()
+        server.shutdown()
+        return 0
 
     # Half-written line, then the second message.
     term.write(b"zzz")
