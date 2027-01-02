@@ -61,6 +61,8 @@ say "a second message"
 n=$(next); vibest send "$ID" -- "WALK second message"; await_end $n; chat second
 say "send while it works"
 n=$(next); vibest send "$ID" -- "WALK_SLOW one"; sleep 6; vibest send "$ID" -- "WALK queued behind it"; screen queued; await_end $((n+1)); chat queued
+say "a queue of two, the second takes a while"
+n=$(next); vibest send "$ID" -- "WALK_SLOW first of two"; sleep 6; vibest send "$ID" -- "WALK_HOLD second of two"; await_end $((n+1)); screen queue-two; chat queue-two
 say "steer"
 n=$(next); vibest send "$ID" -- "WALK_SLOW two"; sleep 6; vibest send --steer "$ID" -- "WALK steered in"; await_end $n; sleep 20; screen steer; chat steer
 say "stop, and send straight after"
@@ -88,9 +90,10 @@ say "a message typed in the terminal"
 n=$(next); typed "WALK typed by hand"; await_end $n; chat typed
 say "Escape in the terminal during a tool"
 n=$(next); typed "WALK_SLOW by hand"; sleep 6; key esc; await_end $n; screen esc-tool; row
-say "Escape in the terminal before any answer"
-n=$(next); typed "WALK_HOLD by hand"; sleep 6; key esc; await_end $n; screen esc-held; row
-sleep 2; key ctrl+u
+say "Escape before any answer, a prompt of two lines"
+n=$(next); typed $'WALK_HOLD first line\nand a second line'; sleep 6; key esc; await_end $n; screen esc-held; row
+say "then an ordinary send, nothing cleared by hand"
+n=$(next); vibest send "$ID" -- "WALK after the escape"; await_end $n; screen after-escape; chat after-escape
 say "steer before any answer"
 n=$(next); vibest send "$ID" -- "WALK_HOLD two"; sleep 6; vibest send --steer "$ID" -- "WALK steered past the hold"; await_end $((n+1)); screen steer-held; chat steer-held
 say "close and resume"
