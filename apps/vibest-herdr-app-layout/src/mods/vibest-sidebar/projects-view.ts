@@ -70,7 +70,6 @@ const FOLDED_ROWS_MAX = 374
 const ROW_CARD_WIDTH = 240
 const PLACE_MAX = 88
 const FRAME_BORDER = 1
-const FRAME_LEFT = 16
 const FRAME_END = 3
 const FRAME_SPACE = 2
 
@@ -474,7 +473,7 @@ export class ProjectsView {
           el
             .h(SIDEBAR_SUB_ROW)
             .mx(0)
-            .pr(SIDEBAR_PAD - FRAME_END),
+            .px(SIDEBAR_PAD - FRAME_END),
         ),
         row,
       ),
@@ -490,8 +489,7 @@ export class ProjectsView {
       .mx(SIDEBAR_INSET)
       .mt(-SIDEBAR_GAP)
       .pt(SIDEBAR_GAP)
-      .pl(FRAME_LEFT - FRAME_BORDER)
-      .pr(FRAME_END - FRAME_BORDER)
+      .px(FRAME_END - FRAME_BORDER)
       .border_l(FRAME_BORDER)
       .border_r(FRAME_BORDER)
       .border_color(t.border)
