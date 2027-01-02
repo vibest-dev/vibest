@@ -19,6 +19,7 @@ name: Desktop release
 #                                                       in base64; its name is the signing identity
 #   APPLE_NOTARY_KEY, APPLE_NOTARY_KEY_ID, APPLE_NOTARY_ISSUER_ID   an App Store Connect team key: the text of its .p8
 #                                                       file; ios-testflight.yml uses the same one
+# It runs no tests: a tag cannot be repaired. desktop-app.yml tests every push to main that changes the app.
 #
 # Apple can take days over the first software of a new account. The job then fails after two hours and says so:
 # "Re-run failed jobs" waits for the same disk image again, and nothing is signed or handed in a second time.
@@ -249,7 +250,6 @@ jobs:
           rune=$(grep -m1 -oE 'rev = "[0-9a-f]+"' Cargo.toml | cut -d'"' -f2)
           cargo install --locked --git https://github.com/anomalyco/rune --rev "$rune" \
             --target-dir target/rune-cli --root "$RUNNER_TEMP/rune-root" rune-cli
-          cargo test --locked --no-default-features -p vibest-desktop
           cargo build --locked --release --no-default-features --target "$TARGET" -p vibest-desktop
 
           out="$RUNNER_TEMP/desktop-build"
@@ -259,11 +259,10 @@ jobs:
           shasum -a 256 vibest-desktop rune "cli/$ARCHIVE" cli/SHA256SUMS > SHA256SUMS-build
           cat SHA256SUMS-build
 
-      # Without the workspace's own crates, as in ci.yml: those of the tests and those of the release.
+      # Without the workspace's own crates, as in ci.yml.
       - if: steps.cache.outputs.cache-hit != 'true'
         working-directory: packages/desktop
         run: |
-          cargo clean --locked --workspace
           cargo clean --locked --workspace --release --target "$TARGET"
       - if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6

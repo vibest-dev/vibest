@@ -251,7 +251,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
     let p = k.ext::<Palette>();
     let files = &app[&PAGE][id];
     if files.page.file().is_some_and(|file| file.project.is_some()) {
-        return document_view(app, id, cx, None, &k, &p);
+        return document_view(app, id, cx, None, |_, shown| shown, &k, &p);
     }
     let is_open = files.page.file().is_some();
     let narrow = narrow(cx, &id.key("files"), is_open);
@@ -276,7 +276,9 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
             true => (preview::view(app, id, !has_tree, cx, &k, &p), false),
             false => empty::view(files, &k, &p),
         };
-        let tree = has_tree.then(|| tree::view(app, id, &k, &p));
+        // The line starts under the toolbar's own, so the file and the tree begin at one height.
+        let line = [0.0, 0.0, 0.0, BORDER_LINE];
+        let tree = has_tree.then(|| tree::view(app, id, &k, &p).border_sides(line, p.border));
         let page = beside(
             cx,
             Side::Right,
@@ -305,12 +307,14 @@ pub fn view(app: &App, cx: &mut Cx<App>, item: &PanelItem) -> El {
     )
 }
 
-/// A document shown inside Library, with back arrow when narrow and list toggle when wide.
+/// A document shown inside Library, with back arrow when narrow and list toggle when wide. `under` puts what stands
+/// under the bar around the document, so that the bar goes over all of it.
 pub(crate) fn document_view(
     app: &App,
     id: PageId,
     cx: &mut Cx<App>,
     edge: Option<PageEdge>,
+    under: impl FnOnce(&Cx<App>, El) -> El,
     k: &Kit,
     p: &Palette,
 ) -> El {
@@ -357,6 +361,7 @@ pub(crate) fn document_view(
         .children(toggle);
     let comment_bar = edge.is_none().then(|| comments::bar(app, id, k, p)).flatten();
     let round_bottom_right = !matches!(edge, Some(PageEdge::ListToggle(true)));
+    let shown = preview::view(app, id, round_bottom_right, cx, k, p);
     at_once(
         col()
             .key(id.key("files"))
@@ -368,7 +373,7 @@ pub(crate) fn document_view(
                 web::on_key(app, Target::Page(id), event, tx)
             })
             .child(bar)
-            .child(preview::view(app, id, round_bottom_right, cx, k, p))
+            .child(under(cx, shown))
             .children(comment_bar),
     )
 }

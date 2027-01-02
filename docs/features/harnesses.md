@@ -1,12 +1,12 @@
 # Harnesses and models
 
-Vibest ships integrations for Claude Code, Codex (`codex`), Pi, Antigravity (`agy`), Grok Build (`grok`), OpenCode (`opencode`),
-GitHub Copilot CLI (`copilot`), Qwen Code (`qwen`) and Mistral Vibe (`vibe`).
+Vibest ships integrations for Claude Code, Codex (`codex`), Pi, oh-my-pi (`omp`), Antigravity (`agy`), Grok Build (`grok`), OpenCode (`opencode`),
+GitHub Copilot CLI (`copilot`), Kilo (`kilo`), Qwen Code (`qwen`) and Mistral Vibe (`vibe`).
 Install the coding CLIs you want to use separately.
 
 ## H1. Listing harnesses
 
-`vibest harness ls` shows one entry per loaded harness (Claude, Codex, Pi, agy, grok, opencode, copilot, qwen and vibe): its id, binary, version, a
+`vibest harness ls` shows one entry per loaded harness (Claude, Codex, Pi, omp, agy, grok, opencode, copilot, kilo, qwen and vibe): its id, binary, version, a
 `status` (`available`, or `missing`, `outdated`, `setup` or `plugin` with the message saying why it cannot start) and a
 `listing` (`pending` until its first model listing ends, then `listed` with `listedAt` or `failed` with `listedAt` and the
 reason). A harness whose CLI is missing says so. `status` is worked out again on every read; nothing watches the binary, the plugin files or the harness's config. The event stream sends a `harness.updated` row when a listing ends (start-up, a background listing after the 5 minutes, or a replaced or removed binary), after `vibest harness setup` applies a change, when a read sees that the binary changed (the row then shows `pending`), and when a read sees `status` change kind (for example a plugin folder that disappeared or a config edited outside vibest), so the stream and the list differ for at most one read. A client reads the list after the stream's `server.connected` and applies the rows that arrive after it. A peer's rows arrive on the same stream with its `environmentId`. On its relayed `server.connected`, refresh
@@ -15,7 +15,7 @@ with `vibest harness ls --environment <environment>`. The local `environment.upd
 
 ## H2. Listing models
 
-`vibest harness models <harness>` lists a non-empty set of models for an installed harness; one without a model list (H30) answers an empty one, and a named model is passed to it unchecked. A harness whose listing failed is refused with `HarnessListingFailed`: the reason (`timeout`, `no_list` or `failed`), the
+`vibest harness models <harness>` lists a non-empty set of models for an installed harness; one without a model list (H30, H32, H33) answers an empty one, and a named model is passed to it unchecked. A harness whose listing failed is refused with `HarnessListingFailed`: the reason (`timeout`, `no_list` or `failed`), the
 harness's own text, and `retryAt`, when a request next lists it again; its `listing` shows the same; one that cannot start is refused with `HarnessUnavailable`. vibestd lists models for available harnesses at startup, keeps a list for 5 minutes (30 seconds
 after a failure) and lists again when someone asks after that: a reader gets a kept list at once while the new listing runs in the background, and waits for the new listing after a failure. A
 listing that times out does not replace the models known before it, unless the program was replaced since.
@@ -67,7 +67,7 @@ terminal asks or takes the only usable harness (S69). Otherwise the error names 
 
 ## H8. Every shipped harness is loaded
 
-Without any config, `vibest harness ls` lists all seven integrations. A binary missing from both vibestd's `PATH` and
+Without any config, `vibest harness ls` lists all ten integrations. A binary missing from both vibestd's `PATH` and
 its login shell's `PATH` is unavailable but does not block startup. vibestd starts with the login shell's `PATH`
 ([D2](server.md#d2-starting-the-server)) and reads it once more in the background when it is up. vibestd's own list, also the one a harness is chosen from, waits for no login shell. A lookup by name, such as `vibest harness models <harness>`, reads it again when the harness is missing,
 too old ([H15](#h15-a-harness-older-than-its-minimum-version-cannot-start)) or does not start, so a new install or a changed Node.js works without restarting vibestd. So do every start for its own harness, `vibest harness upgrade`, `vibest harness ls` and `vibest doctor`, and bare `vibest` before it says that no coding agent can start (S69).
@@ -135,7 +135,7 @@ changed, the hooks act only inside vibest sessions (vibest's skills are listed i
 
 ## H15. A harness older than its minimum version cannot start
 
-A harness definition may declare a minimum version (`version.min`; claude 2.1.333, pi 0.84.3, agy 1.5.20, opencode 2.4.5, codex 0.173.0). vibestd reads the
+A harness definition may declare a minimum version (`version.min`; claude 2.1.333, pi 0.84.3, agy 1.5.20, opencode 2.4.5, codex 0.173.0, kilo 7.11.3). vibestd reads the
 installed version of every installed harness, whether or not it declares a minimum, from the harness's `--version` output (stdout, or stderr when it ended well and stdout has none; at most 3 seconds; a version at or above the minimum is kept, an older or unreadable one is read again next time, so an update behind a shim is seen); a
 harness below its minimum shows unavailable in `vibest harness ls` and `vibest doctor` as
 `<id> <installed> is too old (requires >= <min>). Run vibest harness upgrade <id>`, with `status.update` the argv
@@ -266,6 +266,21 @@ listed. They change when an execution ends.
 When Claude ends an execution on an API error with a window used up, the execution fails as a usage limit
 ([U5](update.md#u5-a-usage-limit-fails-the-execution)).
 
+## H27. oh-my-pi
+
+oh-my-pi (`omp`), a fork of Pi, runs vibest's Pi extension, loaded for that start with `-e`; 19.9.2 is the first version
+offered. It starts with `--approval-mode yolo`, and its tool calls pass vibest's guard, once for each file of an edit; a
+refusal stops the whole call. Messages are taken as Pi takes them. A turn begins with the user message oh-my-pi admits, so
+a command it handles itself (`!`, `/compact`) opens none, and an execution ends when its run does, not at a pause for
+background work. A steered message does not stop a running command: it went on in the background and both replies were of
+one turn. The chat reads the conversation from `~/.omp/agent/sessions` (or `PI_CODING_AGENT_DIR`), and shows a plan
+when its review opens.
+
+Limits: commands and skills other than `compact` run only when typed in the terminal. The `ask` tool asks one question
+at a time in the terminal instead of drawing its form, so that the question can also be answered outside it. Its plan
+review and the answers it takes in an editor are given in the terminal only, and the run that follows an approved plan
+opens no turn. In the chat its to-do list and its questions are ordinary steps, without their content.
+
 ## H28. A Codex session runs on its hooks and its conversation file
 
 `vibest run --harness codex -- <task>` starts `codex --no-daemon` without approvals or sandbox, with vibest's hooks given
@@ -347,3 +362,22 @@ Limits (Mistral Vibe 3.2.10):
 - A rate limit is retried for about five minutes before the turn fails, and no reset time is said.
 - No command lists its models; a run without a model uses Vibe's own.
 - No vibest skills are loaded (`vibest skill get <name>` prints one), and no usage or subscription is read.
+
+## H33. A Kilo session runs on vibest's plugin
+
+`vibest run --harness kilo -- <task>` starts `kilo --auto --prompt "<task>" <directory>`, with `--model <provider>/<model>`
+when one is chosen. vibest's plugin, system prompt and skills come for that start only through `KILO_CONFIG_CONTENT` and
+`KILO_TUI_CONFIG`, so a `KILO_TUI_CONFIG` of yours is not read in that session, and with `KILO_NO_DAEMON`, so the
+session has a process of its own beside a running `kilo daemon`. Vibest writes nothing of Kilo's config, sign-in or
+home; what Kilo writes itself when a session starts is Kilo's own.
+Messages are pulled by the plugin and handed to Kilo as its next prompt, and
+`vibest interrupt` aborts the session through the plugin without pressing a key. An execution completes with Kilo's last
+reply and fails with Kilo's error; a 429 is a usage limit without a time. Resuming runs `kilo --session <id>`, and the
+plugin hands Kilo the task there, which Kilo submits itself only on its start screen. vibest's
+guard is asked before every tool call, once for each file of a patch. A question Kilo asks, such as the one after a plan,
+can be answered from any client or in Kilo. The chat reads `~/.local/share/kilo/kilo.db` (`XDG_DATA_HOME` is
+honoured): messages, pictures, reasoning, plans, commands (yours after `!` as yours), tool calls and compaction.
+
+Limits: `kilo models` can rewrite Kilo's configuration, so Vibest does not run it: `vibest harness models kilo` answers
+an empty list, and a given name is passed to Kilo unchecked. Kilo's subagents are left out of the chat, vibest follows one conversation at a time, and neither a model switch from
+vibest nor live text is offered.

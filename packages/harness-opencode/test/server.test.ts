@@ -56,6 +56,7 @@ const makeHarness = Effect.gen(function* () {
   const synthetics: Array<Parameters<Context["session"]["synthetic"]>[0]> = []
   const interrupts: Array<Parameters<Context["session"]["interrupt"]>[0]> = []
   const hookCalls: Array<{ readonly hook: string; readonly body: Schema.JsonObject }> = []
+  const states: Array<Schema.JsonObject> = []
   const takes: Array<TakeReply> = []
   let promptHook: ((event: PromptEvent) => Promise<void>) | undefined
   let nextExecution = 1
@@ -89,14 +90,19 @@ const makeHarness = Effect.gen(function* () {
         return {}
       },
       context: async () => contextMessages,
-      get: async () => ({}),
+      get: async () => ({ model: { providerID: "zai", id: "glm-5.4" } }),
       form: { reply: async () => {}, cancel: async () => {} },
       command: async () => {},
       compact: async () => ({}),
       create: async () => ({ id: "ses_1" }),
     },
     rpc: { register: async () => ({ dispose: async () => {} }) },
-    model: { default: async () => ({}), list: async () => ({ data: [] }) },
+    model: {
+      default: async () => ({}),
+      list: async () => ({
+        data: [{ providerID: "zai", id: "glm-5.4", name: "GLM-5.4", variants: [], limit: { context: 200_000 } }],
+      }),
+    },
     command: { list: async () => ({ data: [] }) },
     skill: { list: async () => ({ data: [] }) },
     tool: { hook: async () => ({ dispose: async () => {} }) },
@@ -122,7 +128,11 @@ const makeHarness = Effect.gen(function* () {
 
       if (url.pathname === "/api/hook/opencode/ready") return jsonResponse(request, 200, { processId: 1 })
 
-      if (url.pathname === "/api/hook/opencode/state") return jsonResponse(request, 204)
+      if (url.pathname === "/api/hook/opencode/state") {
+        states.push(JSON.parse(raw) as Schema.JsonObject)
+
+        return jsonResponse(request, 204)
+      }
 
       if (url.pathname === "/api/inbox/subscribe")
         return buildStreamResponse(
@@ -207,9 +217,14 @@ const makeHarness = Effect.gen(function* () {
     interrupts,
     hookCalls,
     takes,
+    states,
     flush,
     setReply: (text: string) => {
       contextMessages = [{ id: "a1", type: "assistant", content: [{ type: "text", text }] }]
+    },
+    setContext: (id: string) => {
+      const tokens = { input: 7157, output: 1200, reasoning: 0, cache: { read: 64, write: 0 } }
+      contextMessages = [{ id, type: "assistant", tokens }]
     },
     emitPrompt: (event: PromptEvent) => Effect.promise(() => promptHook!(event)),
     emitEvent: (event: SubscribedEvent) => Effect.sync(() => hostEvents.push(event)),
@@ -355,5 +370,74 @@ describe("@vibest/harness-opencode server", () => {
 
         yield* h.close()
       }),
+  )
+
+  const step = (cost: number) =>
+    ({
+      type: "session.step.ended",
+      data: {
+        sessionID: "ses_1",
+        cost,
+        tokens: { input: 7157, output: 1200, reasoning: 0, cache: { read: 64, write: 0 } },
+      },
+    }) as const
+
+  const bothSteps = { written: 2400, cached: 128, cost: 0.75 }
+
+  it.effect("counts the calls before a message sent now in a first turn", () =>
+    Effect.gen(function* () {
+      const h = yield* makeHarness
+
+      yield* h.emitPrompt({ sessionID: "ses_1", messageID: "m1", prompt: { text: "first" } })
+      yield* h.emitEvent(step(0.5))
+      yield* h.flush
+      h.takes.push({
+        messageIds: [9],
+        content: "Stop at plant 3",
+        detail: [{ sender: { type: "user" }, text: "Stop at plant 3" }],
+      })
+      yield* h.emitSignal({ type: "wake" })
+      yield* h.flush
+      h.setContext("a2")
+      yield* h.emitEvent(step(0.25))
+      yield* h.emitEvent({ type: "session.execution.succeeded", data: { sessionID: "ses_1" } })
+      yield* h.flush
+
+      assert.lengthOf(h.prompts, 1)
+      assert.deepInclude(h.states.at(-1), {
+        usage: { window: { measured: 8421, limit: 200_000 }, turn: bothSteps },
+      })
+
+      yield* h.close()
+    }),
+  )
+
+  it.effect("counts the calls before a compaction in the middle of a tool run", () =>
+    Effect.gen(function* () {
+      const h = yield* makeHarness
+
+      yield* h.emitPrompt({ sessionID: "ses_1", messageID: "m1", prompt: { text: "first" } })
+      yield* h.emitEvent(step(0.5))
+      yield* h.emitEvent({
+        type: "session.compaction.ended",
+        data: {
+          sessionID: "ses_1",
+          reason: "auto",
+          cost: 0.125,
+          tokens: { input: 9000, output: 300, reasoning: 0, cache: { read: 32, write: 0 } },
+        },
+      })
+      yield* h.flush
+      h.setContext("a3")
+      yield* h.emitEvent(step(0.25))
+      yield* h.emitEvent({ type: "session.execution.succeeded", data: { sessionID: "ses_1" } })
+      yield* h.flush
+
+      assert.deepInclude(h.states.at(-1), {
+        usage: { window: { measured: 8421, limit: 200_000 }, turn: { written: 2700, cached: 160, cost: 0.875 } },
+      })
+
+      yield* h.close()
+    }),
   )
 })

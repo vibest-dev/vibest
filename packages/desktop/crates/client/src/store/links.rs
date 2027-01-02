@@ -8,7 +8,7 @@ use std::ops::RangeInclusive;
 use std::path::Path;
 
 use vibest_api::Target;
-use vibest_state::file_links::meanings;
+use vibest_state::file_links::{Meaning, meanings};
 use vibest_state::identity::{ProjectKey, RowId};
 use vibest_state::markdown_files::{Scope, resolve_file_candidates};
 use vibest_state::panel_tabs::{FileMark, PanelFile};
@@ -86,7 +86,7 @@ impl Store {
             put.map_err(|error| error.to_string())
         };
         let open = move |store: &mut Self, path: Result<String, String>| match path {
-            Ok(path) => store.open_found(None, None, vec![path], true),
+            Ok(path) => store.open_found(None, None, vec![path], None, true),
             Err(why) => store.fail(problem, why),
         };
         self.after(path, open).detach();
@@ -131,27 +131,63 @@ impl Store {
     }
 
     /// Opens the file of a link in the Files page, at its lines. `folder` is the one the terminal is in, and `on` its
-    /// machine. What the page cannot show opens in its own program. Of several `links`, the ways one path may read, the
-    /// first that is there opens; a message names the first.
-    pub fn open_link(&self, on: Option<String>, folder: Option<String>, links: Vec<String>) {
-        self.open_found(on, folder, links, false);
+    /// machine. A relative path that is not there is looked for in the folder of `vibest_project`, the
+    /// [`Scope::vibest_project`] of the terminal's session. What the page cannot show opens in its own program. Of
+    /// several `links`, the ways one path may read, the first that is there opens; a message names the first.
+    pub fn open_link(
+        &self,
+        on: Option<String>,
+        folder: Option<String>,
+        links: Vec<String>,
+        vibest_project: Option<(String, String, String)>,
+    ) {
+        self.open_found(on, folder, links, vibest_project, false);
     }
 
-    fn open_found(&self, on: Option<String>, folder: Option<String>, links: Vec<String>, is_attachment: bool) {
-        let candidates: Vec<_> = links.iter().flat_map(|link| meanings(link)).collect();
-        let command = {
-            let paths = candidates.iter().map(|meaning| meaning.path.as_str());
-            let argv: Vec<&str> = ["sh", "-c", FIND, "files"].into_iter().chain(paths).collect();
-            Command::new(on.as_deref(), folder.as_deref(), &argv)
+    fn open_found(
+        &self,
+        on: Option<String>,
+        folder: Option<String>,
+        links: Vec<String>,
+        vibest_project: Option<(String, String, String)>,
+        is_attachment: bool,
+    ) {
+        let client = self.client.clone();
+        let exec = self.exec.clone();
+        let machine = on.clone();
+        let found = async move {
+            let mut scope = Scope {
+                vibest_project,
+                ..Scope::default()
+            };
+            if let Some((environment_id, project_id, label)) = &scope.vibest_project {
+                let dir = client
+                    .project_current(&Target::project(environment_id, project_id))
+                    .await
+                    .ok()
+                    .map(|folder| folder.directory);
+                scope = apply_folder(&scope, dir.as_deref(), label);
+            }
+            let mut candidates: Vec<Meaning> = links.iter().flat_map(|link| meanings(link)).collect();
+            for link in &links {
+                let there = resolve_file_candidates(scope.base.as_deref(), &scope.root_refs(), link);
+                candidates.extend(there.into_iter().map(|(path, lines)| Meaning { path, lines }));
+            }
+            let command = {
+                let paths = candidates.iter().map(|meaning| meaning.path.as_str());
+                let argv: Vec<&str> = ["sh", "-c", FIND, "files"].into_iter().chain(paths).collect();
+                Command::new(machine.as_deref(), folder.as_deref(), &argv)
+            };
+            (exec.run(command).await, candidates, scope, links)
         };
-        let found = self.exec.run(command);
-        let open = move |store: &mut Self, found: Result<Output, String>| match found {
+        type FoundPath = (Result<Output, String>, Vec<Meaning>, Scope, Vec<String>);
+        let open = move |store: &mut Self, (found, candidates, scope, links): FoundPath| match found {
             Ok(output) => store.finish_open_link(
                 output,
                 on,
                 links.first().map_or("", String::as_str),
                 |idx| candidates.get(idx).and_then(|meaning| meaning.lines.clone()),
-                |_| None,
+                |path| scope.file_project_for(path),
                 None,
                 is_attachment,
             ),

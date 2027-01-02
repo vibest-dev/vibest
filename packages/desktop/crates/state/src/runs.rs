@@ -176,10 +176,26 @@ pub fn used(context: &SessionContextUsage) -> Option<Used> {
         return None;
     }
     let of = thousands(window.limit);
-    Some(Used {
-        share,
-        words: format!("{percent}% of the context used · {} of {of}", thousands(tokens)),
-    })
+    let mut words = format!("{percent}% of the context used · {} of {of}", thousands(tokens));
+    if let Some(turn) = &context.turn {
+        let (written, cached) = (finely(turn.written), finely(turn.cached));
+        words += &format!("\nLast turn: {written} written, {cached} from cache");
+        if let Some(cost) = turn.cost {
+            words += &match cost < 0.01 {
+                true => ", <$0.01".to_owned(),
+                false => format!(", ${cost:.2}"),
+            };
+        }
+    }
+    Some(Used { share, words })
+}
+
+/// As `thousands`, with the tenths of a few thousand: "3.1k".
+fn finely(count: i64) -> String {
+    match count {
+        1000..10_000 if count % 1000 >= 100 => format!("{}.{}k", count / 1000, count % 1000 / 100),
+        _ => thousands(count),
+    }
 }
 
 /// "840", "84k", "1M", "1.2M".
@@ -332,5 +348,23 @@ mod tests {
         assert_eq!(used(0, 100_000), None);
         assert_eq!(used(900, 0), None);
         assert_eq!(thousands(1_250_000), "1.2M");
+    }
+
+    #[test]
+    fn the_last_turn_says_only_what_the_program_says() {
+        let words = |turn: serde_json::Value| {
+            let context = json!({ "window": { "measured": 84_300, "limit": 200_000 }, "turn": turn });
+            used(&serde_json::from_value(context).unwrap()).unwrap().words
+        };
+        let turn = json!({ "written": 3150, "cached": 88_000 });
+        assert_eq!(
+            words(turn),
+            "42% of the context used · 84k of 200k\nLast turn: 3.1k written, 88k from cache"
+        );
+        let turn = json!({ "written": 12, "cached": 0, "cost": 0.123 });
+        assert_eq!(
+            words(turn),
+            "42% of the context used · 84k of 200k\nLast turn: 12 written, 0 from cache, $0.12"
+        );
     }
 }

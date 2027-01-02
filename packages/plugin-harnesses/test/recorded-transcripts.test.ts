@@ -12,7 +12,9 @@ import { claudeLine } from "../src/claude-transcript.ts"
 import { codexLine, codexTranscript } from "../src/codex-transcript.ts"
 import { copilotLine, copilotTranscript } from "../src/copilot-transcript.ts"
 import { grokReader } from "../src/grok-transcript.ts"
+import { kiloReader } from "../src/kilo-transcript.ts"
 import { opencodeReader } from "../src/opencode-transcript.ts"
+import { ompReader } from "../src/pi-transcript.ts"
 import { qwenLine, qwenTranscript } from "../src/qwen-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
 import { vibeReader } from "../src/vibe-transcript.ts"
@@ -231,6 +233,71 @@ describe("conversations recorded from the real programs", () => {
     ])
   })
 
+  it.effect("oh-my-pi 19.9.2", () =>
+    Effect.gen(function* () {
+      const reader = ompReader(
+        FileSystem.makeNoop({
+          stream: () => Stream.make(new Uint8Array(recording("omp-session.jsonl"))),
+          stat: () => Effect.succeed(fileInfo(0)),
+          readFile: (path) =>
+            Effect.succeed(
+              new Uint8Array(
+                path === "/h/.omp/agent/blobs/7df025ec36207b918e94ba33e5866ef0e6b57e9ff2f0a13b6eb5a10f89669a0d"
+                  ? [1]
+                  : [],
+              ),
+            ),
+        }),
+      )
+
+      const messages = yield* readFrom(reader, "/h/.omp/agent/sessions/shop/a.jsonl", "key", 0)
+      const parts = messages.flatMap((message) => message.parts)
+
+      assert.deepStrictEqual(
+        parts.flatMap((part) =>
+          part.type === "dynamic-tool" && part.toolName === "bash"
+            ? [[part.callProviderMetadata.vibest.startedAt, part.callProviderMetadata.vibest.endedAt]]
+            : [],
+        ),
+        [[Date.parse("2027-01-02T08:36:18.446Z"), Date.parse("2027-01-02T08:36:18.522Z")]],
+      )
+      assert.deepStrictEqual(
+        parts.flatMap((part) =>
+          part.type === "file" ? [[part.filename, part.url, part.providerMetadata.vibest.size]] : [],
+        ),
+        [["noise.png", "data:image/webp;base64,AQ==", 1]],
+      )
+      assert.deepStrictEqual(outline(messages), [
+        ["user", "WALK_TOOLS look at the stock"],
+        [
+          "assistant",
+          "reasoning",
+          "read stock.js ended",
+          "reasoning",
+          "edit stock.js ended",
+          "/home/runner/shop/stock.js +1-1",
+          "reasoning",
+          "command echo hello-from-omp; ls; false failed 1",
+          "reasoning",
+          "edit notes.md ended",
+          "notes.md",
+          "reasoning",
+          "search stock ended",
+          "reasoning",
+          "search *.js ended",
+          "reasoning",
+          "read noise.png ended",
+          "noise.png image/webp",
+          "reasoning",
+          "The tools are done.",
+        ],
+        ["user", "Message from User WALK second message"],
+        ["assistant", "Answer to: WALK second message"],
+        ["assistant", "other sleep 25; echo slept ended", "# Plan"],
+      ])
+    }),
+  )
+
   it("a list keeps less of each line and says the same", () => {
     const summaries = (messages: ReadonlyArray<T.Message>) =>
       messages.map((message) => ({ ...message, parts: message.parts.map(T.summary) }))
@@ -333,6 +400,79 @@ describe("conversations recorded from the real programs", () => {
         ["assistant", "Four plants: Boston fern, Snake plant, Peace lily and String of pearls"],
       ])
     }),
+  )
+
+  it.effect("Kilo 7.11.3: messages, pictures, tools with their own times, a command the person typed, a plan", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      const recorded = recording("kilo-session.json").toString()
+      yield* sql`CREATE TABLE session AS
+        SELECT value ->> 'id' AS id, value ->> 'directory' AS directory, value ->> 'revert' AS revert
+        FROM json_each(${recorded}, '$.session')`
+      yield* sql`CREATE TABLE message AS
+        SELECT value ->> 'id' AS id, value ->> 'session_id' AS session_id, value ->> 'time_created' AS time_created,
+          value ->> 'time_updated' AS time_updated, value ->> 'data' AS data
+        FROM json_each(${recorded}, '$.message')`
+      yield* sql`CREATE TABLE part AS
+        SELECT value ->> 'id' AS id, value ->> 'message_id' AS message_id, value ->> 'session_id' AS session_id,
+          value ->> 'time_updated' AS time_updated, value ->> 'data' AS data
+        FROM json_each(${recorded}, '$.part')`
+
+      const reader = kiloReader(opened(sql))
+      const messages = yield* readFrom(reader, "", "ses_d29f0165dffeTm2Fhz8epnysIA", 0)
+      const shownAs = outline(messages).map((message) => message.map((part) => part.replaceAll("/tmp/probe/work/", "")))
+
+      assert.deepStrictEqual(shownAs, [
+        ["user", "MODE-REPLY boot"],
+        ["assistant", "reply-done"],
+        ["user", "MODE-TOOLS run the tools"],
+        [
+          "assistant",
+          "command Fail on purpose failed 3",
+          "edit new.txt ended",
+          "new.txt +2-0",
+          "edit note.txt ended",
+          "note.txt +1-0",
+          "read dot.png ended",
+          "dot.png image/png",
+          "search *.txt ended",
+          "search hello ended",
+          "other To-dos · Measure · 1 of 2 ended",
+          "reasoning",
+          "tools-done",
+        ],
+        ["user", "MODE-REPLY look", "dot.png image/png"],
+        ["assistant", "reply-done"],
+        ["user", "MODE-HOLD first"],
+        ["assistant", "hold-done"],
+        ["user", "MODE-HOLD second, sent while busy"],
+        ["assistant", "hold-done"],
+        ["user", "MODE-HOLD stop me"],
+        ["user", "MODE-REPLY after stop"],
+        ["assistant", "reply-done"],
+        ["user", "MODE-ASK ask me"],
+        ["assistant", "other Question · Which color? ended", "ask-done"],
+        ["user", "!echo typed-by-person", "command echo typed-by-person ended"],
+        ["assistant", "The conversation was compacted"],
+        ["user", "MODE-400 fail"],
+        ["user", "MODE-429 limit"],
+      ])
+
+      const tools = messages
+        .flatMap(({ parts }) => parts)
+        .flatMap((part) => (part.type === "dynamic-tool" ? [part.callProviderMetadata.vibest] : []))
+
+      assert.deepStrictEqual([tools[1]!.startedAt, tools[1]!.endedAt], [1798887782724, 1798887782743])
+
+      const planned = outline(yield* readFrom(reader, "", "ses_d29e91bdcffeYspyRoLfVkyjpx", 0))
+      assert.include(planned.flat().join(), "1. Do it.")
+
+      const before = yield* reader.version("", "ses_d29f0165dffeTm2Fhz8epnysIA")
+      yield* sql`UPDATE session SET revert = '{"messageID":"msg_1","diff":"diff --git a/x b/x"}' WHERE id = 'ses_d29f0165dffeTm2Fhz8epnysIA'`
+      const undone = yield* reader.version("", "ses_d29f0165dffeTm2Fhz8epnysIA")
+      assert.notStrictEqual(undone, before)
+      assert.notInclude(String(undone), "diff --git")
+    }).pipe(Effect.provide(memorySqlOnly)),
   )
 
   it.effect("OpenCode 2.5.1", () =>

@@ -2,6 +2,7 @@ import { normalized } from "../shared.mjs"
 
 const boundaries = [
   "/packages/cli/src/vibestd/",
+  "/packages/harness-kilo/src/server.ts",
   "/packages/harness-opencode/src/server.ts",
   "/packages/harness-pi/src/pi.ts",
   "/packages/plugin/src/public/adapter.ts",
