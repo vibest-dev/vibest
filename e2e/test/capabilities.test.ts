@@ -97,6 +97,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
     "H28",
     "packages/harness-codex/test/plugin.test.ts, packages/plugin-harnesses/test/adapters.test.ts and recorded-transcripts.test.ts",
   ],
+  ["H33", "packages/plugin-harnesses/test/adapters.test.ts and recorded-transcripts.test.ts; a real run on GitHub"],
   [
     "S91",
     "packages/desktop/crates/terminal/tests/{hc,place,session}.rs and packages/desktop/features/terminal/tests/typing.rs",

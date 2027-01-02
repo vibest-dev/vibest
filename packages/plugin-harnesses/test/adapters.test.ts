@@ -13,6 +13,7 @@ import { agy as agyWith, agyModels, agyPlanWaits, agyStopped } from "../src/agy.
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
 import { codex as codexWith } from "../src/codex.ts"
 import { grok, grokBoxIsEmpty, grokModels } from "../src/grok.ts"
+import { kilo as kiloDefinition, kiloRequest } from "../src/kilo.ts"
 import { codexLimit } from "../src/limit.ts"
 import { opencode } from "../src/opencode.ts"
 import { pi, piModels } from "../src/pi.ts"
@@ -326,6 +327,49 @@ describe("HarnessAdapter", () => {
     const config = JSON.parse(content)
     assert.strictEqual(Buffer.from(config.plugins[0].options.systemBase64, "base64").toString("utf8"), systemPrompt)
     assert.notProperty(config, "instructions")
+  })
+
+  it("kilo gets vibest's plugin for this start only, and resumes its own conversation", () => {
+    const at = { ...input, harnessSessionId: null, provider: "p", model: "m", pluginDir: "/opt/vibest/harnesses/kilo" }
+
+    assert.deepStrictEqual(kiloDefinition.launchArgs(at), ["--auto", "--model", "p/m", "/w/tree"])
+    assert.deepStrictEqual(kiloDefinition.launchArgs({ ...at, model: null, harnessSessionId: "ses_1", resume: true }), [
+      "--auto",
+      "--session",
+      "ses_1",
+      "/w/tree",
+    ])
+
+    const content = kiloDefinition.launchEnv!({ ...at, harnessSessionId: "ses_1", resume: true }).KILO_CONFIG_CONTENT!
+    const [[plugin, options]] = JSON.parse(content).plugin
+    assert.strictEqual(plugin, "file:///opt/vibest/harnesses/kilo/server.mjs")
+    assert.strictEqual(options.session, "ses_1")
+    assert.strictEqual(Buffer.from(options.systemBase64, "base64").toString("utf8"), at.systemPrompt)
+  })
+
+  it("kilo's tool guard sees every file of a patch and every other tool, and a question it asks is a form", () => {
+    const call = (tool_name: string, tool_input: Schema.JsonObject) =>
+      kiloDefinition.guardCall!({ cwd: "/w", tool_name, tool_input })
+
+    assert.deepStrictEqual(call("bash", { command: "ls", workdir: "/w/a" }), {
+      tool_name: "Bash",
+      tool_input: { command: "ls" },
+      cwd: "/w/a",
+    })
+    assert.lengthOf(call("apply_patch", { patchText: "*** Add File: a\n*** Update File: b\n" }) as Array<unknown>, 2)
+    assert.deepInclude(call("linear_create_issue", {}), { tool_name: "linear_create_issue" })
+
+    const asks = kiloRequest({
+      id: "que_1",
+      questions: [{ question: "Which colour?", header: "Colour", options: [{ label: "Blue" }] }],
+    })!.asks!
+
+    assert.strictEqual(asks.type, "form")
+
+    if (asks.type === "form") {
+      assert.deepStrictEqual(asks.answer({ q0: "Blue" }), { answers: [["Blue"]] })
+      assert.deepStrictEqual(asks.cancelled(), { rejected: true })
+    }
   })
 
   it("codex loads vibest's hooks for this start only, outside its daemon, and resumes its own conversation", () => {

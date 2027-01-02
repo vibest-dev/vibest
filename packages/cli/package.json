@@ -56,6 +56,7 @@
     "@vibest/harness-claude": "workspace:*",
     "@vibest/harness-codex": "workspace:*",
     "@vibest/harness-grok": "workspace:*",
+    "@vibest/harness-kilo": "workspace:*",
     "@vibest/harness-opencode": "workspace:*",
     "@vibest/harness-pi": "workspace:*",
     "@vibest/herdr-core-sdk": "workspace:*",

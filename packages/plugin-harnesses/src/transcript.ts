@@ -39,6 +39,7 @@ const NAMES = new Map([
   ["ask_question", "Question"],
   ["question", "Question"],
   ["ExitPlanMode", "Plan"],
+  ["plan_exit", "Plan"],
   ["CreatePlan", "Plan"],
   ["TodoWrite", TODOS],
   ["UpdateTodos", TODOS],

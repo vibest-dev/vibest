@@ -112,7 +112,7 @@ export const codexExecutionEnd = (fs: FileSystem.FileSystem) => (event: Schema.J
     return { reply: end?.last_agent_message ?? text(event.last_assistant_message) ?? "", ...at }
   })
 
-const PATCH_FILE = /^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$/gm
+export const PATCH_FILE = /^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$/gm
 
 const codexToolCall = claudeToolCall({
   shell: new Set(["Bash"]),

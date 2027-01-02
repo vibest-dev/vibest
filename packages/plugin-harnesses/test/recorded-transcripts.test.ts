@@ -11,6 +11,7 @@ import { agyReader } from "../src/agy-transcript.ts"
 import { claudeLine } from "../src/claude-transcript.ts"
 import { codexLine, codexTranscript } from "../src/codex-transcript.ts"
 import { grokReader } from "../src/grok-transcript.ts"
+import { kiloReader } from "../src/kilo-transcript.ts"
 import { opencodeReader } from "../src/opencode-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
 import { agyMessages, claudeMessages, countsOf, piMessages, readFrom } from "./shown.ts"
@@ -246,6 +247,40 @@ describe("conversations recorded from the real programs", () => {
         ["assistant", "Four plants: Boston fern, Snake plant, Peace lily and String of pearls"],
       ])
     }),
+  )
+
+  it.effect("Kilo 7.11.3: messages, pictures, tools with their own times, a command the person typed, a plan", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      const recorded = recording("kilo-session.json").toString()
+      yield* sql`CREATE TABLE session AS
+        SELECT value ->> 'id' AS id, value ->> 'directory' AS directory, value ->> 'revert' AS revert
+        FROM json_each(${recorded}, '$.session')`
+      yield* sql`CREATE TABLE message AS
+        SELECT value ->> 'id' AS id, value ->> 'session_id' AS session_id, value ->> 'time_created' AS time_created,
+          value ->> 'time_updated' AS time_updated, value ->> 'data' AS data
+        FROM json_each(${recorded}, '$.message')`
+      yield* sql`CREATE TABLE part AS
+        SELECT value ->> 'id' AS id, value ->> 'message_id' AS message_id, value ->> 'session_id' AS session_id,
+          value ->> 'time_updated' AS time_updated, value ->> 'data' AS data
+        FROM json_each(${recorded}, '$.part')`
+
+      const plans = FileSystem.makeNoop({ readFileString: () => Effect.succeed("1. Count the stock twice.") })
+      const reader = kiloReader(opened(sql), plans)
+      const messages = yield* readFrom(reader, "", "ses_d29f0165dffeTm2Fhz8epnysIA", 0)
+      const shownAs = outline(messages).map((message) => message.map((part) => part.replaceAll("/tmp/probe/work/", "")))
+
+      assert.deepStrictEqual(shownAs, [])
+
+      const tools = messages
+        .flatMap(({ parts }) => parts)
+        .flatMap((part) => (part.type === "dynamic-tool" ? [part.callProviderMetadata.vibest] : []))
+
+      assert.deepStrictEqual([tools[1]!.startedAt, tools[1]!.endedAt], [1798887782724, 1798887782743])
+
+      const planned = outline(yield* readFrom(reader, "", "ses_d29e91bdcffeYspyRoLfVkyjpx", 0))
+      assert.include(planned.flat(), "1. Count the stock twice.")
+    }).pipe(Effect.provide(memorySqlOnly)),
   )
 
   it.effect("OpenCode 2.5.1", () =>
