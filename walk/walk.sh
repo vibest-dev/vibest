@@ -92,7 +92,7 @@ launch() { # $1: title, rest: extra flags
   vibest api session.launch --harness kilo --runtime hc --title "$t" "$@" | tee "$OUT/run-$t.json"
   ID=$(jq -r .sessionId "$OUT/run-$t.json" | head -1); seen=0
 }
-term() { row | jq -r .terminal.address; }
+term() { row | jq -r .terminal.target.address; }
 type_line() { hc send "$(term)" "$1"; sleep "${2:-6}"; }
 asked() { grep -c "$1" "$OUT/model.log"; }
 
