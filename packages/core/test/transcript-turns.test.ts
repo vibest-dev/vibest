@@ -209,7 +209,7 @@ describe("Transcript turns", () => {
       }).pipe(Effect.provide(layer)),
   )
 
-  it("a resend leaves out the failed turn it replaced, and no other failure", () => {
+  it("a resend leaves out failed turns only from the turn it replaced", () => {
     const said = (executionId: number): T.Read => ({
       id: T.refAt("key", executionId),
       role: "user",
@@ -217,7 +217,7 @@ describe("Transcript turns", () => {
       parts: [],
     })
 
-    const turn = (executionId: number, outcome: "completed" | "failed", resent = 0) => ({
+    const turn = (executionId: number, outcome: "completed" | "failed", resent: number | null = null) => ({
       executionId,
       allocatedAt: 0,
       endedAt: 0,
@@ -226,15 +226,20 @@ describe("Transcript turns", () => {
       resent,
     })
 
-    const messages = [said(1), said(3)]
+    const messages = [said(1), said(4)]
 
-    const idles = (resent: number) =>
-      withIdles(messages, messages, [turn(1, "completed"), turn(2, "failed"), turn(3, "completed", resent)])
+    const idles = (replaced: number) =>
+      withIdles(messages, messages, [
+        turn(1, "completed"),
+        turn(2, "failed"),
+        turn(3, "completed"),
+        turn(4, "completed", replaced),
+      ])
         .filter((message) => message.role === "system")
         .map((message) => message.metadata.executionId)
 
-    assert.deepStrictEqual(idles(1), [1, 3])
-    assert.deepStrictEqual(idles(0), [1, 2, 3])
+    assert.deepStrictEqual(idles(3), [1, 2, 4])
+    assert.deepStrictEqual(idles(2), [1, 4])
   })
 
   it.effect("a command that failed, which leaves no message, ends with its reason, after the turn before it", () =>

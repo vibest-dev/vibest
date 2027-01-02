@@ -33,7 +33,10 @@ export interface Interface {
   readonly get: (sessionId: string, messageId: string, part?: string) => Effect.Effect<T.Message, T.MessageNotFound>
   readonly lacks: (sessionId: string, delivered: ReadonlyArray<number>) => Effect.Effect<ReadonlyArray<number>>
   readonly userMessageCount: (sessionId: string) => Effect.Effect<number | undefined>
-  readonly anchor: (sessionId: string, messageId: string) => Effect.Effect<string | undefined, T.MessageNotFound>
+  readonly anchor: (
+    sessionId: string,
+    messageId: string,
+  ) => Effect.Effect<{ readonly at: string; readonly turn: number | undefined } | undefined, T.MessageNotFound>
   readonly watch: (sessionId: Session.Id) => Stream.Stream<Changed>
 }
 
@@ -577,7 +580,9 @@ export const layer = Layer.effect(
         const delivered = yield* withDelivered(session, sessionId, [target])
         const editable = yield* editableOf(sessionId, harness, file, reader, [target], delivered)
 
-        return editable.has(messageId) ? target.anchor : undefined
+        if (!editable.has(messageId) || target.anchor === undefined) return undefined
+
+        return { at: target.anchor, turn: target.metadata.executionId }
       }),
       userMessageCount: Effect.fn("Transcript.userMessageCount")(function* (sessionId) {
         const { reader, file } = yield* source(sessionId)

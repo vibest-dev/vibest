@@ -41,7 +41,7 @@ describe("SessionChat", () => {
             reported: () => false,
             merge: () => Effect.void,
           }),
-          Layer.mock(Transcript.Service, { anchor: () => Effect.succeed("entry-2") }),
+          Layer.mock(Transcript.Service, { anchor: () => Effect.succeed({ at: "entry-2", turn: 2 }) }),
           Layer.mock(Dispatch.Service, {
             reopen: () =>
               Effect.sync(() => {

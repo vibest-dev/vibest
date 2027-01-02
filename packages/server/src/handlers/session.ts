@@ -656,8 +656,8 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       .handle("experimental.session.message.resend", ({ params: { sessionId: id, messageId }, payload: { text } }) =>
         Effect.gen(function* () {
           const resolved = yield* personSession("experimental.session.message.resend", id, PERSONS_CHAT)
-          yield* chat.rewind(resolved, messageId)
-          const request = `${RESEND_REQUEST}${messageId}:${yield* Clock.currentTimeMillis}`
+          const turn = yield* chat.rewind(resolved, messageId)
+          const request = `${RESEND_REQUEST}${turn ?? ""}:${yield* Clock.currentTimeMillis}`
           yield* sends.send(resolved, text, undefined, request).pipe(Effect.catchTag("RequestConflict", Effect.die))
         }),
       )

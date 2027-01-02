@@ -220,10 +220,11 @@ export const sessionReads = (sql: SqlClient.SqlClient, local: Environment.Id) =>
       endedAt: number | null
       outcome: ExecutionOutcome | null
       failure: string | null
-      resent: number
+      resent: number | null
     }>`SELECT id AS "executionId", allocated_at, ended_at, outcome, failure,
-          EXISTS (SELECT 1 FROM inbox m WHERE m.recipient_session_id = execution.session_id
-            AND m.recipient_execution_id = execution.id AND m.request_id GLOB ${`${RESEND_REQUEST}*`}) AS resent
+          (SELECT CAST(substr(m.request_id, ${RESEND_REQUEST.length + 1}) AS INTEGER) FROM inbox m
+            WHERE m.recipient_session_id = execution.session_id AND m.recipient_execution_id = execution.id
+              AND m.sender_type = 'user' AND m.request_id GLOB ${`${RESEND_REQUEST}[0-9]*`} LIMIT 1) AS resent
         FROM execution
         WHERE session_id = ${id} AND outcome IS NOT 'not_started' AND (ended_at IS NULL OR ended_at >= ${since})
         ORDER BY id`.pipe(Effect.orDie),
