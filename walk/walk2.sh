@@ -45,10 +45,10 @@ sleep 10; hc keys $T enter; sleep 3
 vibest send "$ID" -- "WALK first"; await_end 1
 
 say "a second message queued with Ctrl+Q by hand"
-vibest send "$ID" -- "WALK_SLOW one"; sleep 6
+BASE=$(ends); vibest send "$ID" -- "WALK_SLOW one"; sleep 6
 for c in W A L K space q u e u e d; do hc keys $T $c; done 2>&1 | tail -3
 screen typed; hc keys $T ctrl+q; sleep 2; screen queued
-await_end 3; screen answered; chat queued
+await_end $((BASE+2)); screen answered; chat queued
 log | jq -c '.. | objects | select((.type? // "") | test("^session.execution.(started|input|completed|interrupted|failed)")) | [.type, .data.executionId, .data.typed, .data.reply]' | tail -8
 
 say "a picture from the chat, after a refresh"
@@ -58,7 +58,7 @@ vibest api experimental.session.message.list --session-id "$ID" > "$OUT/list-aga
 vibest api experimental.session.message.get --help
 jq -r '.. | objects | select(has("role") and has("parts")) | . as $m | .parts[] | select(.type=="file") | [$m.id, $m.role, .callProviderMetadata.vibest.ref] | @tsv' "$OUT/list-again.json" | while IFS=$'\t' read -r MID ROLE REF; do
   echo "$ROLE $MID $REF"
-  vibest api experimental.session.message.get --session-id "$ID" --message-id "$MID" --ref "$REF" | tee "$OUT/picture-$ROLE.json" | jq -c '.. | objects | select(.type?=="file") | [.mediaType, .filename, (.url | length), .url[0:60]]'
+  vibest api experimental.session.message.get --session-id "$ID" --message-id "$MID" --part "$REF" | tee "$OUT/picture-$ROLE.json" | jq -c '.. | objects | select(.type?=="file") | [.mediaType, .filename, (.url | length), .url[0:60]]'
   vibest api experimental.session.message.get --session-id "$ID" --message-id "$MID" | jq -c '.. | objects | select(.type?=="file") | [.mediaType, (.url | length)]'
 done
 
