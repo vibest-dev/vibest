@@ -148,6 +148,8 @@ export const codex = (fs: FileSystem.FileSystem): Harness.HarnessDefinition => (
     "--dangerously-bypass-hook-trust",
     "-c",
     "check_for_update_on_startup=false",
+    "-c",
+    `projects={${JSON.stringify(i.directory)}={trust_level="trusted"}}`,
     ...hookArgs(i.pluginDir),
     ...opt("-m", i.model),
   ],

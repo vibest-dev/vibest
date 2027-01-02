@@ -18,7 +18,7 @@ Outside a vibest agent (no `VIBEST_SESSION_ID`) the hooks do nothing. The plugin
 
 `--no-daemon` keeps the hooks in the agent's terminal. `--dangerously-bypass-approvals-and-sandbox` runs without asking,
 `--dangerously-bypass-hook-trust` runs these hooks, and any the person configured, without asking to trust them, and the
-worktree is trusted for this start only. Nothing is written into Codex's home.
+session's folder is trusted for this start only. Nothing is written into Codex's home.
 
 ## Limits (codex 0.180.0)
 
