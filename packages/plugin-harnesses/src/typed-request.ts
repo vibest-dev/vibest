@@ -88,6 +88,41 @@ export const grokRequest = (event: Harness.HarnessEvent): Harness.HarnessRequest
   )
 }
 
+const qwenQuestions = Schema.decodeUnknownOption(
+  Schema.NonEmptyArray(
+    Schema.Struct({
+      question: Schema.String,
+      options: Schema.NonEmptyArray(Schema.Struct({ label: Schema.String })),
+      multiSelect: Schema.optional(Schema.Boolean),
+    }),
+  ),
+)
+
+export const qwenRequest = (event: Harness.HarnessEvent): Harness.HarnessRequest | undefined => {
+  const call = text(event.tool_use_id)
+
+  if (event.tool_name !== "ask_user_question" || !call) return undefined
+
+  if (event.hook_event_name === "PostToolUse") return { call }
+
+  if (event.hook_event_name === "PostToolUseFailure") return { call, asks: null }
+
+  if (event.hook_event_name !== "PreToolUse") return undefined
+  const asked = Option.getOrUndefined(qwenQuestions(record(event.tool_input)?.questions))
+
+  return (
+    asked &&
+    questions(
+      call,
+      asked.map(({ question, options, multiSelect }) => ({
+        question,
+        options: options.map(({ label }) => label),
+        multiple: multiSelect === true,
+      })),
+    )
+  )
+}
+
 export const agyRequest = (event: Harness.HarnessEvent): Harness.HarnessRequest | undefined => {
   const tool = record(event.toolCall)
   const call = text(tool?.id)

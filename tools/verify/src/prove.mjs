@@ -22,7 +22,7 @@ const RUST_CRATE = /^(packages\/desktop\/(?:apps|crates|features)\/[^/]+)\/(test
 const RUST_UNIT_FILE = /\/src\/(?:.+\/)?(?:tests\.rs|.+_tests\.rs|tests\/.+\.rs)$/
 const RUST_SRC_TESTS_SUB = /\/src\/.+\/tests\/.+\.rs$/
 const PLAY_SCRIPT = /^packages\/desktop\/((?:apps|crates|features)\/[^/]+\/scripts\/.+\.json)$/
-const CLI_BUILD_TEST = /^packages\/(?:cli\/test\/[^/]+\.test\.ts|harness-(?:agy|grok)\/test\/)/
+const CLI_BUILD_TEST = /^packages\/(?:cli\/test\/[^/]+\.test\.ts|harness-(?:agy|grok|qwen)\/test\/)/
 
 const SUPPORT = [
   /^(?:packages|apps|tools)\/[^/]+\/test\//,

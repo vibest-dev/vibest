@@ -69,6 +69,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["CFG3", "go/cli/config_test.go and the config cases of go/cli/testdata/argv_parity.jsonl"],
   ["D9", "the npm leg of pnpm verify (U18-npm)"],
   ["H9", "agent tier"],
+  ["H30", "packages/harness-qwen/test/plugin.test.ts and packages/plugin-harnesses/test/adapters.test.ts"],
   [
     "S89",
     "packages/core/test/transcript.test.ts and transcript-turns.test.ts, packages/plugin-harnesses/test/transcript.test.ts and transcript-paging.test.ts, the cases of a session's messages in environment-routing.test.ts and event-stream.test.ts",
