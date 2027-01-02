@@ -1,30 +1,42 @@
-name: Walk Kilo probe
+name: Walk
 on:
   push:
-    branches: [walk/agent-kilo]
+    branches: ["walk/**"]
 permissions:
   contents: read
 concurrency:
-  group: walk-agent-kilo
+  group: walk-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  probe:
+  walk:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
+    env:
+      OUT: ${{ github.workspace }}/walk-out
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: 22
-      - run: sudo apt-get update -y && sudo apt-get install -y tmux sqlite3
-      - run: npm install -g @kilocode/cli@7.11.3 --include=optional
-      - run: bash walk/probe/run.sh
-        env:
-          OUT: ${{ github.workspace }}/walk-out
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/e2e-tools
+      - name: The icons, as their generator writes them
+        run: |
+          mkdir -p "$OUT"
+          pnpm --filter @vibest/ui design && pnpm exec oxfmt
+          git status --short | tee "$OUT/design.status"; git diff > "$OUT/design.patch"
+      - name: Vibest
+        run: |
+          pnpm --filter @vibest/cli build:archive linux-x64 "$RUNNER_TEMP/pkg"
+          mkdir -p ~/vibest ~/.local/bin && tar -xzf "$RUNNER_TEMP/pkg/vibest-linux-x64.tar.gz" -C ~/vibest
+          ln -sf ~/vibest/bin/vibest ~/.local/bin/vibest
+      - name: The walk
+        run: env -u CI -u GITHUB_ACTIONS bash -l walk/walk.sh 2>&1 | tee "$RUNNER_TEMP/walk.log"; mkdir -p "$OUT"; cp "$RUNNER_TEMP/walk.log" "$OUT/"
+      - name: The checks of the changed packages
+        if: always()
+        run: pnpm exec turbo run typecheck test --continue --filter=@vibest/harness-kilo --filter=@vibest/plugin-harnesses --filter=@vibest/plugin-builtins --filter=@vibest/ui 2>&1 | tee "$OUT/checks.log"; (cd e2e && bun test test/capabilities.test.ts 2>&1 | tee -a "$OUT/checks.log")
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: kilo-probe
+          name: walk
           path: walk-out/
+          if-no-files-found: ignore
