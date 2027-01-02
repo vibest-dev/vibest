@@ -27,6 +27,7 @@ interface Question {
   readonly question: string
   readonly options: ReadonlyArray<string>
   readonly multiple: boolean
+  readonly custom?: boolean
 }
 
 const questions = (call: string, asked: ReadonlyArray<Question>, title = "Questions"): Harness.HarnessRequest => ({
@@ -37,13 +38,13 @@ const questions = (call: string, asked: ReadonlyArray<Question>, title = "Questi
       title,
       metadata: { kind: "question" },
       facts: [],
-      fields: asked.map(({ question, options, multiple }, n) => ({
+      fields: asked.map(({ question, options, multiple, custom = true }, n) => ({
         key: `q${n}`,
         description: question,
         type: multiple ? "multiselect" : "string",
         required: true,
         options: options.map((label) => ({ value: label, label })),
-        custom: true,
+        custom,
       })),
     },
     answer: (answer) =>
@@ -88,12 +89,13 @@ export const grokRequest = (event: Harness.HarnessEvent): Harness.HarnessRequest
   )
 }
 
-const qwenQuestions = Schema.decodeUnknownOption(
+const toolQuestions = Schema.decodeUnknownOption(
   Schema.NonEmptyArray(
     Schema.Struct({
       question: Schema.String,
       options: Schema.NonEmptyArray(Schema.Struct({ label: Schema.String })),
       multiSelect: Schema.optional(Schema.Boolean),
+      hideOther: Schema.optional(Schema.Boolean),
     }),
   ),
 )
@@ -108,7 +110,7 @@ export const qwenRequest = (event: Harness.HarnessEvent): Harness.HarnessRequest
   if (event.hook_event_name === "PostToolUseFailure") return { call, asks: null }
 
   if (event.hook_event_name !== "PreToolUse") return undefined
-  const asked = Option.getOrUndefined(qwenQuestions(record(event.tool_input)?.questions))
+  const asked = Option.getOrUndefined(toolQuestions(record(event.tool_input)?.questions))
 
   return (
     asked &&
@@ -123,16 +125,6 @@ export const qwenRequest = (event: Harness.HarnessEvent): Harness.HarnessRequest
   )
 }
 
-const vibeQuestions = Schema.decodeUnknownOption(
-  Schema.NonEmptyArray(
-    Schema.Struct({
-      question: Schema.String,
-      options: Schema.NonEmptyArray(Schema.Struct({ label: Schema.String })),
-      multi_select: Schema.optional(Schema.Boolean),
-    }),
-  ),
-)
-
 export const vibeRequest = (event: Harness.HarnessEvent): Harness.HarnessRequest | undefined => {
   const call = text(event.tool_call_id)
 
@@ -144,16 +136,17 @@ export const vibeRequest = (event: Harness.HarnessEvent): Harness.HarnessRequest
       : { call, asks: null }
 
   if (event.hook_event_name !== "pre_tool") return undefined
-  const asked = Option.getOrUndefined(vibeQuestions(record(event.tool_input)?.questions))
+  const asked = Option.getOrUndefined(toolQuestions(record(event.tool_input)?.questions))
 
   return (
     asked &&
     questions(
       call,
-      asked.map(({ question, options, multi_select }) => ({
+      asked.map(({ question, options, multiSelect, hideOther }) => ({
         question,
         options: options.map(({ label }) => label),
-        multiple: multi_select === true,
+        multiple: multiSelect === true,
+        custom: hideOther !== true,
       })),
     )
   )

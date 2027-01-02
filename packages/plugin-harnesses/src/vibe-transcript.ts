@@ -82,7 +82,7 @@ const vibeEdits = ({ toolName, input, detail }: Step) => {
       decodeBlocks(record(record(detail)?._meta)?.["mistralai.vibe.sdk.search_replace"]),
     )
 
-    const hunks = replaced?.blocks.map((block) => replacing(block.old_lines.join("\n"), block.new_lines.join("\n")))
+    const hunks = replaced?.blocks.map((block) => replacing(block.old_lines.join(""), block.new_lines.join("")))
 
     return [{ path, ...(hunks !== undefined && countsOf(hunks)) }]
   }
