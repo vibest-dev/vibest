@@ -96,6 +96,13 @@ describe("conversations recorded from the real programs", () => {
       ],
     ])
     assert.include(here.flat(), "command vibest harness hook qwen guard denied")
+    assert.include(here.flat(), "1. Count the stock.")
+
+    const read = messages.flatMap((m) => m.parts).find((part) => part.type === "dynamic-tool")!
+    assert.deepStrictEqual(
+      [read.callProviderMetadata.vibest.startedAt, read.callProviderMetadata.vibest.endedAt],
+      [Date.parse("2027-01-02T09:07:54.742Z"), Date.parse("2027-01-02T09:07:54.916Z")],
+    )
   })
 
   it("Pi 1.10.0", () => {
