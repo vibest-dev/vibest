@@ -329,6 +329,7 @@ describe("HarnessAdapter", () => {
     const fresh = codex.launchArgs(at)
 
     assert.include(fresh, "--no-daemon")
+    assert.notInclude(fresh, "--add-dir")
     assert.include(
       fresh,
       `hooks.PreToolUse=[{matcher="*",hooks=[{type="command",command="sh '/opt/vibest/harnesses/codex/hooks/vibest.sh' guard",timeout=30,onFailure="block"}]}]`,
