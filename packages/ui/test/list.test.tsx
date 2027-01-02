@@ -83,10 +83,10 @@ describe("List, Tile, Chip, Fold and TopBar", () => {
   it("renders thing tiles and names a Glyph icon only when labelled", () => {
     const { container } = render(
       <>
-        <ProjectTile mark={{ color: "#22a99a", text: "VB" }} size={18} />
-        <HarnessTile harness="pi" size={18} />
-        <FileTile path="src/app.ts" size={14} />
-        <ThingTile id="issue" size={14} />
+        <ProjectTile mark={{ color: "#22a99a", text: "VB" }} size={20} />
+        <HarnessTile harness="pi" size={20} />
+        <FileTile path="src/app.ts" size={15} />
+        <ThingTile id="issue" size={15} />
         <Glyph icon="circle-check" label="Done" tone="success" />
         <Glyph icon="circle-check" />
       </>,
