@@ -398,7 +398,7 @@ describe("conversations recorded from the real programs", () => {
       assert.deepStrictEqual([tools[1]!.startedAt, tools[1]!.endedAt], [1798887782724, 1798887782743])
 
       const planned = outline(yield* readFrom(reader, "", "ses_d29e91bdcffeYspyRoLfVkyjpx", 0))
-      assert.include(planned.flat(), "1. Do it.")
+      assert.include(planned.flat().join(), "1. Do it.")
 
       const before = yield* reader.version("", "ses_d29f0165dffeTm2Fhz8epnysIA")
       yield* sql`UPDATE session SET revert = '{"messageID":"msg_1"}' WHERE id = 'ses_d29f0165dffeTm2Fhz8epnysIA'`
