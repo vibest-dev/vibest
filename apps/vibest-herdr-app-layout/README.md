@@ -275,8 +275,8 @@ Attention shares one view between the sidebar's Attention page (all projects, gr
 
 Markdown links in the question open documents, pictures, pull requests and issues in place below the agent line, with the open item's icon, name and a close button at the right end of that line. Because Herdr's Markdown view cannot draw links as icon chips, links stay plain links; web addresses and HTML files open in the system browser. While something is open, the question sits at the foot as a one-line bar that unfolds upward to at most four fifths of the stage height, with a row of 56×40 thumbnails above it when two or more in-place links exist. Answer a question, choose a named plan decision or allow or refuse a tool here. **No** sends the words you entered instead. Without words Claude stops its turn, but a Claude subagent goes on. **Open session** (or the agent name in the agent line) takes you to the terminal, including for prompts only the terminal can answer. Failed agents stay with their starters.
 
-In a project's Overview (`vibest-agents`), what waits for that project on all its machines stands below the project's
-facts; pressing a row opens the project's Attention view in the same tab, and pressing **< Overview** or the Overview
+A project's Overview (`vibest-agents`) is drawn in groups: Workspace, what waits for that project on all its machines,
+and the agents at work; pressing a row opens the project's Attention view in the same tab, and pressing **< Overview** or the Overview
 tab returns to the landing page. Because Herdr gives each mod its own memory, unsent answers stay in memory in the
 place where they were typed and are not exchanged between Overview and the sidebar's Attention page.
 

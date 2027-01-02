@@ -18,7 +18,17 @@ import type { AskContext } from "./shared-asks.ts"
 import { BAR_HEIGHT, BAR_PAD, showSidebarButton } from "./sidebar-toggle.ts"
 import { BODY, BODY_LINE, BODY_LINE_PX, META, TITLE } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
-import { BUTTON_SM_HEIGHT, INLINE_GAP, INLINE_GAP_TIGHT, PANE_RADIUS, RADIUS } from "./tokens.ts"
+import {
+  BUTTON_SM_HEIGHT,
+  CARD_INSET_X,
+  CARD_PART_GAP,
+  INLINE_GAP,
+  INLINE_GAP_TIGHT,
+  MENU_ITEM_RADIUS,
+  PANE_RADIUS,
+  RADIUS,
+  ROW_HEIGHT,
+} from "./tokens.ts"
 import { thingTile, TILE_SM, TILE_XS } from "./tool-tile.ts"
 
 export const LEAD_TILE = TILE_SM
@@ -115,6 +125,41 @@ export const questionRow = (
     .on_click((_e, cx) => onPress(cx))
     .child(leadGlyph(t, info, LEAD_TILE).mt(1))
     .child(body)
+}
+
+export const waitingLine = (
+  t: Theme,
+  item: Waiting,
+  info: RowInfo,
+  now: number,
+  onPress: (cx: Context) => void,
+): Element => {
+  const fact = (words: string, color = t.muted): Element =>
+    div().flex_none().text_size(META).text_color(color).child(words)
+
+  return button(`ask-${info.id}`, info.title)
+    .w_full()
+    .h(ROW_HEIGHT)
+    .px(CARD_INSET_X - CARD_PART_GAP)
+    .gap(INLINE_GAP)
+    .items_center()
+    .rounded(MENU_ITEM_RADIUS)
+    .cursor_pointer()
+    .hover((s) => s.bg(t.hover))
+    .on_click((_e, cx) => onPress(cx))
+    .child(leadGlyph(t, info, LEAD_TILE))
+    .child(
+      div()
+        .flex_1()
+        .min_w(0)
+        .truncate()
+        .text_size(BODY)
+        .text_color(info.disconnected || info.closed ? t.muted : t.foreground)
+        .child(info.title),
+    )
+    .when(info.status !== null, (el) => el.child(fact(info.status!, info.closed ? t.blocked : t.muted)))
+    .when(info.drafted, (el) => el.child(fact("Draft", t.foreground)))
+    .child(fact(relativeTime(item.updatedAt, now)))
 }
 
 const dismissButton = (

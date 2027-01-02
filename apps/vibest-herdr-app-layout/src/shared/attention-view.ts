@@ -18,10 +18,10 @@ import {
   leadGlyph,
   listContents,
   listHeadBar,
-  questionRow,
   questionTitle,
   type RowInfo,
   topBar,
+  waitingLine,
 } from "./attention-list.ts"
 import { questionBodyView, questionTexts } from "./attention-question.ts"
 import {
@@ -34,7 +34,7 @@ import {
 } from "./attention-selection.ts"
 import { AttentionStageViewer, openThingBack, stageView } from "./attention-stage.ts"
 import { AttentionState, listedForScope, type OpenTarget, showsSidebarList } from "./attention-state.ts"
-import { emptyState, sectionLabel } from "./card.ts"
+import { cardGroup, emptyState, sectionLabel } from "./card.ts"
 import type { HubView } from "./hub-data.ts"
 import { Inputs } from "./inputs.ts"
 import { panelMode } from "./layout-tree.ts"
@@ -859,24 +859,22 @@ export class AttentionView {
 
     if (listed.length === 0) return null
 
-    return v_flex()
-      .id("overview-needs-you")
-      .w_full()
-      .gap(2)
-      .child(sectionLabel(`${listed.length} waiting for you`, t.blocked))
-      .children(
-        listed.map((item) => {
-          const key = askKey(item)
+    return cardGroup(
+      t,
+      "overview-needs-you",
+      sectionLabel(`${listed.length} waiting for you`, t.blocked),
+      listed.map((item) => {
+        const key = askKey(item)
 
-          return questionRow(t, item, this.rowInfo(state, group, item, closedKeys.has(key)), false, now, (cx) => {
-            this.state.pickQuestion(scopeKey, key, true)
-            this.afterQuestionSwitch(key, item)
-            showPanelAttention(savedQuestionOf(item), panelKey)
-            this.options.onFocusContainer?.()
-            cx.notify()
-          })
-        }),
-      )
+        return waitingLine(t, item, this.rowInfo(state, group, item, closedKeys.has(key)), now, (cx) => {
+          this.state.pickQuestion(scopeKey, key, true)
+          this.afterQuestionSwitch(key, item)
+          showPanelAttention(savedQuestionOf(item), panelKey)
+          this.options.onFocusContainer?.()
+          cx.notify()
+        })
+      }),
+    )
   }
 
   renderProjectView(

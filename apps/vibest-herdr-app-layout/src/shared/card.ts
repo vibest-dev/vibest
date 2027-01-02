@@ -12,6 +12,7 @@ import {
   BUTTON_SM_HEIGHT,
   BUTTON_SM_PAD_X,
   CARD_INSET_X,
+  CARD_PART_GAP,
   CARD_RADIUS,
   CONTROL_INSET_X,
   HEADING_HEIGHT,
@@ -65,6 +66,24 @@ export const countedLabel = (t: Theme, label: string, count: string): Box =>
     .items_center()
     .child(div().text_size(META).font_medium().text_color(t.muted).child(label))
     .child(div().text_size(META).text_color(t.muted).child(count))
+
+export const cardGroup = (t: Theme, id: string, heading: Element, rows: readonly Element[]): Element =>
+  v_flex()
+    .id(id)
+    .flex_none()
+    .w_full()
+    .p(CARD_PART_GAP)
+    .rounded(CARD_RADIUS + CARD_PART_GAP)
+    .bg(t.hover)
+    .child(heading)
+    .child(
+      v_flex()
+        .w_full()
+        .p(CARD_PART_GAP)
+        .rounded(CARD_RADIUS)
+        .bg(isLight(t) ? t.surface : t.hover)
+        .children([...rows]),
+    )
 
 export const sectionLabel = (text: string, color: Color): Box =>
   h_flex()

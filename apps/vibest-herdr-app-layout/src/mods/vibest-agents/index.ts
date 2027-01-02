@@ -34,9 +34,9 @@ import { checking, exec, nextCommand, notify, panes, settings, terminals } from 
 
 import { AttentionView } from "../../shared/attention-view.ts"
 import { RecentListOpen } from "../../shared/beside.ts"
-import { iconPlace } from "../../shared/card.ts"
 import { readWorkContext } from "../../shared/git-read.ts"
 import type { GitHubPlace } from "../../shared/github.ts"
+import { GitHub } from "../../shared/github.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
   closeActivePanelTab,
@@ -53,10 +53,15 @@ import { ProjectTiles } from "../../shared/project-tile.ts"
 import { peekSession } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { PANEL_INSET, SECTION_GAP } from "../../shared/tokens.ts"
-import { TILE_SM } from "../../shared/tool-tile.ts"
-import { launch, projectSnapshot, projectStoppedSessions, SharedVibestState } from "../../shared/vibest-source.ts"
+import {
+  harnessModels,
+  launch,
+  projectSnapshot,
+  projectStoppedSessions,
+  SharedVibestState,
+} from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
-import { WorkContextState } from "./context.ts"
+import { repositoryOf, WorkContextState } from "./context.ts"
 import type { InspectorUi, ListedSession } from "./inspector-types.ts"
 import { githubPullReader, IssuePulls, pullsDemand } from "./issue-pulls.ts"
 import { IssueState } from "./issue-state.ts"
@@ -106,7 +111,10 @@ export default class Agents extends View {
     this.library.init(cx, (focused) =>
       setPanelFocus("agents", focused || this.handle.is_focused() || this.library.focused),
     )
-    this.work = new WorkContextState(readWorkContext)
+    const github = new GitHub(exec)
+    this.work = new WorkContextState(readWorkContext, harnessModels, (cwd, on, repository, branch) =>
+      github.branchPull({ on, cwd, owners: [], repositories: [] }, repository, branch),
+    )
     this.issues = new IssueState(cx)
     this.attentionView = new AttentionView(cx, this.feed, {
       isPage: false,
@@ -401,7 +409,12 @@ export default class Agents extends View {
 
       this.work.follow(
         member && member.machine !== undefined && directory
-          ? { directory, on: member.machine, git: hasRepositories(member) }
+          ? {
+              directory,
+              on: member.machine,
+              git: hasRepositories(member),
+              repository: repositoryOf(member.project.project.repositories, directory),
+            }
           : null,
         this.cx,
       )
@@ -488,7 +501,6 @@ export default class Agents extends View {
     )
 
     const theme = themeColors()
-    const projectTile = chosen ? iconPlace(this.tiles.tile(chosen.group, null, theme.raised, undefined, TILE_SM)) : null
 
     const changesTargetOf = (s: VibestSession) => {
       const place = changesMemberOf(s)
@@ -526,10 +538,10 @@ export default class Agents extends View {
         .get()
         .filter((item) => item.projectId === projectId && item.environmentId === member?.environmentId),
       groups,
-      projectTile,
       attentionView: this.attentionView,
       overviewScroll: this.overviewScroll,
       overviewVisible: overviewShown,
+      cx: this.cx,
       attentionVisible: attentionShown,
       savedAttentionQuestion: panel.openQuestion ?? null,
       panelKey: nextKey,
