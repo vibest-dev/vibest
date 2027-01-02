@@ -6,7 +6,12 @@ import { countsOf, replacing } from "./patch.ts"
 import { edgesOf, openLines, sizeOf } from "./transcript-file.ts"
 import { activeBranch, type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
 
-const Data = Schema.Struct({ mimeType: Schema.String, data: Schema.String, size: Schema.optional(Schema.Int) })
+const Data = Schema.Struct({
+  mimeType: Schema.String,
+  data: Schema.String,
+  size: Schema.optional(Schema.Int),
+  displayName: Schema.optional(Schema.String),
+})
 
 type Data = typeof Data.Type
 
@@ -51,6 +56,20 @@ type Line = typeof Line.Type
 
 const decodeLine = Schema.decodeUnknownOption(Schema.fromJsonString(Line))
 
+const Detail = Schema.Struct({
+  type: Schema.optional(Schema.String),
+  exitCode: Schema.optional(Schema.NullOr(Schema.Int)),
+  diffStat: Schema.optional(Schema.Struct({ model_added_lines: Schema.Int, model_removed_lines: Schema.Int })),
+})
+
+const decodeDetail = Schema.decodeUnknownOption(Detail)
+
+const detailOf = (display: Schema.Json | undefined) => Option.getOrUndefined(decodeDetail(display))
+
+const Authored = Schema.Struct({ displayText: Schema.NonEmptyString })
+
+const decodeAuthored = Schema.decodeUnknownOption(Authored)
+
 const textIn = (value: Schema.Json | undefined) => (Predicate.isString(value) ? value : "")
 
 const lightData = (inline: Data): Data => ({ ...inline, data: "", size: T.bytesIn(inline.data) })
@@ -80,7 +99,16 @@ export const qwenLine = ({ ref, text }: T.Line, isWhole: boolean) => {
 
   if (isWhole || line?.message?.parts === undefined) return { ref, line }
 
-  return { ref, line: { ...line, message: { parts: line.message.parts.map(lightened) } } }
+  const result = line.toolCallResult
+
+  return {
+    ref,
+    line: {
+      ...line,
+      message: { parts: line.message.parts.map(lightened) },
+      ...(result && { toolCallResult: { ...result, resultDisplay: detailOf(result.resultDisplay) } }),
+    },
+  }
 }
 
 const KINDS = {
@@ -99,17 +127,11 @@ const KINDS = {
 
 const EDITS = new Set(["edit", "write_file", "notebook_edit"])
 
-const Stat = Schema.Struct({
-  diffStat: Schema.Struct({ model_added_lines: Schema.Int, model_removed_lines: Schema.Int }),
-})
-
-const decodeStat = Schema.decodeUnknownOption(Stat)
-
 const qwenEdits = ({ toolName, input, detail }: Step): ReadonlyArray<T.FileCounts> => {
   const path = T.field(input, ["file_path", "notebook_path"])
 
   if (!EDITS.has(toolName) || path === undefined) return []
-  const stat = Option.getOrUndefined(decodeStat(detail))?.diffStat
+  const stat = detailOf(detail)?.diffStat
 
   if (stat !== undefined) return [{ path, added: stat.model_added_lines, removed: stat.model_removed_lines }]
 
@@ -118,10 +140,9 @@ const qwenEdits = ({ toolName, input, detail }: Step): ReadonlyArray<T.FileCount
   return [{ path, ...countsOf([replacing(T.field(input, ["old_string"]) ?? "", after)]) }]
 }
 
-const EXIT_CODE = /^Exit Code: (\d+)$/m
-
-const attachedOf = ({ mimeType, data, size }: Data): T.Attached => ({
+const attachedOf = ({ mimeType, data, size, displayName }: Data): T.Attached => ({
   mediaType: mimeType,
+  ...(displayName !== undefined && { filename: displayName }),
   url: `data:${mimeType};base64,${data}`,
   size,
 })
@@ -136,7 +157,13 @@ export const qwenTranscript = (lines: ReadonlyArray<ReturnType<typeof qwenLine>>
     lines.find(({ ref }) => ref === shown)?.line?.uuid,
   )
 
-  const user = (ref: string, at: string | undefined, parts: ReadonlyArray<Part>) => {
+  const user = (ref: string, at: string | undefined, { message, systemPayload }: Line) => {
+    const recorded = message?.parts ?? []
+    const authored = Option.getOrUndefined(decodeAuthored(systemPayload))?.displayText
+
+    const parts =
+      authored === undefined ? recorded : [{ text: authored }, ...recorded.filter((part) => part.text === undefined)]
+
     const shownParts = parts.flatMap((part, n): Array<T.Part> => {
       if (part.inlineData?.mimeType.startsWith("image/")) return [T.file(`${ref}.${n}`, attachedOf(part.inlineData))]
 
@@ -174,7 +201,7 @@ export const qwenTranscript = (lines: ReadonlyArray<ReturnType<typeof qwenLine>>
       if (functionResponse === undefined) continue
       const { id, response, parts: attached = [] } = functionResponse
       const output = textIn(response?.error ?? response?.output)
-      const exit = EXIT_CODE.exec(output)
+      const detail = detailOf(toolCallResult?.resultDisplay)
 
       transcript.resolve(id, {
         at,
@@ -182,7 +209,7 @@ export const qwenTranscript = (lines: ReadonlyArray<ReturnType<typeof qwenLine>>
         ...(toolCallResult?.errorType === "execution_denied" && { denied: { reason: output } }),
         output: () => output,
         detail: toolCallResult?.resultDisplay,
-        exitCode: exit === null ? undefined : Number(exit[1]),
+        exitCode: detail?.type === "shell_result" ? (detail.exitCode ?? undefined) : undefined,
         files: [...attached, ...parts].flatMap(({ inlineData }) =>
           inlineData?.mimeType.startsWith("image/") ? attachedOf(inlineData) : [],
         ),
@@ -199,7 +226,7 @@ export const qwenTranscript = (lines: ReadonlyArray<ReturnType<typeof qwenLine>>
     if (!active.has(line.uuid)) continue
     const parts = line.message?.parts ?? []
 
-    if (line.type === "user" && PROMPTS.has(line.subtype)) user(ref, line.timestamp, parts)
+    if (line.type === "user" && PROMPTS.has(line.subtype)) user(ref, line.timestamp, line)
 
     if (line.type === "assistant") assistant(ref, line.timestamp, parts)
 

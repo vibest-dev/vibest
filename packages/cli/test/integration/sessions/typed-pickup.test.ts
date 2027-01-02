@@ -12,17 +12,17 @@ import { TestClock } from "effect/testing"
 
 const EMPTY_BOX = "Shift+Tab:mode  │  Ctrl+.:shortcuts"
 
-const idleGrok = Effect.gen(function* () {
+const idle = Effect.fnUntraced(function* (harness: string) {
   const rt = yield* FakeRuntime
   const integration = yield* Integration.Service
-  const { id, sessions, sessionStore, inboxStore } = yield* runWorking(yield* makeRepository, "grok")
-  yield* writeEnd(id, "grok", { text: "status: completed" })
+  const { id, sessions, sessionStore, inboxStore } = yield* runWorking(yield* makeRepository, harness)
+  yield* writeEnd(id, harness, { text: "status: completed" })
   yield* rt.endExecution(id)
   yield* sessions.check(id)
   yield* settled
   yield* rt.updateAgent(id, (agent) => ({ ...agent, registerPrompt: false }))
   yield* TestClock.adjust("6 minutes")
-  const who = { id, harness: "grok", process: yield* sessionStore.currentProcessId(id) }
+  const who = { id, harness, process: yield* sessionStore.currentProcessId(id) }
 
   const typed = untilVirtual(sessions.inMemory, (memory) => memory.locks === 0)
 
@@ -74,10 +74,32 @@ const idleGrok = Effect.gen(function* () {
     cancellable: Effect.flatMap(inboxStore.undeliveredTo(id), (rows) =>
       Effect.filter(rows, (row) => Effect.map(inboxStore.undelivered(id, row.id), (found) => found !== undefined)),
     ),
+    cancelled: integration.executionEnd(
+      who,
+      JSON.stringify({ hook_event_name: "Notification", notification_type: "idle_prompt" }),
+    ),
   }
 })
 
+const idleGrok = idle("grok")
+
 describe.concurrent("a message typed into a harness", () => {
+  test(
+    "Qwen Code: the prompt a cancelled turn put back is cleared directly before the next message is typed, and not before",
+    Effect.gen(function* () {
+      const qwen = yield* idle("qwen")
+      yield* qwen.take("FIRST")
+      yield* qwen.reports("FIRST")
+      yield* qwen.cancelled
+      assert.strictEqual(yield* qwen.state, "interrupted")
+      assert.deepStrictEqual(yield* qwen.keys, [])
+
+      yield* qwen.take("SECOND")
+      assert.deepStrictEqual(yield* qwen.keys, [["ctrl+c"]])
+    }),
+    { hooked: ["qwen"] },
+  )
+
   test(
     "Grok gets three at a time and the waiting count includes a message sent during the ready wait",
     Effect.gen(function* () {

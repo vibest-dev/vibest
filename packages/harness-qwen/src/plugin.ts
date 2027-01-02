@@ -23,7 +23,7 @@ case "\${1:-}" in
   start) post /api/hook/qwen/ready '{}' 'application/json' >/dev/null ;;
   prompt)
     mkdir -p -m 700 "\${turn%/*}"
-    : >"$turn"
+    echo "$$" >"$turn"
     post /api/hook/qwen/prompt "$input" >/dev/null
     ;;
   request) post /api/hook/qwen/request "$input" >/dev/null ;;
@@ -32,9 +32,13 @@ case "\${1:-}" in
     post /api/hook/qwen/execution-end "$input" >/dev/null
     ;;
   idle)
+    # The notification may end only the turn it was sent for: a later prompt can arrive while this waits.
     # StopFailure is not awaited by Qwen Code, so the idle notification of a failed turn can run beside it.
+    sent=$(cat "$turn" 2>/dev/null)
     sleep 1
-    if rm "$turn" 2>/dev/null; then post /api/hook/qwen/execution-end "$input" >/dev/null; fi
+    if [ -n "$sent" ] && [ "$(cat "$turn" 2>/dev/null)" = "$sent" ] && rm "$turn" 2>/dev/null; then
+      post /api/hook/qwen/execution-end "$input" >/dev/null
+    fi
     ;;
 esac
 exit 0

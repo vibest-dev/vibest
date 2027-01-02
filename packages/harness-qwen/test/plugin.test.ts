@@ -59,4 +59,20 @@ describe("@vibest/harness-qwen", () => {
       ["prompt", "stop", "prompt", "idle"],
     )
   })
+
+  it("ends no turn for an idle notification that a later prompt overtook", async () => {
+    recorded.length = 0
+    respond(() => ({ status: 204 }))
+
+    await run("prompt", "first")
+    const idle = run("idle", "late")
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await run("prompt", "second")
+    await idle
+
+    assert.deepStrictEqual(
+      recorded.map((request) => request.body),
+      ["first", "second"],
+    )
+  })
 })

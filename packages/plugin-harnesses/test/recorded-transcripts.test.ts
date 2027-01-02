@@ -106,6 +106,45 @@ describe("conversations recorded from the real programs", () => {
     )
   })
 
+  it("Qwen Code shows what the person wrote, keeps a picture's name and size, and reads the shell's exit code", () => {
+    const record = (uuid: string, parent: string | null, type: string, rest: Schema.JsonObject) =>
+      JSON.stringify({ uuid, parentUuid: parent, type, ...rest })
+
+    const picture = { mimeType: "image/png", data: "aGVsbG8=", displayName: "shot.png" }
+
+    const call = (id: string, name: string) => ({ functionCall: { id, name, args: { command: "ls" } } })
+
+    const answered = (id: string, output: string) => ({ functionResponse: { id, response: { output } } })
+
+    const lines = [
+      record("u", null, "user", {
+        message: { parts: [{ text: "look" }, { inlineData: picture }, { text: "context of a hook" }] },
+        systemPayload: { displayText: "look", hookContext: "context of a hook" },
+      }),
+      record("a", "u", "assistant", {
+        message: { parts: [call("read", "read_file"), call("ls", "run_shell_command")] },
+      }),
+      record("r", "a", "tool_result", {
+        message: { parts: [answered("read", "Exit Code: 1")] },
+        toolCallResult: { status: "success", resultDisplay: "" },
+      }),
+      record("s", "r", "tool_result", {
+        message: { parts: [answered("ls", "")] },
+        toolCallResult: { status: "success", resultDisplay: { type: "shell_result", exitCode: 2 } },
+      }),
+    ].map((text, n) => ({ ref: String(n), text }))
+
+    for (const isWhole of [true, false]) {
+      const messages = qwenTranscript(lines.map((line) => qwenLine(line, isWhole)))
+      const [user, assistant] = outline(messages)
+
+      assert.deepStrictEqual(user, ["user", "look", "shot.png image/png"])
+      assert.deepStrictEqual(assistant, ["assistant", "read ended", "command ls ended 2"])
+      const file = messages[0]!.parts.find((part) => part.type === "file")!
+      assert.strictEqual(file.providerMetadata?.vibest?.size, 5)
+    }
+  })
+
   it("Codex 0.180.0", () => {
     const [user, assistant] = outline(codexTranscript(linesIn("codex-rollout.jsonl").map(codexLine)))
 
