@@ -86,6 +86,19 @@ def plugin(folder, name, who):
     (folder / "kimi.plugin.json").write_text(json.dumps({"name": name, "version": "1.0.0", "hooks": [{"event": e, "command": "sh '%s/hook.sh' %s" % (folder, who), "timeout": 20} for e in EVENTS]}))
 
 
+def rendered(term):
+    import pyte
+
+    screen = pyte.Screen(100, 36)
+    stream = pyte.ByteStream(screen)
+    with term.lock:
+        stream.feed(bytes(term.buf))
+    return "\n".join(line.rstrip() for line in screen.display)
+
+
+r.screen = lambda term, name: r.save("screens/%s.txt" % name, rendered(term))
+
+
 def keys(term, data, wait=1.0):
     term.write(data)
     time.sleep(wait)

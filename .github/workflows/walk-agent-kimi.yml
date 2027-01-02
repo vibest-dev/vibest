@@ -30,7 +30,7 @@ jobs:
           command -v kimi
           kimi --version
       - name: Record
-        run: python3 walk/kimi/probe.py
+        run: pip install pyte==0.8.2 && python3 walk/kimi/probe.py
         env:
           OUT: ${{ github.workspace }}/walk-out
       - if: always()
