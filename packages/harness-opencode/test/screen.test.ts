@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 
-import type { Shown } from "../src/opencode.ts"
-import { openFromHome, screenReport, sessionShown } from "../src/screen.ts"
+import type { RewindOrder, Shown } from "../src/opencode.ts"
+import { followRewinds, openFromHome, screenReport, sessionShown } from "../src/screen.ts"
 
 type Route = { readonly type: string; readonly sessionID?: string }
 
@@ -92,5 +92,31 @@ describe("the conversation on OpenCode's screen", () => {
     assert.deepStrictEqual(screen.route(), { type: "session", sessionID: "ses_new" })
     open({ data: { sessionID: "ses_later", metadata: { vibest: {} } } })
     assert.strictEqual(screen.route().sessionID, "ses_new")
+  })
+})
+
+describe("changing an earlier message on OpenCode", () => {
+  it("is refused while the person's own undo of files stands, and nothing is staged", async () => {
+    const answers: Array<unknown> = []
+    const staged: Array<unknown> = []
+    let asked: ((event: { data: RewindOrder }) => Promise<void>) | undefined
+
+    followRewinds({
+      client: {
+        rpc: () => ({
+          shown: async () => ({}),
+          rewound: async (answer) => (answers.push(answer), {}),
+          events: { on: (_, handler) => ((asked = handler), () => {}) },
+        }),
+        session: {
+          get: async () => ({ revert: { files: [{ file: "a.txt" }] } }),
+          revert: { stage: async (input) => (staged.push(input), {}) },
+        },
+      },
+    })
+    await asked?.({ data: { sessionID: "ses_1", messageID: "msg_2", rewindId: "rwd_1" } })
+
+    assert.deepStrictEqual(staged, [])
+    assert.deepStrictEqual(answers, [{ rewindId: "rwd_1", failure: "The agent cannot go back to before this message" }])
   })
 })

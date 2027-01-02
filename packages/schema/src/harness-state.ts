@@ -35,6 +35,12 @@ export const Report = Schema.Struct({
       failure: Schema.NullOr(Schema.String).annotate({ description: "Why the harness did not change it" }),
     }),
   ).annotateKey({ description: "What became of a switchModel that inbox.wait or inbox.subscribe handed over" }),
+  rewound: Schema.optionalKey(
+    Schema.Struct({
+      rewindId: Schema.String,
+      failure: Schema.NullOr(Schema.String).annotate({ description: "Why the harness did not go back" }),
+    }),
+  ).annotateKey({ description: "What became of a rewind that inbox.wait or inbox.subscribe handed over" }),
 }).annotate({ identifier: "HookState", description: "What changed since the last report of this process" })
 
 export type Report = typeof Report.Type

@@ -69,6 +69,8 @@ export const host = (env: Record<string, string> = SESSION, launch?: number, unk
   const aborted: Array<string | undefined> = []
   const askedClients: Array<Json> = []
 
+  const loaded: Loaded = { id: "c1" }
+
   const state = {
     conversation: "c1",
     redraws: 0,
@@ -78,6 +80,8 @@ export const host = (env: Record<string, string> = SESSION, launch?: number, unk
     reasons: {} as Record<string, string>,
     clients: Promise.resolve(undefined) as Promise<Json | undefined>,
     rateLimits: undefined as ReadonlyArray<{ kind: string; percentUsed: number; resetsAt?: string }> | undefined,
+    rows: [] as ReadonlyArray<{ handle: string }>,
+    loaded,
   }
 
   const $ = {
@@ -85,6 +89,8 @@ export const host = (env: Record<string, string> = SESSION, launch?: number, unk
     session: {
       id: async () => state.conversation,
       cwd: async () => "/work",
+      messages: async () => state.rows,
+      load: async () => state.loaded,
       usage: async () => {
         if (state.rateLimits === undefined) throw new Error("no usage in this test")
 
@@ -225,6 +231,8 @@ export const host = (env: Record<string, string> = SESSION, launch?: number, unk
     },
   }
 }
+
+type Loaded = { id?: string; skip?: string }
 
 export const batch = (execution: number, detail: (typeof Taken.Encoded)["detail"], content: string) => ({
   status: 200,

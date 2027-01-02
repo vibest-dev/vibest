@@ -191,6 +191,9 @@ export type InboxRow = typeof InboxRow.Type
 export const Detail = Schema.Struct({
   sender: InboxActor,
   text: Schema.String,
+  written: Schema.optionalKey(Schema.Boolean).annotateKey({
+    description: "The person wrote these words themselves: neither an answer to an attention item nor an automation's",
+  }),
 })
 
 export type Detail = typeof Detail.Type
@@ -262,10 +265,22 @@ export type Taken = typeof Taken.Type
 
 export const Accepted = Schema.Struct({ executionId: Schema.Number })
 
+export const Rewind = Schema.Struct({
+  rewindId: Schema.String,
+  anchor: Schema.String.annotate({ description: "The harness's own id of the person's message to go back before" }),
+}).annotate({
+  identifier: "InboxRewind",
+  description:
+    "Leave this message and everything after it out of the conversation, files as they are, then tell hook.state that it is rewound",
+})
+
+export type Rewind = typeof Rewind.Type
+
 export const InboxSignal = Schema.Union([
   Schema.Struct({
     type: Schema.tag("wake"),
     switchModel: Schema.optionalKey(Switch).annotateKey({ description: "To do before the next take" }),
+    rewind: Schema.optionalKey(Rewind).annotateKey({ description: "To do before the next take" }),
   }),
   Schema.Struct({ type: Schema.tag("interrupt"), executionId: Schema.Number }),
 ]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "Inbox.Signal" }))
@@ -286,6 +301,7 @@ export const InboxWaited = Schema.Struct({
   ready: Schema.Boolean,
   interruptExecutionId: Schema.optionalKey(Schema.Number),
   switchModel: Schema.optionalKey(Switch),
+  rewind: Schema.optionalKey(Rewind),
 })
 
 export type HarnessId = string
@@ -623,6 +639,9 @@ export const HarnessInfo = Schema.Struct({
   switchModel: Schema.optionalKey(Schema.NullOr(SwitchModel)).annotate({
     description:
       "What experimental.session.switchModel changes: the session, or also the harness's default for new sessions; null when only its terminal can switch",
+  }),
+  editMessages: Schema.optionalKey(Schema.Boolean).annotate({
+    description: "Whether experimental.session.message.resend works with it",
   }),
 }).annotate({ identifier: "Harness.Info" })
 

@@ -558,6 +558,18 @@ both databases read only. There a cursor and an id hold a message's number inste
 person took back with `/undo` in OpenCode is left out. A harness definition's `transcript` finds the record and reads it;
 its `attachment` reads a picture that the record keeps elsewhere, which only the message alone asks for.
 
+## S101. Changing an earlier message
+
+`experimental.session.message.resend` (the user only) changes an earlier message of the person and goes on from there: the
+agent leaves that message and everything after it out of the same conversation and is sent the new words. Files stay as
+they are. It works while the agent rests, with a harness whose `harness.get` says `editMessages` (Claude Code, Pi but not
+oh-my-pi, OpenCode); a stopped session is started first. `metadata.editable` of a message says that it can be changed:
+the person wrote it (sent from a client or the CLI with a request id, or typed in the terminal), it is not the first message of the conversation and it
+does not stand before the last compaction. An agent's message, vibest's, an automation's and an answer to an attention item
+are never editable. Claude Code goes back only to before a message typed in its terminal or sent by the person since this
+came. What cannot be done, a way back the agent refuses included, answers `MessageNotEdited`, nothing is sent and the
+conversation stays as it was; on OpenCode this is so while an `/undo` of file changes stands.
+
 ## S96. Answering what an agent asks
 
 What an agent asks the person in its terminal, a client of vibest can answer too, where the harness lets vibest see the

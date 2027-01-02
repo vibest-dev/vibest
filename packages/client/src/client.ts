@@ -5,7 +5,7 @@ import { PROJECT_HEADER, PROTOCOL_HEADER } from "@vibest/schema/headers"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { liveText } from "@vibest/schema/live-text"
 import type { Server } from "@vibest/schema/server"
-import { Accepted } from "@vibest/schema/session"
+import { Accepted, type Rewind } from "@vibest/schema/session"
 import type { SessionModel } from "@vibest/schema/session-model"
 import { PROTOCOL } from "@vibest/schema/version"
 import {
@@ -174,14 +174,14 @@ export const stateReports = (socket: string, harness: string) =>
     const report = <E, R, E2, R2>(
       facts: Effect.Effect<Facts, E, R>,
       headers: Effect.Effect<Readonly<Record<string, string>>, E2, R2>,
-      switched?: Report["switched"],
+      answered?: Pick<Report, "switched" | "rewound">,
     ) =>
       Effect.gen(function* () {
         const now = yield* facts
         const changed = changedFacts(yield* Ref.get(told), now)
 
-        if (switched === undefined && Object.keys(changed).length === 0) return
-        const payload = { ...changed, ...(switched !== undefined && { switched }) }
+        if (answered === undefined && Object.keys(changed).length === 0) return
+        const payload = { ...changed, ...answered }
 
         const sent = yield* hookCall(socket, yield* headers, (client) =>
           client["server.hook"]["hook.state"]({ params: { harness }, payload }),
@@ -269,7 +269,10 @@ export const subscribeInbox = <R>(
   handlers: {
     readonly onConnected: Effect.Effect<void, never, R>
     readonly onInterrupt: (executionId: number) => Effect.Effect<void, never, R>
-    readonly onWake: (switchModel: SessionModel.Switch | undefined) => Effect.Effect<void, never, R>
+    readonly onWake: (order: {
+      readonly switchModel?: SessionModel.Switch | undefined
+      readonly rewind?: Rewind | undefined
+    }) => Effect.Effect<void, never, R>
   },
 ) =>
   Effect.flatMap(claim, (who) =>
@@ -278,9 +281,7 @@ export const subscribeInbox = <R>(
         Effect.tap(() => handlers.onConnected),
         Effect.flatMap((stream) =>
           Stream.runForEach(stream, (signal) =>
-            signal.type === "interrupt"
-              ? handlers.onInterrupt(signal.executionId)
-              : handlers.onWake(signal.switchModel),
+            signal.type === "interrupt" ? handlers.onInterrupt(signal.executionId) : handlers.onWake(signal),
           ),
         ),
       ),

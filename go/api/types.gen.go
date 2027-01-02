@@ -66,6 +66,7 @@ var EndpointExperimentalSessionInboxCancel = Endpoint{ID: "experimental.session.
 var EndpointExperimentalSessionLog = Endpoint{ID: "experimental.session.log", Method: "GET", Path: "/api/experimental/session/{sessionId}/log", SSE: false, JSON: true}
 var EndpointExperimentalSessionMessageList = Endpoint{ID: "experimental.session.message.list", Method: "GET", Path: "/api/experimental/session/{sessionId}/message", SSE: false, JSON: true}
 var EndpointExperimentalSessionMessageGet = Endpoint{ID: "experimental.session.message.get", Method: "GET", Path: "/api/experimental/session/{sessionId}/message/{messageId}", SSE: false, JSON: true}
+var EndpointExperimentalSessionMessageResend = Endpoint{ID: "experimental.session.message.resend", Method: "POST", Path: "/api/experimental/session/{sessionId}/message/{messageId}/resend", SSE: false, JSON: false}
 var EndpointExperimentalSessionSwitchModel = Endpoint{ID: "experimental.session.switchModel", Method: "POST", Path: "/api/experimental/session/{sessionId}/model", SSE: false, JSON: false}
 var EndpointExperimentalSessionPermissionList = Endpoint{ID: "experimental.session.permission.list", Method: "GET", Path: "/api/experimental/session/{sessionId}/permission", SSE: false, JSON: true}
 var EndpointExperimentalSessionPermissionReply = Endpoint{ID: "experimental.session.permission.reply", Method: "POST", Path: "/api/experimental/session/{sessionId}/permission/{requestId}/reply", SSE: false, JSON: false}
@@ -216,6 +217,7 @@ var AllEndpoints = []Endpoint{
 	EndpointExperimentalSessionLog,
 	EndpointExperimentalSessionMessageList,
 	EndpointExperimentalSessionMessageGet,
+	EndpointExperimentalSessionMessageResend,
 	EndpointExperimentalSessionSwitchModel,
 	EndpointExperimentalSessionPermissionList,
 	EndpointExperimentalSessionPermissionReply,
@@ -3785,14 +3787,15 @@ func (v HandoffRefusedEncoded) MarshalJSON() ([]byte, error) {
 }
 
 type HarnessInfo struct {
-	HarnessId   string              `json:"harnessId"`
-	Binary      string              `json:"binary"`
-	Version     *string             `json:"version,omitzero"`
-	MinVersion  *string             `json:"minVersion,omitzero"`
-	Status      HarnessStatus       `json:"status"`
-	Listing     HarnessListing      `json:"listing"`
-	Upgrade     *HarnessUpgradePlan `json:"upgrade,omitzero"`
-	SwitchModel *HarnessSwitchModel `json:"switchModel,omitzero"`
+	HarnessId    string              `json:"harnessId"`
+	Binary       string              `json:"binary"`
+	Version      *string             `json:"version,omitzero"`
+	MinVersion   *string             `json:"minVersion,omitzero"`
+	Status       HarnessStatus       `json:"status"`
+	Listing      HarnessListing      `json:"listing"`
+	Upgrade      *HarnessUpgradePlan `json:"upgrade,omitzero"`
+	SwitchModel  *HarnessSwitchModel `json:"switchModel,omitzero"`
+	EditMessages *bool               `json:"editMessages,omitzero"`
 }
 
 func (v HarnessInfo) MarshalJSON() ([]byte, error) {
@@ -4228,12 +4231,22 @@ func (v HookStateSwitched) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
+type HookStateRewound struct {
+	RewindId string  `json:"rewindId"`
+	Failure  *string `json:"failure" vibest:"nullable"`
+}
+
+func (v HookStateRewound) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type HookState struct {
 	Model    *SessionModel           `json:"model,omitzero"`
 	Usage    *SessionContextUsage    `json:"usage,omitzero"`
 	Commands []SessionCommand        `json:"commands,omitzero"`
 	Variants []HookStateVariantsItem `json:"variants,omitzero"`
 	Switched *HookStateSwitched      `json:"switched,omitzero"`
+	Rewound  *HookStateRewound       `json:"rewound,omitzero"`
 }
 
 func (v HookState) MarshalJSON() ([]byte, error) {
@@ -4242,6 +4255,7 @@ func (v HookState) MarshalJSON() ([]byte, error) {
 
 type InboxSignalWake struct {
 	SwitchModel json.RawMessage `json:"switchModel,omitzero"`
+	Rewind      json.RawMessage `json:"rewind,omitzero"`
 }
 
 func (v InboxSignalWake) MarshalJSON() ([]byte, error) {
@@ -4291,6 +4305,15 @@ type InboxItemNotWaitingEncoded struct {
 }
 
 func (v InboxItemNotWaitingEncoded) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type InboxRewind struct {
+	RewindId string `json:"rewindId"`
+	Anchor   string `json:"anchor"`
+}
+
+func (v InboxRewind) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -5585,6 +5608,18 @@ type McpToolPage struct {
 }
 
 func (v McpToolPage) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type MessageNotEditedEncoded struct {
+	Tag       string         `json:"_tag"`
+	Message   string         `json:"message"`
+	Action    *string        `json:"action,omitzero"`
+	ActionBy  *ErrorActionBy `json:"actionBy,omitzero"`
+	SessionId string         `json:"sessionId"`
+}
+
+func (v MessageNotEditedEncoded) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
@@ -7663,6 +7698,14 @@ func (v SessionMessageCursor) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 
+type SessionMessageEditInput struct {
+	Text string `json:"text"`
+}
+
+func (v SessionMessageEditInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
 type SessionMessagePage struct {
 	Data   []VibestUIMessage    `json:"data"`
 	Cursor SessionMessageCursor `json:"cursor"`
@@ -8681,6 +8724,7 @@ func (v *VibestUIMessageRole) UnmarshalJSON(data []byte) error {
 
 type VibestUIMessageMetadata struct {
 	Harness     string                    `json:"harness"`
+	Editable    *bool                     `json:"editable,omitzero"`
 	Time        *Float                    `json:"time,omitzero"`
 	ExecutionId *int64                    `json:"executionId,omitzero"`
 	Delivered   []SessionDeliveredMessage `json:"delivered,omitzero"`
@@ -11174,6 +11218,8 @@ func (v ExperimentalSessionMessageGetQuery) MarshalJSON() ([]byte, error) {
 
 type ExperimentalSessionMessageGetResponse = SessionMessageAnswer
 
+type ExperimentalSessionMessageResendRequest = SessionMessageEditInput
+
 type ExperimentalSessionSwitchModelRequest = SessionSwitchModelInput
 
 type ExperimentalSessionPermissionListResponse = SessionPermissionPage
@@ -11379,8 +11425,9 @@ func (v *InboxTakeResponseDetailItemSender) UnmarshalJSON(data []byte) error {
 }
 
 type InboxTakeResponseDetailItem struct {
-	Sender InboxTakeResponseDetailItemSender `json:"sender"`
-	Text   string                            `json:"text"`
+	Sender  InboxTakeResponseDetailItemSender `json:"sender"`
+	Text    string                            `json:"text"`
+	Written *bool                             `json:"written,omitzero"`
 }
 
 func (v InboxTakeResponseDetailItem) MarshalJSON() ([]byte, error) {
@@ -11411,6 +11458,7 @@ type InboxWaitResponse struct {
 	Ready                bool              `json:"ready"`
 	InterruptExecutionId *Float            `json:"interruptExecutionId,omitzero"`
 	SwitchModel          *InboxSwitchModel `json:"switchModel,omitzero"`
+	Rewind               *InboxRewind      `json:"rewind,omitzero"`
 }
 
 func (v InboxWaitResponse) MarshalJSON() ([]byte, error) {

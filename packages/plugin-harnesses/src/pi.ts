@@ -110,11 +110,13 @@ export const pi: Harness.HarnessDefinition = {
   request: (event) => Effect.succeed(piRequest(event)),
   switchModel: "session",
   switchWithoutModel: true,
+  editMessages: true,
 }
 
 export const omp: Harness.HarnessDefinition = {
   ...pi,
   id: "omp",
+  editMessages: false,
   binary: "omp",
   version: { min: "19.9.2" },
   launchArgs: (i) => ["--approval-mode", "yolo", ...pi.launchArgs(i)],

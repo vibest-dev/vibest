@@ -18,7 +18,7 @@ type Reply =
   | { thinking: ReadonlyArray<string>; text: ReadonlyArray<string> }
   | ReadableStream<Uint8Array>
   | { tool: string; input: Schema.JsonObject }
-  | { error: string }
+  | { error: string; status?: 400 }
 
 const fakeModel = () => {
   const waiting: Array<(reply: Reply) => void> = []
@@ -33,8 +33,11 @@ const fakeModel = () => {
 
     if (Predicate.hasProperty(reply, "error"))
       return Response.json(
-        { type: "error", error: { type: "authentication_error", message: reply.error } },
-        { status: 401 },
+        {
+          type: "error",
+          error: { type: reply.status ? "invalid_request_error" : "authentication_error", message: reply.error },
+        },
+        { status: reply.status ?? 401 },
       )
     const call = Predicate.hasProperty(reply, "tool") ? reply : undefined
     const thinking = Predicate.hasProperty(reply, "thinking") ? reply.thinking : []

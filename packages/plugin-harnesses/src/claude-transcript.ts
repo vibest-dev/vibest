@@ -423,9 +423,12 @@ export const claudeTranscript = (lines: ReadonlyArray<Line>, shown?: string) => 
       record.isMeta !== true &&
       record.isCompactSummary !== true
     ) {
-      if (Predicate.isString(content)) return said(ref, at, content)
+      if (Predicate.isString(content)) said(ref, at, content)
+      else userBlocks(ref, at, content, record)
 
-      return userBlocks(ref, at, content, record)
+      if (steered === undefined && record.pluginPrompt === undefined) transcript.anchored(ref, record.uuid)
+
+      return
     }
 
     if (record.type === "assistant" && Array.isArray(content))
