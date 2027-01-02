@@ -41,11 +41,13 @@ ID=$(jq -r .sessionId "$OUT/run.json" | head -1)
 sleep 8; hc keys t1 down enter; await_end 1
 events() { ls ~/.copilot/session-state/*/events.jsonl | head -1; }
 look() { say "$1"; F=$(events); ls -li "$F" | awk '{print "inode="$1" size="$6}'; tail -n 7 "$F" | jq -rc '[.type, .data.hookType // .data.reason // "", (.data.content // .data.input.prompt // "" | tostring | .[-25:])] | @tsv'; cp "$F" "$OUT/$1.jsonl"; hc read t1 | grep -v '^ *$' | grep -v '[▀▄]' | tail -6 | cut -c1-150; }
-for kind in SLOW PARTIAL SLEEP; do
-  vibest send "$ID" -- "WALK_$kind x"; sleep 7; look $kind-working
-  hc keys t1 esc esc; sleep 5; look $kind-stopped
-  hc keys t1 ctrl+u; sleep 1
-  vibest send "$ID" -- "WALK after $kind"; sleep 40; look $kind-next
-  row | jq -c '{state, summary: .execution.summary}'
+n=0
+for keys in "ctrl+c" "esc esc esc"; do
+  n=$((n+1))
+  vibest send "$ID" -- "WALK_ASK $n"; sleep 8; look ask$n-open
+  hc keys t1 $keys; sleep 6; look ask$n-closed
+  row | jq -c '{state, needs, outcome: .execution.outcome}'
+  vibest send "$ID" -- "WALK after $n"; sleep 8; look ask$n-next
+  row | jq -c '{state, needs, summary: .execution.summary}'
 done
 cp -R ~/.copilot/session-state "$OUT/session-state"
