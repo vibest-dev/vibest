@@ -116,6 +116,7 @@ export const pi: Harness.HarnessDefinition = {
 export const omp: Harness.HarnessDefinition = {
   ...pi,
   id: "omp",
+  editMessages: false,
   binary: "omp",
   version: { min: "19.9.2" },
   launchArgs: (i) => ["--approval-mode", "yolo", ...pi.launchArgs(i)],

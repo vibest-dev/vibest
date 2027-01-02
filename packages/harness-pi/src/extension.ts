@@ -66,7 +66,7 @@ const vibestMessageOf = (taken: Taken) => ({
   customType: "vibest",
   content: taken.content,
   display: true,
-  details: { ids: taken.messageIds, detail: taken.detail },
+  details: { ids: taken.messageIds, detail: taken.detail.map(({ sender, text }) => ({ sender, text })) },
 })
 
 const decodeDetail = Schema.decodeUnknownOption(Schema.Array(Detail))
@@ -383,8 +383,14 @@ const chatting = Effect.fn("chatting")(function* (turns: TurnReports) {
 
         if (!before) return yield* rewound(ctx, rewindId, "Pi cannot go back to before this message")
 
-        const failure = yield* Effect.tryPromise(() => ctx.navigateTree(before)).pipe(
-          Effect.match({ onSuccess: () => null, onFailure: (error) => messageOf(error.cause) }),
+        const failure = yield* Effect.tryPromise(() => ctx.navigateTree(anchor)).pipe(
+          Effect.match({
+            onSuccess: ({ cancelled }) =>
+              cancelled || ctx.sessionManager.getLeafId() !== before
+                ? "Pi did not go back to before this message"
+                : null,
+            onFailure: (error) => messageOf(error.cause),
+          }),
         )
 
         yield* rewound(ctx, rewindId, failure)

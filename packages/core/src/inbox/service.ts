@@ -77,7 +77,7 @@ export interface Interface {
   readonly render: (session: SessionRow, batch: Batch, arrival?: Arrival) => Effect.Effect<string>
   readonly stream: (sessionId: string, process: number | undefined) => Stream.Stream<InboxSignal>
   readonly interrupt: (sessionId: string, execution: number) => Effect.Effect<void, never, Scope.Scope>
-  readonly hand: (sessionId: string, process: number, order: Order) => Effect.Effect<boolean>
+  readonly hand: (sessionId: string, process: number, order: Order, within?: Duration.Input) => Effect.Effect<boolean>
   readonly undelivered: (session: SessionRow, rows: Undelivered, reason: string) => Effect.Effect<void>
   readonly lost: (session: SessionRow, rows: Undelivered, reason: string) => Effect.Effect<string>
   readonly dropQueue: (session: SessionRow, reason: string) => Effect.Effect<void>

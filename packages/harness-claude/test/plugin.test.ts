@@ -965,3 +965,29 @@ describe("Claude plugin guard", () => {
     assert.lengthOf(h.requests, 4)
   })
 })
+
+describe("Claude plugin rewind", () => {
+  it("a load that a hook vetoes is reported as a failure, not as gone back", async () => {
+    const h = host()
+    let order: object | undefined = { rewindId: "rwd_1", anchor: "a2" }
+
+    h.state.rows = [{ handle: "a1" }, { handle: "a2" }]
+    h.state.loaded = { skip: "on hold" }
+    h.state.answer = (r) => {
+      if (!r.url.endsWith("/wait") || order === undefined) return { status: 204 }
+      const rewind = order
+      order = undefined
+
+      return { status: 200, body: { ready: false, rewind } }
+    }
+
+    await h.start()
+    await h.tick()
+    await h.tick()
+
+    assert.deepStrictEqual(
+      h.requests.filter((r) => r.url.endsWith("/state")).flatMap((r) => (r.body as { rewound?: object }).rewound ?? []),
+      [{ rewindId: "rwd_1", failure: "on hold" }],
+    )
+  })
+})

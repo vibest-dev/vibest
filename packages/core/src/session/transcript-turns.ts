@@ -129,7 +129,6 @@ export const withIdles = (
     if (outcome === null) return []
 
     const gone =
-      (outcome === "completed" || outcome === "interrupted") &&
       !messages.some(({ metadata }) => metadata.executionId === executionId) &&
       messages.some(({ metadata }) => (metadata.executionId ?? 0) > executionId)
 

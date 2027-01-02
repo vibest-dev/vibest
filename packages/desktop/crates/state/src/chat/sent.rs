@@ -80,6 +80,7 @@ impl Sent {
                 time: Some((self.at as f64).into()),
                 execution_id: None,
                 delivered: vec![],
+                editable: None,
             },
             parts: words.into_iter().chain(files).collect(),
         }

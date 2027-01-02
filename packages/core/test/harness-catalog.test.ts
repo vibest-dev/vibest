@@ -25,6 +25,7 @@ import { Inbox } from "@vibest/core/inbox"
 import { ProjectStore } from "@vibest/core/project/store"
 import { SessionChat } from "@vibest/core/session/chat"
 import { SessionStore } from "@vibest/core/session/store"
+import { Transcript } from "@vibest/core/session/transcript"
 import type { Harness as HarnessPlugin } from "@vibest/plugin/builtin"
 import { EmbeddedAssets, Layout } from "@vibest/schema/layout"
 import { Session } from "@vibest/schema/session"
@@ -394,6 +395,7 @@ describe("harness availability and models", () => {
               PlatformNode.fileExecutable.replace(paths),
               PlatformNode.path.replace(Path.layer),
               Dispatch.node.replace(Layer.mock(Dispatch.Service, {})),
+              Transcript.node.replace(Layer.mock(Transcript.Service, {})),
               Inbox.node.replace(
                 Layer.mock(Inbox.Service, {
                   pulls: () => false,

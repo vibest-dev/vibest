@@ -58,9 +58,14 @@ export const followRewinds = ({ client }: Pick<TuiContext, "client">) => {
   const screen = client.rpc(SCREEN)
 
   return screen.events.on("rewind", async ({ data: { sessionID, messageID, rewindId } }) => {
-    const failure = await client.session.revert
-      .stage({ sessionID, messageID, files: false })
-      .then(() => null, messageOf)
+    const failure = await (async () => {
+      const { revert } = await client.session.get({ sessionID })
+
+      if ((revert?.files?.length ?? 0) > 0) return "The agent cannot go back to before this message"
+      await client.session.revert.stage({ sessionID, messageID, files: false })
+
+      return null
+    })().catch(messageOf)
 
     await screen.rewound({ rewindId, failure })
   })

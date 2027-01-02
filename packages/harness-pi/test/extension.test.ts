@@ -287,4 +287,76 @@ describe("@vibest/harness-pi extension", () => {
       ])
     }),
   )
+
+  it.effect("a navigation Pi cancels is reported as a failure, not as gone back", () =>
+    Effect.gen(function* () {
+      const reports: Array<string> = []
+      let command: ((args: string, ctx: never) => Promise<void>) | undefined
+
+      const api: PiApi = {
+        on: (() => () => {}) as PiApi["on"],
+        sendMessage: () => {},
+        appendEntry: () => {},
+        sendUserMessage: () => {},
+        setModel: async () => true,
+        getThinkingLevel: () => "medium",
+        setThinkingLevel: () => {},
+        getCommands: () => [],
+        registerCommand: (_name, { handler }) => {
+          command = handler as typeof command
+        },
+      }
+
+      const httpClient = HttpClient.make((request, url) =>
+        Effect.sync(() => {
+          if (url.pathname === "/api/server/ping") return jsonResponse(request, 200, { version: "0.0.8" })
+
+          if (url.pathname === "/api/hook/pi/state" && Predicate.isTagged(request.body, "Uint8Array"))
+            reports.push(new TextDecoder().decode(request.body.body))
+
+          return jsonResponse(request, 204)
+        }),
+      )
+
+      const env = Layer.mergeAll(
+        Pi.layer(api),
+        Layout.layer,
+        Layer.succeed(HttpConnector.Service, () => httpClient),
+        Layer.succeed(SocketConnector.Service, () => Effect.die("unexpected socket connect")),
+        Layer.succeed(FileSystem.FileSystem, FileSystem.makeNoop({})),
+      ).pipe(
+        Layer.provideMerge(Path.layer),
+        Layer.provideMerge(
+          ConfigProvider.layer(
+            ConfigProvider.fromUnknown({
+              HOME: "/tmp/pi-test-home",
+              VIBEST_HOME: "/tmp/pi-test-home",
+              VIBEST_SESSION_ID: "ses_aaaaaaaaaaaa0000000000000A",
+            }),
+          ),
+        ),
+      )
+
+      yield* Layer.build(extension).pipe(Effect.provide(env))
+
+      const ctx = {
+        mode: "tui",
+        isIdle: () => true,
+        sessionManager: {
+          getSessionId: () => "pi-session",
+          getEntry: () => ({ parentId: "entry-1" }),
+          getLeafId: () => "entry-3",
+        },
+        navigateTree: async () => ({ cancelled: true }),
+        ui: { notify: () => {} },
+        getContextUsage: () => undefined,
+        model: undefined,
+      }
+
+      yield* Effect.promise(() => command!("rwd_1 entry-2", ctx as never))
+
+      assert.strictEqual(reports.length, 1)
+      assert.include(reports[0], "Pi did not go back to before this message")
+    }),
+  )
 })

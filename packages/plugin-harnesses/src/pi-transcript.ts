@@ -280,6 +280,7 @@ export const piTranscript = (
     if (delivery === undefined) return user(ref, timestamp, content)
     user(ref, timestamp, formatDelivery(delivery.detail))
     transcript.given(textOf(content), delivery.ids)
+    transcript.anchored(ref, entry.id)
   }
 
   for (const { ref, entry } of entries) {
@@ -294,7 +295,7 @@ export const piTranscript = (
 
     if (entry.type === "custom_message" && entry.display === true) custom(ref, entry)
 
-    transcript.anchored(ref, entry.id)
+    if (entry.type === "message" && entry.message?.role === "user") transcript.anchored(ref, entry.id)
 
     const plan =
       entry.type === "custom" && entry.customType === "vibest-plan" ? T.field(entry.data, ["plan"]) : undefined
