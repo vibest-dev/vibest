@@ -275,7 +275,7 @@ stops it with Esc first. A cancelled turn is reported by the notification that Q
 about a second later. A call refused by the guard, or a guard that fails, does not run. A question can be answered from
 Vibest: Vibest closes it in the terminal and types the answer as the next message.
 
-Limits: a plan is approved in the terminal only. No command lists the models without starting a turn, so
+Limits: a plan is approved in the terminal only, and with `yolo` Qwen Code enters plan mode only when asked to. No command lists the models without starting a turn, so
 `vibest harness models qwen` fails and `vibest doctor` says so; a run without a model uses Qwen Code's own, and a given
 name is passed to Qwen Code as it is. A machine-wide Qwen Code system settings file is not read in a Vibest session. Qwen
 Code gets no Vibest skills from files; its agents read them with `vibest skill get <name>`.
