@@ -82,6 +82,12 @@ help_of environment help environment
 help_of commands help commands
 timeout 20 copilot models > "$OUT/help-models.txt" 2>&1 || echo "exit:$?" >> "$OUT/help-models.txt"
 timeout 20 copilot model --help > "$OUT/help-model-flag.txt" 2>&1 || echo "exit:$?" >> "$OUT/help-model-flag.txt"
+timeout 20 copilot sessions > "$OUT/help-sessions.txt" 2>&1 || echo "exit:$?" >> "$OUT/help-sessions.txt"
+timeout 20 copilot sessions --help > "$OUT/help-sessions-help.txt" 2>&1 || echo "exit:$?" >> "$OUT/help-sessions-help.txt"
+timeout 20 copilot help providers-env > "$OUT/help-providers-env.txt" 2>&1 || echo "exit:$?" >> "$OUT/help-providers-env.txt"
+timeout 20 copilot help input > "$OUT/help-input.txt" 2>&1 || echo "exit:$?" >> "$OUT/help-input.txt"
+timeout 20 copilot help hooks > "$OUT/help-hooks.txt" 2>&1 || echo "exit:$?" >> "$OUT/help-hooks.txt"
+timeout 20 copilot help sessions > "$OUT/help-sessions-topic.txt" 2>&1 || echo "exit:$?" >> "$OUT/help-sessions-topic.txt"
 
 shot() { tmux -L "$1" capture-pane -t s -p -S -120 > "$OUT/screen/$2.txt" 2>/dev/null || true; }
 
