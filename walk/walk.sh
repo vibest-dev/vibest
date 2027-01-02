@@ -53,15 +53,15 @@ vibest send "$ID" -- "WALK second message"; await_end 2; chat second
 say "send while it works"
 vibest send "$ID" -- "WALK_SLOW one"; sleep 6; vibest send "$ID" -- "WALK queued behind it"; screen queued; await_end 4; chat queued
 say "steer"
-vibest send "$ID" -- "WALK_SLOW two"; sleep 6; vibest send --steer "$ID" -- "WALK steered in"; await_end 6; screen steer; chat steer
+screen before-two; vibest send "$ID" -- "WALK_SLOW two"; sleep 3; screen two-sent; sleep 3; vibest send --steer "$ID" -- "WALK steered in"; await_end 6; screen steer; chat steer
 say "stop"
 vibest send "$ID" -- "WALK_SLOW three"; sleep 6; vibest interrupt "$ID"; await_end 7; screen stop
 say "send after the stop"
 vibest send "$ID" -- "WALK after the stop"; await_end 8; chat stop
 say "a question, answered through the api"
 vibest send "$ID" -- "WALK_ASK color"; sleep 10; row | jq -c '{state, needs}'; screen asked; forms | tee "$OUT/forms.json"
-FORM=$(jq -r '.. | objects | select(has("fields")) | .id' "$OUT/forms.json" | head -1)
-vibest api experimental.session.form.reply --session-id "$ID" --form-id "$FORM" --data '{"answer":{"q0":"Blue"}}'
+FORM=$(jq -r '.data[0] | .id // .formId' "$OUT/forms.json")
+vibest api experimental.session.form.reply --session-id "$ID" --form-id "$FORM" --data '{"answer":{"q0":"Blue"}}' ; true
 sleep 20; screen answered; chat answered; echo "ended: $(ends)"; forms
 BASE=$(ends)
 say "a picture"
