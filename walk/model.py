@@ -23,6 +23,8 @@ def steps(user: str, done: int):
         "WALK_INNER": [("run_typescript", {"code": "async function main() { return tools.file_system.write_file({ path: '%s', content: 'no' }) }" % (shop / "secret.md")})],
         "WALK_ASK": [("ask_user_question", {"questions": [{"question": "Which one?", "header": "Pick", "options": [{"label": "A"}, {"label": "B"}]}]})],
         "WALK_SLOW": [("bash", {"command": "sleep 25; echo slept"})],
+        "WALK_EXIT": [("bash", {"command": "echo before-exit; exit 1"})],
+        "WALK_OVER": [("write_file", {"path": str(shop / "notes.md"), "content": "Counted twice.\nAnd again.\n", "overwrite": True})],
     }
     for marker, calls in plan.items():
         if marker in user:

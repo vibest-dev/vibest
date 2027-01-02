@@ -79,7 +79,7 @@ await_end() { # $1: the number of ended turns to wait for
   sleep 2; row | jq -c '{state, needs, outcome: .execution.outcome, summary: .execution.summary, error: .execution.error}'
 }
 screen() { say "screen: $1"; vibest read "$ID" | tee "$OUT/screen-$1.txt" | grep -v '^ *$' | tail -30; }
-chat() { vibest api experimental.session.message.list --session-id "$ID" > "$OUT/chat-$1.json"; say "chat: $1"; jq -c '.. | objects | select(has("role") and has("parts")) | [.role, (.parts[] | if .type=="text" then .text[-90:] elif .type=="dynamic-tool" then "\(.toolName) \(.state) \(.callProviderMetadata.vibest.title[0:60])" else "\(.type) \(.data // .mediaType // "" | tostring | .[0:90])" end)]' "$OUT/chat-$1.json"; }
+chat() { vibest api experimental.session.message.list --session-id "$ID" > "$OUT/chat-$1.json"; say "chat: $1"; jq -c '.. | objects | select(has("role") and has("parts")) | [.role, (.parts[] | if .type=="text" then .text[-90:] elif .type=="dynamic-tool" then "\(.toolName) \(.state) \(.callProviderMetadata.vibest.exitCode // "") \(.callProviderMetadata.vibest.title[0:60])" else "\(.type) \(.data // .mediaType // "" | tostring | .[0:90])" end)]' "$OUT/chat-$1.json"; }
 
 say "start with a task"
 vibest api session.launch --harness vibe --runtime hc --title Walk --prompt "WALK_TOOLS look at the stock" | tee "$OUT/run.json"
@@ -110,6 +110,25 @@ say "a command the person typed"
 vibest send "$ID" -- '!echo typed-by-the-person'; sleep 8; screen bang; chat bang; row | jq -c '{state, outcome: .execution.outcome}'
 say "close and resume"
 vibest stop "$ID"; sleep 3; vibest send "$ID" -- "WALK after closing"; sleep 20; screen resume; chat resume; row
+key() { python3 "$kit/key.py" "$1" hc attach "$(row | jq -r .terminal.target.address)"; }
+next_end() { N=$(ends); vibest send "$ID" -- "$1"; await_end $((N+${2:-1})); }
+say "Esc by hand, then a send from outside"
+N=$(ends); vibest send "$ID" -- "WALK_SLOW four"; sleep 6; key $'\e'; sleep 3; screen own-esc; row | jq -c '{state, outcome: .execution.outcome}'
+vibest send "$ID" -- "WALK after my own Esc"; await_end $((N+2)); screen after-own-esc; chat own-esc
+say "a question answered from outside"
+vibest send "$ID" -- "WALK_ASK again"; sleep 10; row | jq -c '{state, needs}'
+vibest api experimental.session.form.list --session-id "$ID" | tee "$OUT/forms.json"
+FORM=$(jq -r '[.. | .id? // empty | select(startswith("req_"))][0]' "$OUT/forms.json")
+N=$(ends); vibest api experimental.session.form.reply --session-id "$ID" --form-id "$FORM" --answer '{"q0":"B"}'; await_end $((N+2)) 60; screen answered; chat answered
+say "a shell that exits with 1"
+next_end "WALK_EXIT please"; screen exit; chat exit
+say "a file written over"
+next_end "WALK_OVER please"; chat over
+say "a picture mentioned"
+next_end "WALK what is on @dot.png"; screen mention; chat mention
+say "a picture pasted"
+N=$(ends); key $'\e[200~'"$HOME/shop/dot.png"$'\e[201~'; sleep 1; screen pasted; key $' WALK pasted\r'; await_end $((N+1)) 60; screen pasted-sent; chat pasted
+ps -eo pid,args | grep '[v]ibest.sh watch' || echo "no watcher left"
 say "a usage limit"
 N=$(ends); vibest send "$ID" -- "WALK_LIMIT please"; await_end $((N+1)) 420; screen limit; vibest harness ls | jq -c '.. | objects | select(has("limit")) | {harnessId, limit}'
 
