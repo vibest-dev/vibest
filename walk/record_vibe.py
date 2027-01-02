@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Run published mistral-vibe against a scripted model and keep the raw record.
+"""Second recording of mistral-vibe 3.2.10.
 
-This file is the walk. It is not product code and the branch is not merged.
-Nothing here reads or writes a person's home. VIBE_HOME is a directory this
-process creates.
+A plain PTY, no tmux. The scripted model sends the usage chunk
+stream_options.include_usage asks for. Lines are a paste, then Enter on its own.
 """
 
 from __future__ import annotations
@@ -11,27 +10,25 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
+import select
 import shutil
+import signal
+import struct
 import subprocess
+import termios
 import threading
 import time
-import uuid
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import fcntl
+import pty
 
 OUT = Path(os.environ["OUT"])
-PORT = 8765
 KEY = "local-fake-key"
-MARKERS = (
-    "[[ERR429]]",
-    "[[ERR400]]",
-    "[[SLOW]]",
-    "[[STOP]]",
-    "[[TOOLS]]",
-    "[[WHILE]]",
-    "[[AFTER]]",
-    "[[RESUME]]",
-    "[[SECOND]]",
-    "[[PING]]",
+SID = "11111111-1111-4111-8111-111111111111"
+PNG = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+    b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0"
+    b"\x00\x00\x00\x03\x00\x01\x00\x05\xfe\xd4\n\x00\x00\x00\x00IEND\xaeB`\x82"
 )
 HOOK_TYPES = (
     "session_start",
@@ -48,681 +45,572 @@ HOOK_TYPES = (
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    work = OUT / "work"
-    home = OUT / "vibe-home"
-    reset_dir(work)
-    reset_dir(home)
+    run = OUT / "run"
+    if run.exists():
+        shutil.rmtree(run)
+    run.mkdir()
+    work = run / "work"
+    home = run / "home"
+    work.mkdir()
     (work / "hello.txt").write_text("hello-file\n", encoding="utf-8")
-    redacter = Redacter(work, home)
-    model_log = OUT / "model.jsonl"
-    server = ModelServer(work, model_log, redacter)
-    server.start()
-    note = Notes(OUT / "notes.txt", redacter)
+    (work / "dot.png").write_bytes(PNG)
+    redacter = Redacter([str(run), str(OUT), str(Path.cwd()), os.environ.get("HOME", ""), "/home/runner"])
+    notes: list[str] = []
+    server = Model(work)
+    port = server.start()
+    notes.append("vibe " + sh(["vibe", "--version"]))
+    notes.append("model http://127.0.0.1:%d/v1" % port)
+    notes.append("session " + SID)
     try:
-        note.line(f"vibe: {sh(['vibe', '--version'])}")
         save(OUT / "help.txt", sh(["vibe", "--help"]), redacter)
-        probe_start(note, redacter, home, work)
-        probe_hooks(note, redacter, home, work)
-        story(note, redacter, home, work, model_log)
-        osc(note, redacter, home, work)
+        base = model_env(port)
+        ping = headless(work, fresh(home, "ping"), "[[PING]]", base, (), 70)
+        save(OUT / "headless-ping.txt", ping, redacter)
+        notes.append("headless ping " + ping.splitlines()[0])
+        env_hooks = headless(
+            work,
+            fresh(home, "env-hooks"),
+            "[[PING]]",
+            {**base, "VIBE_HOOKS": json.dumps([{"name": "nope", "type": "session_start", "command": "true"}]), "HOOK_LOG": str(OUT / "hooks-env.jsonl")},
+            (),
+            70,
+        )
+        save(OUT / "headless-env-hooks.txt", env_hooks, redacter)
+        notes.append("env hook lines %d" % count(OUT / "hooks-env.jsonl"))
+        trust_home = fresh(home, "trust")
+        write_model_note(trust_home)
+        write_hooks(work / ".vibe" / "hooks.toml", OUT / "hooks-no-trust.jsonl", "allow")
+        no_trust = headless(work, trust_home, "[[PING]]", {**base, "HOOK_LOG": str(OUT / "hooks-no-trust.jsonl")}, ("--model", "fake"), 70, trust=False)
+        save(OUT / "headless-no-trust.txt", no_trust, redacter)
+        notes.append("project hooks without --trust %d" % count(OUT / "hooks-no-trust.jsonl"))
+        notes.append("trusted_folders without --trust %s" % (trust_home / "trusted_folders.toml").exists())
+        shutil.rmtree(work / ".vibe", ignore_errors=True)
+        for label, mode, strict in (
+            ("deny", "deny", False),
+            ("exit1", "exit", False),
+            ("nonsense", "bad", False),
+            ("exit1-strict", "exit", True),
+        ):
+            box = fresh(home, label)
+            log = OUT / ("hooks-%s.jsonl" % label)
+            write_hooks(box / "hooks.toml", log, mode, only=("pre_tool",), strict=strict)
+            marker = work / ("ran-%s" % label)
+            if marker.exists():
+                marker.unlink()
+            text = headless(
+                work,
+                box,
+                "[[%s]] run the shell" % label.upper(),
+                {**base, "HOOK_LOG": str(log), "RAN_FILE": str(marker)},
+                ("--model", "fake"),
+                100,
+            )
+            save(OUT / ("headless-%s.txt" % label), text, redacter)
+            notes.append("%s exit-line %s hook-lines %d ran %s" % (label, text.splitlines()[0], count(log), marker.exists()))
+        story(work, fresh(home, "story"), base, port, redacter, notes)
     finally:
         server.stop()
-        subprocess.run(["tmux", "kill-server"], check=False)
-        tree(home, OUT / "home-tree.txt", redacter)
-        note.line("done")
+        save(OUT / "notes.txt", "\n".join(notes) + "\n", redacter)
+        print("\n".join(notes), flush=True)
 
 
-def probe_start(note: Notes, redacter: Redacter, home: Path, work: Path) -> None:
-    empty = fresh_home(home, "empty")
-    note.section("no-config")
-    run_headless(
-        note,
-        redacter,
-        empty,
+def story(work: Path, home: Path, base: dict, port: int, redacter: Redacter, notes: list[str]) -> None:
+    log = OUT / "hooks-story.jsonl"
+    write_hooks(home / "hooks.toml", log, "allow")
+    env = env_for(home, {**base, "HOOK_LOG": str(log)})
+    poll = Poll(home, OUT / "poll.txt", redacter)
+    term = Term(
+        ["vibe", "--trust", "--auto-approve", "--model", "fake", "--session-id", SID, "[[PING]]"],
+        env,
         work,
-        "[[PING]]",
-        extra_args=("--trust", "--auto-approve"),
-        label="no-config",
     )
-    env_home = fresh_home(home, "env")
-    note.section("env-model")
-    run_headless(
-        note,
-        redacter,
-        env_home,
-        work,
-        "[[PING]]",
-        extra_args=("--trust", "--auto-approve", "--model", "fake"),
-        label="env-model",
-        env=model_env(),
-    )
-    fragment = fresh_home(home, "fragment")
-    write_model_toml(fragment / "config.d" / "model.toml")
-    note.section("config-d")
-    run_headless(
-        note,
-        redacter,
-        fragment,
-        work,
-        "[[PING]]",
-        extra_args=("--trust", "--auto-approve", "--model", "fake"),
-        label="config-d",
-    )
-    full = fresh_home(home, "toml")
-    write_model_toml(full / "config.toml")
-    note.section("config-toml")
-    run_headless(
-        note,
-        redacter,
-        full,
-        work,
-        "[[PING]]",
-        extra_args=("--trust", "--auto-approve", "--model", "fake", "--session-id", sid()),
-        label="config-toml",
-    )
-
-
-def probe_hooks(note: Notes, redacter: Redacter, home: Path, work: Path) -> None:
-    places = (
-        ("project-hooks", work / ".vibe" / "hooks.toml", "file"),
-        ("user-hooks", None, "file"),
-        ("user-plugin", None, "plugin"),
-        ("project-plugin", work / ".vibe" / "plugins", "plugin"),
-    )
-    for label, project_path, kind in places:
-        clean_project(work)
-        probe_home = fresh_home(home, label)
-        write_model_toml(probe_home / "config.toml")
-        hook_log = OUT / f"hooks-{label}.jsonl"
-        if label == "project-hooks" and project_path is not None:
-            write_hooks(project_path, hook_log, "allow")
-        elif label == "user-hooks":
-            write_hooks(probe_home / "hooks.toml", hook_log, "allow")
-        elif label == "user-plugin":
-            write_plugin(probe_home / "plugins" / "probe", hook_log)
-        elif label == "project-plugin" and project_path is not None:
-            write_plugin(project_path / "probe", hook_log)
-        note.section(label)
-        run_headless(
-            note,
-            redacter,
-            probe_home,
-            work,
-            "[[PING]]",
-            extra_args=("--trust", "--auto-approve", "--model", "fake"),
-            label=label,
-            env={"HOOK_LOG": str(hook_log)},
-        )
-        note.line(f"hook lines {label}: {count_lines(hook_log)}")
-    clean_project(work)
-    deny_home = fresh_home(home, "deny")
-    write_model_toml(deny_home / "config.toml")
-    deny_log = OUT / "hooks-deny.jsonl"
-    write_hooks(deny_home / "hooks.toml", deny_log, "deny", only=("pre_tool",))
-    note.section("deny")
-    run_headless(
-        note,
-        redacter,
-        deny_home,
-        work,
-        "[[TOOLS]] run a shell, read hello.txt, then edit it",
-        extra_args=(
-            "--trust",
-            "--auto-approve",
-            "--model",
-            "fake",
-            "--enabled-tools",
-            "bash",
-            "--enabled-tools",
-            "read_file",
-            "--enabled-tools",
-            "edit",
-        ),
-        label="deny",
-        env={"HOOK_LOG": str(deny_log)},
-        timeout=70,
-    )
-    note.line(f"hook lines deny: {count_lines(deny_log)}")
-    failures = (("bad", False, "bad"), ("bad-strict", True, "bad"), ("exit-open", False, "exit"), ("exit", True, "exit"))
-    for mode, strict, hook_mode in failures:
-        clean_project(work)
-        mode_home = fresh_home(home, mode)
-        write_model_toml(mode_home / "config.toml")
-        mode_log = OUT / f"hooks-{mode}.jsonl"
-        write_hooks(mode_home / "hooks.toml", mode_log, hook_mode, only=("pre_tool",), strict=strict)
-        note.section(f"fail-{mode}")
-        run_headless(
-            note,
-            redacter,
-            mode_home,
-            work,
-            "[[TOOLS]] run a shell, read hello.txt, then edit it",
-            extra_args=("--trust", "--auto-approve", "--model", "fake"),
-            label=f"fail-{mode}",
-            env={"HOOK_LOG": str(mode_log)},
-            timeout=70,
-        )
-        note.line(f"hook lines {mode}: {count_lines(mode_log)}")
-
-
-def story(note: Notes, redacter: Redacter, home: Path, work: Path, model_log: Path) -> None:
-    clean_project(work)
-    (work / "hello.txt").write_text("hello-file\n", encoding="utf-8")
-    story_home = fresh_home(home, "story")
-    write_model_toml(story_home / "config.toml")
-    hook_log = OUT / "hooks-story.jsonl"
-    write_hooks(story_home / "hooks.toml", hook_log, "allow")
-    session = sid()
-    note.section("story")
-    note.line(f"session {session}")
-    term = Tmux("vibe")
-    poller = Poller(story_home, OUT / "poll-slow.txt", redacter)
     try:
-        launch(term, story_home, work, hook_log, session, "[[PING]] say pong")
-        save(OUT / "screen-ping.txt", wait_text(term, "pong", 60), redacter)
-        if half_line(term, redacter):
-            note.line("ctrl-c left the program; resuming")
-            term.close()
-            term = Tmux("vibe")
-            launch(term, story_home, work, hook_log, session, None, resume=True)
-            wait_quiet(term, 20)
-        else:
-            term.key("C-u")
-        term.send("[[SECOND]] a second message once it rests")
-        save(OUT / "screen-second.txt", wait_text(term, "second-answer", 60), redacter)
-        term.send("[[TOOLS]] run a shell, read hello.txt, then edit it")
-        save(OUT / "screen-tools.txt", wait_text(term, "tools-done", 90), redacter)
-        save(OUT / "hello-after-tools.txt", (work / "hello.txt").read_text(encoding="utf-8"), redacter)
-        before = count_lines(model_log)
-        term.send("[[SLOW]] take your time")
-        wait_model(model_log, before, "[[SLOW]]", 40)
-        poller.start()
-        time.sleep(0.8)
-        term.send("[[WHILE]] typed while it works")
-        save(OUT / "screen-while.txt", wait_text(term, "while-answer", 70), redacter)
-        poller.stop()
-        before = count_lines(model_log)
-        term.send("[[STOP]] take your time again")
-        wait_model(model_log, before, "[[STOP]]", 40)
-        time.sleep(0.6)
-        term.key("Escape")
-        time.sleep(0.8)
-        save(OUT / "screen-escape.txt", term.pane(), redacter)
-        term.send("[[AFTER]] typed right after the stop")
-        save(OUT / "screen-after.txt", wait_text(term, "after-answer", 60), redacter)
-        term.send("[[ERR400]]")
-        save(OUT / "screen-400.txt", wait_quiet(term, 25), redacter)
-        term.send("[[ERR429]]")
-        save(OUT / "screen-429.txt", wait_quiet(term, 40), redacter)
-        save(OUT / "screen-before-close.txt", term.pane(), redacter)
-        term.close()
-        time.sleep(1)
-        note.line("terminal closed")
-        term = Tmux("vibe")
-        launch(term, story_home, work, hook_log, session, None, resume=True)
-        save(OUT / "screen-resume-open.txt", wait_quiet(term, 20), redacter)
-        term.send("[[RESUME]] after the terminal closed")
-        save(OUT / "screen-resume.txt", wait_text(term, "resumed-answer", 60), redacter)
-    finally:
-        poller.stop()
-        term.close()
-        copy_store(story_home, OUT / "store", redacter)
-        note.line(f"hook lines story: {count_lines(hook_log)}")
-
-
-def half_line(term: Tmux, redacter: Redacter) -> bool:
-    term.send("half-line", enter=False)
-    time.sleep(0.4)
-    save(OUT / "screen-half.txt", term.pane(), redacter)
-    term.key("C-u")
-    time.sleep(0.4)
-    save(OUT / "screen-half-cu.txt", term.pane(), redacter)
-    term.send("half-two", enter=False)
-    time.sleep(0.3)
-    term.key("C-c")
-    time.sleep(0.5)
-    save(OUT / "screen-half-cc.txt", term.pane(), redacter)
-    if not pane_alive(term) or front(term) != "vibe":
-        return True
-    term.send("half-three", enter=False)
-    time.sleep(0.3)
-    term.key("Escape")
-    time.sleep(0.4)
-    save(OUT / "screen-half-esc.txt", term.pane(), redacter)
-    return front(term) not in {"vibe", "vibe-rs"}
-
-
-def osc(note: Notes, redacter: Redacter, home: Path, work: Path) -> None:
-    osc_home = fresh_home(home, "osc")
-    write_model_toml(osc_home / "config.toml")
-    note.section("osc")
-    reports = run_pty(
-        [
-            "vibe",
-            "--trust",
-            "--auto-approve",
-            "--model",
-            "fake",
-            "--session-id",
-            sid(),
-            "[[PING]] say pong",
-        ],
-        env_for(osc_home, {}),
-        work,
-        25,
-        OUT / "osc-raw.bin",
-    )
-    save(OUT / "osc-reports.txt", "\n".join(reports) + "\n", redacter)
-    note.line(f"osc reports {len(reports)}")
-
-
-def launch(
-    term: Tmux,
-    home: Path,
-    work: Path,
-    hook_log: Path,
-    session: str,
-    prompt: str | None,
-    resume: bool = False,
-) -> None:
-    env = " ".join(
-        f"{key}={json.dumps(value)}"
-        for key, value in {
-            "VIBE_HOME": str(home),
-            "VIBE_FAKE_KEY": KEY,
-            "VIBE_ENABLE_TELEMETRY": "false",
-            "VIBE_EXPERIMENTAL_SHARED_APP_SERVER": "false",
-            "HOOK_LOG": str(hook_log),
-        }.items()
-    )
-    if resume:
-        command = f"cd {json.dumps(str(work))} && {env} vibe --resume {session} --trust --auto-approve"
-    else:
-        command = (
-            f"cd {json.dumps(str(work))} && {env} vibe --trust --auto-approve "
-            f"--model fake --session-id {session} {json.dumps(prompt or '')}"
-        )
-    term.send(command)
-
-
-class Tmux:
-    def __init__(self, name: str) -> None:
-        self.name = name
-        subprocess.run(["tmux", "kill-session", "-t", name], check=False)
-        subprocess.run(
-            ["tmux", "new-session", "-d", "-s", name, "-x", "120", "-y", "36"],
-            check=True,
-        )
-
-    def send(self, text: str, enter: bool = True) -> None:
-        subprocess.run(["tmux", "send-keys", "-t", self.name, "-l", text], check=True)
-        if enter:
-            subprocess.run(["tmux", "send-keys", "-t", self.name, "Enter"], check=True)
-
-    def key(self, key: str) -> None:
-        subprocess.run(["tmux", "send-keys", "-t", self.name, key], check=True)
-
-    def pane(self) -> str:
-        out = subprocess.run(
-            ["tmux", "capture-pane", "-t", self.name, "-p", "-e"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        return out.stdout
-
-    def close(self) -> None:
-        subprocess.run(["tmux", "kill-session", "-t", self.name], check=False)
-
-
-def pane_alive(term: Tmux) -> bool:
-    out = subprocess.run(["tmux", "has-session", "-t", term.name], check=False)
-    return out.returncode == 0
-
-
-def front(term: Tmux) -> str:
-    out = subprocess.run(
-        ["tmux", "display-message", "-t", term.name, "-p", "#{pane_current_command}"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return out.stdout.strip()
-
-
-def wait_text(term: Tmux, needle: str, timeout: float) -> str:
-    end = time.time() + timeout
-    last = ""
-    while time.time() < end:
-        last = term.pane()
-        if needle in last:
-            time.sleep(0.6)
-            return term.pane()
-        time.sleep(0.4)
-    return last
-
-
-def wait_quiet(term: Tmux, timeout: float) -> str:
-    end = time.time() + timeout
-    last = ""
-    stable = 0
-    while time.time() < end:
-        text = term.pane()
-        if text == last:
-            stable += 1
-            if stable >= 4:
-                return text
-        else:
-            stable = 0
-            last = text
-        time.sleep(0.4)
-    return last
-
-
-def wait_model(log: Path, before: int, marker: str, timeout: float) -> None:
-    end = time.time() + timeout
-    while time.time() < end:
-        if log.exists() and any(marker in line for line in log.read_text(encoding="utf-8", errors="replace").splitlines()[before:]):
+        found = term.wait_for(["pong", "Setup cancelled", "Missing MISTRAL_API_KEY", "Error:"], 70)
+        term.wait_quiet(0.6, 8)
+        screen(term, "ping", redacter)
+        notes.append("welcome-or-setup %s" % ("yes" if "Setup cancelled" in term.recent() or "Let's get you started" in term.recent() or "Welcome to Mistral Vibe" in term.recent() else "no"))
+        notes.append("ping screen %s" % found)
+        notes.append("session folder matches %s" % str(SID in " ".join(p.name for p in (home / "logs" / "session" / "unified").glob("*")) if (home / "logs" / "session" / "unified").exists() else False))
+        if found != "pong":
+            notes.append("stopped before an answer")
             return
-        time.sleep(0.2)
-
-
-def run_headless(note, redacter, home, work, prompt, extra_args, label, env=None, timeout=45) -> None:
-    argv = ["vibe", *extra_args, "--prompt", prompt, "--output", "text"]
+        send_line(term, "[[SECOND]]")
+        screen(term, "second", redacter) if term.wait_for(["second-answer", "Error:"], 50) else screen(term, "second", redacter)
+        poll.start()
+        send_line(term, "[[TOOLS]]")
+        term.wait_for(["tools-done", "Error:"], 90)
+        term.wait_quiet(0.6, 8)
+        poll.stop()
+        screen(term, "tools", redacter)
+        notes.append("hello.txt " + (work / "hello.txt").read_text(encoding="utf-8").strip())
+        send_line(term, "[[THINK]]")
+        term.wait_for(["think-answer", "Error:"], 50)
+        screen(term, "think", redacter)
+        send_line(term, "[[PICTURE]]")
+        term.wait_for(["picture-done", "Error:"], 50)
+        screen(term, "picture", redacter)
+        send_line(term, "[[SLOW]]")
+        time.sleep(1.2)
+        send_line(term, "[[WHILE]]")
+        term.wait_for(["while-answer", "SLOW-TAIL", "Error:"], 40)
+        term.wait_quiet(0.6, 8)
+        screen(term, "while", redacter)
+        send_line(term, "[[STOP]]")
+        time.sleep(1.2)
+        term.write(b"\x1b")
+        term.wait_for(["after-marker", "STOP-TAIL", "Error:", "interrupt"], 25)
+        time.sleep(0.4)
+        screen(term, "escape", redacter)
+        send_line(term, "[[AFTER]]")
+        term.wait_for(["after-answer", "Error:"], 40)
+        screen(term, "after", redacter)
+        send_line(term, "[[SHELL]]")
+        time.sleep(1.5)
+        term.write(b"\x03")
+        time.sleep(1.0)
+        screen(term, "ctrl-c", redacter)
+        send_line(term, "[[AFTERSHELL]]")
+        term.wait_for(["after-shell", "Error:"], 40)
+        screen(term, "after-shell", redacter)
+        send_line(term, "[[ERR400]]")
+        term.wait_for(["400", "Bad Request", "Error:"], 40)
+        screen(term, "400", redacter)
+        send_line(term, "[[ERR429]]")
+        term.wait_for(["429", "Rate limit", "Error:"], 40)
+        screen(term, "429", redacter)
+        half_line(term, redacter, notes)
+        screen(term, "before-close", redacter)
+    finally:
+        poll.stop()
+        term.close()
+    notes.append("story hooks %d" % count(log))
+    notes.append("picture bytes in store %s" % ("yes" if store_has(home, "PNG") or store_has(home, "image") else "no"))
+    notes.append("thinking-line in store %s" % ("yes" if store_has(home, "thinking-line") else "no"))
+    term = Term(["vibe", "--resume", SID, "--trust", "--auto-approve"], env, work)
     try:
-        out = subprocess.run(
-            argv,
-            cwd=work,
-            env=env_for(home, env or {}),
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
+        term.wait_for(["pong", "Session not found", "Error:"], 40)
+        term.wait_quiet(0.8, 8)
+        screen(term, "resume-open", redacter)
+        send_line(term, "[[RESUME]]")
+        term.wait_for(["resumed-answer", "Error:"], 50)
+        screen(term, "resume", redacter)
+        notes.append("resume saw pong %s" % ("yes" if "pong" in term.recent() else "no"))
+    finally:
+        term.close()
+    copy_current(home, redacter)
+
+
+def half_line(term: Term, redacter: Redacter, notes: list[str]) -> None:
+    term.wait_quiet(0.5, 6)
+    term.write(b"half-line")
+    time.sleep(0.4)
+    screen(term, "half", redacter)
+    before = "half-line" in term.recent()
+    term.write(b"\x15")
+    time.sleep(0.4)
+    screen(term, "half-cu", redacter)
+    notes.append("ctrl-u cleared %s" % ("yes" if before and "half-line" not in term.recent().split("half")[-1] else "see screen-half-cu"))
+    term.write(b"half-two")
+    time.sleep(0.3)
+    term.write(b"\x17")
+    time.sleep(0.3)
+    screen(term, "half-cw", redacter)
+    term.write(b"half-three")
+    time.sleep(0.3)
+    term.write(b"\x1b")
+    time.sleep(0.4)
+    screen(term, "half-esc", redacter)
+
+
+class Term:
+    def __init__(self, argv: list[str], env: dict[str, str], cwd: Path) -> None:
+        self.buf = bytearray()
+        self.lock = threading.Lock()
+        self.osc: list[str] = []
+        self.bracketed = False
+        self.replied = False
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
+
+        def preexec() -> None:
+            os.setsid()
+            try:
+                fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+            except OSError:
+                pass
+
+        self.proc = subprocess.Popen(
+            argv, stdin=slave, stdout=slave, stderr=slave, env=env, cwd=cwd, preexec_fn=preexec
         )
-        text = f"exit {out.returncode}\n--- stdout ---\n{out.stdout}\n--- stderr ---\n{out.stderr}\n"
-    except subprocess.TimeoutExpired as error:
-        stdout = error.stdout or ""
-        stderr = error.stderr or ""
-        if isinstance(stdout, bytes):
-            stdout = stdout.decode("utf-8", errors="replace")
-        if isinstance(stderr, bytes):
-            stderr = stderr.decode("utf-8", errors="replace")
-        text = f"timeout\n--- stdout ---\n{stdout}\n--- stderr ---\n{stderr}\n"
-    save(OUT / f"headless-{label}.txt", text, redacter)
-    note.line(f"{label}: {text.splitlines()[0]}")
+        os.close(slave)
+        self.master = master
+        self.thread = threading.Thread(target=self._read, daemon=True)
+        self.thread.start()
 
-
-def run_pty(argv: list[str], env: dict[str, str], cwd: Path, seconds: float, raw_path: Path) -> list[str]:
-    import pty
-    import select
-
-    master, slave = pty.openpty()
-    proc = subprocess.Popen(
-        argv, stdin=slave, stdout=slave, stderr=slave, env=env, cwd=cwd, close_fds=True
-    )
-    os.close(slave)
-    replied = False
-    end = time.time() + seconds
-    chunks: list[bytes] = []
-    reports: list[str] = []
-    try:
-        while time.time() < end and proc.poll() is None:
-            ready, _, _ = select.select([master], [], [], 0.2)
+    def _read(self) -> None:
+        while True:
+            try:
+                ready, _, _ = select.select([self.master], [], [], 0.2)
+            except (OSError, ValueError):
+                break
             if not ready:
+                if self.proc.poll() is not None:
+                    break
                 continue
             try:
-                chunk = os.read(master, 8192)
+                data = os.read(self.master, 65536)
             except OSError:
                 break
-            if not chunk:
+            if not data:
                 break
-            chunks.append(chunk)
-            buffered = b"".join(chunks)
-            if not replied and b"\x1b]7501;?" in buffered:
-                os.write(master, b"\x1b]7501;?\x1b\\")
-                replied = True
-            reports = scan_reports(buffered)
-    finally:
-        proc.terminate()
+            if b"\x1b[?2004h" in data:
+                self.bracketed = True
+            if b"\x1b[?2004l" in data:
+                self.bracketed = False
+            if not self.replied and b"\x1b]7501;?" in data:
+                try:
+                    os.write(self.master, b"\x1b]7501;?\x1b\\")
+                    self.replied = True
+                except OSError:
+                    pass
+            with self.lock:
+                self.buf.extend(data)
+                for match in re.finditer(br"\x1b\]7501;[^\x07\x1b]*(?:\x07|\x1b\\)", data):
+                    text = match.group().decode("ascii", "replace")
+                    if "7501;?" not in text:
+                        self.osc.append(text)
+
+    def write(self, data: bytes) -> None:
+        os.write(self.master, data)
+
+    def recent(self) -> str:
+        with self.lock:
+            data = bytes(self.buf[-200000:])
+        return strip_ansi(data)
+
+    def wait_for(self, needles: list[str], timeout: float) -> str | None:
+        end = time.time() + timeout
+        while time.time() < end:
+            text = self.recent()
+            for needle in needles:
+                if needle in text:
+                    return needle
+            if self.proc.poll() is not None:
+                return "exited"
+            time.sleep(0.1)
+        return None
+
+    def wait_quiet(self, seconds: float, timeout: float) -> None:
+        end = time.time() + timeout
+        last = None
+        since = None
+        while time.time() < end:
+            with self.lock:
+                size = len(self.buf)
+            if size == last:
+                if since is None:
+                    since = time.time()
+                elif time.time() - since >= seconds:
+                    return
+            else:
+                last = size
+                since = None
+            time.sleep(0.1)
+
+    def close(self) -> None:
         try:
-            proc.wait(timeout=3)
+            os.close(self.master)
+        except OSError:
+            pass
+        if self.proc.poll() is None:
+            try:
+                os.killpg(self.proc.pid, signal.SIGHUP)
+            except OSError:
+                self.proc.terminate()
+        try:
+            self.proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
-            proc.kill()
-        os.close(master)
-    raw_path.write_bytes(b"".join(chunks))
-    return reports
+            try:
+                os.killpg(self.proc.pid, signal.SIGKILL)
+            except OSError:
+                self.proc.kill()
+            self.proc.wait(timeout=5)
+        if self.osc:
+            save(OUT / "osc.txt", "\n".join(self.osc) + "\n", Redacter([]))
 
 
-def scan_reports(raw: bytes) -> list[str]:
-    text = raw.decode("utf-8", errors="replace")
-    found: list[str] = []
-    start = 0
-    while True:
-        at = text.find("]7501;state=", start)
-        if at < 0:
-            return found
-        end = text.find("\x1b\\", at)
-        if end < 0:
-            return found
-        report = text[at:end]
-        if report not in found:
-            found.append(report)
-        start = end + 2
+def send_line(term: Term, text: str) -> None:
+    raw = text.encode()
+    if term.bracketed:
+        term.write(b"\x1b[200~" + raw + b"\x1b[201~")
+    else:
+        term.write(raw)
+    time.sleep(0.4)
+    term.write(b"\r")
 
 
-class ModelServer:
-    def __init__(self, work: Path, log: Path, redacter: Redacter) -> None:
+def strip_ansi(data: bytes) -> str:
+    text = data.decode("utf-8", "replace")
+    text = re.sub(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)", "", text)
+    text = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", text)
+    return text
+
+
+class Model:
+    def __init__(self, work: Path) -> None:
         self.work = work
-        self.log = log
-        self.redacter = redacter
-        self.first = True
-        handler = self
+        self.httpd = None
+        self.thread = None
 
-        class Handler(BaseHTTPRequestHandler):
+    def start(self) -> int:
+        outer = self
+
+        class Handler(ThreadingHandler):
             def log_message(self, fmt: str, *args) -> None:
                 return
 
             def do_GET(self) -> None:
-                handler.respond(self, None)
+                send_json(self, 200, {"object": "list", "data": [{"id": "fake-1", "object": "model"}]})
 
             def do_POST(self) -> None:
                 length = int(self.headers.get("Content-Length") or "0")
                 raw = self.rfile.read(length) if length else b""
-                handler.respond(self, raw)
+                try:
+                    body = json.loads(raw.decode("utf-8"))
+                except (UnicodeError, json.JSONDecodeError):
+                    body = {}
+                outer.handle(self, body)
 
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+        from http.server import ThreadingHTTPServer
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        port = self.httpd.server_address[1]
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
-
-    def start(self) -> None:
         self.thread.start()
+        return port
 
     def stop(self) -> None:
-        self.httpd.shutdown()
+        if self.httpd is not None:
+            self.httpd.shutdown()
 
-    def respond(self, request: BaseHTTPRequestHandler, raw: bytes | None) -> None:
-        body: dict = {}
-        if raw:
-            try:
-                body = json.loads(raw.decode("utf-8"))
-            except (UnicodeError, json.JSONDecodeError):
-                body = {}
-        marker = marker_of(body)
+    def handle(self, request, body: dict) -> None:
+        user = last_user(body)
+        returns = tool_returns(body, user)
         record = {
             "t": round(time.time(), 3),
-            "path": request.path,
-            "marker": marker,
-            "model": body.get("model"),
+            "marker": marker_of(user),
+            "returns": returns,
             "stream": body.get("stream"),
-            "keys": sorted(body.keys()) if isinstance(body, dict) else [],
-            "tools": tool_shapes(body),
-            "last_user": self.redacter.text(last_user(body)[-800:]),
-            "rounds": tool_rounds(body, marker),
+            "include_usage": (body.get("stream_options") or {}).get("include_usage"),
+            "image": "image" in json.dumps(body.get("messages") or [])[-4000:],
+            "last": user[-180:],
         }
-        with self.log.open("a", encoding="utf-8") as handle:
+        with (OUT / "model.jsonl").open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record) + "\n")
-        if self.first and raw:
-            self.first = False
-            (OUT / "first-request.json").write_bytes(raw[:200_000])
-        if request.command == "GET":
-            send_json(request, 200, {"object": "list", "data": [{"id": "fake-1", "object": "model"}]})
+        if "[[ERR400]]" in user:
+            send_json(request, 400, {"error": {"message": "Bad request: the scripted model rejected this prompt.", "type": "invalid_request_error", "code": "bad_request"}})
             return
-        if marker == "[[ERR400]]":
-            send_json(
-                request,
-                400,
-                {
-                    "error": {
-                        "message": "Bad request: the scripted model rejected this prompt.",
-                        "type": "invalid_request_error",
-                        "code": "bad_request",
-                    }
-                },
-            )
-            return
-        if marker == "[[ERR429]]":
+        if "[[ERR429]]" in user:
             send_json(
                 request,
                 429,
-                {
-                    "error": {
-                        "message": "Rate limit reached. Try again in 17 seconds.",
-                        "type": "rate_limit_error",
-                        "code": "rate_limit",
-                    },
-                    "retry_after": 17,
-                },
-                headers={"Retry-After": "17"},
+                {"error": {"message": "Rate limit reached. Try again in 17 seconds.", "type": "rate_limit_error", "code": "rate_limit"}, "retry_after": 17},
+                {"Retry-After": "17"},
             )
             return
-        message, finish, delay = self.answer(body, marker)
-        if body.get("stream"):
-            send_stream(request, message, delay)
-        else:
-            send_json(request, 200, completion(body, message, finish))
+        payload = self.payload(user, returns)
+        if body.get("stream") is False:
+            send_json(request, 200, json.loads(plain(payload_text(payload))))
+            return
+        request.send_response(200)
+        request.send_header("Content-Type", "text/event-stream")
+        request.send_header("Cache-Control", "no-cache")
+        request.end_headers()
+        try:
+            request.wfile.write(payload)
+            request.wfile.flush()
+        except OSError:
+            pass
 
-    def answer(self, body: dict, marker: str | None) -> tuple[dict, str, float]:
-        if marker == "[[TOOLS]]":
-            message = self.tool_answer(body)
-            finish = "tool_calls" if message.get("tool_calls") else "stop"
-            return message, finish, 0
-        text = {
-            "[[PING]]": "pong",
-            "[[SECOND]]": "second-answer",
-            "[[WHILE]]": "while-answer",
-            "[[AFTER]]": "after-answer",
-            "[[RESUME]]": "resumed-answer",
-            "[[SLOW]]": "slow-answer",
-            "[[STOP]]": "stop-answer",
-        }.get(marker or "", "no-marker")
-        message = {"role": "assistant", "content": text}
-        if marker == "[[PING]]":
-            message["reasoning_content"] = "thinking-line"
-        if marker in {"[[SLOW]]", "[[STOP]]"}:
-            message["content"] = (text + " ") * 12
-            return message, "stop", 0.25
-        return message, "stop", 0
+    def payload(self, user: str, returns: int) -> bytes:
+        hello = str(self.work / "hello.txt")
+        picture = str(self.work / "dot.png")
+        if "[[TOOLS]]" in user:
+            if returns == 0:
+                return reply_tool("bash", {"command": "printf RAN_SHELL"})
+            if returns == 1:
+                return reply_tool("read_file", {"path": hello})
+            if returns == 2:
+                return reply_tool("edit", {"file_path": hello, "old_string": "hello-file", "new_string": "hello-edited"})
+            return reply_text("tools-done")
+        if "[[PICTURE]]" in user:
+            if returns == 0:
+                return reply_tool("read_file", {"path": picture})
+            return reply_text("picture-done")
+        if "[[SHELL]]" in user:
+            if returns == 0:
+                return reply_tool("bash", {"command": "sleep 8; echo SHELL_DONE"})
+            return reply_text("shell-finished")
+        if "[[DENY]]" in user or "[[EXIT1]]" in user or "[[NONSENSE]]" in user or "[[EXIT1-STRICT]]" in user:
+            if returns == 0:
+                return reply_tool("bash", {"command": "printf x > %s" % ran})
+            return reply_text("tool-finished")
+        if "[[SLOW]]" in user:
+            return hold_text("SLOW-HEAD ", "SLOW-TAIL", 8)
+        if "[[STOP]]" in user:
+            return hold_text("STOP-HEAD ", "STOP-TAIL", 8)
+        if "[[THINK]]" in user:
+            return reply_text("think-answer", "thinking-line")
+        if "[[PING]]" in user:
+            return reply_text("pong", "thinking-line")
+        if "[[SECOND]]" in user:
+            return reply_text("second-answer")
+        if "[[WHILE]]" in user:
+            return reply_text("while-answer")
+        if "[[AFTER]]" in user:
+            return reply_text("after-answer")
+        if "[[AFTERSHELL]]" in user:
+            return reply_text("after-shell")
+        if "[[RESUME]]" in user:
+            return reply_text("resumed-answer")
+        return reply_text("ok")
 
-    def tool_answer(self, body: dict) -> dict:
-        round_ = tool_rounds(body, "[[TOOLS]]")
-        specs = {
-            0: ("bash", {"command": "echo vibe-shell-ok"}),
-            1: ("read_file", {"file_path": str(self.work / "hello.txt")}),
-            2: (
-                "edit",
-                {
-                    "file_path": str(self.work / "hello.txt"),
-                    "old_string": "hello-file",
-                    "new_string": "hello-edited",
-                },
-            ),
+
+def payload_text(payload: bytes) -> str:
+    return "ok"
+
+
+def plain(content: str) -> bytes:
+    return json.dumps(
+        {
+            "id": "chatcmpl-fake",
+            "object": "chat.completion",
+            "model": "fake-1",
+            "choices": [{"index": 0, "message": {"role": "assistant", "content": content}, "finish_reason": "stop"}],
+            "usage": usage(),
         }
-        if round_ not in specs:
-            return {"role": "assistant", "content": "tools-done"}
-        name, args = specs[round_]
-        if not has_tool(body, name):
-            name, args = first_tool(body, args)
-        if name is None:
-            return {"role": "assistant", "content": "tools-done"}
-        return {
-            "role": "assistant",
-            "content": None,
-            "tool_calls": [
-                {
-                    "id": f"call_{round_}",
-                    "type": "function",
-                    "function": {"name": name, "arguments": json.dumps(args)},
-                }
-            ],
+    ).encode()
+
+
+def usage() -> dict:
+    return {"prompt_tokens": 12, "completion_tokens": 6, "total_tokens": 18}
+
+
+def chunk(delta: dict | None, finish, with_usage: bool = False, empty: bool = False) -> bytes:
+    body = {"id": "chatcmpl-fake", "object": "chat.completion.chunk", "model": "fake-1"}
+    if empty:
+        body["choices"] = []
+        body["usage"] = usage()
+    else:
+        body["choices"] = [{"index": 0, "delta": delta or {}, "finish_reason": finish}]
+        if with_usage:
+            body["usage"] = usage()
+    return ("data: " + json.dumps(body) + "\n\n").encode()
+
+
+def finish_with_usage(reason: str) -> bytes:
+    return chunk({}, reason) + chunk(None, None, empty=True) + b"data: [DONE]\n\n"
+
+
+def reply_text(content: str, reasoning: str | None = None) -> bytes:
+    head = chunk({"role": "assistant", "content": content}, None)
+    if reasoning:
+        head += chunk({"reasoning_content": reasoning}, None)
+    return head + finish_with_usage("stop")
+
+
+def reply_tool(name: str, arguments: dict) -> bytes:
+    call = {
+        "role": "assistant",
+        "tool_calls": [
+            {"index": 0, "id": "call_%s" % name, "type": "function", "function": {"name": name, "arguments": json.dumps(arguments)}}
+        ],
+    }
+    return chunk(call, None) + finish_with_usage("tool_calls")
+
+
+def hold_text(head: str, tail: str, seconds: float) -> bytes:
+    # The first bytes go out at once; the tail waits, so a stop can land in between.
+    return _Hold(chunk({"role": "assistant", "content": head}, None), chunk({"content": tail}, None) + finish_with_usage("stop"), seconds)
+
+
+class _Hold(bytes):
+    def __new__(cls, first: bytes, rest: bytes, seconds: float) -> "_Hold":
+        obj = bytes.__new__(cls, first)
+        obj.rest = rest
+        obj.seconds = seconds
+        return obj
+
+
+# ThreadingHTTPServer writes bytes. A _Hold is still bytes (the head). The handler
+# must notice it and sleep. Override handle to do that.
+def _patch_handle() -> None:
+    original = Model.handle
+
+    def handle(self, request, body: dict) -> None:
+        user = last_user(body)
+        returns = tool_returns(body, user)
+        record = {
+            "t": round(time.time(), 3),
+            "marker": marker_of(user),
+            "returns": returns,
+            "stream": body.get("stream"),
+            "include_usage": (body.get("stream_options") or {}).get("include_usage"),
+            "image": "image_url" in json.dumps(body) or '"type": "image"' in json.dumps(body),
+            "last": user[-180:],
         }
+        with (OUT / "model.jsonl").open("a", encoding="utf-8") as out:
+            out.write(json.dumps(record) + "\n")
+        if "[[ERR400]]" in user:
+            send_json(request, 400, {"error": {"message": "Bad request: the scripted model rejected this prompt.", "type": "invalid_request_error"}})
+            return
+        if "[[ERR429]]" in user:
+            send_json(
+                request,
+                429,
+                {"error": {"message": "Rate limit reached. Try again in 17 seconds.", "type": "rate_limit_error"}, "retry_after": 17},
+                {"Retry-After": "17"},
+            )
+            return
+        payload = self.payload(user, returns)
+        if not body.get("stream", True):
+            send_json(request, 200, {"id": "chatcmpl-fake", "object": "chat.completion", "model": "fake-1", "choices": [{"index": 0, "message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}], "usage": usage()})
+            return
+        request.send_response(200)
+        request.send_header("Content-Type", "text/event-stream")
+        request.send_header("Cache-Control", "no-cache")
+        request.end_headers()
+        try:
+            if isinstance(payload, _Hold):
+                request.wfile.write(bytes(payload))
+                request.wfile.flush()
+                time.sleep(payload.seconds)
+                request.wfile.write(payload.rest)
+            else:
+                request.wfile.write(payload)
+            request.wfile.flush()
+        except OSError:
+            pass
+
+    Model.handle = handle
 
 
-def has_tool(body: dict, name: str) -> bool:
-    return any(item.get("name") == name for item in tool_defs(body))
+_patch_handle()
 
 
-def first_tool(body: dict, args: dict) -> tuple[str | None, dict]:
-    defs = tool_defs(body)
-    if not defs:
-        return None, args
-    fn = defs[0]
-    props = list(((fn.get("parameters") or {}).get("properties") or {}).keys())
-    filled = {key: value for key, value in args.items() if not props or key in props}
-    for key in props:
-        filled.setdefault(key, args.get(key, "x"))
-    return fn.get("name"), filled
+class ThreadingHandler:
+    pass
 
 
-def tool_defs(body: dict) -> list[dict]:
-    found = []
-    for tool in body.get("tools") or []:
-        if not isinstance(tool, dict):
-            continue
-        fn = tool.get("function") if isinstance(tool.get("function"), dict) else tool
-        if isinstance(fn, dict) and isinstance(fn.get("name"), str):
-            found.append(fn)
-    return found
-
-
-def tool_shapes(body: dict) -> list[dict]:
-    shapes = []
-    for fn in tool_defs(body):
-        params = fn.get("parameters") or {}
-        shapes.append(
-            {
-                "name": fn.get("name"),
-                "properties": sorted((params.get("properties") or {}).keys()),
-            }
-        )
-    return shapes
-
-
-def tool_rounds(body: dict, marker: str | None) -> int:
-    if not marker:
-        return 0
-    messages = body.get("messages") or []
-    start = 0
-    for index, message in enumerate(messages):
-        if (
-            isinstance(message, dict)
-            and message.get("role") == "user"
-            and marker in text_of(message.get("content"))
-        ):
-            start = index
-    return sum(
-        1
-        for message in messages[start + 1 :]
-        if isinstance(message, dict)
-        and message.get("role") == "assistant"
-        and message.get("tool_calls")
-    )
-
-
-def marker_of(body: dict) -> str | None:
-    text = last_user(body)
-    for marker in MARKERS:
-        if marker in text:
-            return marker
-    return None
+def send_json(request, status: int, payload: dict, headers: dict | None = None) -> None:
+    data = json.dumps(payload).encode()
+    request.send_response(status)
+    request.send_header("Content-Type", "application/json")
+    request.send_header("Content-Length", str(len(data)))
+    for key, value in (headers or {}).items():
+        request.send_header(key, value)
+    request.end_headers()
+    request.wfile.write(data)
 
 
 def last_user(body: dict) -> str:
@@ -736,137 +624,49 @@ def text_of(content) -> str:
     if isinstance(content, str):
         return content
     if isinstance(content, list):
-        parts = []
-        for part in content:
-            if isinstance(part, str):
-                parts.append(part)
-            elif isinstance(part, dict):
-                parts.append(str(part.get("text") or ""))
-        return "\n".join(parts)
+        return "\n".join(
+            part if isinstance(part, str) else str(part.get("text") or "")
+            for part in content
+            if isinstance(part, (str, dict))
+        )
     return ""
 
 
-def completion(body: dict, message: dict, finish: str) -> dict:
-    reason = "tool_calls" if message.get("tool_calls") else finish
-    return {
-        "id": "chatcmpl-fake",
-        "object": "chat.completion",
-        "model": body.get("model") or "fake-1",
-        "choices": [{"index": 0, "message": message, "finish_reason": reason}],
-        "usage": {"prompt_tokens": 12, "completion_tokens": 6, "total_tokens": 18},
-    }
+def marker_of(user: str) -> str | None:
+    for name in ("ERR429", "ERR400", "EXIT1-STRICT", "NONSENSE", "EXIT1", "DENY", "AFTERSHELL", "SHELL", "PICTURE", "TOOLS", "SLOW", "STOP", "THINK", "WHILE", "AFTER", "RESUME", "SECOND", "PING"):
+        if "[[%s]]" % name in user:
+            return name
+    return None
 
 
-def send_json(request: BaseHTTPRequestHandler, status: int, payload: dict, headers: dict | None = None) -> None:
-    data = json.dumps(payload).encode("utf-8")
-    request.send_response(status)
-    request.send_header("Content-Type", "application/json")
-    request.send_header("Content-Length", str(len(data)))
-    for key, value in (headers or {}).items():
-        request.send_header(key, value)
-    request.end_headers()
-    request.wfile.write(data)
+def tool_returns(body: dict, user: str) -> int:
+    messages = body.get("messages") or []
+    start = 0
+    for index, message in enumerate(messages):
+        if isinstance(message, dict) and message.get("role") == "user" and user and user[:40] in text_of(message.get("content")):
+            start = index
+    count = 0
+    calls = 0
+    for message in messages[start + 1 :]:
+        if not isinstance(message, dict):
+            continue
+        if message.get("role") in ("tool", "function"):
+            count += 1
+        elif message.get("role") == "assistant" and message.get("tool_calls"):
+            calls += 1
+    return max(count, calls)
 
 
-def send_stream(request: BaseHTTPRequestHandler, message: dict, delay: float) -> None:
-    request.send_response(200)
-    request.send_header("Content-Type", "text/event-stream")
-    request.send_header("Cache-Control", "no-cache")
-    request.end_headers()
-
-    def chunk(delta: dict, reason) -> None:
-        payload = {
-            "id": "chatcmpl-fake",
-            "object": "chat.completion.chunk",
-            "model": "fake-1",
-            "choices": [{"index": 0, "delta": delta, "finish_reason": reason}],
-        }
-        request.wfile.write(f"data: {json.dumps(payload)}\n\n".encode("utf-8"))
-        request.wfile.flush()
-
-    if message.get("tool_calls"):
-        call = message["tool_calls"][0]
-        chunk(
-            {
-                "role": "assistant",
-                "tool_calls": [
-                    {
-                        "index": 0,
-                        "id": call["id"],
-                        "type": "function",
-                        "function": {"name": call["function"]["name"], "arguments": ""},
-                    }
-                ],
-            },
-            None,
-        )
-        chunk({"tool_calls": [{"index": 0, "function": {"arguments": call["function"]["arguments"]}}]}, None)
-        chunk({}, "tool_calls")
-    else:
-        content = message.get("content") or ""
-        chunk({"role": "assistant"}, None)
-        if message.get("reasoning_content"):
-            chunk({"reasoning_content": message["reasoning_content"]}, None)
-        pieces = [content[index : index + 4] for index in range(0, len(content), 4)] or [""]
-        for piece in pieces:
-            chunk({"content": piece}, None)
-            if delay:
-                time.sleep(delay)
-        chunk({}, "stop")
-    request.wfile.write(b"data: [DONE]\n\n")
-    request.wfile.flush()
-
-
-def write_model_toml(path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        "\n".join(
-            [
-                "enable_telemetry = false",
-                "enable_model_catalog = false",
-                "enable_builtin_models = false",
-                'active_model = "fake"',
-                "",
-                "[[providers]]",
-                'name = "fake"',
-                f'api_base = "http://127.0.0.1:{PORT}/v1"',
-                'api_key_env_var = "VIBE_FAKE_KEY"',
-                'api_style = "openai"',
-                'backend = "generic"',
-                "emits_finish_reason = true",
-                "",
-                "[[models]]",
-                'name = "fake-1"',
-                'provider = "fake"',
-                'alias = "fake"',
-                "temperature = 0",
-                "input_price = 0",
-                "output_price = 0",
-                "supports_images = false",
-                "",
-            ]
-        ),
-        encoding="utf-8",
-    )
-
-
-def model_env() -> dict[str, str]:
+def model_env(port: int) -> dict[str, str]:
     provider = {
         "name": "fake",
-        "api_base": f"http://127.0.0.1:{PORT}/v1",
+        "api_base": "http://127.0.0.1:%d/v1" % port,
         "api_key_env_var": "VIBE_FAKE_KEY",
         "api_style": "openai",
         "backend": "generic",
         "emits_finish_reason": True,
     }
-    model = {
-        "name": "fake-1",
-        "provider": "fake",
-        "alias": "fake",
-        "temperature": 0,
-        "input_price": 0,
-        "output_price": 0,
-    }
+    model = {"name": "fake-1", "provider": "fake", "alias": "fake", "temperature": 0, "input_price": 0, "output_price": 0}
     return {
         "VIBE_ACTIVE_MODEL": "fake",
         "VIBE_ENABLE_TELEMETRY": "false",
@@ -874,47 +674,54 @@ def model_env() -> dict[str, str]:
         "VIBE_ENABLE_BUILTIN_MODELS": "false",
         "VIBE_PROVIDERS": json.dumps([provider]),
         "VIBE_MODELS": json.dumps([model]),
+        "VIBE_FAKE_KEY": KEY,
+        "VIBE_EXPERIMENTAL_SHARED_APP_SERVER": "false",
     }
 
 
-def write_hooks(
-    path: Path,
-    log: Path,
-    mode: str,
-    only: tuple[str, ...] | None = None,
-    strict: bool = False,
-) -> None:
+def env_for(home: Path, extra: dict[str, str]) -> dict[str, str]:
+    env = os.environ.copy()
+    env.update(extra)
+    env["VIBE_HOME"] = str(home)
+    env["TERM"] = "xterm-256color"
+    env["LANG"] = "C.UTF-8"
+    env.pop("CI", None)
+    env.pop("GITHUB_ACTIONS", None)
+    return env
+
+
+def headless(work, home, prompt, extra, args, timeout, trust=True) -> str:
+    argv = ["vibe", *(("--trust",) if trust else ()), "--auto-approve", *args, "--prompt", prompt, "--output", "text"]
+    try:
+        done = subprocess.run(argv, cwd=work, env=env_for(home, extra), capture_output=True, text=True, timeout=timeout)
+        return "exit %s\n--- stdout ---\n%s\n--- stderr ---\n%s\n" % (done.returncode, done.stdout[-3000:], done.stderr[-3000:])
+    except subprocess.TimeoutExpired as error:
+        out = error.stdout or ""
+        err = error.stderr or ""
+        if isinstance(out, bytes):
+            out = out.decode("utf-8", "replace")
+        if isinstance(err, bytes):
+            err = err.decode("utf-8", "replace")
+        return "timeout\n--- stdout ---\n%s\n--- stderr ---\n%s\n" % (out[-3000:], err[-3000:])
+
+
+def write_hooks(path: Path, log: Path, mode: str, only: tuple[str, ...] | None = None, strict: bool = False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     logger = OUT / "hooklog.py"
     if not logger.exists():
         logger.write_text(HOOK_LOGGER, encoding="utf-8")
     lines = []
     for name in only or HOOK_TYPES:
-        command = f"python3 {logger} {name} {mode}"
-        lines.append("[[hooks]]")
-        lines.append(f'name = "log_{name}"')
-        lines.append(f'type = "{name}"')
-        lines.append(f"command = {json.dumps(command)}")
+        command = "python3 %s %s %s" % (logger, name, mode)
+        lines += ["[[hooks]]", 'name = "log_%s"' % name, 'type = "%s"' % name, "command = %s" % json.dumps(command)]
         if strict:
             lines.append("strict = true")
         lines.append("")
     path.write_text("\n".join(lines), encoding="utf-8")
 
 
-def write_plugin(root: Path, log: Path) -> None:
-    root.mkdir(parents=True, exist_ok=True)
-    (root / "plugin.json").write_text(
-        json.dumps(
-            {
-                "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-                "name": "probe",
-                "version": "0.0.1",
-                "extensions": {"ai.mistral.vibe": {"schemaVersion": 1}},
-            }
-        ),
-        encoding="utf-8",
-    )
-    write_hooks(root / "ai.mistral.vibe" / "hooks.toml", log, "allow", only=("session_start",))
+def write_model_note(home: Path) -> None:
+    home.mkdir(parents=True, exist_ok=True)
 
 
 HOOK_LOGGER = """import json, os, sys, time
@@ -929,56 +736,32 @@ if mode == "deny":
 elif mode == "bad":
     print("not-json")
 elif mode == "exit":
-    raise SystemExit(2)
+    raise SystemExit(1)
 """
 
 
-def env_for(home: Path, extra: dict[str, str]) -> dict[str, str]:
-    env = os.environ.copy()
-    env.update(
-        {
-            "VIBE_HOME": str(home),
-            "VIBE_FAKE_KEY": KEY,
-            "VIBE_ENABLE_TELEMETRY": "false",
-            "VIBE_EXPERIMENTAL_SHARED_APP_SERVER": "false",
-            "TERM": "xterm-256color",
-        }
-    )
-    env.update(extra)
-    env.pop("CI", None)
-    env.pop("GITHUB_ACTIONS", None)
-    return env
-
-
-def clean_project(work: Path) -> None:
-    shutil.rmtree(work / ".vibe", ignore_errors=True)
-
-
-def fresh_home(root: Path, name: str) -> Path:
+def fresh(root: Path, name: str) -> Path:
     path = root / name
-    reset_dir(path)
-    return path
-
-
-def reset_dir(path: Path) -> None:
     if path.exists():
         shutil.rmtree(path)
     path.mkdir(parents=True)
-
-
-def sid() -> str:
-    return str(uuid.uuid4())
+    return path
 
 
 def sh(argv: list[str]) -> str:
-    out = subprocess.run(argv, capture_output=True, text=True, check=False)
-    return (out.stdout or out.stderr).strip()
+    done = subprocess.run(argv, capture_output=True, text=True)
+    return (done.stdout or done.stderr).strip()
 
 
-def count_lines(path: Path) -> int:
+def count(path: Path) -> int:
     if not path.exists():
         return 0
     return len(path.read_text(encoding="utf-8", errors="replace").splitlines())
+
+
+def screen(term: Term, name: str, redacter: Redacter) -> None:
+    lines = term.recent().splitlines()
+    save(OUT / ("screen-%s.txt" % name), "\n".join(lines[-60:]) + "\n", redacter)
 
 
 def save(path: Path, text: str, redacter: Redacter) -> None:
@@ -986,32 +769,29 @@ def save(path: Path, text: str, redacter: Redacter) -> None:
     path.write_text(redacter.text(text), encoding="utf-8")
 
 
-def copy_store(home: Path, dest: Path, redacter: Redacter) -> None:
-    if dest.exists():
-        shutil.rmtree(dest)
-    keep = {".json", ".jsonl", ".toml", ".log", ".txt", ".md"}
-    for path in home.rglob("*"):
-        if not path.is_file() or path.suffix not in keep or path.stat().st_size > 200_000:
+def store_has(home: Path, needle: str) -> bool:
+    root = home / "logs" / "session"
+    if not root.exists():
+        return False
+    for path in root.rglob("*"):
+        if not path.is_file() or path.stat().st_size > 400_000 or path.suffix not in {".json", ".jsonl", ".txt", ".log"}:
             continue
-        target = dest / path.relative_to(home)
-        target.parent.mkdir(parents=True, exist_ok=True)
         try:
-            text = path.read_text(encoding="utf-8")
-        except UnicodeError:
+            if needle in path.read_text(encoding="utf-8", errors="ignore"):
+                return True
+        except OSError:
             continue
-        target.write_text(redacter.text(text), encoding="utf-8")
+    return False
 
 
-def tree(home: Path, dest: Path, redacter: Redacter) -> None:
-    lines = []
-    if home.exists():
-        for path in sorted(home.rglob("*")):
-            if path.is_file():
-                lines.append(f"{path.relative_to(home)} {path.stat().st_size}")
-    dest.write_text(redacter.text("\n".join(lines) + "\n"), encoding="utf-8")
+def copy_current(home: Path, redacter: Redacter) -> None:
+    found = list(home.rglob("CURRENT"))
+    if not found:
+        return
+    save(OUT / "store-current.json", found[-1].read_text(encoding="utf-8"), redacter)
 
 
-class Poller:
+class Poll:
     def __init__(self, home: Path, dest: Path, redacter: Redacter) -> None:
         self.home = home
         self.dest = dest
@@ -1038,52 +818,32 @@ class Poller:
                 for path in self.home.rglob("*"):
                     if not path.is_file():
                         continue
+                    if "journal" not in path.parts and path.name not in {"CURRENT", "meta.json"}:
+                        continue
                     size = path.stat().st_size
                     key = str(path.relative_to(self.home))
                     if self.seen.get(key) != size:
                         self.seen[key] = size
-                        lines.append(f"t={now} {key} {size}")
+                        lines.append("t=%s %s %s" % (now, key, size))
             if lines:
                 with self.dest.open("a", encoding="utf-8") as handle:
                     handle.write(self.redacter.text("\n".join(lines) + "\n"))
             self.stop_at.wait(0.2)
 
 
-class Notes:
-    def __init__(self, path: Path, redacter: Redacter) -> None:
-        self.path = path
-        self.redacter = redacter
-        self.path.write_text("", encoding="utf-8")
-
-    def section(self, name: str) -> None:
-        self.line(f"\n## {name}")
-
-    def line(self, text: str) -> None:
-        print(text, flush=True)
-        with self.path.open("a", encoding="utf-8") as handle:
-            handle.write(self.redacter.text(text) + "\n")
-
-
 class Redacter:
-    def __init__(self, work: Path, home: Path) -> None:
-        self.pairs = tuple(
-            (old, new)
-            for old, new in (
-                (str(work), "$WORK"),
-                (str(home), "$VIBE_HOME"),
-                (str(OUT), "$OUT"),
-                (str(Path.home()), "$HOME"),
-                (os.environ.get("GITHUB_WORKSPACE", ""), "$WORKSPACE"),
-                (os.environ.get("RUNNER_TEMP", ""), "$RUNNER_TEMP"),
-            )
-            if old
-        )
+    def __init__(self, paths: list[str]) -> None:
+        self.paths = [item for item in paths if item]
 
     def text(self, text: str) -> str:
-        for old, new in self.pairs:
-            text = text.replace(old, new)
+        for item in self.paths:
+            text = text.replace(item, "$RUN")
         return text
 
+
+from http.server import BaseHTTPRequestHandler
+
+ThreadingHandler = BaseHTTPRequestHandler
 
 if __name__ == "__main__":
     main()
