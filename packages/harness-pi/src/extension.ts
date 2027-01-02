@@ -7,8 +7,8 @@ import type {
   ExtensionAPI,
   ExtensionContext,
   ExtensionUIDialogOptions,
+  ToolCallEvent,
 } from "@earendil-works/pi-coding-agent"
-import { Text } from "@earendil-works/pi-tui"
 import * as NodeFileSystem from "@effect/platform-node-shared/NodeFileSystem"
 import * as NodePath from "@effect/platform-node-shared/NodePath"
 import * as NodeSocket from "@effect/platform-node-shared/NodeSocket"
@@ -55,7 +55,7 @@ import {
 } from "effect"
 
 import { deliveryText } from "./delivery-text.ts"
-import { Pi } from "./pi.ts"
+import { Host, type HostFacts, Pi } from "./pi.ts"
 import { VERSION } from "./version.ts"
 
 export const skillsDir = path.join(path.dirname(url.fileURLToPath(import.meta.url)), "skills")
@@ -71,21 +71,27 @@ const vibestMessageOf = (taken: Taken) => ({
 
 const decodeDetail = Schema.decodeUnknownOption(Schema.Array(Detail))
 
+const inputsOf = (toolName: string, input: ToolCallEvent["input"]) =>
+  toolName === "edit" && Predicate.hasProperty(input, "paths") && Array.isArray(input.paths)
+    ? input.paths.map((path) => ({ ...input, path }))
+    : [input]
+
 const guarded = (sessionId: string) =>
   Effect.gen(function* () {
     const pi = yield* Pi
-    const hooks = harnessHooks((yield* Layout).socket, "pi")
+    const { id: harness } = yield* Host
+    const hooks = harnessHooks((yield* Layout).socket, harness)
     yield* pi.handle("tool_call", (e, ctx) =>
       Effect.gen(function* () {
-        const headers = yield* claimHeaders(Claim.session({ sessionId, harness: "pi", pluginVersion: VERSION }))
+        const headers = yield* claimHeaders(Claim.session({ sessionId, harness, pluginVersion: VERSION }))
 
-        const reason = yield* hooks.guard(headers, {
-          tool_name: e.toolName,
-          tool_input: e.input,
-          cwd: ctx.cwd,
-        })
+        for (const input of inputsOf(e.toolName, e.input)) {
+          const reason = yield* hooks.guard(headers, { tool_name: e.toolName, tool_input: input, cwd: ctx.cwd })
 
-        return reason === undefined ? undefined : { block: true, reason }
+          if (reason !== undefined) return { block: true, reason }
+        }
+
+        return undefined
       }),
     )
   })
@@ -101,17 +107,17 @@ const lastReply = (messages: ReadonlyArray<AgentMessage>) => {
   return { text, error: message?.stopReason === "error" ? message.errorMessage || "error" : "" }
 }
 
-const claimOf = (sessionId: string, ctx: ExtensionContext, current?: string) =>
+const claimOf = (harness: string, sessionId: string, ctx: ExtensionContext, current?: string) =>
   Claim.session({
     sessionId,
-    harness: "pi",
+    harness,
     harnessSessionId: ctx.sessionManager.getSessionId(),
     pluginVersion: VERSION,
     ...(current !== undefined && { process: current }),
   })
 
-const piHeaders = (sessionId: string, ctx: ExtensionContext, current?: string) =>
-  claimHeaders(claimOf(sessionId, ctx, current))
+const sessionHeaders = (harness: string, sessionId: string, ctx: ExtensionContext, current?: string) =>
+  claimHeaders(claimOf(harness, sessionId, ctx, current))
 
 type Role = Layer.Layer<never, Config.ConfigError, Pi | ClientServices | FileSystem.FileSystem>
 
@@ -170,44 +176,19 @@ type Interruption = Effect.Success<typeof interruption>
 
 const COMPACT = { name: "compact", description: "Compact the conversation", terminal: false }
 
-const TERMINAL_COMMANDS = [
-  "settings",
-  "model",
-  "tree",
-  "thinking",
-  "scoped-models",
-  "export",
-  "import",
-  "share",
-  "bug",
-  "copy",
-  "name",
-  "session",
-  "changelog",
-  "hotkeys",
-  "fork",
-  "clone",
-  "trust",
-  "login",
-  "logout",
-  "new",
-  "resume",
-  "reload",
-  "quit",
-]
-
 const turnReports = Effect.fn("turnReports")(function* (
   sessionId: string,
   processId: Ref.Ref<string | undefined>,
   interrupts: Interruption,
 ) {
-  const hooks = harnessHooks((yield* Layout).socket, "pi")
+  const { id: harness } = yield* Host
+  const hooks = harnessHooks((yield* Layout).socket, harness)
   const { bound, initialPending, launchOpen } = interrupts
   const ordered = yield* Ref.make<ReadonlyArray<number>>([])
   const steered = yield* Ref.make<ReadonlyArray<number>>([])
 
   const headersOf = (ctx: ExtensionContext) =>
-    Effect.flatMap(Ref.get(processId), (current) => piHeaders(sessionId, ctx, current))
+    Effect.flatMap(Ref.get(processId), (current) => sessionHeaders(harness, sessionId, ctx, current))
 
   const prompt = (ctx: ExtensionContext, event: Schema.Json) =>
     Effect.flatMap(headersOf(ctx), (headers) => hooks.prompt(headers, event))
@@ -268,7 +249,8 @@ const turnOf = (messages: AgentEndEvent["messages"]): Turn => {
 const chatting = Effect.fn("chatting")(function* (turns: TurnReports) {
   const pi = yield* Pi
   const layout = yield* Layout
-  const state = yield* stateReports(layout.socket, "pi")
+  const host = yield* Host
+  const state = yield* stateReports(layout.socket, host.id)
   let ran: AgentEndEvent["messages"] = []
   let turn: Turn
 
@@ -277,7 +259,7 @@ const chatting = Effect.fn("chatting")(function* (turns: TurnReports) {
       const model = ctx.model !== undefined && !isPlaceholderModel(ctx.model) ? ctx.model : undefined
       const usage = ctx.getContextUsage()
       const commands = yield* pi.commands
-      const thinkingLevel = ctx.thinkingLevel ?? (yield* pi.thinkingLevel)
+      const thinkingLevel = ctx.thinkingLevel ?? (yield* pi.thinkingLevel) ?? null
 
       const measured = usage?.tokens ?? null
 
@@ -298,9 +280,9 @@ const chatting = Effect.fn("chatting")(function* (turns: TurnReports) {
           ...commands.map(({ name, description, source }) => ({
             name,
             description: description ?? "",
-            terminal: source === "extension",
+            terminal: source === "extension" || host.commandsRunInTerminal,
           })),
-          ...TERMINAL_COMMANDS.map((name) => ({ name, description: "", terminal: true })),
+          ...host.terminalCommands.map((name) => ({ name, description: "", terminal: true })),
         ],
       }
 
@@ -325,10 +307,10 @@ const chatting = Effect.fn("chatting")(function* (turns: TurnReports) {
     Effect.gen(function* () {
       const model = choice === null ? ctx.model : ctx.modelRegistry.find(choice.providerId ?? "", choice.id)
 
-      if (model === undefined) return yield* Effect.fail(`Pi has no model ${choice?.id ?? ""}`)
+      if (model === undefined) return yield* Effect.fail(`${host.name} has no model ${choice?.id ?? ""}`)
 
       if (choice !== null && !(yield* pi.setModel(model)))
-        return yield* Effect.fail(`Pi is not signed in to ${model.provider}`)
+        return yield* Effect.fail(`${host.name} is not signed in to ${model.provider}`)
 
       if (variant === null) return
       const before = yield* pi.thinkingLevel
@@ -370,12 +352,14 @@ const chatting = Effect.fn("chatting")(function* (turns: TurnReports) {
       yield* turns.end(ctx, { own: true, reply: "", ...(failure !== undefined && { failure }) })
     })
 
-  yield* pi.handle("session_start", () =>
+  const forget = () =>
     Effect.sync(() => {
       ran = []
       turn = undefined
-    }),
-  )
+    })
+
+  yield* pi.handle("session_start", forget)
+  yield* pi.handle("session_switch", forget)
   yield* pi.handle("agent_end", (e) => Effect.sync(() => void ran.push(...e.messages)))
   yield* pi.handle("agent_settled", () =>
     Effect.sync(() => {
@@ -397,6 +381,7 @@ const session = (interrupts: Interruption, turns: TurnReports): Role =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const pi = yield* Pi
+      const { terminalCommands, turnStartsAtMessage } = yield* Host
       const root = yield* Ref.make(false)
       const reply = yield* Ref.make({ text: "", error: "" })
 
@@ -410,16 +395,35 @@ const session = (interrupts: Interruption, turns: TurnReports): Role =>
       yield* pi.handle("session_before_compact", (_e, ctx) => compaction(true, ctx))
       yield* pi.handle("session_compact", (_e, ctx) => compaction(false, ctx))
       yield* pi.handle("session_compact_failed", (_e, ctx) => compaction(false, ctx))
+      yield* pi.handle("plan_review_requested", (e) => pi.appendEntry("vibest-plan", { plan: e.planContent }))
       yield* pi.handle("agent_end", (e) => Ref.set(reply, lastReply(e.messages)))
+
+      const typed = (text: string, ctx: ExtensionContext) =>
+        Effect.gen(function* () {
+          yield* Ref.set(interrupts.bound, undefined)
+          const exit = yield* turns.prompt(ctx, { type: "input", text })
+          yield* interrupts.reported(exit)
+          yield* turns.opens(exit, ctx)
+        })
+
       yield* pi.handle("message_start", (e, ctx) =>
         Effect.gen(function* () {
           yield* interrupts.settle(ctx)
           const message = e.message
 
-          if (message.role === "user") {
+          const admitted =
+            message.role === "user" ||
+            (turnStartsAtMessage && message.role === "custom" && message.customType === "skill-prompt")
+
+          if (admitted && !("attribution" in message && message.attribution === "agent")) {
             const messageIds = yield* Ref.getAndSet(turns.ordered, [])
 
-            return messageIds.length === 0 ? undefined : yield* turns.accept(ctx, messageIds)
+            if (messageIds.length > 0) return yield* turns.accept(ctx, messageIds)
+            const initial = yield* interrupts.initial
+
+            if (initial !== undefined) return yield* turns.prompt(ctx, { type: "accepted", executionId: initial })
+
+            return turnStartsAtMessage ? yield* typed(textOf(message.content), ctx) : undefined
           }
 
           if (message.role !== "custom" || message.customType !== "vibest") return
@@ -430,7 +434,9 @@ const session = (interrupts: Interruption, turns: TurnReports): Role =>
       )
       yield* pi.handle("input", (e, ctx) =>
         Effect.gen(function* () {
-          if (e.text.trim() === "" || e.source === "extension") return
+          if (turnStartsAtMessage || e.text.trim() === "" || e.source === "extension") return
+
+          if (e.text.startsWith("/") && terminalCommands.includes(e.text.slice(1).split(" ", 1)[0] ?? "")) return
           yield* Ref.set(turns.ordered, [])
           const initial = yield* interrupts.initial
 
@@ -440,10 +446,7 @@ const session = (interrupts: Interruption, turns: TurnReports): Role =>
             return
           }
 
-          yield* Ref.set(interrupts.bound, undefined)
-          const exit = yield* turns.prompt(ctx, { type: "input", text: e.text })
-          yield* interrupts.reported(exit)
-          yield* turns.opens(exit, ctx)
+          yield* typed(e.text, ctx)
         }),
       )
       yield* pi.handle("agent_settled", (e, ctx) =>
@@ -462,6 +465,9 @@ const session = (interrupts: Interruption, turns: TurnReports): Role =>
     }),
   )
 
+const textOf = (content: string | ReadonlyArray<{ readonly type: string; readonly text?: string }>) =>
+  Predicate.isString(content) ? content : content.flatMap((part) => part.text ?? []).join("\n")
+
 const partsOf = (message: AgentMessage): Hook.LiveInput["parts"] =>
   message.role === "assistant"
     ? message.content.flatMap((part): Hook.LiveInput["parts"] => {
@@ -475,10 +481,11 @@ const writing = (sessionId: string): Role =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const pi = yield* Pi
-      const hooks = harnessHooks((yield* Layout).socket, "pi")
+      const { id: harness } = yield* Host
+      const hooks = harnessHooks((yield* Layout).socket, harness)
       const run = yield* FiberSet.makeRuntimePromise<ClientServices>()
 
-      const live = hooks.live(claimHeaders(Claim.session({ sessionId, harness: "pi", pluginVersion: VERSION })), run)
+      const live = hooks.live(claimHeaders(Claim.session({ sessionId, harness, pluginVersion: VERSION })), run)
 
       yield* pi.handle("message_update", (e, ctx) =>
         Effect.sync(() => (ctx.mode === "tui" ? live.write(partsOf(e.message)) : undefined)),
@@ -492,6 +499,7 @@ const writing = (sessionId: string): Role =>
 const reportSession = Effect.fn("reportSession")(function* (sessionId: string) {
   const pi = yield* Pi
   const layout = yield* Layout
+  const { id: harness } = yield* Host
   const scope = yield* Effect.scope
   const reported = yield* Ref.make("")
 
@@ -500,12 +508,12 @@ const reportSession = Effect.fn("reportSession")(function* (sessionId: string) {
       const harnessSessionId = ctx.sessionManager.getSessionId()
 
       if (ctx.mode !== "tui" || (yield* Ref.get(reported)) === harnessSessionId) return
-      const headers = yield* piHeaders(sessionId, ctx)
+      const headers = yield* sessionHeaders(harness, sessionId, ctx)
       yield* withHeaders(
         connect(layout.socket).pipe(
           Effect.flatMap((client) =>
             client["server.hook"]["hook.ready"]({
-              params: { harness: "pi" },
+              params: { harness },
               payload: { harnessSessionId },
             }),
           ),
@@ -531,6 +539,7 @@ const reportSession = Effect.fn("reportSession")(function* (sessionId: string) {
   yield* pi.handle("session_start", (event, ctx) =>
     event.reason === "new" || event.reason === "resume" || event.reason === "fork" ? send(ctx) : Effect.void,
   )
+  yield* pi.handle("session_switch", (_event, ctx) => send(ctx))
   yield* pi.handle("agent_end", (_event, ctx) => send(ctx))
 })
 
@@ -538,13 +547,14 @@ const trustWorktrees = Effect.fn("trustWorktrees")(function* (sessionId: string)
   const pi = yield* Pi
   const layout = yield* Layout
   const fs = yield* FileSystem.FileSystem
+  const { id: harness } = yield* Host
   const pathService = yield* Path.Path
   const userHome = yield* Config.String("HOME").pipe(Effect.orElseSucceed(() => path.dirname(layout.home)))
 
   const real = (directory: string) => fs.realPath(directory).pipe(Effect.orElseSucceed(() => directory))
 
   const projectDirectory = Effect.gen(function* () {
-    const headers = yield* claimHeaders(Claim.session({ sessionId, harness: "pi", pluginVersion: VERSION }))
+    const headers = yield* claimHeaders(Claim.session({ sessionId, harness, pluginVersion: VERSION }))
     const client = yield* connect(layout.socket)
     const page = yield* withHeaders(client["server.project"]["project.list"]({ query: {} }), headers)
 
@@ -589,6 +599,8 @@ const terminal = (sessionId: string): Role =>
     }),
   )
 
+const labelOf = (option: string | { readonly label: string }) => (Predicate.isString(option) ? option : option.label)
+
 interface Dialog {
   readonly title: string
   readonly message?: string
@@ -599,13 +611,14 @@ const asking = (sessionId: string, processId: Ref.Ref<string | undefined>): Role
   Layer.effectDiscard(
     Effect.gen(function* () {
       const pi = yield* Pi
+      const { id: harness, plainQuestions } = yield* Host
       const scope = yield* Effect.scope
       const run = yield* FiberSet.makeRuntimePromise<ClientServices>()
       const plain = util.stripVTControlCharacters
 
       const answered = (ctx: ExtensionContext, { title, message, options }: Dialog) =>
         Effect.gen(function* () {
-          const who = claimOf(sessionId, ctx, yield* Ref.get(processId))
+          const who = claimOf(harness, sessionId, ctx, yield* Ref.get(processId))
 
           const payload = encodeJson({
             title: plain(title),
@@ -614,7 +627,7 @@ const asking = (sessionId: string, processId: Ref.Ref<string | undefined>): Role
           })
 
           const answer = yield* withVibest(who, (client) =>
-            client["server.hook"]["hook.request"]({ params: { harness: "pi" }, payload }),
+            client["server.hook"]["hook.request"]({ params: { harness }, payload }),
           )
 
           return yield* Option.match(decodeAnswer(answer), {
@@ -648,16 +661,17 @@ const asking = (sessionId: string, processId: Ref.Ref<string | undefined>): Role
 
       yield* pi.handle("session_start", (_e, ctx) => {
         if (ctx.mode !== "tui") return Effect.void
-        const ui = ctx.ui
+        const ui: typeof ctx.ui = plainQuestions ? Object.getPrototypeOf(ctx.ui) : ctx.ui
         const { select, confirm, input } = ui
+        const form = "formDialog" in ui ? ui.formDialog : undefined
 
         const both: Pick<typeof ui, "select" | "confirm" | "input"> = {
           select: (title, options, opts) =>
             firstOf(
               opts,
               (own) => select(title, options, own),
-              Effect.map(answered(ctx, { title, options }), (chosen) =>
-                options.find((option) => plain(option) === chosen),
+              Effect.map(answered(ctx, { title, options: options.map(labelOf) }), (chosen) =>
+                options.map(labelOf).find((option) => plain(option) === chosen),
               ),
             ),
           confirm: (title, message, opts) =>
@@ -671,8 +685,11 @@ const asking = (sessionId: string, processId: Ref.Ref<string | undefined>): Role
         }
 
         return Effect.acquireRelease(
-          Effect.sync(() => void Object.assign(ui, both)),
-          () => Effect.sync(() => void Object.assign(ui, { select, confirm, input })),
+          Effect.sync(() => void Object.assign(ui, both, plainQuestions && { formDialog: undefined })),
+          () =>
+            Effect.sync(
+              () => void Object.assign(ui, { select, confirm, input }, plainQuestions && { formDialog: form }),
+            ),
         ).pipe(Scope.provide(scope))
       })
     }),
@@ -688,6 +705,7 @@ const inbox = (
   Layer.effectDiscard(
     Effect.gen(function* () {
       const pi = yield* Pi
+      const { id: harness } = yield* Host
       const scope = yield* Effect.scope
       const started = yield* Deferred.make<ExtensionContext>()
       yield* pi.handle("session_start", (_e, ctx) =>
@@ -695,7 +713,7 @@ const inbox = (
       )
 
       const identity = (ctx: ExtensionContext) =>
-        Effect.map(Ref.get(processId), (current) => claimOf(sessionId, ctx, current))
+        Effect.map(Ref.get(processId), (current) => claimOf(harness, sessionId, ctx, current))
 
       const takeNext = (ctx: ExtensionContext) =>
         Effect.gen(function* () {
@@ -751,6 +769,7 @@ const ready = (sessionId: string, processId: Ref.Ref<string | undefined>, interr
   Layer.effectDiscard(
     Effect.gen(function* () {
       const pi = yield* Pi
+      const { id: harness } = yield* Host
       const scope = yield* Effect.scope
       yield* pi.handle("session_start", (_e, ctx) =>
         ctx.mode !== "tui"
@@ -760,12 +779,12 @@ const ready = (sessionId: string, processId: Ref.Ref<string | undefined>, interr
                 withVibest(
                   Claim.session({
                     sessionId,
-                    harness: "pi",
+                    harness,
                     pluginVersion: VERSION,
                     ...(current !== undefined && { process: current }),
                   }),
                   (client) =>
-                    client["server.hook"]["hook.ready"]({ params: { harness: "pi" }, payload: { pid: process.pid } }),
+                    client["server.hook"]["hook.ready"]({ params: { harness }, payload: { pid: process.pid } }),
                 ),
               ),
               Effect.tap((answer) =>
@@ -818,17 +837,16 @@ export const services = Layer.mergeAll(
   NodeFileSystem.layer,
 ).pipe(Layer.provideMerge(NodePath.layer))
 
-export const vibestMessage = (message: { readonly details?: unknown }) => {
-  const details = message.details
+export const vibestMessage =
+  <View>(draw: (text: string) => View) =>
+  (message: { readonly details?: unknown }) => {
+    const details = message.details
 
-  if (!Predicate.isObjectOrArray(details) || !Predicate.hasProperty(details, "detail")) return undefined
-  const detail = decodeDetail(details.detail)
+    if (!Predicate.isObjectOrArray(details) || !Predicate.hasProperty(details, "detail")) return undefined
+    const detail = decodeDetail(details.detail)
 
-  return Option.isNone(detail) ? undefined : new Text(deliveryText(detail.value))
-}
+    return Option.isNone(detail) ? undefined : draw(deliveryText(detail.value))
+  }
 
-export default (api: ExtensionAPI) => {
-  api.registerMessageRenderer("vibest", vibestMessage)
-
-  return Pi.runMain(api, extension.pipe(Layer.provide(services)))
-}
+export const start = (api: ExtensionAPI, host: HostFacts) =>
+  Pi.runMain(api, extension.pipe(Layer.provide(services)), host)

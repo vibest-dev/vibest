@@ -855,7 +855,7 @@ export const preflight = Effect.fn("Harness.preflight")(function* (
 
   if (failure !== null) return yield* unavailable(`${id} model discovery failed: ${failure.message}`)
 
-  if (model !== null && !models.some((m) => m.model === model)) {
+  if (model !== null && models.length > 0 && !models.some((m) => m.model === model)) {
     const choices = models.map((m) => (m.provider ? `${m.provider}/${m.model}` : m.model)).join(", ")
 
     return yield* unavailable(

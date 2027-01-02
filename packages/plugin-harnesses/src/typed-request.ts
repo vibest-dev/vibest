@@ -88,6 +88,41 @@ export const grokRequest = (event: Harness.HarnessEvent): Harness.HarnessRequest
   )
 }
 
+const qwenQuestions = Schema.decodeUnknownOption(
+  Schema.NonEmptyArray(
+    Schema.Struct({
+      question: Schema.String,
+      options: Schema.NonEmptyArray(Schema.Struct({ label: Schema.String })),
+      multiSelect: Schema.optional(Schema.Boolean),
+    }),
+  ),
+)
+
+export const qwenRequest = (event: Harness.HarnessEvent): Harness.HarnessRequest | undefined => {
+  const call = text(event.tool_use_id)
+
+  if (event.tool_name !== "ask_user_question" || !call) return undefined
+
+  if (event.hook_event_name === "PostToolUse") return { call }
+
+  if (event.hook_event_name === "PostToolUseFailure") return { call, asks: null }
+
+  if (event.hook_event_name !== "PreToolUse") return undefined
+  const asked = Option.getOrUndefined(qwenQuestions(record(event.tool_input)?.questions))
+
+  return (
+    asked &&
+    questions(
+      call,
+      asked.map(({ question, options, multiSelect }) => ({
+        question,
+        options: options.map(({ label }) => label),
+        multiple: multiSelect === true,
+      })),
+    )
+  )
+}
+
 export const agyRequest = (event: Harness.HarnessEvent): Harness.HarnessRequest | undefined => {
   const tool = record(event.toolCall)
   const call = text(tool?.id)
@@ -109,5 +144,59 @@ export const agyRequest = (event: Harness.HarnessEvent): Harness.HarnessRequest 
         multiple: is_multi_select === true,
       })),
     )
+  )
+}
+
+const Choice = Schema.Struct({ const: Schema.String })
+
+const decodeElicitation = Schema.decodeUnknownOption(
+  Schema.Struct({
+    message: Schema.String,
+    requestedSchema: Schema.Struct({
+      properties: Schema.Record(
+        Schema.String,
+        Schema.Struct({
+          type: Schema.String,
+          title: Schema.optional(Schema.String),
+          enum: Schema.optional(Schema.Array(Schema.String)),
+          oneOf: Schema.optional(Schema.Array(Choice)),
+          items: Schema.optional(
+            Schema.Struct({
+              enum: Schema.optional(Schema.Array(Schema.String)),
+              anyOf: Schema.optional(Schema.Array(Choice)),
+            }),
+          ),
+        }),
+      ),
+    }),
+  }),
+)
+
+export const copilotRequest = (event: Harness.HarnessEvent): Harness.HarnessRequest | undefined => {
+  const call = text(event.toolCallId)
+
+  if (event.toolName !== "ask_user" || !call) return undefined
+
+  if (event.error !== undefined) return { call, asks: null }
+
+  if (event.toolResult !== undefined) return { call }
+  const asked = Option.getOrUndefined(decodeElicitation(event.toolArgs))
+
+  if (asked === undefined) return undefined
+  const fields = Object.entries(asked.requestedSchema.properties)
+
+  return questions(
+    call,
+    fields.map(([key, { type, title, enum: values, oneOf, items }]) => ({
+      question: fields.length === 1 ? asked.message : (title ?? key),
+      options:
+        values ??
+        oneOf?.map((choice) => choice.const) ??
+        items?.enum ??
+        items?.anyOf?.map((choice) => choice.const) ??
+        (type === "boolean" ? ["Yes", "No"] : []),
+      multiple: type === "array",
+    })),
+    asked.message,
   )
 }

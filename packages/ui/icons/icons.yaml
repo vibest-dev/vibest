@@ -524,6 +524,18 @@ things:
     commands: [pi-coding-agent/dist/cli.js]
     tile: "#000000"
     ink: "#ffffff"
+  omp:
+    label: oh-my-pi
+    mark: "program:omp"
+    harness: true
+    tile: "#000000"
+    ink: "#ffffff"
+  qwen:
+    label: Qwen Code
+    mark: brand
+    harness: true
+    tile: "#615ced"
+    ink: "#ffffff"
   opencode:
     label: OpenCode
     mark: brand

@@ -1,4 +1,14 @@
-import { agyPlugin, claudePlugin, codexPlugin, grokPlugin, opencodePlugin, piPlugin } from "@vibest/plugin-harnesses"
+import {
+  agyPlugin,
+  claudePlugin,
+  codexPlugin,
+  copilotPlugin,
+  grokPlugin,
+  ompPlugin,
+  opencodePlugin,
+  piPlugin,
+  qwenPlugin,
+} from "@vibest/plugin-harnesses"
 import idleStop from "@vibest/plugin-idle-stop"
 import reportReminder from "@vibest/plugin-report-reminder"
 import type { Plugin } from "@vibest/plugin/builtin"
@@ -35,11 +45,14 @@ const builtin = (plugin: Plugin.Plugin): Builtin => ({
 export const pre = (home: string) =>
   Effect.gen(function* () {
     const pi = yield* piPlugin
+    const omp = yield* ompPlugin
     const claude = yield* claudePlugin
     const codex = yield* codexPlugin
     const agy = yield* agyPlugin
     const grok = yield* grokPlugin
     const opencode = yield* opencodePlugin
+    const copilot = yield* copilotPlugin
+    const qwen = yield* qwenPlugin
     const herdrCore = yield* runtimeHerdrCore
     const herdr = yield* runtimeHerdr
     const rex = yield* runtimeRex
@@ -49,11 +62,14 @@ export const pre = (home: string) =>
       builtin(agentPlugin),
       builtin(guardPlugin),
       builtin(pi),
+      builtin(omp),
       builtin(claude),
       builtin(codex),
       builtin(agy),
       builtin(grok),
       builtin(opencode),
+      builtin(copilot),
+      builtin(qwen),
       builtin(herdrCore),
       builtin(herdr),
       builtin(rex),

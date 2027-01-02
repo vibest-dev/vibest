@@ -7,7 +7,7 @@ import { type HarnessInfo, type HarnessModel, usable, whyNot } from "../harness-
 import { expect, type World } from "../world.ts"
 import { piShadow } from "../world/shadow.ts"
 
-const HARNESSES = ["claude", "pi", "agy", "grok", "opencode"] as const
+const HARNESSES = ["claude", "pi", "agy", "grok", "opencode", "copilot", "codex", "qwen", "omp"] as const
 
 const listed = (w: World) =>
   w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { timeoutMs: 120_000 }).then((l) => l.data)
@@ -85,7 +85,7 @@ const checks: ReadonlyArray<Check> = [
         const installed = all.filter(usable).map((e) => e.harnessId)
         expect(installed.length > 0, "H2: no harness CLI on PATH")
 
-        for (const h of installed) {
+        for (const h of installed.filter((id) => id !== "qwen")) {
           const r = (
             await w.json<{ data: Array<HarnessModel> }>(["harness", "models", h], {
               timeoutMs: 120_000,

@@ -198,6 +198,18 @@ export const THINGS = {
     commands: ["pi-coding-agent/dist/cli.js"],
     svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="165.29 165.29 469.43 469.43" fill="currentColor"><path fill-rule="evenodd" d=" M165.29 165.29 H517.36 V400 H400 V517.36 H282.65 V634.72 H165.29 Z M282.65 282.65 V400 H400 V282.65 Z "/><path d="M517.36 400 H634.72 V634.72 H517.36 Z"/></svg>',
   },
+  omp: {
+    label: "oh-my-pi",
+    tile: "#000000",
+    ink: "#ffffff",
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="currentColor"><path d="M15 16.5H81V30H64.5V79.5H51V30H37.5V62.5H24V30H15Z"/></svg>',
+  },
+  qwen: {
+    label: "Qwen Code",
+    tile: "#615ced",
+    ink: "#ffffff",
+    svg: '<svg fill-rule="evenodd" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="currentColor"><path d="M19.713 2.825h-5.907c0-.251-.066-.503-.196-.728L12.819.728A1.46 1.46 0 0 0 11.559 0h-1.58c-.52 0-1 .275-1.26.728l-2.42 4.19a1.45 1.45 0 0 0 0 1.453l.791 1.37c.26.448.74.727 1.26.727h11.36c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451l-.79-1.37a1.46 1.46 0 0 0-1.26-.728zM.195 9.905l2.951 5.115a1.46 1.46 0 0 0-.531.531l-.791 1.37a1.45 1.45 0 0 0 0 1.452l.79 1.37c.26.448.74.727 1.26.727h4.84c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451L5.086 7.083a1.46 1.46 0 0 0-1.26-.728h-1.58c-.52 0-1 .276-1.26.728l-.79 1.37a1.45 1.45 0 0 0 0 1.452m15.888 13.367 2.951-5.115c.217.125.469.196.728.196h1.582c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451l-2.42-4.191a1.46 1.46 0 0 0-1.259-.728h-1.582c-.52 0-1 .276-1.259.728l-5.678 9.838a1.45 1.45 0 0 0 0 1.452l.79 1.37c.26.448.74.727 1.26.727h1.582c.52 0 1-.275 1.26-.728z"></path></svg>',
+  },
   opencode: {
     label: "OpenCode",
     tile: "#000000",
@@ -521,6 +533,8 @@ export const HARNESSES: readonly ThingId[] = [
   "codex",
   "grok",
   "pi",
+  "omp",
+  "qwen",
   "opencode",
   "antigravity",
   "gemini",

@@ -10,8 +10,11 @@ import { SqlClient } from "effect/sql"
 import { agyReader } from "../src/agy-transcript.ts"
 import { claudeLine } from "../src/claude-transcript.ts"
 import { codexLine, codexTranscript } from "../src/codex-transcript.ts"
+import { copilotLine, copilotTranscript } from "../src/copilot-transcript.ts"
 import { grokReader } from "../src/grok-transcript.ts"
 import { opencodeReader } from "../src/opencode-transcript.ts"
+import { ompReader } from "../src/pi-transcript.ts"
+import { qwenLine, qwenTranscript } from "../src/qwen-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
 import { agyMessages, claudeMessages, countsOf, piMessages, readFrom } from "./shown.ts"
 
@@ -60,6 +63,90 @@ const outline = (messages: ReadonlyArray<T.Message>) =>
   ])
 
 describe("conversations recorded from the real programs", () => {
+  it("Qwen Code 0.36.0", () => {
+    const messages = qwenTranscript(linesIn("qwen-session.jsonl").map((line) => qwenLine(line, true)))
+
+    const here = outline(messages).map(([role, ...parts]) => [
+      role,
+      ...parts.map((p) => p!.replace("/home/runner/shop/", "")),
+    ])
+
+    assert.deepStrictEqual(here.slice(0, 2), [
+      ["user", "WALK_TOOLS look at the stock"],
+      [
+        "assistant",
+        "reasoning",
+        "read stock.js ended",
+        "reasoning",
+        "edit stock.js ended",
+        "stock.js +1-1",
+        "reasoning",
+        "command echo hello-from-qwen; ls; false failed 1",
+        "reasoning",
+        "edit notes.md ended",
+        "notes.md +1-0",
+        "reasoning",
+        "search stock ended",
+        "reasoning",
+        "search *.js ended",
+        "reasoning",
+        "read noise.png ended",
+        "noise.png image/jpeg",
+        "reasoning",
+        "other To-dos · Tell the shop · 2 of 2 ended",
+        "reasoning",
+        "The tools are done.",
+      ],
+    ])
+    assert.include(here.flat(), "command vibest harness hook qwen guard denied")
+    assert.include(here.flat(), "1. Count the stock.")
+
+    const read = messages.flatMap((m) => m.parts).find((part) => part.type === "dynamic-tool")!
+    assert.deepStrictEqual(
+      [read.callProviderMetadata.vibest.startedAt, read.callProviderMetadata.vibest.endedAt],
+      [Date.parse("2027-01-02T09:07:54.742Z"), Date.parse("2027-01-02T09:07:54.916Z")],
+    )
+  })
+
+  it("Qwen Code shows what the person wrote, keeps a picture's name and size, and reads the shell's exit code", () => {
+    const record = (uuid: string, parent: string | null, type: string, rest: Schema.JsonObject) =>
+      JSON.stringify({ uuid, parentUuid: parent, type, ...rest })
+
+    const picture = { mimeType: "image/png", data: "aGVsbG8=", displayName: "shot.png" }
+
+    const call = (id: string, name: string) => ({ functionCall: { id, name, args: { command: "ls" } } })
+
+    const answered = (id: string, output: string) => ({ functionResponse: { id, response: { output } } })
+
+    const lines = [
+      record("u", null, "user", {
+        message: { parts: [{ text: "look" }, { inlineData: picture }, { text: "context of a hook" }] },
+        systemPayload: { displayText: "look", hookContext: "context of a hook" },
+      }),
+      record("a", "u", "assistant", {
+        message: { parts: [call("read", "read_file"), call("ls", "run_shell_command")] },
+      }),
+      record("r", "a", "tool_result", {
+        message: { parts: [answered("read", "Exit Code: 1")] },
+        toolCallResult: { status: "success", resultDisplay: "" },
+      }),
+      record("s", "r", "tool_result", {
+        message: { parts: [answered("ls", "")] },
+        toolCallResult: { status: "success", resultDisplay: { type: "shell_result", exitCode: 2 } },
+      }),
+    ].map((text, n) => ({ ref: String(n), text }))
+
+    for (const isWhole of [true, false]) {
+      const messages = qwenTranscript(lines.map((line) => qwenLine(line, isWhole)))
+      const [user, assistant] = outline(messages)
+
+      assert.deepStrictEqual(user, ["user", "look", "shot.png image/png"])
+      assert.deepStrictEqual(assistant, ["assistant", "read ls ended", "command ls failed 2"])
+      const file = messages[0]!.parts.find((part) => part.type === "file")!
+      assert.strictEqual(file.providerMetadata?.vibest?.size, 5)
+    }
+  })
+
   it("Codex 0.180.0", () => {
     const [user, assistant] = outline(codexTranscript(linesIn("codex-rollout.jsonl").map(codexLine)))
 
@@ -143,6 +230,71 @@ describe("conversations recorded from the real programs", () => {
       ["assistant", "Four plants: Boston fern, Snake plant, Peace lily and String of pearls"],
     ])
   })
+
+  it.effect("oh-my-pi 19.9.2", () =>
+    Effect.gen(function* () {
+      const reader = ompReader(
+        FileSystem.makeNoop({
+          stream: () => Stream.make(new Uint8Array(recording("omp-session.jsonl"))),
+          stat: () => Effect.succeed(fileInfo(0)),
+          readFile: (path) =>
+            Effect.succeed(
+              new Uint8Array(
+                path === "/h/.omp/agent/blobs/7df025ec36207b918e94ba33e5866ef0e6b57e9ff2f0a13b6eb5a10f89669a0d"
+                  ? [1]
+                  : [],
+              ),
+            ),
+        }),
+      )
+
+      const messages = yield* readFrom(reader, "/h/.omp/agent/sessions/shop/a.jsonl", "key", 0)
+      const parts = messages.flatMap((message) => message.parts)
+
+      assert.deepStrictEqual(
+        parts.flatMap((part) =>
+          part.type === "dynamic-tool" && part.toolName === "bash"
+            ? [[part.callProviderMetadata.vibest.startedAt, part.callProviderMetadata.vibest.endedAt]]
+            : [],
+        ),
+        [[Date.parse("2027-01-02T08:36:18.446Z"), Date.parse("2027-01-02T08:36:18.522Z")]],
+      )
+      assert.deepStrictEqual(
+        parts.flatMap((part) =>
+          part.type === "file" ? [[part.filename, part.url, part.providerMetadata.vibest.size]] : [],
+        ),
+        [["noise.png", "data:image/webp;base64,AQ==", 1]],
+      )
+      assert.deepStrictEqual(outline(messages), [
+        ["user", "WALK_TOOLS look at the stock"],
+        [
+          "assistant",
+          "reasoning",
+          "read stock.js ended",
+          "reasoning",
+          "edit stock.js ended",
+          "/home/runner/shop/stock.js +1-1",
+          "reasoning",
+          "command echo hello-from-omp; ls; false failed 1",
+          "reasoning",
+          "edit notes.md ended",
+          "notes.md",
+          "reasoning",
+          "search stock ended",
+          "reasoning",
+          "search *.js ended",
+          "reasoning",
+          "read noise.png ended",
+          "noise.png image/webp",
+          "reasoning",
+          "The tools are done.",
+        ],
+        ["user", "Message from User WALK second message"],
+        ["assistant", "Answer to: WALK second message"],
+        ["assistant", "other sleep 25; echo slept ended", "# Plan"],
+      ])
+    }),
+  )
 
   it("a list keeps less of each line and says the same", () => {
     const summaries = (messages: ReadonlyArray<T.Message>) =>
@@ -379,4 +531,47 @@ describe("conversations recorded from the real programs", () => {
       ])
     }).pipe(Effect.provide(memorySqlOnly)),
   )
+
+  it("Copilot CLI 1.0.129", () => {
+    const messages = copilotTranscript(linesIn("copilot-session.jsonl").map((line) => copilotLine(line, false)))
+
+    assert.deepStrictEqual(outline(messages), [
+      ["user", "CASE tools. Run a shell command, read note.txt, then edit note.txt."],
+      [
+        "assistant",
+        "command echo SHELL-OK ended",
+        "read note.txt ended",
+        "edit note.txt ended",
+        "note.txt +1-1",
+        "tools-done",
+      ],
+      ["user", "CASE deny. Run a shell command."],
+      ["assistant", "command echo MARKER-DENY denied", "blocked-ack"],
+      ["user", "CASE think. Look at @pic.png and reply with exactly think-ack.", "pic.png image/png"],
+      ["assistant", "reasoning", "think-ack"],
+      ["user", "!echo BANG-LINE", "command echo BANG-LINE ended"],
+      ["user", "WALK_LOOK at it"],
+      ["assistant", "read /home/runner/shop/pic.png ended", "pic.png image/png", "PLAN-LINE one PLAN-LINE two"],
+    ])
+
+    const lines = linesIn("copilot-session.jsonl")
+    const attached = messages.find(({ parts }) => parts.some((part) => part.type === "file"))!
+
+    const [opened] = copilotTranscript(
+      lines.slice(lines.findIndex(({ ref }) => ref === attached.id)).map((line) => copilotLine(line, true)),
+    )
+
+    const picture = opened!.parts.find((part) => part.type === "file")
+
+    assert.strictEqual(opened!.id, attached.id)
+    assert.strictEqual(atob(picture!.url.split(",")[1]!).length, 70)
+    assert.notInclude(JSON.stringify(lines.map((line) => copilotLine(line, false))), "diff --git")
+
+    const step = messages.flatMap(({ parts }) => parts).find((part) => part.type === "dynamic-tool")
+
+    assert.deepStrictEqual(
+      [step?.callProviderMetadata?.vibest.startedAt, step?.callProviderMetadata?.vibest.endedAt],
+      [Date.parse("2027-01-02T07:44:37.654Z"), Date.parse("2027-01-02T07:44:37.903Z")],
+    )
+  })
 })

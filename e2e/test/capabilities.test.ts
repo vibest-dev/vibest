@@ -69,6 +69,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["CFG3", "go/cli/config_test.go and the config cases of go/cli/testdata/argv_parity.jsonl"],
   ["D9", "the npm leg of pnpm verify (U18-npm)"],
   ["H9", "agent tier"],
+  ["H30", "packages/harness-qwen/test/plugin.test.ts and packages/plugin-harnesses/test/adapters.test.ts"],
   [
     "S89",
     "packages/core/test/transcript.test.ts and transcript-turns.test.ts, packages/plugin-harnesses/test/transcript.test.ts and transcript-paging.test.ts, the cases of a session's messages in environment-routing.test.ts and event-stream.test.ts",
@@ -119,6 +120,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ],
   ["D18", "packages/cli/test/integration/server/web-login.test.ts"],
   ["G24", "packages/plugin/test/public.test.ts and packages/core/test/generate.test.ts"],
+  ["H27", "packages/plugin-harnesses/test/omp.test.ts and recorded-transcripts.test.ts; no check installs omp"],
   ["I16", "agent tier (H17)"],
   ["M12", "packages/cli/test/integration/server/environment-releases.test.ts"],
   [
@@ -157,6 +159,10 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   [
     "WF10",
     "packages/cli/test/integration/sessions/workflow.test.ts and the workflow cases of go/cli/testdata/argv_parity.jsonl",
+  ],
+  [
+    "H29",
+    "packages/plugin-harnesses/test/adapters.test.ts and recorded-transcripts.test.ts, over files recorded from Copilot CLI",
   ],
   [
     "U23",

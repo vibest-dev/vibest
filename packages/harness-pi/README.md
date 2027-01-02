@@ -2,7 +2,7 @@
 
 Implementation notes for the Pi [harness adapter](../../docs/design/architecture.md#8-harness-adapters).
 
-`pi -e <dir>/extension.mjs` loads `src/extension.ts` bundled with everything it imports except
+`pi -e <dir>/extension.mjs` loads `src/main.ts` bundled with everything it imports except
 Pi's own packages, which Pi resolves for the extensions it loads. With `VIBEST_SESSION_ID` it
 serves the session (inbox rows taken in process and delivered as custom messages: the model gets the full text as Pi's `content`, and the TUI shows the lines `formatDelivery` makes from `details.detail`: a session's message its header alone, any other its header and first line — Pi's own `display` boolean only means the pane shows the message: an
 execution starts when Pi is idle; while it works only steered rows are taken and sent with `deliverAs: "steer"`, read
