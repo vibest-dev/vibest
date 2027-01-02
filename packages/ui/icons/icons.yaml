@@ -530,6 +530,12 @@ things:
     harness: true
     tile: "#000000"
     ink: "#ffffff"
+  kilo:
+    label: Kilo
+    mark: brand
+    harness: true
+    tile: "#000000"
+    ink: "#ffdd00"
   antigravity:
     label: Antigravity
     mark: brand

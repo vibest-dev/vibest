@@ -9,6 +9,8 @@ import { codex } from "./codex.ts"
 import { grokReader } from "./grok-transcript.ts"
 import { grok } from "./grok.ts"
 import { harnessPlugin } from "./harness-plugin.ts"
+import { kiloReader } from "./kilo-transcript.ts"
+import { kilo } from "./kilo.ts"
 import { opencodeReader } from "./opencode-transcript.ts"
 import { opencode } from "./opencode.ts"
 import { piReader } from "./pi-transcript.ts"
@@ -38,4 +40,8 @@ export const opencodePlugin = Effect.flatMap(stores, (sqlite) =>
   harnessPlugin({ ...opencode, transcript: opencodeReader(sqlite) }),
 )
 
-export { agy, claude, codex, grok, opencode, pi }
+export const kiloPlugin = Effect.flatMap(files, (fs) =>
+  Effect.flatMap(stores, (sqlite) => harnessPlugin({ ...kilo, transcript: kiloReader(sqlite, fs) })),
+)
+
+export { agy, claude, codex, grok, kilo, opencode, pi }

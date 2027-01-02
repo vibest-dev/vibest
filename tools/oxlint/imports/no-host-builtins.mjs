@@ -3,6 +3,7 @@ import { specifierOf } from "./shared.mjs"
 
 const allowed = [
   "/packages/cli/src/vibestd/",
+  "/packages/harness-kilo/src/server.ts",
   "/packages/harness-opencode/src/server.ts",
   "/packages/harness-opencode/src/tui.ts",
   "/packages/harness-pi/src/extension.ts",
