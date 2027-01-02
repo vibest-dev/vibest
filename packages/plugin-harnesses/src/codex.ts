@@ -5,7 +5,7 @@ import { codexLimit } from "./limit.ts"
 import { noProvider, opt } from "./models.ts"
 import { patchFiles } from "./patch.ts"
 import { parseJson, record, text } from "./subscriptions/index.ts"
-import { claudeToolCall } from "./tool-call.ts"
+import { claudeToolCall, denyPreToolUse } from "./tool-call.ts"
 
 export const codexModels = (lines: ReadonlyArray<string>): ReadonlyArray<Harness.RawModel> | undefined => {
   const models = record(parseJson(lines.find((line) => line.startsWith("{"))))?.models
@@ -167,14 +167,5 @@ export const codex = (fs: FileSystem.FileSystem): Harness.HarnessDefinition => (
       : undefined,
   executionEnd: codexExecutionEnd(fs),
   guardCall: codexGuardCall,
-  guardAnswer: (reason) =>
-    reason
-      ? {
-          hookSpecificOutput: {
-            hookEventName: "PreToolUse",
-            permissionDecision: "deny",
-            permissionDecisionReason: reason,
-          },
-        }
-      : {},
+  guardAnswer: denyPreToolUse,
 })

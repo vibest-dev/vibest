@@ -4,12 +4,9 @@ import { Effect, type Schema } from "effect"
 import { kimiLimit } from "./limit.ts"
 import { noProvider, opt } from "./models.ts"
 import { parseJson, record, text } from "./subscriptions/index.ts"
-import { claudeToolCall } from "./tool-call.ts"
+import { claudeToolCall, denyPreToolUse } from "./tool-call.ts"
 
 const ownTurn = (event: Schema.JsonObject) => event.agent_id === "main"
-
-const said = (prompt: Schema.Json | undefined) =>
-  Array.isArray(prompt) ? prompt.flatMap((part) => text(record(part)?.text) ?? []).join("\n") : ""
 
 export const kimiExecutionEnd = (event: Schema.JsonObject) => {
   if (!ownTurn(event)) return undefined
@@ -64,19 +61,24 @@ export const kimiSetup: Harness.Setup = {
     if (!Array.isArray(plugins))
       return { reason: "it does not hold a list of plugins; fix it, then run vibest harness setup kimi" }
 
-    if (plugins.some((entry) => record(entry)?.id === ENTRY && record(entry)?.root === pluginDir)) return undefined
+    const ours = plugins.find((entry) => record(entry)?.id === ENTRY)
+    const found = record(ours)
 
-    const entry = {
-      id: ENTRY,
-      root: pluginDir,
-      source: "local-path",
-      enabled: true,
-      installedAt: new Date().toISOString(),
-    }
+    if (found !== undefined && found.root !== pluginDir)
+      return {
+        reason: `another plugin named "${ENTRY}" is in it; remove it in Kimi Code's /plugins, then run vibest harness setup kimi`,
+      }
 
-    const others = plugins.filter((other) => record(other)?.id !== ENTRY)
+    if (found?.enabled === true) return undefined
 
-    return { after: `${JSON.stringify({ ...config, plugins: [...others, entry] }, null, 2)}\n` }
+    const entry =
+      found === undefined
+        ? { id: ENTRY, root: pluginDir, source: "local-path", enabled: true, installedAt: new Date(0).toISOString() }
+        : { ...found, enabled: true }
+
+    const next = found === undefined ? [...plugins, entry] : plugins.map((other) => (other === ours ? entry : other))
+
+    return { after: `${JSON.stringify({ ...config, plugins: next }, null, 2)}\n` }
   },
 }
 
@@ -107,21 +109,12 @@ export const kimi: Harness.HarnessDefinition = {
   setup: kimiSetup,
   harnessSessionIdOf: (event) => text(event.session_id),
   prompt: (event) => {
-    if (event.hook_event_name !== "UserPromptSubmit" || !ownTurn(event)) return undefined
-    const prompt = said(event.prompt)
+    if (event.hook_event_name !== "TurnStarted" || event.origin_kind !== "user" || !ownTurn(event)) return undefined
+    const prompt = text(event.prompt)
 
-    return prompt.trim() ? { text: prompt } : undefined
+    return prompt?.trim() ? { text: prompt } : undefined
   },
   executionEnd: (event) => Effect.succeed(kimiExecutionEnd(event)),
   guardCall: kimiGuardCall,
-  guardAnswer: (reason) =>
-    reason
-      ? {
-          hookSpecificOutput: {
-            hookEventName: "PreToolUse",
-            permissionDecision: "deny",
-            permissionDecisionReason: reason,
-          },
-        }
-      : {},
+  guardAnswer: denyPreToolUse,
 }

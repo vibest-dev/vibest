@@ -36,7 +36,7 @@ exit 0
 
 const HOOKS = {
   SessionStart: "start",
-  UserPromptSubmit: "prompt",
+  TurnStarted: "prompt",
   PreToolUse: "guard",
   Stop: "end",
   StopFailure: "end",

@@ -64,6 +64,23 @@ describe("kimi", () => {
     assert.deepStrictEqual(call("mcp__a__b", { x: 1 }), { cwd: "/w", tool_name: "mcp__a__b", tool_input: { x: 1 } })
   })
 
+  it("kimi refuses a tool call in Kimi Code's words", () => {
+    assert.deepStrictEqual(kimi.guardAnswer!("no"), {
+      hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "no" },
+    })
+  })
+
+  it("kimi's setup turns its own entry on again, and refuses another plugin under its name", () => {
+    const context = { userHome: "/h", pluginDir: "/h/.vibest/harnesses/kimi" }
+    const holding = (entry: Schema.JsonObject) => JSON.stringify({ version: 1, plugins: [entry] })
+    const off = { id: "vibest", root: context.pluginDir, enabled: false }
+
+    assert.deepStrictEqual(kimi.setup!.edit(holding(off), context), {
+      after: `${JSON.stringify({ version: 1, plugins: [{ ...off, enabled: true }] }, null, 2)}\n`,
+    })
+    assert.property(kimi.setup!.edit(holding({ id: "vibest", root: "/theirs", enabled: true }), context), "reason")
+  })
+
   it("kimi's setup adds one entry and keeps what stood there", () => {
     const context = { userHome: "/h", pluginDir: "/h/.vibest/harnesses/kimi" }
     const theirs = { id: "somebody", root: "/s", enabled: true }

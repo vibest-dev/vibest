@@ -11,7 +11,6 @@ import type { AgentsDomain } from "../plugin/domains.ts"
 import { type Runtime, type Terminal } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
 import { launchRoot, LaunchDirUnsafe, projectText, systemPrompt, withTask } from "../session/system-prompt.ts"
-import { launchLog } from "../session/typed.ts"
 import { Agents, agentNotFound } from "./registry.ts"
 
 export { launchLine, type Launch }
@@ -62,9 +61,6 @@ const unsafeOnly = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 
 export const withProcess = (launch: Launch, process: number | undefined): Launch =>
   process === undefined ? launch : { ...launch, env: { ...launch.env, [PROCESS_ID_ENV]: String(process) } }
-
-export const argvMessage = (adapter: PluginHarness.HarnessDefinition, message: string | undefined) =>
-  adapter.takesFirstMessage === undefined ? message : undefined
 
 export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input: {
   readonly harness: HarnessId
@@ -147,10 +143,10 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
 
   yield* harness.followLoginShell(adapter.id)
 
-  const inArgv = argvMessage(adapter, message)
+  const typedOnly = adapter.takesFirstMessage !== undefined && adapter.promptArgs.length === 0
+  const inArgv = typedOnly ? undefined : message
 
   const launchInput = {
-    logFile: launchLog(layout.scratchRoot, saved.sessionId, saved.process),
     directory: saved.directory,
     projectDir: layout.project(saved.projectId),
     scratchpadDir,

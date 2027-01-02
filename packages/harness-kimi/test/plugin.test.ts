@@ -34,6 +34,22 @@ describe("@vibest/harness-kimi", () => {
       child.stdin.end(stdin)
     })
 
+  it("asks Kimi Code for the events vibest follows", () => {
+    const manifest: { hooks: Array<{ event: string; command: string }> } = JSON.parse(files["kimi.plugin.json"])
+
+    assert.deepStrictEqual(
+      manifest.hooks.map(({ event, command }) => [event, command]),
+      [
+        ["SessionStart", "sh ./hook.sh start"],
+        ["TurnStarted", "sh ./hook.sh prompt"],
+        ["PreToolUse", "sh ./hook.sh guard"],
+        ["Stop", "sh ./hook.sh end"],
+        ["StopFailure", "sh ./hook.sh end"],
+        ["Interrupt", "sh ./hook.sh end"],
+      ],
+    )
+  })
+
   it("does nothing outside a vibest session", async () => {
     recorded.length = 0
 
@@ -42,7 +58,9 @@ describe("@vibest/harness-kimi", () => {
   })
 
   it("hands Kimi Code vibestd's answer to a tool call, and exits 2 when vibestd cannot be asked", async () => {
-    const deny = '{"hookSpecificOutput":{"permissionDecision":"deny","permissionDecisionReason":"no"}}'
+    const deny =
+      '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"no"}}'
+
     respond(() => ({ status: 200, body: deny }))
     assert.deepStrictEqual(await run("guard", "{}"), { stdout: deny, code: 0 })
 

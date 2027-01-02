@@ -1,13 +1,13 @@
 # @vibest/harness-kimi: the vibest Kimi Code hooks
 
 Kimi Code (`kimi`) takes no hooks for a single start, so `vibest harness setup kimi` shows one entry for
-`~/.kimi-code/plugins/installed.json` and writes it after a yes. It names this plugin's folder, whose
+`~/.kimi-code/plugins/installed.json` and writes it once you answer yes or press Enter. It names this plugin's folder, whose
 `kimi.plugin.json` runs `hook.sh <action>`, which pipes its payload to `"$VIBEST_CLI_PATH" harness hook <route>`:
 
 - **the tool guard**: `PreToolUse` posts to `POST /api/hook/kimi/guard`. When vibestd cannot be reached it exits 2,
   the only exit code with which Kimi Code refuses a call.
 - **readiness**: `SessionStart` records the session id and posts `POST /api/hook/kimi/ready`.
-- **a typed prompt**: `UserPromptSubmit` posts to `POST /api/hook/kimi/prompt`.
+- **a typed prompt**: `TurnStarted` (not `UserPromptSubmit`, which also fires when a prompt is only queued) posts to `POST /api/hook/kimi/prompt`.
 - **the execution end**: `Stop`, `StopFailure` and `Interrupt` post to `POST /api/hook/kimi/execution-end`.
 
 Outside a vibest agent (no `VIBEST_SESSION_ID`) the hooks do nothing. The plugin ships in `@vibest/cli` under

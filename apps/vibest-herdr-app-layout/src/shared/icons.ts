@@ -148,7 +148,7 @@ export const THINGS = {
   amp: { label: "Amp", mark: "marks/amp.svg", tile: "#f34e3f", ink: "#ffffff" },
   goose: { label: "Goose", mark: "marks/goose.svg", tile: "#000000", ink: "#ffffff" },
   kimi: {
-    label: "Kimi",
+    label: "Kimi Code",
     mark: "marks/kimi.svg",
     tile: "#1783ff",
     ink: "#ffffff",
