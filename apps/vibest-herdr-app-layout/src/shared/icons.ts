@@ -137,6 +137,7 @@ export const THINGS = {
   omp: { label: "oh-my-pi", mark: "programs/omp.svg", tile: "#000000", ink: "#ffffff" },
   qwen: { label: "Qwen Code", mark: "marks/qwen.svg", tile: "#615ced", ink: "#ffffff" },
   opencode: { label: "OpenCode", mark: "marks/opencode.svg", tile: "#000000", ink: "#ffffff" },
+  kilo: { label: "Kilo", mark: "marks/kilo.svg", tile: "#000000", ink: "#ffdd00" },
   antigravity: {
     label: "Antigravity",
     mark: "marks/antigravity.svg",
@@ -148,7 +149,7 @@ export const THINGS = {
   amp: { label: "Amp", mark: "marks/amp.svg", tile: "#f34e3f", ink: "#ffffff" },
   goose: { label: "Goose", mark: "marks/goose.svg", tile: "#000000", ink: "#ffffff" },
   kimi: {
-    label: "Kimi",
+    label: "Kimi Code",
     mark: "marks/kimi.svg",
     tile: "#1783ff",
     ink: "#ffffff",
@@ -262,6 +263,7 @@ export const HARNESSES: readonly ThingId[] = [
   "omp",
   "qwen",
   "opencode",
+  "kilo",
   "antigravity",
   "gemini",
   "amp",

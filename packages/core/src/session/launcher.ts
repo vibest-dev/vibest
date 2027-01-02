@@ -92,6 +92,7 @@ export const make = Effect.gen(function* () {
   const self = yield* Identity.Service
   const issueStore = yield* IssueStore.Service
   const secrets = yield* Secret.Service
+  const background = yield* Effect.scope
   const workflowStore = yield* WorkflowStore.Service
 
   const provided = <A, E>(
@@ -320,6 +321,40 @@ export const make = Effect.gen(function* () {
       return { failure: limitFailure(error, seen.resetAt), about: seen }
     })
 
+  const abandoned = (
+    session: SessionRow,
+    opened: number | undefined,
+    cause: Cause.Cause<unknown>,
+  ): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      if (opened === undefined || Cause.hasInterruptsOnly(cause)) return
+      const error = messageOf(Cause.squash(cause))
+      const failure = (yield* limitOf(session, error))?.failure
+      yield* sessionStore.closeExecution(session.id, opened, failure === undefined ? "not_started" : "failed", {
+        failure,
+      })
+      yield* inboxStore.dropUnsent(session.id, failure?.message ?? (error || "the session did not start"))
+    })
+
+  const typeFirst = Effect.fn("Launcher.typeFirst")(
+    function* (h: Runtime, id: SessionId, terminal: Terminal, text: string) {
+      const session = yield* sessionStore.getSession(id)
+
+      if (session === undefined) return
+      const opened = yield* openFirst(id, Effect.void)
+
+      const pickup = yield* launched(h, session, terminal, opened, text).pipe(
+        Effect.onError((cause) => abandoned(session, opened, cause)),
+      )
+
+      if (Predicate.isTagged(pickup, "NotStarted")) yield* notice(session, pickup.message)
+    },
+    Effect.scoped,
+    provided,
+    Effect.ignoreCause({ log: "Warn" }),
+    Effect.forkIn(background),
+  )
+
   const launching = Effect.fn("Launcher.launching")(function* (
     session: SessionRow,
     first?: FirstInput,
@@ -350,20 +385,10 @@ export const make = Effect.gen(function* () {
             opened === undefined ? Effect.succeed(Pickup.Taken()) : launched(h, row, terminal, opened, first.text),
           )
 
-    const abandoned = (cause: Cause.Cause<unknown>): Effect.Effect<void> =>
-      Effect.gen(function* () {
-        const opened = yield* Ref.get(execution)
-
-        if (opened === undefined || Cause.hasInterruptsOnly(cause)) return
-        const error = messageOf(Cause.squash(cause))
-        const failure = (yield* limitOf(session, error))?.failure
-        yield* sessionStore.closeExecution(session.id, opened, failure === undefined ? "not_started" : "failed", {
-          failure,
-        })
-        yield* inboxStore.dropUnsent(session.id, failure?.message ?? (error || "the session did not start"))
-      })
-
-    const starting = <A, E, R>(start: Effect.Effect<A, E, R>) => start.pipe(Effect.onError((cause) => abandoned(cause)))
+    const starting = <A, E, R>(start: Effect.Effect<A, E, R>) =>
+      start.pipe(
+        Effect.onError((cause) => Effect.flatMap(Ref.get(execution), (opened) => abandoned(session, opened, cause))),
+      )
 
     return { launch, conversation, beforeStart, starting, deliver }
   }, provided)
@@ -659,6 +684,7 @@ export const make = Effect.gen(function* () {
     show,
     locate,
     plainFolder,
+    typeFirst,
   }
 })
 

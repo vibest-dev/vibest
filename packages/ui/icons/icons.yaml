@@ -542,6 +542,12 @@ things:
     harness: true
     tile: "#000000"
     ink: "#ffffff"
+  kilo:
+    label: Kilo
+    mark: brand
+    harness: true
+    tile: "#000000"
+    ink: "#ffdd00"
   antigravity:
     label: Antigravity
     mark: brand
@@ -568,7 +574,7 @@ things:
     tile: "#000000"
     ink: "#ffffff"
   kimi:
-    label: Kimi
+    label: Kimi Code
     mark: brand
     harness: true
     commands: [kimi-code, kimicodecli]

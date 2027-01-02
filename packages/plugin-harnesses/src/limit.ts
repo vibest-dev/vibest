@@ -53,6 +53,12 @@ export const codexLimit = (failure: string, now: number): Limit | undefined => {
   return resetAt === undefined ? {} : { resetAt }
 }
 
+export const kimiLimit = (failure: string, kind: Schema.Json | undefined): Limit | undefined => {
+  if (kind !== "APIProviderRateLimitError") return undefined
+
+  return paid(failure) ? NEVER_RESETS : {}
+}
+
 export const opencodeLimit = (failure: string, event: Schema.JsonObject): Limit | undefined => {
   const kind = failure.split(":", 1)[0]!
 
@@ -63,6 +69,12 @@ export const opencodeLimit = (failure: string, event: Schema.JsonObject): Limit 
   if (paid(failure)) return NEVER_RESETS
 
   return Predicate.isNumber(event.resetAt) ? { resetAt: event.resetAt } : {}
+}
+
+export const kiloLimit = (failure: string, event: Schema.JsonObject): Limit | undefined => {
+  if (event.status !== 429) return paid(failure) ? NEVER_RESETS : undefined
+
+  return paid(failure) ? NEVER_RESETS : {}
 }
 
 export const limitedEnd =

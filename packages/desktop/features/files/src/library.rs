@@ -5,6 +5,7 @@
 
 use std::collections::HashSet;
 
+use rune::text::advance;
 use rune::{Cx, El, ScrollSpec, Tx, col, row, text};
 use rune_kit::{Kit, KitCx as _};
 use vibest_client::library_page::LibraryPage;
@@ -24,8 +25,8 @@ use vibest_ui::icons;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{chevron, file_in_icon_place, file_tile, icon_button, icon_place, list_row, unread_tone};
 use vibest_ui::style::{
-    BORDER_LINE, EDGE, GAP, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, PANEL_CARD_PADDING, PANEL_CARD_ROUNDED,
-    SIZE_TILE_LG, SPACING_3, SPACING_4, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    BORDER_LINE, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, PANEL_CARD_PADDING,
+    PANEL_CARD_ROUNDED, SIZE_ICON, SIZE_ICON_SM, SIZE_TILE_LG, SPACING_3, SPACING_4, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -36,6 +37,7 @@ const CARD_PAGE: f32 = 144.0;
 /// How many lines of a document fit its card.
 const CARD_LINES: usize = 6;
 const SIDE_WIDTH: f32 = 280.0;
+const SIZE_COLUMN: f32 = 76.0;
 const PAGE_KEY: &str = "library-page";
 
 pub struct Library {
@@ -135,20 +137,31 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             .grow(1.0)
             .shrink()
             .min_h(0.0)
-            .child(crate::document_view(app, id, cx, Some(PageEdge::Back), &k, &p))
+            .child(crate::document_view(
+                app,
+                id,
+                cx,
+                Some(PageEdge::Back),
+                |_, shown| shown,
+                &k,
+                &p,
+            ))
     } else {
         let list_shown = app[&STORE].panel().lists.list_shown(PanelTab::Library);
-        let shown = crate::document_view(app, id, cx, Some(PageEdge::ListToggle(list_shown)), &k, &p);
-        let side = list_shown.then(|| list_view(app, cx, true, Some(doc), &k, &p));
-        beside(
-            cx,
-            Side::Right,
-            shown,
-            side,
-            "library-list-edge",
-            app[&LIBRARY].list_width,
-            |app| &mut app[&LIBRARY].list_width,
-        )
+        let line = [0.0, 0.0, 0.0, BORDER_LINE];
+        let side = list_shown.then(|| list_view(app, cx, true, Some(doc), &k, &p).border_sides(line, p.border));
+        let beside_list = |cx: &Cx<App>, shown| {
+            beside(
+                cx,
+                Side::Right,
+                shown,
+                side,
+                "library-list-edge",
+                app[&LIBRARY].list_width,
+                |app| &mut app[&LIBRARY].list_width,
+            )
+        };
+        crate::document_view(app, id, cx, Some(PageEdge::ListToggle(list_shown)), beside_list, &k, &p)
     };
     at_once(
         outer
@@ -197,11 +210,18 @@ fn list_view(app: &App, cx: &Cx<App>, small: bool, open_doc: Option<&PanelFile>,
             .scroll_x()
             .children(cards)
     });
-    let with_size = !small || drawn_width(cx, "library-list-edge", library.list_width) >= 380.0;
     let store = &app[&STORE];
-    let rows: Vec<El> = library_rows(entries, &library.open, library.sort)
+    let listing = library_rows(entries, &library.open, library.sort);
+    let side = small.then(|| drawn_width(cx, "library-list-edge", library.list_width));
+    let width = match side {
+        Some(side) => Some(side - BORDER_LINE),
+        None => cx.layout_size(PAGE_KEY).map(|[width, _]| width),
+    };
+    let sizes = side.is_none_or(|side| side >= 380.0);
+    let columns_shown = Columns::fitting(library, store, &listing, width, sizes);
+    let rows: Vec<El> = listing
         .into_iter()
-        .map(|entry| listed(library, store, entry, open_doc, with_size, k))
+        .map(|entry| listed(library, store, entry, open_doc, columns_shown, k))
         .collect();
     let list = (!rows.is_empty()).then(|| {
         let head = row()
@@ -210,10 +230,13 @@ fn list_view(app: &App, cx: &Cx<App>, small: bool, open_doc: Option<&PanelFile>,
             .px(LIST_ROW_PADDING)
             .center_y()
             .child(row().grow(1.0).child(heading(library, LibraryColumn::Name, p)))
-            .child(columns(
-                with_size.then(|| heading(library, LibraryColumn::Size, p)),
-                heading(library, LibraryColumn::Modified, p),
-            ));
+            .children(columns_shown.date.map(|date| {
+                columns(
+                    columns_shown.size.then(|| heading(library, LibraryColumn::Size, p)),
+                    heading(library, LibraryColumn::Modified, p),
+                    date,
+                )
+            }));
         col().w_full().child(head).children(rows)
     });
     let page = col()
@@ -302,7 +325,7 @@ fn listed(
     store: &Store,
     entry: &LibraryEntry,
     open_doc: Option<&PanelFile>,
-    with_size: bool,
+    shown: Columns,
     k: &Kit,
 ) -> El {
     let p = k.ext::<Palette>();
@@ -331,18 +354,18 @@ fn listed(
         // As in the files: its kind stands where a folder has its chevron.
         false => row.child(file_in_icon_place(&entry.path, k)),
     };
-    let comments = (!is_folder && !store.reviews().is_empty())
-        .then(|| library.page.file(&entry.path))
-        .flatten()
-        .and_then(|file| count_badge(store.unsent_comments_on(&file), &p))
-        .map(|badge| badge.key(format!("file-comments-{}", entry.path)));
+    let comments =
+        count_badge(unsent(library, store, entry), &p).map(|badge| badge.key(format!("file-comments-{}", entry.path)));
     let name = text(file_name(&entry.path)).font(TEXT_SM).color(p.foreground);
     row.child(name.truncate().grow(1.0).shrink().min_w(0.0))
         .children(comments)
-        .child(columns(
-            with_size.then(|| words(size)),
-            words(modified_date(entry.modified)),
-        ))
+        .children(shown.date.map(|date| {
+            columns(
+                shown.size.then(|| words(size)),
+                words(modified_date(entry.modified)),
+                date,
+            )
+        }))
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if !is_folder {
                 return open(app, &path, tx);
@@ -362,9 +385,58 @@ fn dragged(row: El, library: &LibraryPage, path: &str) -> El {
     }
 }
 
+fn unsent(library: &Library, store: &Store, entry: &LibraryEntry) -> usize {
+    (!entry.dir && !store.reviews().is_empty())
+        .then(|| library.page.file(&entry.path))
+        .flatten()
+        .map_or(0, |file| store.unsent_comments_on(&file))
+}
+
+/// Which columns the whole list has: they go before a name is cut.
+#[derive(Clone, Copy)]
+struct Columns {
+    /// How wide the dates are, if they are there.
+    date: Option<f32>,
+    size: bool,
+}
+
+impl Columns {
+    fn fitting(
+        library: &Library,
+        store: &Store,
+        entries: &[&LibraryEntry],
+        width: Option<f32>,
+        sizes: bool,
+    ) -> Columns {
+        // The head has room for its arrow whether the list is sorted by it or not, so a click moves nothing.
+        let head = advance("Modified ↓", TEXT_XS_MEDIUM);
+        let dates = entries
+            .iter()
+            .map(|entry| advance(&modified_date(entry.modified), TEXT_XS));
+        let date = dates.fold(head, f32::max).ceil();
+        let names = entries.iter().map(|entry| {
+            let count = unsent(library, store, entry);
+            let badge = match count {
+                0 => 0.0,
+                _ => INLINE_GAP + SIZE_ICON_SM + INLINE_GAP_TIGHT + advance(&count.to_string(), TEXT_XS),
+            };
+            let depth = entry.path.matches('/').count() as f32;
+            let before = 2.0 * LIST_ROW_PADDING + depth * SPACING_4 + SIZE_ICON + INLINE_GAP;
+            before + advance(file_name(&entry.path), TEXT_SM).ceil() + badge
+        });
+        let longest = names.fold(0.0, f32::max);
+        // What the longest row leaves. Before the page was measured, everything.
+        let spare = width.map_or(f32::INFINITY, |width| width - 2.0 * EDGE - longest - INLINE_GAP);
+        Columns {
+            date: (spare >= date).then_some(date),
+            size: sizes && spare >= SIZE_COLUMN + date,
+        }
+    }
+}
+
 /// The columns on the right.
-fn columns(size: Option<El>, modified: El) -> El {
+fn columns(size: Option<El>, modified: El, date: f32) -> El {
     row()
-        .children(size.map(|size| row().w(76.0).child(size)))
-        .child(row().w(80.0).justify_end().child(modified))
+        .children(size.map(|size| row().w(SIZE_COLUMN).child(size)))
+        .child(row().w(date).justify_end().child(modified))
 }
