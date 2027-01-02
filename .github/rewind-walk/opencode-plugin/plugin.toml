@@ -1,0 +1,5 @@
+id = "walk-cut"
+name = "Walk cut"
+version = "0.0.0"
+contract = "2.0"
+description = "Rewind to the second message"

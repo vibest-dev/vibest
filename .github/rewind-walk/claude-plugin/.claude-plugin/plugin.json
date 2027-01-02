@@ -1,0 +1,5 @@
+{
+  "name": "walk-cut",
+  "description": "Rewind the running conversation to just before the second message",
+  "version": "0.0.0"
+}

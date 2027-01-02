@@ -1,0 +1,4 @@
+{
+  "description": "Rewind walk",
+  "modules": ["./cut.mjs"]
+}
