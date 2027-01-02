@@ -17,7 +17,7 @@ export default Plugin.define({
   id: "walk.keeps",
   setup: async (ctx) => {
     await ctx.tool.hook("experimental.execute.before", async (e) => {
-      if (JSON.stringify(e.input).includes("DENYME")) throw new ToolRefused({ reason: "kept.js is kept" })
+      if (/DENYME|kept\.js/.test(JSON.stringify(e.input))) throw new ToolRefused({ reason: "kept.js is kept" })
     })
   },
 })
