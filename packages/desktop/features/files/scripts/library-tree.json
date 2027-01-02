@@ -88,7 +88,8 @@
     }
   ],
   "frames": {
-    "2.7": ["any(.elements[]; .key == \"library-modified\")"]
+    "2.7": ["any(.elements[]; .key == \"library-modified\")"],
+    "3.8": ["any(.elements[]; .text == \"preferences.md\" and .rect[2] >= 85)"]
   },
   "expect": [
     "any(.elements[]; .text == \"preferences.md\" and .rect[2] >= 85)",
