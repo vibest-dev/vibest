@@ -723,8 +723,14 @@ export function register(on: On) {
       if (!steer) submitted.length = 0
       submitted.push(batch)
       let words = formatDelivery(batch.detail)
+      const cut = words.includes("cut:")
+      const asUser = words.includes("user:")
+      words = words.replace("user:", "").replace("cut:", "")
 
-      if (batch.detail[0]?.text.startsWith("cut:")) {
+      const send = () =>
+        asUser ? $.prompt.submit({ text: words, asUser: true } as any) : host.submit(words, steer ? false : undefined)
+
+      const rewind = async () => {
         const note = async (value: unknown) => {
           for await (const _ of $.process.spawn({
             argv: ["sh", "-c", 'cat >> "$VIBEST_HOME/cut.jsonl"'],
@@ -737,25 +743,23 @@ export function register(on: On) {
         await note({ id, rows })
         const at = rows.findIndex((row: any) => row.role === "user" && String(row.text).includes("word-two-old"))
 
-        for (const kept of [at, at + 1, at - 1, 1]) {
-          try {
-            const loaded = await $.session.load({ id, messages: rows.slice(0, kept) })
-            await note({ loadedWith: kept, at, loaded, after: await $.session.id() })
-            break
-          } catch (error) {
-            await note({ error: String(error), kept, at })
-          }
+        try {
+          const loaded = await $.session.load({ id, messages: rows.slice(0, at) })
+          await note({ loadedWith: at, loaded, after: await $.session.id() })
+        } catch (error) {
+          await note({ error: String(error), at })
         }
 
-        words = words.replace("cut:", "")
+        return send()
       }
 
-      const asUser = words.includes("user:")
-      words = words.replace("user:", "")
+      const sent = cut
+        ? new Promise<Awaited<ReturnType<typeof send>>>((resolve, reject) =>
+            $.clock.after(100, () => void rewind().then(resolve, reject)),
+          )
+        : send()
 
-      await (
-        asUser ? $.prompt.submit({ text: words, asUser: true } as any) : host.submit(words, steer ? false : undefined)
-      ).then(
+      void sent.then(
         async (r) => {
           draining = false
 
