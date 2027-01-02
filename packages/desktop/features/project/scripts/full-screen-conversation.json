@@ -13,7 +13,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"tab-chat\" and .itemSelected)",
+    "any(.elements[]; .key == \"tab-chat\" and .itemSelected and .label == \"Helper A\")",
     "any(.elements[]; .key == \"panel-restore\")",
     "all(.elements[]; .key != \"page-Overview\")"
   ]

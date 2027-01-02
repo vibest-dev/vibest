@@ -249,7 +249,7 @@ own arrangement, also after a restart. Drag a tab to any
 side to split a pane, or choose Open to the right or Open below from its menu. Drop it in another row or in the middle
 of another pane to join that row. Drag the free part of a row to move its pane or swap two panes. Escape cancels a drag.
 A divider resizes the panes beside it. Each pane can be maximized and restored. In full screen one tab leads back to
-the conversation.
+the conversation, with the icon and title of the session in the panel in front, or "New session" for the start page.
 
 Overview stays pinned. Each plus button offers the pages not already open in that project. A tab closes with its button
 or from its menu; empty panes go away. A file or pull request opens where the last preview was put. Double-click the

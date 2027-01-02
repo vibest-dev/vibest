@@ -14,10 +14,10 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"tab-agents\" and .itemSelected)",
-    "any(.elements[]; .key == \"tab-chat\")",
+    "any(.elements[]; .key == \"tab-chat\" and .label == \"Helper A\")",
     "any(.elements[]; .key == \"page-Agents\")",
     "all(.elements[]; .key != \"panel\")",
-    "[.elements[] | select(.key == \"tab-chat\" or .key == \"tab-agents\" or .key == \"tab-issues\") | .rect[2]] == [75, 103, 99]",
+    "[.elements[] | select(.key == \"tab-chat\" or .key == \"tab-agents\" or .key == \"tab-issues\") | .rect[2]][1:] == [103, 99]",
     "first(.elements[] | select(.key == \"tab-agents\") | .rect) as $tab | any(.elements[]; .key == \"tab-agents-close\" and .opacity == 1 and .rect == [$tab[0] + $tab[2] - 24, $tab[1] + 4, 20, 20])"
   ]
 }

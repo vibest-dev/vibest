@@ -156,7 +156,7 @@ pub(crate) fn build(started: Started) -> App {
         &mut app,
         vibest_feature_sidebar::Rows {
             add: vibest_feature_panes::add_session,
-            program: vibest_feature_panes::app_of,
+            program: vibest_client::store::app_of,
             edit: vibest_feature_panes::edit_row,
             editing: vibest_feature_panes::editing_row,
             field: vibest_feature_panes::editor,

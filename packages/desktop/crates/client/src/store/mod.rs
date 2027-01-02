@@ -86,6 +86,7 @@ pub use reviews::{
     attention_review_key, attention_web_review_key, doc_review_key, parse_attention_review_key, pull_review_key,
 };
 pub use seen::PaneId;
+pub use tabs::{app_of, terminal_app};
 pub use terminals::{Closing, Renaming};
 pub use update::VibestUpdate;
 
