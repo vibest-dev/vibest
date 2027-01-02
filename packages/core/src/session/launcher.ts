@@ -261,6 +261,7 @@ export const make = Effect.gen(function* () {
     yield* fs.makeDirectory(input.codemodeDir, { recursive: true }).pipe(Effect.ignore)
 
     const launchInput = {
+      directory: yield* worktreeOf(session),
       projectDir: layout.project(session.projectId),
       scratchpadDir,
       systemPrompt: system,

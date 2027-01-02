@@ -75,6 +75,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
       readonly sessionId: string
       readonly harnessSessionId: string | null
       readonly projectId: string
+      readonly directory: string
       readonly process?: number | undefined
       readonly firstInput?: string | undefined
     },
@@ -143,6 +144,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
   yield* harness.followLoginShell(adapter.id)
 
   const launchInput = {
+    directory: saved.directory,
     projectDir: layout.project(saved.projectId),
     scratchpadDir,
     systemPrompt: promptText,

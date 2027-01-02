@@ -27,6 +27,32 @@ export const agyLimit = (failure: string): Limit | undefined => {
   return paid(failure) ? NEVER_RESETS : {}
 }
 
+const CODEX_RESET =
+  /[Tt]ry again at (?:([A-Z][a-z]{2} \d{1,2})[a-z]{2}, (\d{4}) )?(\d{1,2}:\d{2} [AP]M|\d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC)/
+
+const codexResetAt = (failure: string, now: number) => {
+  const [, day, year, time] = CODEX_RESET.exec(failure) ?? []
+
+  if (time === undefined) return undefined
+
+  if (time.endsWith("UTC")) return Date.parse(time)
+  const today = new Date(now)
+  const date = day === undefined ? today.toDateString() : `${day} ${year}`
+
+  return Date.parse(`${date} ${time}`)
+}
+
+export const codexLimit = (failure: string, now: number): Limit | undefined => {
+  const limited = /^You['’](?:ve| have) hit your usage limit|last status: 429\b/.test(failure)
+
+  if (paid(failure)) return NEVER_RESETS
+
+  if (!limited) return undefined
+  const resetAt = codexResetAt(failure, now)
+
+  return resetAt === undefined ? {} : { resetAt }
+}
+
 export const opencodeLimit = (failure: string, event: Schema.JsonObject): Limit | undefined => {
   const kind = failure.split(":", 1)[0]!
 
