@@ -282,14 +282,10 @@ const ownWords = ({ id, metadata: { delivered }, parts }: Schema.Message) => {
   return [[`message-${only.messageId}`, { messageId: id, text: only.text }] as const]
 }
 
-export const rewordableIn = (
-  messages: readonly Schema.Message[],
-  fromStart: boolean,
-): ReadonlyMap<Said["id"], Rewordable> => {
-  const first = fromStart ? messages.find(({ role }) => role === "user") : undefined
+export const rewordableIn = (messages: readonly Schema.Message[]): ReadonlyMap<Said["id"], Rewordable> => {
   const after = messages.slice(messages.findLastIndex(compacts) + 1)
 
-  return new Map(after.flatMap((each) => (each !== first && each.metadata.editable === true ? ownWords(each) : [])))
+  return new Map(after.flatMap((each) => (each.metadata.editable === true ? ownWords(each) : [])))
 }
 
 const addMessage = ({ items, endedAt }: Draft, message: Schema.Message) => {

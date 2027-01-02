@@ -49,10 +49,10 @@ describe("the messages that can be changed", () => {
     parts: [{ type: "data-vibest-notice" as const, data: { kind: "compacted" as const, text: "" } }],
   }
 
-  it("leaves out the first message and those before the last compaction", () => {
-    const ids = (messages: Parameters<typeof rewordableIn>[0]) => [...rewordableIn(messages, true).keys()]
+  it("leaves out those before the last compaction", () => {
+    const ids = (messages: Parameters<typeof rewordableIn>[0]) => [...rewordableIn(messages).keys()]
 
-    expect(ids([said("a", "one"), said("b", "two")])).toEqual(["b"])
+    expect(ids([said("a", "one"), said("b", "two")])).toEqual(["a", "b"])
     expect(ids([said("a", "one"), said("b", "two"), compacted, said("d", "three")])).toEqual(["d"])
   })
 })

@@ -218,20 +218,15 @@ impl Chat {
         self.older.clone().map(Which::Before)
     }
 
-    /// What changes an item of the conversation, by its id: none for the first message, before the last compaction, and
-    /// where the agent cannot go back to before it.
+    /// What changes an item of the conversation, by its id: none where vibest says the agent cannot go back to before it,
+    /// nor before a compaction that came since it was read.
     pub fn rewordable(&self, item: &str) -> Option<Rewordable> {
         let compacted = self.messages.iter().rposition(compacts);
-        let first = match self.older {
-            Some(_) => None,
-            None => self.messages.iter().position(|each| each.role == Role::User),
-        };
         self.messages
             .iter()
-            .enumerate()
             .skip(compacted.map_or(0, |at| at + 1))
-            .filter(|(at, each)| Some(*at) != first && each.metadata.editable == Some(true))
-            .find_map(|(_, each)| own_words(each, item))
+            .filter(|each| each.metadata.editable == Some(true))
+            .find_map(|each| own_words(each, item))
     }
 
     /// The id of the message that has a file with this `ref`.

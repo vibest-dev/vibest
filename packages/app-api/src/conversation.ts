@@ -61,7 +61,7 @@ export const useConversation = (
 
   const turns = useMemo(() => (transcript === null ? [] : turnsOf(transcript.messages, works)), [transcript, works])
 
-  const rewordable = useMemo(() => rewordableIn(transcript?.messages ?? [], transcript?.before === null), [transcript])
+  const rewordable = useMemo(() => rewordableIn(transcript?.messages ?? []), [transcript])
 
   const goingIds = turns.flatMap((turn) => (turn.endedAt === null ? [turn.id] : []))
   const going = goingIds.join("\n")

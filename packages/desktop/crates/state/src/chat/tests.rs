@@ -424,7 +424,7 @@ fn a_session_shows_its_terminal_until_the_person_switches() {
 }
 
 #[test]
-fn neither_the_first_message_nor_one_before_the_last_compaction_is_changed() {
+fn a_message_before_the_last_compaction_is_not_changed() {
     let said = |id: &str| {
         json!({ "id": id, "role": "user", "metadata": { "harness": "pi", "editable": true },
         "parts": [{ "type": "text", "text": id }] })
@@ -438,7 +438,7 @@ fn neither_the_first_message_nor_one_before_the_last_compaction_is_changed() {
         };
         ["a", "b", "d"].map(|id| chat.rewordable(id).is_some())
     };
-    assert_eq!(changed(json!([said("a"), said("b")])), [false, true, false]);
+    assert_eq!(changed(json!([said("a"), said("b")])), [true, true, false]);
     assert_eq!(
         changed(json!([said("a"), said("b"), compacted, said("d")])),
         [false, false, true]
