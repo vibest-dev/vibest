@@ -61,52 +61,11 @@ interface BandSample {
   bands: ReadonlyArray<{ frac: number; y: number; rgb: readonly [number, number, number] }>
 }
 
-interface SettingSpec {
-  readonly id: number
-  readonly chrome: string
-  readonly muted?: string
-}
-
-interface ModeResult {
-  changed: boolean
-  w: number
-  h: number
-  pw: number
-  ph: number
-}
-
-interface ActivateResult {
-  activated: boolean
-  frontmostPid: number
-  frontmostName: string
-  isActive: boolean
-}
-
 interface Rect {
   x: number
   y: number
   w: number
   h: number
-}
-
-interface CropInfo {
-  imgW: number
-  imgH: number
-  cropX: number
-  cropY: number
-  cropW: number
-  cropH: number
-  scaleX: number
-  scaleY: number
-}
-
-interface ShotMeta {
-  spec: SettingSpec
-  applied: string
-  placed: Rect
-  cropLogical: Rect
-  cropInfo: CropInfo
-  sample: BandSample
 }
 
 interface TreePayload {
@@ -320,6 +279,7 @@ const setWallpaperVerified = async (
 }
 
 type Mode = "dark" | "light"
+
 interface Look {
   readonly name: string
   readonly transparency: number
@@ -335,7 +295,14 @@ const LOOKS: readonly Look[] = [
   { name: "t40-panes-blur64", transparency: 40, panes: true, blur: 64 },
 ]
 
-const writeSettings = async (body: Record<string, unknown>) => {
+interface Chosen {
+  readonly colorMode: Mode
+  readonly sidebarTransparency: number
+  readonly panesToo?: boolean
+  readonly blur?: number
+}
+
+const writeSettings = async (body: Chosen) => {
   const tmp = `${settingsFile}.tmp`
   await fs.writeFile(tmp, JSON.stringify(body, null, 2) + "\n")
   await fs.rename(tmp, settingsFile)
@@ -351,14 +318,15 @@ const luminance = (rgb: readonly number[]) => {
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
 }
 
-// Contrast of each text of the tree against the middle colour of the pixels around it.
 const contrasts = async (shot: string, placed: Rect, screen: DeskInfo["screen"]) => {
   const { raw, elements } = await getTree()
+
   const texts = elements.filter((e) => {
     const [x, y, w, h] = e.rect ?? [0, 0, 0, 0]
 
     return e.text && e.color && w! > 2 && h! > 2 && x! >= 0 && y! >= 0 && x! + w! <= placed.w && y! + h! <= placed.h
   })
+
   const rects = texts.map((e) => [placed.x + e.rect![0]!, placed.y + e.rect![1]!, e.rect![2]!, e.rect![3]!])
   const rectsFile = `${shot}.rects.json`
   await fs.writeFile(rectsFile, JSON.stringify(rects))
@@ -387,6 +355,13 @@ const contrasts = async (shot: string, placed: Rect, screen: DeskInfo["screen"])
   return { raw, all }
 }
 
+type Measured = Awaited<ReturnType<typeof contrasts>>["all"]
+
+interface Lowest {
+  readonly panes: Measured
+  readonly sidebar: Measured
+}
+
 const main = async () => {
   await fs.mkdir(logDir, { recursive: true })
   await fs.mkdir(desktopDir, { recursive: true })
@@ -401,6 +376,7 @@ const main = async () => {
   if (info.reduceTransparency) throw new Error("macOS Reduce transparency is ON")
 
   await desk("hide-others", -1)
+
   const wallpapers = await desk<{ dark: string; bright: string }>(
     "make-wallpapers",
     wallpaperDir,
@@ -419,7 +395,7 @@ const main = async () => {
   const winY = menuBarH + Math.max(40, Math.round((availH - winH) / 2))
   let backdrop: Bun.Subprocess | undefined
   let client: Bun.Subprocess | undefined
-  const report: Record<string, unknown> = {}
+  const report: Record<string, Lowest> = {}
 
   const launch = async (binary: string) => {
     client?.kill("SIGTERM")
@@ -473,11 +449,13 @@ const main = async () => {
       info.screen.h,
     )
     await fs.rm(full)
+
     const low = (where: string) =>
       measured.all
         .filter((each) => each.where === where)
         .sort((a, b) => a.ratio - b.ratio)
         .slice(0, 5)
+
     report[name] = { panes: low("panes"), sidebar: low("sidebar") }
     await log(name, report[name])
     await fs.writeFile(path.join(out, "contrast.json"), JSON.stringify(report, null, 2) + "\n")
@@ -489,7 +467,6 @@ const main = async () => {
       backdrop = set.backdrop
 
       for (const mode of ["dark", "light"] as const satisfies readonly Mode[]) {
-        // Before: the client of main, whose sidebar alone is see-through.
         await writeSettings({ colorMode: mode, sidebarTransparency: 20 })
         let placed = await launch("/tmp/walk-bundles/main/vibest-desktop")
         await capture(`${wallpaper}-wallpaper-${mode}-before-t20`, placed)
