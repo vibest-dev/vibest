@@ -1,0 +1,88 @@
+{
+  "fixture": "../state/fixtures/machines.json",
+  "answers": {
+    "GET /api/session 00000000-0000-4000-8000-000000000002": {
+      "data": [
+        {
+          "environmentId": "00000000-0000-4000-8000-000000000002",
+          "sessionId": "ses_000000000004FixtureFixture",
+          "projectId": "prj_000000000002FixtureFixture",
+          "parentSessionId": null,
+          "title": "Plan the release",
+          "agent": "coordinator",
+          "harness": "pi",
+          "provider": null,
+          "model": null,
+          "runtime": "hc",
+          "directory": "/work",
+          "terminal": {
+            "runtime": "hc",
+            "target": {
+              "address": "mini-hc/t4"
+            }
+          },
+          "to": [],
+          "task": null,
+          "execution": null,
+          "state": "running",
+          "createdAt": 1799913840000,
+          "activeAt": 1799997600000
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/project/current": {
+      "directory": "/Users/me/.vibest/projects/prj_000000000002FixtureFixture",
+      "preferences": "/Users/me/.vibest/projects/prj_000000000002FixtureFixture/preferences.md",
+      "notes": "/Users/me/.vibest/projects/prj_000000000002FixtureFixture/notes.md",
+      "memory": "/Users/me/.vibest/projects/prj_000000000002FixtureFixture/memory",
+      "artifacts": "/Users/me/.vibest/projects/prj_000000000002FixtureFixture/artifacts"
+    }
+  },
+  "programs": [
+    {
+      "words": [
+        "artifacts/before-after.svg",
+        "/Users/me/.vibest/projects/prj_000000000002FixtureFixture/artifacts/before-after.svg"
+      ],
+      "stdout": "2\u0000text\u0000/Users/me/.vibest/projects/prj_000000000002FixtureFixture/artifacts/before-after.svg"
+    },
+    {
+      "words": ["files", "/Users/me/.vibest/projects/prj_000000000002FixtureFixture/artifacts/before-after.svg"],
+      "stdout": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"400\"><rect width=\"640\" height=\"400\" fill=\"#4a7\"/><circle cx=\"320\" cy=\"200\" r=\"70\" fill=\"#fff\"/></svg>"
+    }
+  ],
+  "terminals": {
+    "mini-hc/t4": "\u001b]8;;artifacts/before-after.svg\u0007See the picture of the overview, before and after\u001b]8;;\u0007\r\n$ "
+  },
+  "events": [
+    {
+      "t": 0.1,
+      "type": "tap",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000002:ses_000000000004FixtureFixture",
+      "wait_s": 5
+    },
+    {
+      "t": 0.5,
+      "type": "wait",
+      "key": "terminal-mini-hc/t4",
+      "wait_s": 8
+    },
+    {
+      "t": 1,
+      "hold": "logo"
+    },
+    {
+      "t": 1.1,
+      "type": "tap",
+      "x": 290,
+      "y": 59
+    },
+    {
+      "t": 1.4,
+      "hold": ""
+    }
+  ],
+  "at": 3,
+  "expect": ["any(.elements[]; (.text // \"\") | contains(\"before-after.svg\"))"]
+}

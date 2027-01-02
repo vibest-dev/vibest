@@ -273,7 +273,7 @@ impl Worker {
             if let Some(range) = path.clone() {
                 let found = resolve(&text[range.clone()]);
                 if let Some(target) = found.filter(|target| scan == LinkScan::Plain || *target == Target::File) {
-                    if remote && target == Target::File {
+                    if target == Target::File {
                         readings.push(text[range.clone()].to_owned());
                     }
                     link = Some(leads(&text[range.clone()], target));
@@ -291,9 +291,9 @@ impl Worker {
                 link = Some(Event::Terminal(address));
                 return Some(range);
             }
-            // Nobody here can tell whether a file is on another machine: what reads like a path is a link there.
-            // A line that is a web or a terminal's address by itself stays that.
-            if !remote || matches!(link, Some(Event::Url(_) | Event::Terminal(_))) {
+            // A file may be on another machine, or in the project's folder: what reads like a path is a link, and the
+            // click says which file is there. A line that is a web or a terminal's address by itself stays that.
+            if matches!(link, Some(Event::Url(_) | Event::Terminal(_))) {
                 return None;
             }
             let range = path.filter(|range| resolve(&text[range.clone()]).is_none())?;
@@ -301,8 +301,9 @@ impl Worker {
             link = Some(leads(&text[range.clone()], Target::File));
             Some(range)
         })?;
-        // OSC 8 bypasses text detection. The URI is already the full destination.
-        let mut link = link.or_else(|| Some(leads(&hit.target, resolve(&hit.target)?)))?;
+        // OSC 8 bypasses text detection. The URI is already the full destination, and one that is no address is a path,
+        // whether or not it is found from here.
+        let mut link = link.unwrap_or_else(|| leads(&hit.target, resolve(&hit.target).unwrap_or(Target::File)));
         if let Event::File(paths) = &mut link
             && !readings.is_empty()
         {
