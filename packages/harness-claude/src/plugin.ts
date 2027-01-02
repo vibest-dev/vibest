@@ -725,21 +725,20 @@ export function register(on: On) {
       let words = formatDelivery(batch.detail)
 
       if (batch.detail[0]?.text.startsWith("cut:")) {
-        const engine = $ as any
         const note = async (value: unknown) => {
-          for await (const _ of engine.process.spawn({
+          for await (const _ of $.process.spawn({
             argv: ["sh", "-c", 'cat >> "$VIBEST_HOME/cut.jsonl"'],
             input: JSON.stringify(value) + "\n",
           }));
         }
 
         try {
-          const id = await engine.session.id()
-          const rows = await engine.session.messages({ id })
+          const id = await $.session.id()
+          const rows = await $.session.messages({ id })
           await note({ id, rows })
           const at = rows.findIndex((row: any) => row.role === "user" && String(row.text).includes("word-two-old"))
-          const loaded = await engine.session.load({ id, messages: rows.slice(0, at) })
-          await note({ at, loaded, after: await engine.session.id() })
+          const loaded = await $.session.load({ id, messages: rows.slice(0, at) })
+          await note({ at, loaded, after: await $.session.id() })
         } catch (error) {
           await note({ error: String(error) })
         }
