@@ -1,0 +1,36 @@
+{
+  "name": "@vibest/harness-qwen",
+  "private": true,
+  "description": "vibest's Qwen Code hooks: a session's execution-end result and the tool guard, loaded for one launch as a system settings file.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vibest-dev/vibest.git",
+    "directory": "packages/harness-qwen"
+  },
+  "files": [
+    "src",
+    "dist",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "type": "module",
+  "exports": {
+    "./plugin": "./src/plugin.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs --noEmit --fast",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/harness-qwen",
+    "lint": "cd ../.. && oxlint packages/harness-qwen"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "@vibest/harness-build": "workspace:*",
+    "@vibest/schema": "workspace:*",
+    "@vibest/typescript": "workspace:*",
+    "@vibest/util": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
+  }
+}

@@ -14,6 +14,7 @@ import { copilotLine, copilotTranscript } from "../src/copilot-transcript.ts"
 import { grokReader } from "../src/grok-transcript.ts"
 import { kiloReader } from "../src/kilo-transcript.ts"
 import { opencodeReader } from "../src/opencode-transcript.ts"
+import { qwenLine, qwenTranscript } from "../src/qwen-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
 import { agyMessages, claudeMessages, countsOf, piMessages, readFrom } from "./shown.ts"
 
@@ -62,6 +63,90 @@ const outline = (messages: ReadonlyArray<T.Message>) =>
   ])
 
 describe("conversations recorded from the real programs", () => {
+  it("Qwen Code 0.36.0", () => {
+    const messages = qwenTranscript(linesIn("qwen-session.jsonl").map((line) => qwenLine(line, true)))
+
+    const here = outline(messages).map(([role, ...parts]) => [
+      role,
+      ...parts.map((p) => p!.replace("/home/runner/shop/", "")),
+    ])
+
+    assert.deepStrictEqual(here.slice(0, 2), [
+      ["user", "WALK_TOOLS look at the stock"],
+      [
+        "assistant",
+        "reasoning",
+        "read stock.js ended",
+        "reasoning",
+        "edit stock.js ended",
+        "stock.js +1-1",
+        "reasoning",
+        "command echo hello-from-qwen; ls; false failed 1",
+        "reasoning",
+        "edit notes.md ended",
+        "notes.md +1-0",
+        "reasoning",
+        "search stock ended",
+        "reasoning",
+        "search *.js ended",
+        "reasoning",
+        "read noise.png ended",
+        "noise.png image/jpeg",
+        "reasoning",
+        "other To-dos · Tell the shop · 2 of 2 ended",
+        "reasoning",
+        "The tools are done.",
+      ],
+    ])
+    assert.include(here.flat(), "command vibest harness hook qwen guard denied")
+    assert.include(here.flat(), "1. Count the stock.")
+
+    const read = messages.flatMap((m) => m.parts).find((part) => part.type === "dynamic-tool")!
+    assert.deepStrictEqual(
+      [read.callProviderMetadata.vibest.startedAt, read.callProviderMetadata.vibest.endedAt],
+      [Date.parse("2027-01-02T09:07:54.742Z"), Date.parse("2027-01-02T09:07:54.916Z")],
+    )
+  })
+
+  it("Qwen Code shows what the person wrote, keeps a picture's name and size, and reads the shell's exit code", () => {
+    const record = (uuid: string, parent: string | null, type: string, rest: Schema.JsonObject) =>
+      JSON.stringify({ uuid, parentUuid: parent, type, ...rest })
+
+    const picture = { mimeType: "image/png", data: "aGVsbG8=", displayName: "shot.png" }
+
+    const call = (id: string, name: string) => ({ functionCall: { id, name, args: { command: "ls" } } })
+
+    const answered = (id: string, output: string) => ({ functionResponse: { id, response: { output } } })
+
+    const lines = [
+      record("u", null, "user", {
+        message: { parts: [{ text: "look" }, { inlineData: picture }, { text: "context of a hook" }] },
+        systemPayload: { displayText: "look", hookContext: "context of a hook" },
+      }),
+      record("a", "u", "assistant", {
+        message: { parts: [call("read", "read_file"), call("ls", "run_shell_command")] },
+      }),
+      record("r", "a", "tool_result", {
+        message: { parts: [answered("read", "Exit Code: 1")] },
+        toolCallResult: { status: "success", resultDisplay: "" },
+      }),
+      record("s", "r", "tool_result", {
+        message: { parts: [answered("ls", "")] },
+        toolCallResult: { status: "success", resultDisplay: { type: "shell_result", exitCode: 2 } },
+      }),
+    ].map((text, n) => ({ ref: String(n), text }))
+
+    for (const isWhole of [true, false]) {
+      const messages = qwenTranscript(lines.map((line) => qwenLine(line, isWhole)))
+      const [user, assistant] = outline(messages)
+
+      assert.deepStrictEqual(user, ["user", "look", "shot.png image/png"])
+      assert.deepStrictEqual(assistant, ["assistant", "read ls ended", "command ls failed 2"])
+      const file = messages[0]!.parts.find((part) => part.type === "file")!
+      assert.strictEqual(file.providerMetadata?.vibest?.size, 5)
+    }
+  })
+
   it("Codex 0.180.0", () => {
     const [user, assistant] = outline(codexTranscript(linesIn("codex-rollout.jsonl").map(codexLine)))
 

@@ -51,6 +51,7 @@ const allowed = {
   "harness-grok": ["@vibest/schema"],
   "harness-copilot": ["@vibest/schema"],
   "harness-kilo": ["@vibest/schema", "@vibest/client"],
+  "harness-qwen": ["@vibest/schema"],
   "harness-opencode": ["@vibest/schema", "@vibest/client"],
   "herdr-sdk": [],
   "herdr-core-sdk": [],

@@ -1,6 +1,7 @@
 import { assert, describe } from "@effect/vitest"
 import { runWorking, test } from "@vibest/cli/fakes/sessions-helpers"
 import { executionStateOf } from "@vibest/core/database/rows"
+import { GROK } from "@vibest/core/fakes/harnesses"
 import { replyOf, settled, untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { Integration } from "@vibest/core/harness/integration"
@@ -9,6 +10,10 @@ import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import type { Actor } from "@vibest/schema/event"
 import { Effect, Fiber } from "effect"
 import { TestClock } from "effect/testing"
+
+const { clearKeys: _, ...plain } = GROK
+
+const RESTORING = { ...plain, restoredPromptKeys: ["ctrl+c"] }
 
 const EMPTY_BOX = "Shift+Tab:mode  │  Ctrl+.:shortcuts"
 
@@ -78,6 +83,22 @@ const idleGrok = Effect.gen(function* () {
 })
 
 describe.concurrent("a message typed into a harness", () => {
+  test(
+    "a harness that puts a cancelled prompt back: its box is emptied directly before the next message, and not before",
+    Effect.gen(function* () {
+      const grok = yield* idleGrok
+      yield* grok.take("FIRST")
+      yield* grok.reports("FIRST")
+      yield* grok.stopped
+      assert.strictEqual(yield* grok.state, "interrupted")
+      assert.deepStrictEqual(yield* grok.keys, [])
+
+      yield* grok.take("SECOND")
+      assert.deepStrictEqual(yield* grok.keys, [["ctrl+c"]])
+    }),
+    { hooked: ["grok"], harnesses: [RESTORING] },
+  )
+
   test(
     "Grok gets three at a time and the waiting count includes a message sent during the ready wait",
     Effect.gen(function* () {
