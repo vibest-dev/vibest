@@ -38,7 +38,7 @@
   ],
   "expect": [
     "any(.elements[]; .key == \"image-preview-zoom-level\")",
-    "any(.elements[]; .text == \"sign.svg\")",
+    "any(.elements[]; .label == \"Open sign.svg\")",
     "any(.elements[]; .key == \"picture-veil\" and .backdropBlur > 0)"
   ]
 }
