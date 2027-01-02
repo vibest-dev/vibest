@@ -57,9 +57,9 @@ type Line = typeof Line.Type
 const decodeLine = Schema.decodeUnknownOption(Schema.fromJsonString(Line))
 
 const Detail = Schema.Struct({
-  type: Schema.optional(Schema.String),
-  exitCode: Schema.optional(Schema.NullOr(Schema.Int)),
-  diffStat: Schema.optional(Schema.Struct({ model_added_lines: Schema.Int, model_removed_lines: Schema.Int })),
+  type: Schema.optionalKey(Schema.String),
+  exitCode: Schema.optionalKey(Schema.NullOr(Schema.Int)),
+  diffStat: Schema.optionalKey(Schema.Struct({ model_added_lines: Schema.Int, model_removed_lines: Schema.Int })),
 })
 
 const decodeDetail = Schema.decodeUnknownOption(Detail)
@@ -157,7 +157,11 @@ export const qwenTranscript = (lines: ReadonlyArray<ReturnType<typeof qwenLine>>
     lines.find(({ ref }) => ref === shown)?.line?.uuid,
   )
 
-  const user = (ref: string, at: string | undefined, { message, systemPayload }: Line) => {
+  const user = (
+    ref: string,
+    at: string | undefined,
+    { message, systemPayload }: Pick<Line, "message" | "systemPayload">,
+  ) => {
     const recorded = message?.parts ?? []
     const authored = Option.getOrUndefined(decodeAuthored(systemPayload))?.displayText
 

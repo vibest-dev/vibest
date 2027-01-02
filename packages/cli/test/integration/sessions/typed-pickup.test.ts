@@ -1,6 +1,7 @@
 import { assert, describe } from "@effect/vitest"
 import { runWorking, test } from "@vibest/cli/fakes/sessions-helpers"
 import { executionStateOf } from "@vibest/core/database/rows"
+import { GROK } from "@vibest/core/fakes/harnesses"
 import { replyOf, settled, untilVirtual, writeEnd } from "@vibest/core/fakes/observe"
 import { makeRepository } from "@vibest/core/fakes/repository"
 import { Integration } from "@vibest/core/harness/integration"
@@ -10,19 +11,23 @@ import type { Actor } from "@vibest/schema/event"
 import { Effect, Fiber } from "effect"
 import { TestClock } from "effect/testing"
 
+const { clearKeys: _, ...plain } = GROK
+
+const RESTORING = { ...plain, restoredPromptKeys: ["ctrl+c"] }
+
 const EMPTY_BOX = "Shift+Tab:mode  │  Ctrl+.:shortcuts"
 
-const idle = Effect.fnUntraced(function* (harness: string) {
+const idleGrok = Effect.gen(function* () {
   const rt = yield* FakeRuntime
   const integration = yield* Integration.Service
-  const { id, sessions, sessionStore, inboxStore } = yield* runWorking(yield* makeRepository, harness)
-  yield* writeEnd(id, harness, { text: "status: completed" })
+  const { id, sessions, sessionStore, inboxStore } = yield* runWorking(yield* makeRepository, "grok")
+  yield* writeEnd(id, "grok", { text: "status: completed" })
   yield* rt.endExecution(id)
   yield* sessions.check(id)
   yield* settled
   yield* rt.updateAgent(id, (agent) => ({ ...agent, registerPrompt: false }))
   yield* TestClock.adjust("6 minutes")
-  const who = { id, harness, process: yield* sessionStore.currentProcessId(id) }
+  const who = { id, harness: "grok", process: yield* sessionStore.currentProcessId(id) }
 
   const typed = untilVirtual(sessions.inMemory, (memory) => memory.locks === 0)
 
@@ -74,30 +79,24 @@ const idle = Effect.fnUntraced(function* (harness: string) {
     cancellable: Effect.flatMap(inboxStore.undeliveredTo(id), (rows) =>
       Effect.filter(rows, (row) => Effect.map(inboxStore.undelivered(id, row.id), (found) => found !== undefined)),
     ),
-    cancelled: integration.executionEnd(
-      who,
-      JSON.stringify({ hook_event_name: "Notification", notification_type: "idle_prompt" }),
-    ),
   }
 })
 
-const idleGrok = idle("grok")
-
 describe.concurrent("a message typed into a harness", () => {
   test(
-    "Qwen Code: the prompt a cancelled turn put back is cleared directly before the next message is typed, and not before",
+    "a harness that puts a cancelled prompt back: its box is emptied directly before the next message, and not before",
     Effect.gen(function* () {
-      const qwen = yield* idle("qwen")
-      yield* qwen.take("FIRST")
-      yield* qwen.reports("FIRST")
-      yield* qwen.cancelled
-      assert.strictEqual(yield* qwen.state, "interrupted")
-      assert.deepStrictEqual(yield* qwen.keys, [])
+      const grok = yield* idleGrok
+      yield* grok.take("FIRST")
+      yield* grok.reports("FIRST")
+      yield* grok.stopped
+      assert.strictEqual(yield* grok.state, "interrupted")
+      assert.deepStrictEqual(yield* grok.keys, [])
 
-      yield* qwen.take("SECOND")
-      assert.deepStrictEqual(yield* qwen.keys, [["ctrl+c"]])
+      yield* grok.take("SECOND")
+      assert.deepStrictEqual(yield* grok.keys, [["ctrl+c"]])
     }),
-    { hooked: ["qwen"] },
+    { hooked: ["grok"], harnesses: [RESTORING] },
   )
 
   test(
