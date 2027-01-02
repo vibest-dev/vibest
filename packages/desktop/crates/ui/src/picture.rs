@@ -74,7 +74,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             .size(wide, high)
             .backdrop_blur(BLUR)
             .fill(k.ext::<Palette>().background.alpha(ground))
-            .transition(fade.clone()),
+            .transition(fade),
     );
     over.push(picture.build(&open.zoom, &k, [wide, high], still).transition(fade));
 }
