@@ -11,7 +11,9 @@ import { Effect, type Schema } from "effect"
 
 import { agy as agyWith, agyModels, agyPlanWaits, agyStopped } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
+import { codex as codexWith } from "../src/codex.ts"
 import { grok, grokBoxIsEmpty, grokModels } from "../src/grok.ts"
+import { codexLimit } from "../src/limit.ts"
 import { opencode } from "../src/opencode.ts"
 import { pi, piModels } from "../src/pi.ts"
 
@@ -20,12 +22,15 @@ const reads: Array<ReadRange> = []
 
 const agy = agyWith(textFiles((file) => transcripts.get(file), reads))
 
+const codex = codexWith(textFiles((file) => transcripts.get(file), reads))
+
 const run = (end: NonNullable<Harness.HarnessDefinition["executionEnd"]>) => (event: Schema.JsonObject) =>
   Effect.runSync(end(event))
 
 const ADAPTERS = { pi, claude }
 
 const launchInput: Parameters<Harness.HarnessDefinition["launchArgs"]>[0] = {
+  directory: "/w/tree",
   projectDir: "/h/.vibest/projects/0f5a8b2c-1d3e-4f60-8a7b-9c0d1e2f3a4b",
   systemPrompt: "You are a vibest agent.\nFollow the rules.",
   provider: null,
@@ -238,7 +243,10 @@ describe("HarnessAdapter", () => {
       tool_name: "Read",
       tool_input: { path: "/w/a.txt" },
     })
-    assert.deepStrictEqual(call("edit_file", { Path: "/w/b.txt", Target: "hi", Replacement: "bye" })?.tool_name, "Edit")
+    assert.deepStrictEqual(
+      [call("edit_file", { Path: "/w/b.txt", Target: "hi", Replacement: "bye" })].flat()[0]?.tool_name,
+      "Edit",
+    )
     assert.isUndefined(call("invoke_subagent", { Prompt: "x" }))
   })
 
@@ -318,6 +326,93 @@ describe("HarnessAdapter", () => {
     const config = JSON.parse(content)
     assert.strictEqual(Buffer.from(config.plugins[0].options.systemBase64, "base64").toString("utf8"), systemPrompt)
     assert.notProperty(config, "instructions")
+  })
+
+  it("codex loads vibest's hooks for this start only, outside its daemon, and resumes its own conversation", () => {
+    const at = { ...input, harnessSessionId: null, pluginDir: "/opt/vibest/harnesses/codex" }
+    const fresh = codex.launchArgs(at)
+
+    assert.include(fresh, "--no-daemon")
+    assert.notInclude(fresh, "--add-dir")
+    assert.include(fresh, 'projects={"/w/tree"={trust_level="trusted"}}')
+    assert.include(
+      fresh,
+      `hooks.PreToolUse=[{matcher="*",hooks=[{type="command",command="sh '/opt/vibest/harnesses/codex/hooks/vibest.sh' guard",timeout=30,onFailure="block"}]}]`,
+    )
+    assert.deepStrictEqual(codex.launchArgs({ ...at, harnessSessionId: "s1", resume: true }).slice(0, 2), [
+      "resume",
+      "s1",
+    ])
+  })
+
+  it("codex's turn ends with what its conversation file says of that turn, once it says it", async () => {
+    const file = "/codex/rollout.jsonl"
+    const recorded = fs.readFileSync(new URL("fixtures/codex-rollout.jsonl", import.meta.url), "utf8")
+    const completed = "01a2d57f-a90b-74f1-9e18-0f329608f04b"
+    const aborted = "01a2d57f-f7f9-7a30-8072-23c21ee0fdbe"
+    const failed = "01a2d580-3f7f-7701-afb9-49342eef6828"
+    transcripts.set(file, recorded)
+
+    const end = (name: string, turn: string, more: Schema.JsonObject = {}) =>
+      Effect.runPromise(
+        codex.executionEnd!({
+          hook_event_name: name,
+          session_id: "s1",
+          turn_id: turn,
+          transcript_path: file,
+          ...more,
+        }),
+      )
+
+    assert.deepStrictEqual(await end("Stop", completed), { reply: "The tools are done.", harnessSessionId: "s1" })
+    assert.deepStrictEqual(await end("PostModelRequest", failed, { status: "failed" }), {
+      reply: "",
+      failure: '{"error":{"message":"the scripted model is broken","type":"invalid_request_error"}}',
+      harnessSessionId: "s1",
+    })
+    assert.isUndefined(await end("PostModelRequest", completed, { status: "failed" }))
+
+    transcripts.set(file, "")
+    let ended: unknown
+    const waiting = end("Interrupt", aborted).then((value) => (ended = value))
+    await Effect.runPromise(Effect.sleep("300 millis"))
+    assert.isUndefined(ended)
+    transcripts.set(file, recorded)
+    assert.deepStrictEqual(await waiting, { reply: "", interrupted: true, harnessSessionId: "s1" })
+  })
+
+  it("codex's tool guard sees every file of a patch, and every other tool", () => {
+    const call = (tool_name: string, tool_input: Schema.JsonObject) =>
+      codex.guardCall!({ cwd: "/w", tool_name, tool_input })
+
+    const patch =
+      "*** Begin Patch\n*** Update File: a.js\n*** Move to: b.js\n@@\n-1\n+2\n*** Add File: c.md\n+3\n*** End Patch\n"
+
+    assert.deepStrictEqual(
+      call("apply_patch", { command: patch }),
+      ["a.js", "b.js", "c.md"].map((path) => ({ cwd: "/w", tool_name: "Edit", tool_input: { path } })),
+    )
+    assert.deepStrictEqual(call("view_image", { path: "dot.png" }), {
+      cwd: "/w",
+      tool_name: "Read",
+      tool_input: { path: "dot.png" },
+    })
+    assert.deepStrictEqual(call("mcp__memory__create_entities", { entities: [] }), {
+      cwd: "/w",
+      tool_name: "mcp__memory__create_entities",
+      tool_input: { entities: [] },
+    })
+  })
+
+  it("codex's usage limit ends with the time its text names", () => {
+    const now = new Date(2027, 0, 2, 9, 0).getTime()
+
+    const limit = (when: string) =>
+      codexLimit(`You’ve hit your usage limit. Upgrade to Pro or try again at ${when}.`, now)
+
+    assert.deepStrictEqual(limit("3:14 PM"), { resetAt: new Date(2027, 0, 2, 15, 14).getTime() })
+    assert.deepStrictEqual(limit("Jan 3rd, 2027 3:14 PM"), { resetAt: new Date(2027, 0, 3, 15, 14).getTime() })
+    assert.isUndefined(codexLimit("unexpected status 400 Bad Request: the model is broken", now))
   })
 
   it("grok gets vibest's system prompt as its own appended rules on every start, so no first prompt has to carry it", () => {

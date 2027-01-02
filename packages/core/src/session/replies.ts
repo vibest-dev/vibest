@@ -12,14 +12,13 @@ const decodeJsonObject = Schema.decodeUnknownOption(Schema.fromJsonString(Schema
 
 export const jsonObject = (raw: string) => Option.getOrUndefined(decodeJsonObject(raw))
 
-export const guardInputOf = (adapter: HarnessDefinition, raw: string) => {
-  if (adapter.guardCall === undefined) return raw
+export const guardInputsOf = (adapter: HarnessDefinition, raw: string): ReadonlyArray<string> => {
+  if (adapter.guardCall === undefined) return [raw]
   const event = jsonObject(raw)
 
-  if (event === undefined) return raw
-  const call = adapter.guardCall(event)
+  if (event === undefined) return [raw]
 
-  return call === undefined ? undefined : JSON.stringify(call)
+  return [adapter.guardCall(event) ?? []].flat().map((call) => JSON.stringify(call))
 }
 
 export const promptOf = (adapter: HarnessDefinition, raw: string) => {

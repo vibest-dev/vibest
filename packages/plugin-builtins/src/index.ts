@@ -1,4 +1,4 @@
-import { agyPlugin, claudePlugin, grokPlugin, opencodePlugin, piPlugin } from "@vibest/plugin-harnesses"
+import { agyPlugin, claudePlugin, codexPlugin, grokPlugin, opencodePlugin, piPlugin } from "@vibest/plugin-harnesses"
 import idleStop from "@vibest/plugin-idle-stop"
 import reportReminder from "@vibest/plugin-report-reminder"
 import type { Plugin } from "@vibest/plugin/builtin"
@@ -36,6 +36,7 @@ export const pre = (home: string) =>
   Effect.gen(function* () {
     const pi = yield* piPlugin
     const claude = yield* claudePlugin
+    const codex = yield* codexPlugin
     const agy = yield* agyPlugin
     const grok = yield* grokPlugin
     const opencode = yield* opencodePlugin
@@ -49,6 +50,7 @@ export const pre = (home: string) =>
       builtin(guardPlugin),
       builtin(pi),
       builtin(claude),
+      builtin(codex),
       builtin(agy),
       builtin(grok),
       builtin(opencode),
