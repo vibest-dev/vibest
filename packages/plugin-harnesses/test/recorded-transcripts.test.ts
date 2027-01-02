@@ -129,7 +129,7 @@ describe("conversations recorded from the real programs", () => {
         [[Date.parse("2027-01-02T08:36:18.446Z"), Date.parse("2027-01-02T08:36:18.522Z")]],
       )
       assert.deepStrictEqual(
-        parts.flatMap((part) => (part.type === "file" ? [[part.filename, part.size]] : [])),
+        parts.flatMap((part) => (part.type === "file" ? [[part.filename, part.providerMetadata.vibest.size]] : [])),
         [["noise.png", 1]],
       )
       assert.deepStrictEqual(outline(messages), [
