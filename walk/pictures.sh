@@ -58,7 +58,7 @@ picture 00-open
 tool() { screencapture -x -o -l "$id" at.png; ./words at.png "$1"; }
 open_tab() {
   local x at
-  for x in $((W - 55)) $((W - 90)) $((W - 125)) $((W - 160)); do
+  for x in 1289; do
     press $x 26; at=$(tool "$1")
     if [ -n "$at" ]; then echo "plus at $x, $1 at $at"; press $at; sleep 3; return; fi
     key 53
