@@ -4,7 +4,7 @@ import type { HarnessList, VibestState } from "@vibest/state/vibest-model"
 export const NO_AGENT_REMOTE = "No coding agent found"
 
 export const NO_AGENT_INSTALL_LINKS =
-  "Install [Claude Code](https://code.claude.com/docs/en/quickstart), [Codex](https://developers.openai.com/codex/cli), [Pi](https://pi.dev), [Grok Build](https://docs.grok.com/build/overview), [Antigravity](https://antigravity.google/docs/cli) or [OpenCode](https://opencode.ai/docs)."
+  "Install [Claude Code](https://code.claude.com/docs/en/quickstart), [Pi](https://pi.dev), [Grok Build](https://docs.grok.com/build/overview), [Antigravity](https://antigravity.google/docs/cli) or [OpenCode](https://opencode.ai/docs)."
 
 export const noAgentTitleFor = (isMac: boolean): string =>
   isMac ? "No coding agent found on this Mac" : "No coding agent found on this computer"
