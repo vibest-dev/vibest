@@ -18,6 +18,7 @@ export const PANEL_INSET = 8
 export const CARD_INSET_X = 8
 export const CARD_INSET_Y = 6
 export const CONTROL_INSET_X = 8
+export const SIZE_READ = 760
 export const BUTTON_SM_PAD_X = 10
 export const TAG_INSET_X = 4
 export const ALERT_PAD_X = 14

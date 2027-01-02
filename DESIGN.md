@@ -456,6 +456,8 @@ The steps of `spacing`, and nothing between them.
 - There is one gap in the window, `pane.gap`, `1.5`: around it, between panes, and on both sides of the rows and cards of the
   sidebar. The resize handle spans `2` across the gap. While the sidebar floats it has an edge of its own, and its rows stand
   `1.5` inside that too. What stands in a pane begins `2` from its edge; words, and all of a page to read, begin `4`.
+  A page to read, such as a question, an issue, notes, a Markdown file or a settings page, is a column in the middle of its
+  place, as wide as a conversation (`size.read`); the bar over it stays at the edges.
 - A question opens in the Attention tab of its project's panel (never beside a list; other questions sit behind the "N of M" button at the right) or on the Attention page of all projects (beside its list from 860 points wide, behind the button below that); anything linked in it opens in place below the top row while the question floats as a card (at most 640 wide, 16 from foot and sides, radius `2xl`) folded to one line showing its title over its foot, with small thumbnails (56 by 40) above it when a question links two or more things. Other items open as a tab or in place with a back button.
 - `1` between icon buttons, tabs, rows with a fill, and cards one under the other; `2` between buttons with words, between an
   icon or a box and its words, and between cards side by side; `4` between parts, `6` between groups of a page. Buttons with

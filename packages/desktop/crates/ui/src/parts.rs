@@ -442,6 +442,14 @@ pub fn refused(field: Field, control: El, why: &str, k: &Kit) -> El {
     field.control(control).build(k).child(words)
 }
 
+/// A page to read: a column no wider than `max` in the middle of its place.
+pub fn centred(column: El, max: f32) -> El {
+    row()
+        .w_full()
+        .justify_center()
+        .child(column.w_full().min_w(0.0).max_w(max))
+}
+
 /// A page with nothing to show: what it is, and what to do about it.
 pub fn empty_state(title: &str, description: &str, p: &Palette) -> El {
     let words = |words: &str| text(words).wrap_anywhere().w_full().align(Align::Center);

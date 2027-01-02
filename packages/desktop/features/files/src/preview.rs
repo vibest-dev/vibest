@@ -25,10 +25,10 @@ use vibest_ui::comments::code::{LineIndex, line_at_scroll_y, scroll_y_for_line};
 use vibest_ui::comments::markdown::{doc_highlights, insert_doc_notes};
 use vibest_ui::markdown_files::{self, Layout};
 use vibest_ui::motion::{at_once, until_turned};
-use vibest_ui::parts::unread_tone;
+use vibest_ui::parts::{centred, unread_tone};
 use vibest_ui::picture;
 use vibest_ui::prose::{collect_math, markdown, selectable};
-use vibest_ui::style::{EDGE, SIZE_ICON_SM, SPACING_1, SPACING_2, SPACING_4, TEXT_SM};
+use vibest_ui::style::{EDGE, SIZE_ICON_SM, SIZE_READ, SPACING_1, SPACING_2, SPACING_4, TEXT_SM};
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::picture_page;
 
@@ -373,7 +373,7 @@ fn content(
                 .map(|file| scope_document(&app[&STORE], file))
                 .unwrap_or_default();
             let layout = Layout {
-                text_width: (room_w - 2.0 * SPACING_4).max(160.0),
+                text_width: (room_w - 2.0 * SPACING_4).clamp(160.0, SIZE_READ),
                 pane_height: room_h,
                 image_key: format!("file-img-{path}"),
                 revision: format!("file:{path}#{}", preview.pictures_version()),
@@ -419,7 +419,7 @@ fn content(
                 .h_full()
                 .padding(SPACING_4)
                 .scroll(ScrollSpec { stick_bottom: false })
-                .child(doc_el)
+                .child(centred(doc_el, SIZE_READ))
                 .children((bottom_inset > 0.0).then(|| el().h(bottom_inset)));
             if bottom_inset > 0.0 {
                 page = page.scroll_padding_sides([0.0, 0.0, bottom_inset, 0.0]);
