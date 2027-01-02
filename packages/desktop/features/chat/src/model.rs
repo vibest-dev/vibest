@@ -1,6 +1,6 @@
 //! What the agent runs with, beside the words of a message: its model and effort in one menu, and how full its context is.
 
-use rune::{Cx, El, Side, Tx, icon, row, text};
+use rune::{Cx, El, Side, Tx, el, icon, row, text};
 use rune_kit::{Kit, KitCx as _, Menu, MenuItem, MenuState, ProgressCircle};
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Builder, Layer, Slot};
@@ -207,13 +207,17 @@ pub fn context(app: &App, pane: &RowId, k: &Kit, p: &Palette) -> El {
         .label("Context")
         .value_text(&used.words)
         .build(k);
-    // Beside it nothing is covered: over it are the model and the button that stops the agent.
+    // Beside it nothing is covered: over it are the model and the button that stops the agent. A hint of two lines
+    // stands lower than the ring, to end under the field.
+    let low = if used.words.contains('\n') { 5.0 } else { 0.0 };
     let ring = row()
         .key(format!("chat-context-{pane}"))
         .label(used.words.clone())
         .help(used.words)
         .help_side(Side::Left)
-        .child(ring);
+        .help_anchor("context-hint")
+        .child(ring)
+        .child(el().key("context-hint").absolute(0.0, low).size(SIZE_ICON, SIZE_ICON));
     line.child(ring)
 }
 

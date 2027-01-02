@@ -182,8 +182,8 @@ pub fn used(context: &SessionContextUsage) -> Option<Used> {
         words += &format!("\nLast turn: {written} written, {cached} from cache");
         if let Some(cost) = turn.cost {
             words += &match cost < 0.01 {
-                true => "\nCost: <$0.01".to_owned(),
-                false => format!("\nCost: ${cost:.2}"),
+                true => ", <$0.01".to_owned(),
+                false => format!(", ${cost:.2}"),
             };
         }
     }
@@ -364,7 +364,7 @@ mod tests {
         let turn = json!({ "written": 12, "cached": 0, "cost": 0.123 });
         assert_eq!(
             words(turn),
-            "42% of the context used · 84k of 200k\nLast turn: 12 written, 0 from cache\nCost: $0.12"
+            "42% of the context used · 84k of 200k\nLast turn: 12 written, 0 from cache, $0.12"
         );
     }
 }

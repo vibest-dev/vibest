@@ -83,7 +83,7 @@ export interface Fill {
   readonly percent: number
   readonly tokens: number
   readonly window: number
-  readonly lines: readonly string[]
+  readonly lastTurn: string | null
 }
 
 const short = (count: number) => {
@@ -94,16 +94,20 @@ const short = (count: number) => {
   return `${Math.floor((count / size) * digits) / digits}${unit}`
 }
 
-const linesOf = ({ turn }: SessionModel.ContextUsage) => [
-  ...(turn === undefined ? [] : [`Last turn: ${short(turn.written)} written, ${short(turn.cached)} from cache`]),
-  ...(turn?.cost === undefined ? [] : [turn.cost < 0.01 ? "Cost: <$0.01" : `Cost: $${turn.cost.toFixed(2)}`]),
-]
+const lastTurnOf = ({ turn }: SessionModel.ContextUsage) => {
+  if (turn === undefined) return null
+  const words = `Last turn: ${short(turn.written)} written, ${short(turn.cached)} from cache`
+
+  if (turn.cost === undefined) return words
+
+  return `${words}, ${turn.cost < 0.01 ? "<$0.01" : `$${turn.cost.toFixed(2)}`}`
+}
 
 export const fillOf = (usage: SessionModel.ContextUsage | null): Fill | null => {
   if (usage === null || usage.window.limit === 0) return null
   const percent = Math.min(100, Math.round((usage.window.measured / usage.window.limit) * 100))
 
-  return { percent, tokens: usage.window.measured, window: usage.window.limit, lines: linesOf(usage) }
+  return { percent, tokens: usage.window.measured, window: usage.window.limit, lastTurn: lastTurnOf(usage) }
 }
 
 const sizeOf = (files: readonly Attachment[]) => files.reduce((sum, { content }) => sum + content.byteLength, 0)
