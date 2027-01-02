@@ -41,7 +41,7 @@ interface Reader {
   readonly unpublished: boolean
 }
 
-const PUBLISH: readonly Row[] = [{ key: "publish", inside: false, line: { type: "publish" } }]
+const PUBLISH: readonly Row[] = [{ key: "publish", line: { type: "publish" } }]
 
 export const useConversation = (
   session: SessionRequest,
@@ -133,7 +133,7 @@ export const useConversation = (
     (): readonly Row[] =>
       working === null
         ? []
-        : [{ key: "now", inside: false, line: { type: "now", since: working.since, work: working.work } }],
+        : [{ key: "now", line: { type: "now", since: working.since, work: working.work } }],
     [working],
   )
 

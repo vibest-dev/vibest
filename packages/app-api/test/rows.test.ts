@@ -262,9 +262,6 @@ describe("the lines of a turn", () => {
     const rows = turnRows(running!, NONE)
 
     expect(keys(rows)).toEqual(["m", "own1", "s1/group", "s1/group/pictures", "a/2", "q1", "p1", "s2/group", "a/6"])
-    expect(rows[1]!.inside).toBe(false)
-    expect(rows[5]!.inside).toBe(false)
-    expect(rows[6]!.inside).toBe(false)
   })
 
   it("hides reasoning rows while a turn runs and keeps Thought when an ended turn is opened", () => {
@@ -388,7 +385,7 @@ describe("the lines of a turn", () => {
     )
 
     expect(turns).toHaveLength(2)
-    expect(turnRows(turns[1]!, NONE)).toEqual([{ key: "turn-2/failed", inside: false, line: { type: "failed", why } }])
+    expect(turnRows(turns[1]!, NONE)).toEqual([{ key: "turn-2/failed", line: { type: "failed", why } }])
   })
 
   it("says no time for less than a second", () => {

@@ -265,7 +265,6 @@ impl Page {
         let (mut now, work) = live_rows(live, &self.rows, &was, &self.work);
         now.extend(doing.map(|doing| Row {
             key: NOW.into(),
-            is_inside: false,
             line: Line::Now(doing.with_work(work)),
         }));
         let has_same_keys = now.iter().map(|row| &row.key).eq(was.iter().map(|row| &row.key));
