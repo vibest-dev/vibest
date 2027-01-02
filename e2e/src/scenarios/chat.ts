@@ -594,7 +594,14 @@ const edited = (harness: StatusHarness): Check => ({
       const before = { id: conversationId(), messages: await messages() }
       await w.writeEvidence(path.join(evidence, `S101-${harness}-before.json`), JSON.stringify(before, null, 2))
       const target = said(before.messages, "word-two-old")
-      expect(target !== undefined, "the chat does not show the second message")
+      expect(target?.metadata.editable === true, "the chat does not offer to change the second message")
+      await w.ok(["stop", agent], at)
+
+      await until(
+        "the session stopped",
+        async () => (await w.json<typeof Session.Result.Encoded>(["result", agent], at)).session.state === "stopped",
+        60_000,
+      )
 
       const edit = ["api", "experimental.session.message.resend", "--session-id", agent, "--message-id", target!.id]
       await w.ok([...edit, "--data", JSON.stringify({ text: "word-two-new" })], at)

@@ -567,7 +567,7 @@ export const SessionGroup = callerGroup(
   ).pipe(
     described("Change an earlier message of yours and go on from there", "user", {
       description:
-        "The agent forgets this message and everything after it and is sent the new text; files stay as they are. Only while it runs and rests, and with a harness whose harness.get says editMessages.",
+        "The agent forgets this message and everything after it and is sent the new text; files stay as they are. Only while it rests, a stopped session being started first, and with a harness whose harness.get says editMessages.",
     }),
   ),
   HttpApiEndpoint.post("experimental.session.switchModel", "/api/experimental/session/:sessionId/model", {
