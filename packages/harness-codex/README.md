@@ -17,13 +17,12 @@ Outside a vibest agent (no `VIBEST_SESSION_ID`) the hooks do nothing. The plugin
 ## Use
 
 `--no-daemon` keeps the hooks in the agent's terminal. `--dangerously-bypass-approvals-and-sandbox` runs without asking,
-`--dangerously-bypass-hook-trust` runs these hooks, and any the person configured, without asking to trust them.
-Nothing is written into Codex's home.
+`--dangerously-bypass-hook-trust` runs these hooks, and any the person configured, without asking to trust them, and the
+session's folder is trusted for this start only. Nothing is written into Codex's home.
 
 ## Limits (codex 0.180.0)
 
 - No Codex folder of skills can be given to one start, so an agent reads vibest's skills with `vibest skill get <name>`.
 - Without approvals Codex asks for no permission, and its question tool exists only in plan mode, so no question reaches
   vibest.
-- In a folder it does not trust yet, Codex asks in its terminal before it starts.
 - Codex's subagents are left out.

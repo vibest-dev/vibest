@@ -30,6 +30,7 @@ const run = (end: NonNullable<Harness.HarnessDefinition["executionEnd"]>) => (ev
 const ADAPTERS = { pi, claude }
 
 const launchInput: Parameters<Harness.HarnessDefinition["launchArgs"]>[0] = {
+  directory: "/w/tree",
   projectDir: "/h/.vibest/projects/0f5a8b2c-1d3e-4f60-8a7b-9c0d1e2f3a4b",
   systemPrompt: "You are a vibest agent.\nFollow the rules.",
   provider: null,
@@ -330,6 +331,7 @@ describe("HarnessAdapter", () => {
 
     assert.include(fresh, "--no-daemon")
     assert.notInclude(fresh, "--add-dir")
+    assert.include(fresh, 'projects={"/w/tree"={trust_level="trusted"}}')
     assert.include(
       fresh,
       `hooks.PreToolUse=[{matcher="*",hooks=[{type="command",command="sh '/opt/vibest/harnesses/codex/hooks/vibest.sh' guard",timeout=30,onFailure="block"}]}]`,

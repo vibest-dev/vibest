@@ -265,15 +265,15 @@ listed. They change when an execution ends.
 When Claude ends an execution on an API error with a window used up, the execution fails as a usage limit
 ([U5](update.md#u5-a-usage-limit-fails-the-execution)).
 
-## H27. A Codex session runs on its hooks and its conversation file
+## H28. A Codex session runs on its hooks and its conversation file
 
 `vibest run --harness codex -- <task>` starts `codex --no-daemon` without approvals or sandbox, with vibest's hooks given
-in the arguments of that start; Codex's config, sign-in and home are not written. The system prompt and the task are the first prompt. The chat reads the conversation's file under
+in the arguments of that start and the session's folder trusted for that start only; Codex's config, sign-in and home are not written. The system prompt and the task are the first prompt. The chat reads the conversation's file under
 `~/.codex/sessions` (`CODEX_HOME` is honoured): messages, pictures, reasoning, commands, patches with their counts, MCP
 calls and compaction. `vibest interrupt` sends `Esc`, and a message sent right after it is its own turn. A model error
 fails the execution with Codex's text; a usage limit is recognised with its time. When its pane closes, the next send
 resumes the conversation with `codex resume <id>`. A tool call vibest's guard refuses does not run.
 
-Limits: in a folder Codex does not trust yet it asks first, in its terminal; no vibest skills are loaded (`vibest skill get <name>` prints one), no question or permission reaches vibest
+Limits: no vibest skills are loaded (`vibest skill get <name>` prints one), no question or permission reaches vibest
 (Codex asks none without approvals, and its question tool exists only in plan mode), and Codex's subagents are left out.
 A step shows in the chat once Codex finished it.

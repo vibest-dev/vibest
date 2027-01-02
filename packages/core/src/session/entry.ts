@@ -533,7 +533,7 @@ const make = Effect.gen(function* () {
 
               yield* present(rt, pane, { session: claimed.sessionId, projectId: id, title })
 
-              return claimed
+              return { ...claimed, directory: openCwd }
             }),
           ),
         }),
@@ -662,7 +662,7 @@ const make = Effect.gen(function* () {
 
               claimed = { ...saved, runtime: runtimeEnv(rt.id, terminal) }
 
-              return claimed
+              return { ...claimed, directory: cwd }
             }),
           }),
         ).pipe(

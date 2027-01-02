@@ -8,6 +8,7 @@ import { Effect, Predicate, type Schema, type Types } from "effect"
 import type { Transform } from "./registration.ts"
 
 export interface LaunchInput {
+  readonly directory: string
   readonly projectDir: string
   readonly scratchpadDir?: string | undefined
   readonly systemPrompt: string
