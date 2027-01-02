@@ -80,9 +80,10 @@ describe("@vibest/harness-copilot, over what Copilot CLI 1.0.129 gave its hooks"
 
     for (const hook of recording("queued-hooks.jsonl").map((line) => JSON.parse(line))) {
       const { timestamp } = JSON.parse(hook.raw)
-      const own = lines.findIndex((line) => line.includes(`"timestamp":${timestamp},`))
+      const own = lines.findIndex((line) => line.includes(`"timestamp":${timestamp}`))
       fs.appendFileSync(events, lines.slice(written, own + 1).join("\n") + "\n")
       written = own + 1
+      assert.isAbove(written, 0)
       await run(hook.event === "agentStop" ? "stop" : "prompt", hook.raw)
     }
 
