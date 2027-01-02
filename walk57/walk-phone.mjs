@@ -340,7 +340,7 @@ try {
     if (input2) {
       await tapNode(input2, "Chat input")
       await sleep(400)
-      await adb("shell", "input", "text", "Also%sadd%sSunday%potting%sworkshop%s10:00-12:00%sto%sschedule.md")
+      await adb("shell", "input", "text", "Also%sadd%sSunday%spotting%sworkshop%s10:00-12:00%sto%sschedule.md")
       await sleep(500)
       nodes = await snap("12a-followup-typed")
       const sendBtn =
@@ -410,12 +410,52 @@ try {
     nodes = await dumpUI()
   }
 
-  // 11. Settings screen on paired phone
-  const gear = findNode(nodes, (n) => /Settings/i.test(`${n.text} ${n.desc}`) || n.rid === "settings-button")
+  // 11. Settings, then one chat message. The gear is only on the Agents page.
+  const onAgents = async () => {
+    for (let i = 0; i < 6; i++) {
+      const now = await dumpUI()
+      if (findNode(now, (n) => n.desc === "Settings" && n.clickable)) return now
+      const tab = findNode(now, (n) => n.desc === "Agents" && /FrameLayout/.test(n.cls))
+      if (tab) await tapNode(tab, "Agents tab")
+      else await back()
+      await sleep(800)
+    }
+    return dumpUI()
+  }
+  nodes = await onAgents()
+  const gear = findNode(nodes, (n) => n.desc === "Settings" && n.clickable)
   if (gear) {
     await tapNode(gear, "Paired Settings")
-    await sleep(700)
-    nodes = await snap("15-settings-paired")
+    await sleep(800)
+    await snap("15-settings-paired")
+    await back()
+    nodes = await onAgents()
+  } else {
+    note("settings_not_found", true)
+    await snap("15-settings-missing")
+  }
+  const row = findNode(nodes, (n) => /Vibest\/greenhouse/i.test(`${n.text} ${n.desc}`))
+  if (row) {
+    await tapNode(row, "Open greenhouse chat again")
+    await waitFor((n) => n.cls === "android.widget.EditText", 15_000, "Chat field again")
+    nodes = await dumpUI()
+    const input3 = findNode(nodes, (n) => n.cls === "android.widget.EditText")
+    if (input3) {
+      await tapNode(input3, "Chat input for ferns")
+      await sleep(400)
+      await adb("shell", "input", "text", "The%sferns%swere%swatered.")
+      await sleep(400)
+      nodes = await snap("16-chat-typed")
+      const sendBtn =
+        findNode(nodes, (n) => /^send$/i.test(`${n.text} ${n.desc}`) || /send/i.test(n.rid)) ??
+        findNode(nodes, (n) => n.clickable && n.bounds && n.bounds[0] > 850 && n.bounds[1] > 1000)
+      if (sendBtn) {
+        await tapNode(sendBtn, "Send ferns")
+        await waitFor((n) => /Understood|ferns were watered/i.test(`${n.text} ${n.desc}`), 30_000, "Ferns reply")
+        await sleep(800)
+        await snap("16-chat-answer")
+      }
+    }
   }
 } finally {
   await stopRecord(walkRec, "/sdcard/phone.mp4", path.join(OUT, "phone.mp4"))
