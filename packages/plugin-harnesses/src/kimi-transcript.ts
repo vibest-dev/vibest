@@ -1,6 +1,6 @@
 import type { Harness } from "@vibest/plugin/builtin"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { Effect, type FileSystem, Option, Schema } from "effect"
+import { Effect, Option, Predicate, Schema, type FileSystem } from "effect"
 
 import { countsOf, replacing } from "./patch.ts"
 import { openLines, sizeOf } from "./transcript-file.ts"
@@ -95,7 +95,6 @@ export const KIMI: Dialect = { harness: "kimi", kinds: KINDS, titleKeys: TITLE_K
 
 const FILE = "kimi-file://"
 
-// Text that only wraps a picture for the model.
 const MEDIA_TAG = /^<\/?(image|video|audio|file)\b[^>]*>$/
 
 const pictureOf = (part: Part): T.Attached | undefined => {
@@ -160,9 +159,9 @@ export const kimiTranscript = (lines: ReadonlyArray<ReturnType<typeof kimiLine>>
 
           transcript.resolve(event.toolCallId, {
             at: time,
-            output: () => (typeof output === "string" ? output : textOf(output)),
+            output: () => (Predicate.isString(output) ? output : textOf(output)),
             failed: isError === true,
-            files: typeof output === "string" ? [] : output.flatMap((part) => pictureOf(part) ?? []),
+            files: Predicate.isString(output) ? [] : output.flatMap((part) => pictureOf(part) ?? []),
           })
         }
 
@@ -185,7 +184,6 @@ const Media = Schema.Struct({ key: Schema.String, name: Schema.String, mediaType
 
 const decodeMedia = Schema.decodeUnknownOption(Schema.fromJsonString(Media))
 
-// The wire file is <session>/agents/main/wire.jsonl, its pictures <session>/media/<id>.<ext>, named in media/meta.
 const withMedia = (fs: FileSystem.FileSystem, wire: string) => {
   const media = `${wire.split("/").slice(0, -3).join("/")}/media`
 

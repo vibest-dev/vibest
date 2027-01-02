@@ -72,6 +72,7 @@ export const kimiSetup: Harness.Setup = {
       enabled: true,
       installedAt: new Date().toISOString(),
     }
+
     const others = plugins.filter((other) => record(other)?.id !== ENTRY)
 
     return { after: `${JSON.stringify({ ...config, plugins: [...others, entry] }, null, 2)}\n` }
