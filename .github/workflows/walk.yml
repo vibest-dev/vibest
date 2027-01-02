@@ -4,43 +4,16 @@ on:
     branches: [walk/agent-copilot]
 permissions:
   contents: read
-concurrency:
-  group: walk-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
-  walk:
+  pictures:
     runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        script: [walk]
-    timeout-minutes: 40
-    env:
-      OUT: ${{ github.workspace }}/walk-out
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
-      - uses: ./.github/actions/e2e-tools
-      - name: Vibest
-        run: |
-          pnpm --filter @vibest/cli build:archive linux-x64 "$RUNNER_TEMP/pkg"
-          mkdir -p ~/vibest ~/.local/bin && tar -xzf "$RUNNER_TEMP/pkg/vibest-linux-x64.tar.gz" -C ~/vibest
-          ln -sf ~/vibest/bin/vibest ~/.local/bin/vibest
-      - name: The walk
-        run: env -u CI -u GITHUB_ACTIONS bash -l walk/${{ matrix.script }}.sh 2>&1 | tee "$RUNNER_TEMP/walk.log"; mkdir -p "$OUT"; cp "$RUNNER_TEMP/walk.log" "$OUT/"
-      - name: Screens as pictures
-        if: always()
-        run: |
-          command -v convert >/dev/null || sudo apt-get install -y -q imagemagick >/dev/null || { sudo apt-get update -q >/dev/null && sudo apt-get install -y -q imagemagick >/dev/null; }
-          cd "$OUT"
-          for n in start answered guard; do
-            grep -v '^ *$' "screen-$n.txt" | tail -32 | cut -c1-170 | convert -background '#101014' -fill '#dddddd' -font DejaVu-Sans-Mono -pointsize 14 label:@- "screen-$n.png" || echo "no picture of $n"
-          done
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - run: pip install --quiet pillow && python3 walk/pictures.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ${{ matrix.script }}
-          path: walk-out/
-          if-no-files-found: ignore
+          name: pictures
+          path: screen-*.png
