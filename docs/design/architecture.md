@@ -91,7 +91,7 @@ re-exporting its own domain, see below).
 | `plugin-builtins`                                                                                                                     | The builtin plugins in load order: the agent definitions, the guard, the harnesses, the runtimes, runtime choice, agent files and the optional plugins.                                                                                |
 | `plugin-idle-stop`, `plugin-report-reminder`                                                                                          | Shipped optional plugins.                                                                                                                                                                                                              |
 | `plugin-harnesses`                                                                                                                    | The builtin harness plugins: one `HarnessDefinition` per CLI.                                                                                                                                                                          |
-| `harness-claude`, `harness-codex`, `harness-pi`, `harness-agy`, `harness-grok`, `harness-opencode`, `harness-copilot`, `harness-vibe` | What vibest loads inside each CLI: its plugin, extension or hooks.                                                                                                                                                                     |
+| `harness-claude`, `harness-codex`, `harness-pi`, `harness-agy`, `harness-grok`, `harness-opencode`, `harness-copilot`, `harness-qwen`, `harness-vibe` | What vibest loads inside each CLI: its plugin, extension or hooks.                                                                                                                                                                     |
 | `runtime-herdr`, `runtime-herdr-core`, `runtime-rex`                                                                                  | The Runtime port on herdr, herdr-core (hc) and Rex.                                                                                                                                                                                    |
 | `herdr-sdk`, `herdr-core-sdk`                                                                                                         | Effect clients for the herdr and herdr-core socket APIs.                                                                                                                                                                               |
 | `mcp`                                                                                                                                 | The MCP client: connections, sign-in and the metadata cache.                                                                                                                                                                           |
@@ -215,7 +215,7 @@ The core knows no patterns. The one controller is the root session, in the conve
 
 vibest has only builtin skills, in [`skills/`](../../skills/); it loads no skill directory of the user or of a Project.
 Skills the user installed in a CLI stay that CLI's own. The build copies them into vibest's plugin for every
-harness but Grok Build, which loads no skills from a plugin; its agents read them with `vibest skill get <name>`. A new flow is a new skill and needs no core change,
+harness but Grok Build and Qwen Code, which load no skills from a plugin; their agents read them with `vibest skill get <name>`. A new flow is a new skill and needs no core change,
 because every flow uses the same commands.
 
 ### 4.3 Rules (hook plugins)
@@ -293,7 +293,7 @@ database, agent definitions come from plugins and agent files, and skills are bu
 The runtime runs the process; the adapter knows how this CLI wants to be started and told things (launch side) and
 loads vibest's plugin into the CLI so its work comes back as events (integration side). The contract is
 [`HarnessDefinition`](../../packages/plugin/src/builtin/harness.ts); [`packages/plugin-harnesses`](../../packages/plugin-harnesses/src/)
-implements Claude Code, Pi, agy, Grok Build, OpenCode and Copilot CLI. Core and the CLI hold no adapter and never branch on a harness
+implements Claude Code, Pi, agy, Grok Build, OpenCode, Copilot CLI and Qwen Code. Core and the CLI hold no adapter and never branch on a harness
 id. Each CLI runs as installed on the machine, with its own login.
 
 - **Loaded at launch, not installed.** vibest's plugin for each harness and the skills are embedded in `vibestd`, which unpacks them into
@@ -316,8 +316,8 @@ What each CLI needs is in [harnesses](../features/harnesses.md) and beside its i
 [Claude Code](../../packages/harness-claude/README.md), [Pi](../../packages/harness-pi/README.md),
 [agy](../../packages/harness-agy/README.md), [Grok Build](../../packages/harness-grok/README.md),
 [Copilot CLI](../../packages/harness-copilot/README.md),
-[Mistral Vibe](../../packages/harness-vibe/README.md),
-[OpenCode](../features/harnesses.md#h19-an-opencode-session-runs-on-vibests-plugin).
+[OpenCode](../features/harnesses.md#h19-an-opencode-session-runs-on-vibests-plugin),
+[Qwen Code](../../packages/harness-qwen/README.md).
 
 ## 9. Harness choice
 

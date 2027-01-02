@@ -143,7 +143,7 @@ const Manifest = Schema.Struct({
 
 const State = Schema.Struct({ snapshot: Schema.Struct({ history: Schema.Struct({ entries: Entries }) }) })
 
-const Record = Schema.Struct({
+const Appended = Schema.Struct({
   payload: Schema.Struct({
     delta: Schema.Array(
       Schema.Struct({
@@ -158,7 +158,7 @@ const Record = Schema.Struct({
 
 const decodeCurrent = Schema.decodeUnknownOption(Schema.fromJsonString(Current))
 
-const decodeRecord = Schema.decodeUnknownOption(Schema.fromJsonString(Record))
+const decodeRecord = Schema.decodeUnknownOption(Schema.fromJsonString(Appended))
 
 const replayed = (stored: typeof Entries.Type, journal: string) => {
   let entries = [...stored]

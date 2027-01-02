@@ -1,12 +1,12 @@
 # Harnesses and models
 
 Vibest ships integrations for Claude Code, Codex (`codex`), Pi, Antigravity (`agy`), Grok Build (`grok`), OpenCode (`opencode`),
-GitHub Copilot CLI (`copilot`) and Mistral Vibe (`vibe`).
+GitHub Copilot CLI (`copilot`), Qwen Code (`qwen`) and Mistral Vibe (`vibe`).
 Install the coding CLIs you want to use separately.
 
 ## H1. Listing harnesses
 
-`vibest harness ls` shows one entry per loaded harness (Claude, Codex, Pi, agy, grok, opencode, copilot and vibe): its id, binary, version, a
+`vibest harness ls` shows one entry per loaded harness (Claude, Codex, Pi, agy, grok, opencode, copilot, qwen and vibe): its id, binary, version, a
 `status` (`available`, or `missing`, `outdated`, `setup` or `plugin` with the message saying why it cannot start) and a
 `listing` (`pending` until its first model listing ends, then `listed` with `listedAt` or `failed` with `listedAt` and the
 reason). A harness whose CLI is missing says so. `status` is worked out again on every read; nothing watches the binary, the plugin files or the harness's config. The event stream sends a `harness.updated` row when a listing ends (start-up, a background listing after the 5 minutes, or a replaced or removed binary), after `vibest harness setup` applies a change, when a read sees that the binary changed (the row then shows `pending`), and when a read sees `status` change kind (for example a plugin folder that disappeared or a config edited outside vibest), so the stream and the list differ for at most one read. A client reads the list after the stream's `server.connected` and applies the rows that arrive after it. A peer's rows arrive on the same stream with its `environmentId`. On its relayed `server.connected`, refresh
@@ -15,7 +15,7 @@ with `vibest harness ls --environment <environment>`. The local `environment.upd
 
 ## H2. Listing models
 
-`vibest harness models <harness>` lists a non-empty set of models for an installed harness. A harness whose listing failed is refused with `HarnessListingFailed`: the reason (`timeout`, `no_list` or `failed`), the
+`vibest harness models <harness>` lists a non-empty set of models for an installed harness; one without a model list (H30) answers an empty one, and a named model is passed to it unchecked. A harness whose listing failed is refused with `HarnessListingFailed`: the reason (`timeout`, `no_list` or `failed`), the
 harness's own text, and `retryAt`, when a request next lists it again; its `listing` shows the same; one that cannot start is refused with `HarnessUnavailable`. vibestd lists models for available harnesses at startup, keeps a list for 5 minutes (30 seconds
 after a failure) and lists again when someone asks after that: a reader gets a kept list at once while the new listing runs in the background, and waits for the new listing after a failure. A
 listing that times out does not replace the models known before it, unless the program was replaced since.
@@ -301,6 +301,23 @@ Limits (Copilot CLI 1.0.129):
 - A plan it asks you to review is answered only in its terminal.
 - No usage or subscription reading.
 
+## H30. Qwen Code (qwen)
+
+A session runs the installed `qwen` (0.36.0 or newer) with `--approval-mode yolo`, its own session id (`--session-id`, or
+`--resume`) and Vibest's system prompt (`--append-system-prompt`). Vibest's hooks, with folder trust off, are a system
+settings file in Vibest's own folder, named by `QWEN_CODE_SYSTEM_SETTINGS_PATH`; the person's hooks run beside them, and
+their sign-in, models and settings stay as they are. Messages are typed, and wait until the turn has ended; `--steer`
+stops it with Esc first. A cancelled turn is reported by the notification that Qwen Code waits for input again, so it ends
+about a second later. Qwen Code can put a cancelled prompt back into its input box: it stays there to be changed, and
+directly before Vibest types the next message after an interrupted turn, `Ctrl+C` empties the box, so a draft written
+there since is cleared too. A call refused by the guard, or a guard that fails, does not run. A question can be answered from
+Vibest: Vibest closes it in the terminal and types the answer as the next message.
+
+Limits: a plan is approved in the terminal only, and with `yolo` Qwen Code enters plan mode only when asked to. No
+command lists the models without starting a turn, so `vibest harness models qwen` answers an empty list and the clients
+offer no model to choose; a run without a model uses Qwen Code's own, and a given name is passed to Qwen Code unchecked.
+A machine-wide Qwen Code system settings file is not read in a Vibest session. Qwen
+Code gets no Vibest skills from files; its agents read them with `vibest skill get <name>`.
 ## H32. Mistral Vibe (vibe)
 
 Mistral Vibe loads no hooks for one start, so `vibest harness setup vibe` shows the entries it would add at the end of
@@ -308,7 +325,9 @@ Mistral Vibe loads no hooks for one start, so `vibest harness setup vibe` shows 
 nothing outside a vibest session. Until then the harness shows that it needs the setup. `vibest run --harness vibe`
 (3.2.10 or newer) starts `vibe --auto-approve --trust` with vibest's session id (`--session-id`, or `--resume`); the trust
 is for that start only and loads the folder's own Vibe settings and hooks. The task is its first prompt, which also
-carries vibest's system prompt. A message sent while it works is queued, and `vibest interrupt` sends `Esc`. The chat is
+carries vibest's system prompt. A message sent while it works is queued, and `vibest interrupt` sends `Esc`.
+Vibe can put a stopped prompt back into its input box: directly before Vibest types the next message after an interrupted
+turn, `Ctrl+C` empties the box, so a draft written there since is cleared too. The chat is
 read from `logs/session/unified/<id>` while it works: messages, that it thought, one step per tool call with counts of
 changed lines, viewed pictures and your own `!` commands. A model error fails the execution with Vibe's text, and a
 429 is a usage limit. vibest's guard is asked before every tool call, also those a program in `run_typescript` makes. See

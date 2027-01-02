@@ -6,6 +6,7 @@ import {
   grokPlugin,
   opencodePlugin,
   piPlugin,
+  qwenPlugin,
   vibePlugin,
 } from "@vibest/plugin-harnesses"
 import idleStop from "@vibest/plugin-idle-stop"
@@ -50,6 +51,7 @@ export const pre = (home: string) =>
     const grok = yield* grokPlugin
     const opencode = yield* opencodePlugin
     const copilot = yield* copilotPlugin
+    const qwen = yield* qwenPlugin
     const vibe = yield* vibePlugin
     const herdrCore = yield* runtimeHerdrCore
     const herdr = yield* runtimeHerdr
@@ -66,6 +68,7 @@ export const pre = (home: string) =>
       builtin(grok),
       builtin(opencode),
       builtin(copilot),
+      builtin(qwen),
       builtin(vibe),
       builtin(herdrCore),
       builtin(herdr),

@@ -785,6 +785,9 @@ importers:
       '@vibest/harness-pi':
         specifier: workspace:*
         version: link:../harness-pi
+      '@vibest/harness-qwen':
+        specifier: workspace:*
+        version: link:../harness-qwen
       '@vibest/harness-vibe':
         specifier: workspace:*
         version: link:../harness-vibe
@@ -1144,6 +1147,7 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))
 
+  packages/harness-qwen:
   packages/harness-vibe:
     devDependencies:
       '@types/bun':

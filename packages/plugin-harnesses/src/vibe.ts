@@ -86,7 +86,7 @@ export const vibe = (vibeHome: string | undefined): Harness.HarnessDefinition =>
   ownHarnessSessionId: true,
   systemPromptInPrompt: true,
   interrupt: { keys: ["esc"], stopped: (screen) => !RUNNING.test(screen) },
-  clearKeys: ["ctrl+c"],
+  restoredPromptKeys: ["ctrl+c"],
   promptArgs: ["--"],
   setup: vibeSetup(vibeHome),
   version: { min: "3.2.10" },

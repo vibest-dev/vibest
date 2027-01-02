@@ -14,6 +14,7 @@ import { opencodeReader } from "./opencode-transcript.ts"
 import { opencode } from "./opencode.ts"
 import { piReader } from "./pi-transcript.ts"
 import { pi } from "./pi.ts"
+import { qwen } from "./qwen.ts"
 import { SqliteFile } from "./sqlite-file.ts"
 import { claudeSubscription } from "./subscriptions/claude.ts"
 import { piSubscription } from "./subscriptions/pi.ts"
@@ -43,6 +44,8 @@ export const opencodePlugin = Effect.flatMap(stores, (sqlite) =>
 
 export const copilotPlugin = Effect.flatMap(files, (fs) => harnessPlugin(copilot(fs)))
 
+export const qwenPlugin = Effect.flatMap(files, (fs) => harnessPlugin(qwen(fs)))
+
 export const vibePlugin = Effect.gen(function* () {
   const fs = yield* files
   const vibeHome = yield* Config.String("VIBE_HOME").pipe(Config.withDefault(""), Effect.orDie)
@@ -50,4 +53,4 @@ export const vibePlugin = Effect.gen(function* () {
   return yield* harnessPlugin({ ...vibe(vibeHome), transcript: vibeReader(fs) })
 })
 
-export { agy, claude, codex, copilot, grok, opencode, pi, vibe }
+export { agy, claude, codex, copilot, grok, opencode, pi, qwen, vibe }
