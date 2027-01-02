@@ -119,6 +119,7 @@ describe("@vibest/harness-copilot, over what Copilot CLI 1.0.129 gave its hooks"
     await run("prompt", '{"sessionId":"slow","timestamp":1}', env)
     await run("stop", '{"sessionId":"slow","timestamp":2}', env)
     fs.appendFileSync(events, '{"data":{"hookType":"agentStop","input":{"timestamp":2}}}\n')
+
     for (let i = 0; i < 300 && !fs.existsSync(posting); i++) await new Promise((resolve) => setTimeout(resolve, 20))
     await run("prompt", '{"sessionId":"slow","timestamp":3}', env)
 
