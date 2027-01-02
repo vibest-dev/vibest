@@ -51,22 +51,24 @@ class Model(r.Model):
                 tool("Write", {"path": str(WORK / "made.txt"), "content": "one\ntwo\n"}),
                 tool("Grep", {"pattern": "two", "path": str(WORK)}),
                 tool("Glob", {"pattern": "*.txt", "path": str(WORK)}),
-                tool("ReadMediaFile", {"path": str(WORK / "dot.png")}),
+                tool("Read", {"path": str(WORK / "dot.png")}),
                 tool("Bash", {"command": "exit 3"}),
                 tool("Bash", {"command": "echo DENYME"}),
                 tool("TodoList", {"todos": [{"title": "one", "status": "done"}]}),
                 tool("AskUserQuestion", {"questions": [{"question": "Which color?", "header": "Color", "options": [{"label": "Blue", "description": "b"}, {"label": "Red", "description": "r"}]}]}),
+                tool("Agent", {"description": "a helper", "prompt": "CASE-SUB"}),
             ]
             return 200, steps[n] if n < len(steps) else say("tools-done", "hidden-thought"), 0
         if "CASE-PLAN" in user:
+            found = re.search(r"(/[^\s\\\"'`]+plans?/[^\s\\\"'`]+\.md)", json.dumps(messages))
+            path = found.group(1) if found else str(WORK / "plan.md")
             if n == 0:
-                return 200, tool("EnterPlanMode", {}), 0
+                return 200, tool("Write", {"path": path, "content": "# The plan\n\nDo one thing.\n"}), 0
             if n == 1:
-                found = re.search(r"(/[^\s`'\"]+\.md)", last_tool(messages) + json.dumps(messages[-6:]))
-                return 200, tool("Write", {"path": found.group(1) if found else str(WORK / "plan.md"), "content": "# The plan\n\nDo one thing.\n"}), 0
-            if n == 2:
                 return 200, tool("ExitPlanMode", {}), 0
             return 200, say("plan-done"), 0
+        if "CASE-SUB" in user:
+            return 200, say("sub-done " + "and it wrote a long enough summary of what it found. " * 8), 0
         if "CASE-SLEEP" in user:
             return 200, say("sleep-done") if n else tool("Bash", {"command": "sleep 15"}), 0
         if "SLOW" in user:
@@ -184,6 +186,9 @@ def typed(term, home):
 
 
 def plan(term, home):
+    r.send_line(term, "/plan")
+    time.sleep(3)
+    r.screen(term, "plan-on")
     r.send_line(term, "CASE-PLAN")
     time.sleep(12)
     r.screen(term, "plan-review")
