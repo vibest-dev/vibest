@@ -2,6 +2,7 @@ import {
   agyPlugin,
   claudePlugin,
   codexPlugin,
+  copilotPlugin,
   grokPlugin,
   ompPlugin,
   opencodePlugin,
@@ -49,6 +50,7 @@ export const pre = (home: string) =>
     const agy = yield* agyPlugin
     const grok = yield* grokPlugin
     const opencode = yield* opencodePlugin
+    const copilot = yield* copilotPlugin
     const herdrCore = yield* runtimeHerdrCore
     const herdr = yield* runtimeHerdr
     const rex = yield* runtimeRex
@@ -64,6 +66,7 @@ export const pre = (home: string) =>
       builtin(agy),
       builtin(grok),
       builtin(opencode),
+      builtin(copilot),
       builtin(herdrCore),
       builtin(herdr),
       builtin(rex),
