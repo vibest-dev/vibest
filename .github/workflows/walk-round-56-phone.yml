@@ -9,27 +9,8 @@ concurrency:
   group: walk-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  app:
-    name: Phone app (Android main) · ses_d2c54ba25ffeIleuxNGl3Vxso4
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-          submodules: false
-      - uses: ./.github/actions/setup
-      - run: bash walk48phone/app.sh
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: android-main-apk-56
-          path: app/vibest.apk
-          if-no-files-found: error
-          retention-days: 7
-
   walk:
     name: Android walk (less is more) · ses_d2c54ba25ffeIleuxNGl3Vxso4
-    needs: app
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
@@ -50,6 +31,8 @@ jobs:
         with:
           name: android-main-apk-56
           path: kit
+          run-id: 53219817772
+          github-token: ${{ github.token }}
       - name: Set up bookshop, docs, issues, attention, automations & QR invite
         run: |
           export PATH="$PWD/packages/cli/dist:$HOME/.local/bin:$(dirname "$(mise which node)"):$(dirname "$(mise which bun)"):$PATH"

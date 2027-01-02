@@ -230,9 +230,9 @@ helper_id = Path("/tmp/shelf-helper").read_text().strip()
 wait_completed(helper_id, SHOP, 1)
 
 # Create automations: recurring active, one-shot pending, archived-target
-vcmd(["automation", "create", "Monday shelf check", "Check weekend returns.", "--cron", "0 9 * * 1", "--send-to", lead_id], cwd=SHOP)
-vcmd(["automation", "create", "Afternoon delivery", "Confirm book crate delivery.", "--at", "in 45 minutes", "--send-to", helper_id], cwd=SHOP)
-vcmd(["automation", "create", "Old invoice ping", "Ping archived agent.", "--at", "in 2 hours", "--send-to", arch_id], cwd=SHOP)
+vcmd(["automation", "create", "Monday shelf check", "Check weekend returns.", "--cron", "0 9 * * 1", "--session", lead_id], cwd=SHOP)
+vcmd(["automation", "create", "Afternoon delivery", "Confirm book crate delivery.", "--at", "in 45 minutes", "--session", helper_id], cwd=SHOP)
+vcmd(["automation", "create", "Old invoice ping", "Ping archived agent.", "--at", "in 2 hours", "--session", arch_id], cwd=SHOP)
 
 # Stop Shelf Check (unread finished stopped -> verify #2158 on Home!) and archive Old Invoice (archived-target automation)
 vcmd(["stop", shelf_stopped_id], cwd=SHOP)
