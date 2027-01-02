@@ -11,7 +11,6 @@ export type PullsSpawner = {
   spawn(run: (task: { notify(): void }) => Promise<void>): void
 }
 
-// An open issue, or Attention, which opens issues and pull requests in place.
 export const pullsDemand = (options: {
   readonly showingIssues: boolean
   readonly showingAttention: boolean

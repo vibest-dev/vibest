@@ -90,7 +90,12 @@ describe("IssuePulls", () => {
     pulls.follow("p1", demand, place, cx)
     await flush()
 
-    const parts = issueParts(linkedIssue, { live: new Map(), past: new Map(), headings: new Map(), pulls: pulls.rows("p1") })
+    const parts = issueParts(linkedIssue, {
+      live: new Map(),
+      past: new Map(),
+      headings: new Map(),
+      pulls: pulls.rows("p1"),
+    })
 
     expect(parts.pulls[0]?.known).toMatchObject({ title: "Ship it", state: "open" })
   })

@@ -159,7 +159,6 @@ pub fn shows_issue_pulls(store: &Store, item: &PanelItem) -> bool {
     let open_has = open
         .and_then(|file| file.issue.as_ref())
         .is_some_and(|at| store.issue(at).is_some_and(has_pull));
-    // Attention opens issues and pull requests in place.
     let list_has = matches!(item, PanelItem::Tab(PanelTab::Issues | PanelTab::Attention))
         && store.project().is_some_and(|data| data.issues.iter().any(has_pull));
     open_has || list_has
