@@ -11,6 +11,7 @@ use vibest_ui::theme::Palette;
 pub const TITLE: &str = "No coding agent found on this Mac";
 
 const INSTALL_LINKS: &str = "Install [Claude Code](https://code.claude.com/docs/en/quickstart), \
+[Codex](https://developers.openai.com/codex/cli), \
 [Pi](https://pi.dev), \
 [Grok Build](https://docs.grok.com/build/overview), \
 [Antigravity](https://antigravity.google/docs/cli) or \

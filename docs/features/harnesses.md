@@ -1,11 +1,11 @@
 # Harnesses and models
 
-Vibest ships integrations for Claude Code, Pi, Antigravity (`agy`), Grok Build (`grok`) and OpenCode (`opencode`).
+Vibest ships integrations for Claude Code, Codex (`codex`), Pi, Antigravity (`agy`), Grok Build (`grok`) and OpenCode (`opencode`).
 Install the coding CLIs you want to use separately.
 
 ## H1. Listing harnesses
 
-`vibest harness ls` shows one entry per loaded harness (Claude, Pi, agy, grok and opencode): its id, binary, version, a
+`vibest harness ls` shows one entry per loaded harness (Claude, Codex, Pi, agy, grok and opencode): its id, binary, version, a
 `status` (`available`, or `missing`, `outdated`, `setup` or `plugin` with the message saying why it cannot start) and a
 `listing` (`pending` until its first model listing ends, then `listed` with `listedAt` or `failed` with `listedAt` and the
 reason). A harness whose CLI is missing says so. `status` is worked out again on every read; nothing watches the binary, the plugin files or the harness's config. The event stream sends a `harness.updated` row when a listing ends (start-up, a background listing after the 5 minutes, or a replaced or removed binary), after `vibest harness setup` applies a change, when a read sees that the binary changed (the row then shows `pending`), and when a read sees `status` change kind (for example a plugin folder that disappeared or a config edited outside vibest), so the stream and the list differ for at most one read. A client reads the list after the stream's `server.connected` and applies the rows that arrive after it. A peer's rows arrive on the same stream with its `environmentId`. On its relayed `server.connected`, refresh
@@ -134,7 +134,7 @@ changed, the hooks act only inside vibest sessions (vibest's skills are listed i
 
 ## H15. A harness older than its minimum version cannot start
 
-A harness definition may declare a minimum version (`version.min`; claude 2.1.333, pi 0.84.3, agy 1.5.20, opencode 2.4.5). vibestd reads the
+A harness definition may declare a minimum version (`version.min`; claude 2.1.333, pi 0.84.3, agy 1.5.20, opencode 2.4.5, codex 0.173.0). vibestd reads the
 installed version of every installed harness, whether or not it declares a minimum, from the harness's `--version` output (stdout, or stderr when it ended well and stdout has none; at most 3 seconds; a version at or above the minimum is kept, an older or unreadable one is read again next time, so an update behind a shim is seen); a
 harness below its minimum shows unavailable in `vibest harness ls` and `vibest doctor` as
 `<id> <installed> is too old (requires >= <min>). Run vibest harness upgrade <id>`, with `status.update` the argv
@@ -264,3 +264,17 @@ listed. They change when an execution ends.
 
 When Claude ends an execution on an API error with a window used up, the execution fails as a usage limit
 ([U5](update.md#u5-a-usage-limit-fails-the-execution)).
+
+## H27. A Codex session runs on its hooks and its conversation file
+
+`vibest run --harness codex -- <task>` starts `codex --no-daemon` without approvals or sandbox, with vibest's hooks given
+in the arguments of that start and the worktree trusted for that start only; Codex's config, sign-in and home are not
+written. The system prompt and the task are the first prompt. The chat reads the conversation's file under
+`~/.codex/sessions` (`CODEX_HOME` is honoured): messages, pictures, reasoning, commands, patches with their counts, MCP
+calls and compaction. `vibest interrupt` sends `Esc`, and a message sent right after it is its own turn. A model error
+fails the execution with Codex's text; a usage limit is recognised with its time. When its pane closes, the next send
+resumes the conversation with `codex resume <id>`. A tool call vibest's guard refuses does not run.
+
+Limits: no vibest skills are loaded (`vibest skill get <name>` prints one), no question or permission reaches vibest
+(Codex asks none without approvals, and its question tool exists only in plan mode), and Codex's subagents are left out.
+A step shows in the chat once Codex finished it.
