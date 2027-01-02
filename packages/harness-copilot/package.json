@@ -21,12 +21,16 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/harness-copilot",
     "lint": "cd ../.. && oxlint packages/harness-copilot"
   },
   "devDependencies": {
     "@types/bun": "catalog:",
     "@vibest/harness-build": "workspace:*",
     "@vibest/schema": "workspace:*",
-    "@vibest/typescript": "workspace:*"
+    "@vibest/typescript": "workspace:*",
+    "@vibest/util": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
   }
 }

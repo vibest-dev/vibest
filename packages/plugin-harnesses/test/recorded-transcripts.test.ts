@@ -403,6 +403,19 @@ describe("conversations recorded from the real programs", () => {
       ["assistant", "read /home/runner/shop/pic.png ended", "pic.png image/png", "PLAN-LINE one PLAN-LINE two"],
     ])
 
+    const lines = linesIn("copilot-session.jsonl")
+    const attached = messages.find(({ parts }) => parts.some((part) => part.type === "file"))!
+
+    const [opened] = copilotTranscript(
+      lines.slice(lines.findIndex(({ ref }) => ref === attached.id)).map((line) => copilotLine(line, true)),
+    )
+
+    const picture = opened!.parts.find((part) => part.type === "file")
+
+    assert.strictEqual(opened!.id, attached.id)
+    assert.strictEqual(atob(picture!.url.split(",")[1]!).length, 70)
+    assert.notInclude(JSON.stringify(lines.map((line) => copilotLine(line, false))), "diff --git")
+
     const step = messages.flatMap(({ parts }) => parts).find((part) => part.type === "dynamic-tool")
 
     assert.deepStrictEqual(

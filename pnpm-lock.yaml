@@ -1033,6 +1033,15 @@ importers:
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
+      '@vibest/util':
+        specifier: workspace:*
+        version: link:../util
+      '@vibest/vitest':
+        specifier: workspace:*
+        version: link:../../tools/vitest
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.0))
 
   packages/harness-grok:
     devDependencies:
