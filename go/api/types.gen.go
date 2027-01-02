@@ -6772,6 +6772,7 @@ func (v SessionContextUsageWindow) MarshalJSON() ([]byte, error) {
 
 type SessionContextUsage struct {
 	Window SessionContextUsageWindow `json:"window"`
+	Turn   *SessionTurnUsage         `json:"turn,omitzero"`
 }
 
 func (v SessionContextUsage) MarshalJSON() ([]byte, error) {
@@ -8400,6 +8401,16 @@ type SessionSwitchModelInput struct {
 }
 
 func (v SessionSwitchModelInput) MarshalJSON() ([]byte, error) {
+	return marshalStruct(v)
+}
+
+type SessionTurnUsage struct {
+	Written int64  `json:"written"`
+	Cached  int64  `json:"cached"`
+	Cost    *Float `json:"cost,omitzero"`
+}
+
+func (v SessionTurnUsage) MarshalJSON() ([]byte, error) {
 	return marshalStruct(v)
 }
 

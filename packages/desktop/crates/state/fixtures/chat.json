@@ -345,6 +345,11 @@
         "window": {
           "measured": 84300,
           "limit": 200000
+        },
+        "turn": {
+          "written": 3100,
+          "cached": 88000,
+          "cost": 0.12
         }
       }
     },

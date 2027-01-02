@@ -45,6 +45,18 @@ export const ContextUsage = Schema.Struct({
     measured: Schema.Int.annotate({ description: "The tokens in the context after the last answer" }),
     limit: Schema.Int,
   }),
+  turn: Schema.optionalKey(
+    Schema.Struct({
+      written: Schema.Int.annotate({ description: "The tokens the last finished turn wrote" }),
+      cached: Schema.Int.annotate({ description: "The tokens the last finished turn read from the cache" }),
+      cost: Schema.optionalKey(Schema.Finite).annotate({
+        description: "In USD; only from a harness that names a cost itself",
+      }),
+    }).annotate({
+      identifier: "SessionTurnUsage",
+      description: "Left out until a turn has finished, and where the harness does not say",
+    }),
+  ),
 }).annotate({ identifier: "SessionContextUsage" })
 
 export type ContextUsage = typeof ContextUsage.Type
