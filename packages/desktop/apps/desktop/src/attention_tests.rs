@@ -4,6 +4,7 @@
 use rune::Key;
 use serde_json::{Value, json};
 use vibest_client::store::STORE;
+use vibest_state::model::HERE_WITHIN;
 use vibest_state::panel_tabs::PanelTab;
 
 use crate::testing::Client;
@@ -384,9 +385,9 @@ fn single_unasked_question_omits_switcher_keeps_bar_height_and_hides_fallback_as
 
     let bar_h = client.element("attention-qbar").expect("attention-qbar").rect[3];
     assert!(client.has_element("attention-prev") && client.has_element("attention-next"));
-    // Where the question is from comes a moment after the bar.
-    client.wait_until(|c| text_inside(c, "attention-qbar").iter().any(|t| t == "on this computer"));
-    assert!(!text_inside(&client, "attention-qbar").iter().any(|t| t == "Attention"));
+    let bar_text = text_inside(&client, "attention-qbar");
+    assert!(!bar_text.iter().any(|t| t == "Attention"));
+    assert!(bar_text.contains(&format!("on {HERE_WITHIN}")));
 
     client.click("attention-list-toggle");
     client.wait_until(|c| c.has_element("attention-flyout"));
