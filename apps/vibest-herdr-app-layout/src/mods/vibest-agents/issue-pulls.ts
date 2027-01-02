@@ -11,13 +11,17 @@ export type PullsSpawner = {
   spawn(run: (task: { notify(): void }) => Promise<void>): void
 }
 
+// An open issue, or Attention, which opens issues and pull requests in place.
 export const pullsDemand = (options: {
   readonly showingIssues: boolean
+  readonly showingAttention: boolean
   readonly projectKey: string
   readonly activeIssue: VibestIssue | null
+  readonly issues: readonly VibestIssue[]
   readonly bundleLoadedAt: number
 }): string | null =>
-  options.showingIssues && options.activeIssue !== null && hasPull(options.activeIssue)
+  (options.showingIssues && options.activeIssue !== null && hasPull(options.activeIssue)) ||
+  (options.showingAttention && options.issues.some(hasPull))
     ? `issues:${options.projectKey}:${options.bundleLoadedAt}`
     : null
 

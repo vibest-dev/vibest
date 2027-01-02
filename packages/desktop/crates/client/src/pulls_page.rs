@@ -150,7 +150,7 @@ fn standalone_shown(target: Option<(&str, &str, &GitHub, &Pull)>) -> Option<Show
     })
 }
 
-/// Whether an Issues tab or kept issue tab needs pull request rows from the project's list.
+/// Whether an Issues tab, a kept issue tab or Attention needs pull request rows from the project's list.
 pub fn shows_issue_pulls(store: &Store, item: &PanelItem) -> bool {
     let open = match item {
         PanelItem::Tab(PanelTab::Issues) => store.panel().lists.open(PanelTab::Issues),
@@ -159,7 +159,8 @@ pub fn shows_issue_pulls(store: &Store, item: &PanelItem) -> bool {
     let open_has = open
         .and_then(|file| file.issue.as_ref())
         .is_some_and(|at| store.issue(at).is_some_and(has_pull));
-    let list_has = *item == PanelItem::Tab(PanelTab::Issues)
+    // Attention opens issues and pull requests in place.
+    let list_has = matches!(item, PanelItem::Tab(PanelTab::Issues | PanelTab::Attention))
         && store.project().is_some_and(|data| data.issues.iter().any(has_pull));
     open_has || list_has
 }

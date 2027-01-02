@@ -60,7 +60,7 @@ every Project's issues and `issue.get` takes only an issue id (P15). None of the
 repository that is no Project the CLI answers `ProjectNotFound` (P14).
 
 In herdr-app, Issues is open by default on a fresh layout. **New issue** creates an issue from its title and reveals the
-new card. If creation fails, the title stays in the dialog for another try. Links in Attention, Overview and Agents
+new card. If creation fails, the title stays in the dialog for another try. Links in Attention and Agents
 reveal the matching card, clearing search and status filters and opening its group. A GitHub pull request opens in the
 panel for a GitHub project and in the browser otherwise. Search matches titles and chips; filter by status or switch
 between list and board. In review and Blocked come first. Done and Canceled start folded. Click a status icon to change

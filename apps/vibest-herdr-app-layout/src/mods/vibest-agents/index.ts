@@ -433,7 +433,9 @@ export default class Agents extends View {
         ? pullsDemand({
             showingIssues,
             projectKey: nextKey,
+            showingAttention: attentionShown,
             activeIssue,
+            issues: bundle?.issues ?? [],
             bundleLoadedAt: bundle?.loadedAt ?? 0,
           })
         : null

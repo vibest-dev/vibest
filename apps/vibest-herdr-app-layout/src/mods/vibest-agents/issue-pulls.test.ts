@@ -1,4 +1,5 @@
 import { Issue } from "@vibest/schema/issue"
+import { issueParts } from "@vibest/state/issues"
 import type { VibestIssue } from "@vibest/state/project-focus"
 import { NO_PULLS, type PullList } from "@vibest/state/pulls"
 import { describe, expect, it } from "vitest"
@@ -73,6 +74,27 @@ const makeCx = (onNotify: () => void = () => {}) => {
 }
 
 describe("IssuePulls", () => {
+  it("names the pull request of an issue opened from Attention", async () => {
+    const pulls = new IssuePulls(async (_place, known) => sampleList(known))
+    const { cx, flush } = makeCx()
+
+    const demand = pullsDemand({
+      showingIssues: false,
+      showingAttention: true,
+      projectKey: "p1",
+      activeIssue: null,
+      issues: [linkedIssue],
+      bundleLoadedAt: 100,
+    })
+
+    pulls.follow("p1", demand, place, cx)
+    await flush()
+
+    const parts = issueParts(linkedIssue, { live: new Map(), past: new Map(), headings: new Map(), pulls: pulls.rows("p1") })
+
+    expect(parts.pulls[0]?.known).toMatchObject({ title: "Ship it", state: "open" })
+  })
+
   it("reads pull requests once per key, skips when null, and re-reads after leaving", async () => {
     let calls = 0
 
@@ -125,8 +147,10 @@ describe("IssuePulls", () => {
 
       const demand = pullsDemand({
         showingIssues,
+        showingAttention: false,
         projectKey: "p1",
         activeIssue,
+        issues: [linkedIssue],
         bundleLoadedAt: 100,
       })
 
