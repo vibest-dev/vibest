@@ -56,10 +56,35 @@ impl Palette {
 }
 
 /// The themes that come with the client, beside Vibest's own two: a name and the text of its file.
-pub const BUNDLED: [(&str, &str); 3] = [
+pub const BUNDLED: [(&str, &str); 16] = [
     ("ink", include_str!("../assets/themes/ink.json")),
     ("moss", include_str!("../assets/themes/moss.json")),
     ("atom-one-dark", include_str!("../assets/themes/atom-one-dark.json")),
+    ("atom-one-light", include_str!("../assets/themes/atom-one-light.json")),
+    (
+        "catppuccin-latte",
+        include_str!("../assets/themes/catppuccin-latte.json"),
+    ),
+    (
+        "catppuccin-mocha",
+        include_str!("../assets/themes/catppuccin-mocha.json"),
+    ),
+    ("everforest-dark", include_str!("../assets/themes/everforest-dark.json")),
+    (
+        "everforest-light",
+        include_str!("../assets/themes/everforest-light.json"),
+    ),
+    ("gruvbox-dark", include_str!("../assets/themes/gruvbox-dark.json")),
+    ("gruvbox-light", include_str!("../assets/themes/gruvbox-light.json")),
+    ("rose-pine", include_str!("../assets/themes/rose-pine.json")),
+    ("rose-pine-dawn", include_str!("../assets/themes/rose-pine-dawn.json")),
+    ("solarized-dark", include_str!("../assets/themes/solarized-dark.json")),
+    ("solarized-light", include_str!("../assets/themes/solarized-light.json")),
+    ("tokyo-night", include_str!("../assets/themes/tokyo-night.json")),
+    (
+        "tokyo-night-light",
+        include_str!("../assets/themes/tokyo-night-light.json"),
+    ),
 ];
 
 pub static LIGHT: LazyLock<Palette> =
@@ -99,6 +124,39 @@ mod tests {
             let theme = serde_json::from_str(text).unwrap();
             let over = |color| Palette::of(color, is_dark).with(&theme).unwrap();
             assert_eq!(over(Color::WHITE), over(Color::BLACK));
+        }
+    }
+
+    #[test]
+    fn words_of_every_theme_can_be_read() {
+        let own = [
+            ("vibest-light", include_str!("../assets/themes/vibest-light.json")),
+            ("vibest-dark", include_str!("../assets/themes/vibest-dark.json")),
+        ];
+        let contrast = |a: Color, b: Color| {
+            let (a, b) = (a.luminance(), b.luminance());
+            (a.max(b) + 0.05) / (a.min(b) + 0.05)
+        };
+        for (name, text) in own.iter().chain(&BUNDLED) {
+            let theme: Value = serde_json::from_str(text).unwrap();
+            let is_dark = read(&theme["background"]).unwrap().luminance() < 0.2;
+            let mode = if is_dark { &DARK } else { &LIGHT };
+            let p = mode.with(&theme).unwrap();
+            let words = [
+                ("foreground", p.foreground),
+                ("muted", p.muted_foreground),
+                ("accent", p.link),
+                ("working", p.working),
+                ("blocked", p.blocked),
+                ("done", p.done),
+                ("failure", p.destructive_foreground),
+            ];
+            for ground in [p.background, p.sidebar] {
+                for (word, color) in words {
+                    assert!(contrast(color, ground) >= 4.5, "{name}: {word}");
+                }
+            }
+            assert!(contrast(p.terminal_foreground, p.background) >= 4.5, "{name}: terminal");
         }
     }
 
