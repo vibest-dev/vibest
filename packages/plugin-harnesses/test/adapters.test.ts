@@ -341,6 +341,7 @@ describe("HarnessAdapter", () => {
 
   it("codex's usage limit ends with the time its text names", () => {
     const now = new Date(2027, 0, 2, 9, 0).getTime()
+
     const limit = (when: string) =>
       codexLimit(`You’ve hit your usage limit. Upgrade to Pro or try again at ${when}.`, now)
 
