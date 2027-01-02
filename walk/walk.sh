@@ -76,9 +76,9 @@ n=$(next); vibest send "$ID" -- "WALK_SLOW two"; sleep 6; vibest send --steer "$
 say "stop, and send straight after"
 n=$(next); vibest send "$ID" -- "WALK_SLOW three"; sleep 6; vibest interrupt "$ID"; vibest send "$ID" -- "WALK right after the stop"; await_end $((n+1)); screen stop; chat stop
 say "a question"
-n=$(next); vibest send "$ID" -- "WALK_ASK me"; sleep 8; screen question; vibest attention ls | tee "$OUT/attention.json" | head -c 900; echo
-ATT=$(jq -r '[.. | objects | .attentionId? // empty][0] // empty' "$OUT/attention.json")
-[ -n "$ATT" ] && vibest attention resolve "$ATT" -- "Red" 2>&1 | head -c 600
+n=$(next); vibest send "$ID" -- "WALK_ASK me"; sleep 8; screen question; vibest api experimental.session.form.list --session-id "$ID" | tee "$OUT/forms.json" | head -c 900; echo
+FORM=$(jq -r '[.. | objects | .formId? // .id? // empty][0] // empty' "$OUT/forms.json"); KEY=$(jq -r '[.. | objects | .key? // empty][0] // empty' "$OUT/forms.json")
+[ -n "$FORM" ] && vibest api experimental.session.form.reply --session-id "$ID" --form-id "$FORM" --data "{\"answer\":{\"$KEY\":\"Red\"}}" | head -c 600
 await_end $n; screen answered; chat question
 say "a model error"
 n=$(next); vibest send "$ID" -- "WALK_ERROR please"; await_end $n; screen error

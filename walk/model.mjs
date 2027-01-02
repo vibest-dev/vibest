@@ -12,7 +12,9 @@ const FORM =
 
 const answer = (body) => {
   const messages = body.messages ?? []
-  const at = messages.findLastIndex((m) => m.role === "user" && !textOf(m).startsWith("<system"))
+  if (/Ephemeral side-channel|<title-request|<composer-prediction|<job-caption/.test(textOf(messages.at(-1) ?? {})))
+    return { text: "Walk" }
+  const at = messages.findLastIndex((m) => m.role === "user" && textOf(m).includes("WALK"))
   const asked = at < 0 ? "" : textOf(messages[at])
   const done = messages.slice(at + 1).filter((m) => m.role === "tool").length
   if (asked.includes("WALK_ERROR"))
