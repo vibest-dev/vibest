@@ -198,6 +198,12 @@ export const THINGS = {
     commands: ["pi-coding-agent/dist/cli.js"],
     svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="165.29 165.29 469.43 469.43" fill="currentColor"><path fill-rule="evenodd" d=" M165.29 165.29 H517.36 V400 H400 V517.36 H282.65 V634.72 H165.29 Z M282.65 282.65 V400 H400 V282.65 Z "/><path d="M517.36 400 H634.72 V634.72 H517.36 Z"/></svg>',
   },
+  omp: {
+    label: "oh-my-pi",
+    tile: "#000000",
+    ink: "#ffffff",
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="currentColor"><path d="M15 16.5H81V30H64.5V79.5H51V30H37.5V62.5H24V30H15Z"/></svg>',
+  },
   qwen: {
     label: "Qwen Code",
     tile: "#615ced",
@@ -533,6 +539,7 @@ export const HARNESSES: readonly ThingId[] = [
   "codex",
   "grok",
   "pi",
+  "omp",
   "qwen",
   "opencode",
   "kilo",

@@ -11,7 +11,8 @@ import { Project } from "@vibest/core/project"
 import { Drain } from "@vibest/core/runtime/drain"
 import { noticeEnvelope } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
-import { skillsDir, vibestMessage } from "@vibest/harness-pi/src/extension.ts"
+import { skillsDir } from "@vibest/harness-pi/src/extension.ts"
+import { piMessage } from "@vibest/harness-pi/src/main.ts"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { Layout } from "@vibest/schema/layout"
 import { Session } from "@vibest/schema/session"
@@ -24,7 +25,7 @@ import { pulling, test, session, tuiStart, finishExecution, idsOf, executionEnd,
 
 describe("pi-vibest", () => {
   it("a delivered message renders its header; a message without detail is left to Pi", () => {
-    const shown = vibestMessage({
+    const shown = piMessage({
       details: { detail: [{ sender: { type: "vibest" }, text: "w1 exited." }] },
     })
 
@@ -32,8 +33,8 @@ describe("pi-vibest", () => {
     const lines = shown.render(80)
     assert.ok(lines.some((line) => line.includes("Message from Vibest")))
     assert.ok(lines.some((line) => line.includes("w1 exited.")))
-    assert.isUndefined(vibestMessage({ details: { ids: [1] } }))
-    assert.isUndefined(vibestMessage({}))
+    assert.isUndefined(piMessage({ details: { ids: [1] } }))
+    assert.isUndefined(piMessage({}))
   })
 
   it.effect(

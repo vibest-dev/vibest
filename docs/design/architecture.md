@@ -6,7 +6,7 @@ in this folder.
 
 vibest is a **product for one person**, shaped like Claude Projects: a Project holds your
 instructions, knowledge, memory, and conversations, and inside it you chat with a **root session** that hands work
-to **subagents**, the CLI agents installed on your machines (Claude Code, Pi, agy, Grok Build, …), running in terminal panes
+to **subagents**, the CLI agents installed on your machines (Claude Code, Pi, oh-my-pi, agy, Grok Build, …), running in terminal panes
 you can watch and step into (herdr first; the runtime is a port, D14). A Project may hold any number of root sessions
 (sessions no other session started), each may start others, and its sessions and the
 [links](../features/sessions.md#s67-session-links) between them form a graph. It runs workflows and ships none (§4.1),
@@ -91,7 +91,7 @@ re-exporting its own domain, see below).
 | `plugin-builtins`                                                                                                                                     | The builtin plugins in load order: the agent definitions, the guard, the harnesses, the runtimes, runtime choice, agent files and the optional plugins.                                                                                |
 | `plugin-idle-stop`, `plugin-report-reminder`                                                                                                          | Shipped optional plugins.                                                                                                                                                                                                              |
 | `plugin-harnesses`                                                                                                                                    | The builtin harness plugins: one `HarnessDefinition` per CLI.                                                                                                                                                                          |
-| `harness-claude`, `harness-codex`, `harness-pi`, `harness-agy`, `harness-grok`, `harness-opencode`, `harness-copilot`, `harness-kilo`, `harness-qwen` | What vibest loads inside each CLI: its plugin, extension or hooks.                                                                                                                                                                     |
+| `harness-claude`, `harness-codex`, `harness-pi`, `harness-agy`, `harness-grok`, `harness-opencode`, `harness-copilot`, `harness-kilo`, `harness-qwen` | What vibest loads inside each CLI: its plugin, extension or hooks. `harness-pi` builds oh-my-pi's too.                                                                                                                                 |
 | `runtime-herdr`, `runtime-herdr-core`, `runtime-rex`                                                                                                  | The Runtime port on herdr, herdr-core (hc) and Rex.                                                                                                                                                                                    |
 | `herdr-sdk`, `herdr-core-sdk`                                                                                                                         | Effect clients for the herdr and herdr-core socket APIs.                                                                                                                                                                               |
 | `mcp`                                                                                                                                                 | The MCP client: connections, sign-in and the metadata cache.                                                                                                                                                                           |
@@ -293,7 +293,7 @@ database, agent definitions come from plugins and agent files, and skills are bu
 The runtime runs the process; the adapter knows how this CLI wants to be started and told things (launch side) and
 loads vibest's plugin into the CLI so its work comes back as events (integration side). The contract is
 [`HarnessDefinition`](../../packages/plugin/src/builtin/harness.ts); [`packages/plugin-harnesses`](../../packages/plugin-harnesses/src/)
-implements Claude Code, Codex, Pi, agy, Grok Build, OpenCode, Kilo, Copilot CLI and Qwen Code. Core and the CLI hold no adapter and never branch on a harness
+implements Claude Code, Codex, Pi, oh-my-pi, agy, Grok Build, OpenCode, Kilo, Copilot CLI and Qwen Code. Core and the CLI hold no adapter and never branch on a harness
 id. Each CLI runs as installed on the machine, with its own login.
 
 - **Loaded at launch, not installed.** vibest's plugin for each harness and the skills are embedded in `vibestd`, which unpacks them into
