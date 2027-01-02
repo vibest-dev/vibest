@@ -44,31 +44,14 @@ T=$(jq -r .terminal.address "$OUT/run.json" | head -1)
 sleep 10; hc keys $T enter; sleep 3
 vibest send "$ID" -- "WALK first"; await_end 1
 
-say "a second message queued with Ctrl+Q by hand"
-BASE=$(ends); vibest send "$ID" -- "WALK_SLOW one"; sleep 6
-for c in W A L K space q u e u e d; do hc keys $T $c; done 2>&1 | tail -3
-screen typed; hc keys $T ctrl+q; sleep 2; screen queued
-await_end $((BASE+2)); screen answered; chat queued
-log | jq -c '.. | objects | select((.type? // "") | test("^session.execution.(started|input|completed|interrupted|failed)")) | [.type, .data.executionId, .data.typed, .data.reply]' | tail -8
-
 say "a picture from the chat, after a refresh"
 BASE=$(ends); vibest send "$ID" -- "WALK look at @pic.png"; await_end $((BASE+1))
 vibest api experimental.session.message.list --session-id "$ID" > "$OUT/list-first.json"
 vibest api experimental.session.message.list --session-id "$ID" > "$OUT/list-again.json"
 vibest api experimental.session.message.get --help
-jq -r '.. | objects | select(has("role") and has("parts")) | . as $m | .parts[] | select(.type=="file") | [$m.id, $m.role, .callProviderMetadata.vibest.ref] | @tsv' "$OUT/list-again.json" | while IFS=$'\t' read -r MID ROLE REF; do
+jq -r '.. | objects | select(has("role") and has("parts")) | . as $m | .parts[] | select(.type=="file") | [$m.id, $m.role, .providerMetadata.vibest.ref] | @tsv' "$OUT/list-again.json" | while IFS=$'\t' read -r MID ROLE REF; do
   echo "$ROLE $MID $REF"
   vibest api experimental.session.message.get --session-id "$ID" --message-id "$MID" --part "$REF" | tee "$OUT/picture-$ROLE.json" | jq -c '.. | objects | select(.type?=="file") | [.mediaType, .filename, (.url | length), .url[0:60]]'
   vibest api experimental.session.message.get --session-id "$ID" --message-id "$MID" | jq -c '.. | objects | select(.type?=="file") | [.mediaType, (.url | length)]'
 done
 
-say "vibestd restarted during a turn that ends after it is back"
-BASE=$(ends); vibest send "$ID" -- "WALK_SLOW restart"; sleep 5; vibest server stop; sleep 3; vibest server start; await_end $((BASE+1))
-vibest send "$ID" -- "WALK after the restart"; await_end $((BASE+2)); screen restarted
-
-say "vibestd away while a turn ends"
-BASE=$(ends); vibest send "$ID" -- "WALK_SLOW away"; sleep 5; vibest server stop; sleep 40; vibest server start; sleep 5; echo "ended: $(ends)"; row | jq -c '{state, needs, outcome: .execution.outcome}'
-vibest send "$ID" -- "WALK after being away"; sleep 20; echo "ended: $(ends)"; screen away; row | jq -c '{state, needs, outcome: .execution.outcome, summary: .execution.summary}'
-
-log > "$OUT/session-log.json"
-cp -R ~/.copilot/session-state "$OUT/session-state"; cp ~/.vibest/vibestd.log "$OUT/" 2>/dev/null
