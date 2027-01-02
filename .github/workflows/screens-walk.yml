@@ -2,7 +2,7 @@ name: screens walk
 
 on:
   push:
-    branches: [walk/screens-1]
+    branches: [walk/screens-2]
 
 env:
   ZIG_VERSION: 0.16.0
@@ -45,7 +45,7 @@ jobs:
           name: desktop-screens
           path: packages/desktop/captures
   phone:
-    runs-on: macos-26
+    runs-on: macos-latest
     timeout-minutes: 90
     defaults:
       run:
