@@ -6,12 +6,12 @@ import { InboxStore } from "@vibest/core/inbox/store"
 import { SessionStore } from "@vibest/core/session/store"
 import { OMP } from "@vibest/harness-pi/src/omp.ts"
 import { Plugin as PromisePlugin, ToolRefused } from "@vibest/plugin"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { toBuiltin } from "@vibest/plugin/public/adapter"
-import { Session } from "@vibest/schema/session"
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 
-import { idleRow, idsOf, pulled, PULLED_PI, session, tuiStart } from "./pi-session.ts"
+import { idsOf, pulled, PULLED_PI, session, tuiStart } from "./pi-session.ts"
 
 const refusesB = toBuiltin(
   PromisePlugin.define({
@@ -32,8 +32,15 @@ describe("oh-my-pi", () => {
         const sessionStore = yield* SessionStore.Service
         const inbox = yield* InboxStore.Service
         const sql = yield* SqlClient.SqlClient
-        const id = Session.Id.make("ses_abcd1234abcd0000000000000C")
-        yield* sessionStore.insertSession({ id, ...idleRow("omp") }, yield* projectOf("r"))
+        const runtime = yield* FakeRuntime
+        yield* runtime.addPane("w1:p7", "ws", "/")
+
+        const { sessionId: id } = yield* sessionStore.startRoot(
+          yield* projectOf("r"),
+          "omp",
+          { runtime: "herdr", target: { id: "w1:p7" } },
+          { agent: "coordinator" },
+        )
 
         const executions = sql<{
           input: string
