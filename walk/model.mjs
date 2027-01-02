@@ -39,7 +39,11 @@ const answer = async (req, messages) => {
     ]
     return steps[results.length] ?? { reasoning: "THINK-LINE", content: "The note is edited." }
   }
-  if (said.includes("WALK_ASK")) return results.length ? { content: "The tool said: " + textOf(results[0].content) } : call("ask_user", ASK)
+  if (said.includes("WALK_ASK")) {
+    if (!results.length) return call("ask_user", ASK)
+    await new Promise((resolve) => setTimeout(resolve, 8000))
+    return { content: "The tool said: " + textOf(results[0].content) }
+  }
   if (said.includes("WALK_GUARD")) {
     if (results.length) return { content: "The tool said: " + textOf(results[0].content) }
     await new Promise((resolve) => setTimeout(resolve, 20000))

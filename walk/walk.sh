@@ -65,7 +65,7 @@ say "a question, answered through the api"
 vibest send "$ID" -- "WALK_ASK color"; sleep 10; row | jq -c '{state, needs}'; screen asked; forms | tee "$OUT/forms.json"
 FORM=$(jq -r '.data[0] | .id // .formId' "$OUT/forms.json")
 vibest api experimental.session.form.reply --session-id "$ID" --form-id "$FORM" --data '{"answer":{"q0":"Blue"}}' ; true
-sleep 20; screen answered; chat answered; echo "ended: $(ends)"; forms
+sleep 30; screen answered; chat answered; echo "ended: $(ends)"; forms; row | jq -c '{state, needs, summary: .execution.summary}'
 BASE=$(ends)
 say "a picture"
 vibest send "$ID" -- "WALK look at @pic.png"; await_end $((BASE+1)); chat picture
