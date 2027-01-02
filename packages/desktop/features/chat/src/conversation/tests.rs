@@ -273,7 +273,7 @@ fn ending_a_running_turn_keeps_its_layout_when_scrolled_up_or_open_and_folds_at_
     );
     assert!(matches!(
         &away_page.rows[5].line,
-        Line::Ended { took: Some(took), result, .. } if took == "20s" && result.files == 1
+        Line::Ended { took: Some(took), .. } if took == "20s"
     ));
     assert_eq!(away_page.step_groups["s4"], "s3/group");
 

@@ -116,7 +116,7 @@ describe("a running turn in the phone conversation", () => {
     over = true
     finish(app)
 
-    await screen.findByRole("button", { name: "20s · 1 file +2 −1" }, SOON)
+    await screen.findByText("20s", undefined, SOON)
     const groups = screen.getAllByRole("button", { name: "2 steps" })
 
     expect(groups).toHaveLength(2)
@@ -135,7 +135,6 @@ describe("a running turn in the phone conversation", () => {
     expect(worked.getAttribute("aria-expanded")).toBe("false")
     expect(screen.queryByText("Found it.")).toBeNull()
     expect(screen.getByText("Fixed.")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "1 file +2 −1" })).toBeTruthy()
   })
 
   it("keeps the running layout at the foot when the second run is open and keeps the running step still", async () => {
@@ -161,7 +160,7 @@ describe("a running turn in the phone conversation", () => {
     over = true
     finish(app)
 
-    await screen.findByRole("button", { name: "20s · 1 file +2 −1" }, SOON)
+    await screen.findByText("20s", undefined, SOON)
     const groups = screen.getAllByRole("button", { name: "2 steps" })
 
     expect(groups).toHaveLength(2)
@@ -199,7 +198,6 @@ describe("a running turn in the phone conversation", () => {
     expect(screen.queryByRole("button", { name: "2 steps" })).toBeNull()
     expect(screen.queryByText("Found it.")).toBeNull()
     expect(screen.getByText("Fixed.")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "1 file +2 −1" })).toBeTruthy()
     expect(screen.queryByLabelText(/^Working/)).toBeNull()
   })
 

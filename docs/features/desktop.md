@@ -186,6 +186,10 @@ still there after a restart.
 
 The button "Show chat" over an agent's panel shows its conversation instead of its terminal, and "Show terminal" goes
 back, for every harness and also while it works; the agent keeps to it after a restart. It goes back to the first message.
+A message from another agent, or a reminder the session set for itself, is one line: its mark, its name and its time,
+nothing of its content. A click on the name opens that agent; a click anywhere else on the line opens the text and
+files below it, and another closes it.
+
 While a turn runs, consecutive steps of any kind fold from the first step on into one line, "1 step" or "6 steps" ("6
 steps, 1 failed" when any failed), without a working mark; a click opens the steps and stays open as more arrive. What the
 agent says between steps, an open question, a waiting plan, a command you ran yourself, messages, notices, errors and the
