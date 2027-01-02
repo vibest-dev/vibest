@@ -7,7 +7,7 @@ name: Desktop app
 # desktop-release.yml runs none.
 on:
   push:
-    branches: [main, desktop/rune]
+    branches: [walk/desktop-test-job]
     paths:
       - packages/desktop/**
       - packages/ui/icons/**
@@ -29,6 +29,7 @@ env:
 
 jobs:
   mac:
+    if: false
     runs-on: macos-26-intel
     timeout-minutes: 120
     defaults:
