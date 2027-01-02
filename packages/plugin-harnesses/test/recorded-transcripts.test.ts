@@ -128,7 +128,13 @@ describe("conversations recorded from the real programs", () => {
         ...textFiles((file) => files[file]),
         readFileString: (file) => Effect.succeed(files[file]!),
       })
+<<<<<<< HEAD
       const { messages } = yield* reader.open(`${session}/agents/main/wire.jsonl`, "key")
+=======
+
+      const opened = yield* reader.open(`${session}/agents/main/wire.jsonl`, "key")
+      const { messages } = yield* opened.earlier(0)
+>>>>>>> 249dcae35 (test(kimi): read a page before looking for the picture)
       const pictures = messages.flatMap((m) => m.parts).filter((part) => part.type === "file")
 
       assert.deepStrictEqual(

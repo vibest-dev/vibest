@@ -101,6 +101,11 @@ n=$(next); typed "WALK typed by hand"; await_end $n; chat typed
 typed "!git status"; sleep 10; row | jq -c '{state}'; chat shell
 n=$(next); vibest send "$ID" -- "WALK after the command"; await_end $n
 
+say "an agent starts a Kimi Code agent with a task"
+VIBEST_SESSION_ID=$ID vibest run --harness kimi --title Child -- "WALK_TOOLS look at the stock" | tee "$OUT/child.txt"
+ID=$(grep -o 'ses_[A-Za-z0-9]*' "$OUT/child.txt" | head -1)
+await_end 1; screen child; chat child; head stock.js notes.md; ls
+
 say "what was kept"
 cat "$OUT/kimi-run.log"; tail -c 3000 "$OUT/kimi-stderr.log"; cat "$OUT/launch-first.sh"
 python3 -c "import PIL" 2>/dev/null || pip install -q --break-system-packages pillow
