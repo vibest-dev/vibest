@@ -87,7 +87,6 @@ const config = (i: Harness.LaunchInput) => ({
     [
       `file://${i.pluginDir}/server.mjs`,
       {
-        ...(i.resume && { resume: true }),
         ...(i.resume && i.harnessSessionId !== null && { session: i.harnessSessionId }),
         systemBase64: Base64.encode(i.systemPrompt),
       },
@@ -114,7 +113,10 @@ export const kilo: Harness.HarnessDefinition = {
     ...opt("--model", namedModel(i)),
     i.directory,
   ],
-  launchEnv: (i) => ({ KILO_CONFIG_CONTENT: JSON.stringify(config(i)) }),
+  launchEnv: (i) => ({
+    KILO_CONFIG_CONTENT: JSON.stringify(config(i)),
+    KILO_TUI_CONFIG: `${i.pluginDir}/tui.json`,
+  }),
   models: { args: () => ["models"], answer: opencodeModels },
   harnessSessionIdOf: (event) => (Predicate.isString(event.harnessSessionId) ? event.harnessSessionId : undefined),
   prompt: Harness.hookPrompt,

@@ -41,7 +41,8 @@ export type Event =
         readonly questions: ReadonlyArray<Question>
       }
     }
-  | { readonly type: "question.replied" | "question.rejected"; readonly properties: { readonly requestID: string } }
+  | { readonly type: "question.replied"; readonly properties: { readonly requestID: string } }
+  | { readonly type: "question.rejected"; readonly properties: { readonly requestID: string } }
 
 interface Answered<A> {
   readonly data?: A
@@ -82,6 +83,5 @@ export interface PluginInput {
 
 export interface Options {
   readonly session?: string
-  readonly resume?: boolean
   readonly systemBase64?: string
 }

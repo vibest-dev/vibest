@@ -270,7 +270,41 @@ describe("conversations recorded from the real programs", () => {
       const messages = yield* readFrom(reader, "", "ses_d29f0165dffeTm2Fhz8epnysIA", 0)
       const shownAs = outline(messages).map((message) => message.map((part) => part.replaceAll("/tmp/probe/work/", "")))
 
-      assert.deepStrictEqual(shownAs, [])
+      assert.deepStrictEqual(shownAs, [
+        ["user", "MODE-REPLY boot"],
+        ["assistant", "reply-done"],
+        ["user", "MODE-TOOLS run the tools"],
+        [
+          "assistant",
+          "command Fail on purpose failed 3",
+          "edit new.txt ended",
+          "new.txt +2-0",
+          "edit note.txt ended",
+          "note.txt +1-0",
+          "read dot.png ended",
+          "dot.png image/png",
+          "search *.txt ended",
+          "search hello ended",
+          "other To-dos · Measure · 1 of 2 ended",
+          "reasoning",
+          "tools-done",
+        ],
+        ["user", "MODE-REPLY look", "dot.png image/png"],
+        ["assistant", "reply-done"],
+        ["user", "MODE-HOLD first"],
+        ["assistant", "hold-done"],
+        ["user", "MODE-HOLD second, sent while busy"],
+        ["assistant", "hold-done"],
+        ["user", "MODE-HOLD stop me"],
+        ["user", "MODE-REPLY after stop"],
+        ["assistant", "reply-done"],
+        ["user", "MODE-ASK ask me"],
+        ["assistant", "other Question · Which color? ended", "ask-done"],
+        ["user", "!echo typed-by-person", "command echo typed-by-person ended"],
+        ["assistant", "The conversation was compacted"],
+        ["user", "MODE-400 fail"],
+        ["user", "MODE-429 limit"],
+      ])
 
       const tools = messages
         .flatMap(({ parts }) => parts)

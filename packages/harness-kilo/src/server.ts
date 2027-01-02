@@ -13,7 +13,7 @@ import {
 } from "@vibest/client/client"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { Layout } from "@vibest/schema/layout"
-import { senderHead, type Taken } from "@vibest/schema/session"
+import { senderHead } from "@vibest/schema/session"
 import {
   Effect,
   Exit,
@@ -58,12 +58,6 @@ type Handlers = {
 
 const textOf = (parts: ReadonlyArray<Part>) =>
   parts.flatMap((part) => (part.type === "text" && !part.synthetic && part.text ? [part.text] : [])).join("")
-
-const launchText = (argv: ReadonlyArray<string>) => {
-  const at = argv.lastIndexOf("--prompt")
-
-  return at < 0 ? undefined : argv[at + 1]
-}
 
 const integration = (
   { client, directory }: PluginInput,
@@ -154,7 +148,7 @@ const integration = (
           if (initial !== undefined) return
           const turn = busy
 
-          const taken: Taken | undefined = yield* withVibest(claim(), (vibest) =>
+          const taken = yield* withVibest(claim(), (vibest) =>
             vibest["server.inbox"]["inbox.take"]({ payload: turn ? { turn } : {} }),
           )
 
@@ -372,19 +366,7 @@ const integration = (
         Effect.ignore,
       )
 
-      yield* Effect.promise(() => launched).pipe(
-        Effect.andThen(
-          Effect.suspend(() => {
-            const text = options.resume === true ? launchText(process.argv) : undefined
-
-            return text === undefined || current === undefined
-              ? Effect.void
-              : send(current, { type: "text", text }).pipe(Effect.ignore)
-          }),
-        ),
-        Effect.andThen(subscription),
-        Effect.forkIn(scope),
-      )
+      yield* Effect.promise(() => launched).pipe(Effect.andThen(subscription), Effect.forkIn(scope))
     }),
   )
 

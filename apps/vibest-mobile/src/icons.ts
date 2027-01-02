@@ -204,6 +204,12 @@ export const THINGS = {
     ink: "#ffffff",
     svg: '<svg fill-rule="evenodd" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="currentColor"><path d="M16 6H8v12h8V6zm4 16H4V2h16v20z"></path></svg>',
   },
+  kilo: {
+    label: "Kilo",
+    tile: "#000000",
+    ink: "#ffdd00",
+    svg: '<svg viewBox="91 91 330 330" xmlns="http://www.w3.org/2000/svg" fill="currentColor"><path d="M322 377H377V421H307.857L278 391.143V322H322V377ZM421 307.857L391.143 278H322V322L377 322V377H421V307.857ZM234 278H190V322H234V278ZM91 391.143L120.857 421H234V377H135V278H91V391.143ZM371.172 189.999V120.856L341.315 90.9995H278V135H327.172V189.999H278V233.999H421V189.999H371.172ZM135 91H91V233.999H135V184.5H190V233.999H234V184.5L190 140.5H135V91ZM234 91H190V140.5H234V91Z"/></svg>',
+  },
   antigravity: {
     label: "Antigravity",
     tile: "#3186ff",
@@ -522,6 +528,7 @@ export const HARNESSES: readonly ThingId[] = [
   "grok",
   "pi",
   "opencode",
+  "kilo",
   "antigravity",
   "gemini",
   "amp",
