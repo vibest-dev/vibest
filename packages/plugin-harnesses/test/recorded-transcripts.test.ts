@@ -151,11 +151,18 @@ describe("conversations recorded from the real programs", () => {
         FileSystem.makeNoop({
           stream: () => Stream.make(new Uint8Array(recording("omp-session.jsonl"))),
           stat: () => Effect.succeed(fileInfo(0)),
-          readFile: () => Effect.succeed(new Uint8Array([1])),
+          readFile: (path) =>
+            Effect.succeed(
+              new Uint8Array(
+                path === "/h/.omp/agent/blobs/7df025ec36207b918e94ba33e5866ef0e6b57e9ff2f0a13b6eb5a10f89669a0d"
+                  ? [1]
+                  : [],
+              ),
+            ),
         }),
       )
 
-      const messages = yield* readFrom(reader, "", "key", 0)
+      const messages = yield* readFrom(reader, "/h/.omp/agent/sessions/shop/a.jsonl", "key", 0)
       const parts = messages.flatMap((message) => message.parts)
 
       assert.deepStrictEqual(
@@ -167,8 +174,10 @@ describe("conversations recorded from the real programs", () => {
         [[Date.parse("2027-01-02T08:36:18.446Z"), Date.parse("2027-01-02T08:36:18.522Z")]],
       )
       assert.deepStrictEqual(
-        parts.flatMap((part) => (part.type === "file" ? [[part.filename, part.providerMetadata.vibest.size]] : [])),
-        [["noise.png", 1]],
+        parts.flatMap((part) =>
+          part.type === "file" ? [[part.filename, part.url, part.providerMetadata.vibest.size]] : [],
+        ),
+        [["noise.png", "data:image/webp;base64,AQ==", 1]],
       )
       assert.deepStrictEqual(outline(messages), [
         ["user", "WALK_TOOLS look at the stock"],
@@ -196,6 +205,7 @@ describe("conversations recorded from the real programs", () => {
         ],
         ["user", "Message from User WALK second message"],
         ["assistant", "Answer to: WALK second message"],
+        ["assistant", "other sleep 25; echo slept ended", "# Plan"],
       ])
     }),
   )

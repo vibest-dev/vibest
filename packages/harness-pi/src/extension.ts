@@ -68,9 +68,12 @@ const vibestMessageOf = (taken: Taken) => ({
   details: { ids: taken.messageIds, detail: taken.detail },
 })
 
-const SHELL_RUN = /^(?:!|\$\$? )/
-
 const decodeDetail = Schema.decodeUnknownOption(Schema.Array(Detail))
+
+const inputsOf = (toolName: string, input: unknown): ReadonlyArray<unknown> =>
+  toolName === "edit" && Predicate.hasProperty(input, "paths") && Array.isArray(input.paths)
+    ? input.paths.map((path) => ({ ...input, path }))
+    : [input]
 
 const guarded = (sessionId: string) =>
   Effect.gen(function* () {
@@ -81,13 +84,13 @@ const guarded = (sessionId: string) =>
       Effect.gen(function* () {
         const headers = yield* claimHeaders(Claim.session({ sessionId, harness, pluginVersion: VERSION }))
 
-        const reason = yield* hooks.guard(headers, {
-          tool_name: e.toolName,
-          tool_input: e.input,
-          cwd: ctx.cwd,
-        })
+        for (const input of inputsOf(e.toolName, e.input)) {
+          const reason = yield* hooks.guard(headers, { tool_name: e.toolName, tool_input: input, cwd: ctx.cwd })
 
-        return reason === undefined ? undefined : { block: true, reason }
+          if (reason !== undefined) return { block: true, reason }
+        }
+
+        return undefined
       }),
     )
   })
@@ -259,7 +262,7 @@ const chatting = Effect.fn("chatting")(function* (turns: TurnReports) {
           ...commands.map(({ name, description, source }) => ({
             name,
             description: description ?? "",
-            terminal: source === "extension",
+            terminal: source === "extension" || host.commandsRunInTerminal,
           })),
           ...host.terminalCommands.map((name) => ({ name, description: "", terminal: true })),
         ],
@@ -345,7 +348,7 @@ const session = (interrupts: Interruption, turns: TurnReports): Role =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const pi = yield* Pi
-      const { terminalCommands } = yield* Host
+      const { terminalCommands, turnStartsAtMessage } = yield* Host
       const root = yield* Ref.make(false)
       const reply = yield* Ref.make({ text: "", error: "" })
 
@@ -359,21 +362,34 @@ const session = (interrupts: Interruption, turns: TurnReports): Role =>
       yield* pi.handle("session_before_compact", (_e, ctx) => compaction(true, ctx))
       yield* pi.handle("session_compact", (_e, ctx) => compaction(false, ctx))
       yield* pi.handle("session_compact_failed", (_e, ctx) => compaction(false, ctx))
+      yield* pi.handle("plan_review_requested", (e) => pi.appendEntry("vibest-plan", { plan: e.planContent }))
       yield* pi.handle("agent_end", (e) => Ref.set(reply, lastReply(e.messages)))
+      const typed = (text: string, ctx: ExtensionContext) =>
+        Effect.gen(function* () {
+          yield* Ref.set(interrupts.bound, undefined)
+          const exit = yield* turns.prompt(ctx, { type: "input", text })
+          yield* interrupts.reported(exit)
+          yield* turns.opens(exit, ctx)
+        })
+
       yield* pi.handle("message_start", (e, ctx) =>
         Effect.gen(function* () {
           yield* interrupts.settle(ctx)
           const message = e.message
 
-          if (message.role === "user") {
+          const admitted =
+            message.role === "user" ||
+            (turnStartsAtMessage && message.role === "custom" && message.customType === "skill-prompt")
+
+          if (admitted && !("attribution" in message && message.attribution === "agent")) {
             const messageIds = yield* Ref.getAndSet(turns.ordered, [])
 
             if (messageIds.length > 0) return yield* turns.accept(ctx, messageIds)
             const initial = yield* interrupts.initial
 
-            return initial === undefined
-              ? undefined
-              : yield* turns.prompt(ctx, { type: "accepted", executionId: initial })
+            if (initial !== undefined) return yield* turns.prompt(ctx, { type: "accepted", executionId: initial })
+
+            return turnStartsAtMessage ? yield* typed(textOf(message.content), ctx) : undefined
           }
 
           if (message.role !== "custom" || message.customType !== "vibest") return
@@ -384,7 +400,7 @@ const session = (interrupts: Interruption, turns: TurnReports): Role =>
       )
       yield* pi.handle("input", (e, ctx) =>
         Effect.gen(function* () {
-          if (e.text.trim() === "" || e.source === "extension" || SHELL_RUN.test(e.text)) return
+          if (turnStartsAtMessage || e.text.trim() === "" || e.source === "extension") return
 
           if (e.text.startsWith("/") && terminalCommands.includes(e.text.slice(1).split(" ", 1)[0] ?? "")) return
           yield* Ref.set(turns.ordered, [])
@@ -396,10 +412,7 @@ const session = (interrupts: Interruption, turns: TurnReports): Role =>
             return
           }
 
-          yield* Ref.set(interrupts.bound, undefined)
-          const exit = yield* turns.prompt(ctx, { type: "input", text: e.text })
-          yield* interrupts.reported(exit)
-          yield* turns.opens(exit, ctx)
+          yield* typed(e.text, ctx)
         }),
       )
       yield* pi.handle("agent_settled", (e, ctx) =>
@@ -417,6 +430,9 @@ const session = (interrupts: Interruption, turns: TurnReports): Role =>
       )
     }),
   )
+
+const textOf = (content: string | ReadonlyArray<{ readonly type: string; readonly text?: string }>) =>
+  Predicate.isString(content) ? content : content.flatMap((part) => part.text ?? []).join("\n")
 
 const partsOf = (message: AgentMessage): Hook.LiveInput["parts"] =>
   message.role === "assistant"

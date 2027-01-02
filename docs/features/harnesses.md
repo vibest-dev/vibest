@@ -268,13 +268,17 @@ When Claude ends an execution on an API error with a window used up, the executi
 ## H27. oh-my-pi
 
 oh-my-pi (`omp`), a fork of Pi, runs vibest's Pi extension, loaded for that start with `-e`; 19.9.2 is the first version
-offered. It starts with `--approval-mode yolo`, and its tool calls pass vibest's guard. Messages are taken as Pi takes
-them, and an execution ends when its run does, not at a pause for background work. The chat reads the conversation from
-`~/.omp/agent/sessions` (or `PI_CODING_AGENT_DIR`).
+offered. It starts with `--approval-mode yolo`, and its tool calls pass vibest's guard, once for each file of an edit; a
+refusal stops the whole call. Messages are taken as Pi takes them. A turn begins with the user message oh-my-pi admits, so
+a command it handles itself (`!`, `/compact`) opens none, and an execution ends when its run does, not at a pause for
+background work. A steered message does not stop a running command: it went on in the background and both replies were of
+one turn. The chat reads the conversation from `~/.omp/agent/sessions` (or `PI_CODING_AGENT_DIR`), and shows a plan
+when its review opens.
 
-Limits: the `ask` tool asks one question at a time in the terminal instead of drawing its form, so that the question can
-also be answered outside it. Its plan review and its multi-line answers are answered in the terminal only. In the chat its to-do list and its
-questions are ordinary steps, without their content.
+Limits: commands and skills other than `compact` run only when typed in the terminal. The `ask` tool asks one question
+at a time in the terminal instead of drawing its form, so that the question can also be answered outside it. Its plan
+review and the answers it takes in an editor are given in the terminal only, and the run that follows an approved plan
+opens no turn. In the chat its to-do list and its questions are ordinary steps, without their content.
 
 ## H28. A Codex session runs on its hooks and its conversation file
 
