@@ -85,9 +85,7 @@ n=$(next); vibest send "$ID" -- "WALK_ERROR please"; await_end $n; screen error
 say "after the error"
 n=$(next); vibest send "$ID" -- "WALK after the error"; await_end $n
 say "a message typed in the terminal"
-PANE=$(hc pane list 2>/dev/null | tee "$OUT/panes.txt" | jq -r '[.. | objects | select(.pane_id?) ] | last | .pane_id // empty' 2>/dev/null)
-echo "pane $PANE"; head -c 900 "$OUT/panes.txt"; echo
-typed() { hc pane send-text "$PANE" "$1" && sleep 1 && hc pane send-keys "$PANE" enter; }
+typed() { python3 "$kit/type.py" "$1" hc attach "$(row | jq -r .terminal.target.address)"; }
 n=$(next); typed "WALK typed by hand"; await_end $n; chat typed
 say "close and resume"
 vibest stop "$ID"; sleep 3; n=$(next); vibest send "$ID" -- "WALK after closing"; await_end $n; screen resume; chat resume
@@ -96,7 +94,6 @@ vibest send "$ID" -- "/compact"; sleep 15; screen compact; chat compact; row
 say "a usage limit"
 n=$(next); vibest send "$ID" -- "WALK_LIMIT please"; await_end $n; screen limit; row
 say "/new in the terminal"
-PANE=$(hc pane list 2>/dev/null | jq -r '[.. | objects | select(.pane_id?) ] | last | .pane_id // empty' 2>/dev/null)
 typed "/new"; sleep 5; screen new; n=$(next); vibest send "$ID" -- "WALK in the new conversation"; await_end $n; chat new
 
 say "what was kept"
