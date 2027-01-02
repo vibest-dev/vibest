@@ -23,10 +23,11 @@ const blocksOf = (pluginDir: string) =>
     return `[[hooks]]\nname = "vibest_${hook.name}"\ntype = "${hook.name}"\ncommand = ${JSON.stringify(command)}\n${"extra" in hook ? hook.extra : ""}`
   })
 
-export const vibeSetup = (vibeHome: string | undefined): Harness.Setup => ({
+export const vibeSetup: Harness.Setup = {
+  configDirEnv: "VIBE_HOME",
   description:
     "Add vibest's hooks at the end of Mistral Vibe's hooks.toml. They report a vibest session's work to vibestd, check its tool calls, and do nothing outside vibest sessions",
-  file: ({ userHome }) => `${vibeHome || `${userHome}/.vibe`}/hooks.toml`,
+  file: ({ userHome, configDir }) => `${configDir || `${userHome}/.vibe`}/hooks.toml`,
   edit: (current = "", { pluginDir }) => {
     const missing = blocksOf(pluginDir).filter((block) => !current.includes(block))
 
@@ -42,7 +43,7 @@ export const vibeSetup = (vibeHome: string | undefined): Harness.Setup => ({
 
     return { after: `${kept}${missing.join("\n")}` }
   },
-})
+}
 
 const ownTurn = (event: Schema.JsonObject) => event.parent_session_id === null
 
@@ -80,7 +81,7 @@ const vibeToolCall = claudeToolCall({
 export const vibeGuardCall = (event: Schema.JsonObject) =>
   vibeToolCall(event.cwd, event.tool_name, record(event.tool_input)) ?? event
 
-export const vibe = (vibeHome: string | undefined): Harness.HarnessDefinition => ({
+export const vibe: Harness.HarnessDefinition = {
   id: "vibe",
   binary: "vibe",
   delivery: "typed",
@@ -90,7 +91,7 @@ export const vibe = (vibeHome: string | undefined): Harness.HarnessDefinition =>
   interrupt: { keys: ["esc"], questionKeys: () => ["esc", "esc"] },
   restoredPromptKeys: ["ctrl+c"],
   promptArgs: ["--"],
-  setup: vibeSetup(vibeHome),
+  setup: vibeSetup,
   version: { min: "3.2.10" },
   checkProvider: noProvider("vibe"),
   launchArgs: (i) => [
@@ -112,4 +113,4 @@ export const vibe = (vibeHome: string | undefined): Harness.HarnessDefinition =>
   request: (event) => Effect.succeed(vibeRequest(event)),
   guardCall: vibeGuardCall,
   guardAnswer: (reason) => (reason ? { decision: "deny", reason } : {}),
-})
+}
