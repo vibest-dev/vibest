@@ -55,7 +55,8 @@ const ENTRY = "vibest"
 export const kimiSetup: Harness.Setup = {
   description:
     "Register vibest's plugin with Kimi Code. Its hooks report a vibest session's work to vibestd and act only inside vibest sessions",
-  file: ({ userHome }) => `${userHome}/.kimi-code/plugins/installed.json`,
+  configDirEnv: "KIMI_CODE_HOME",
+  file: ({ userHome, configDir }) => `${configDir ?? `${userHome}/.kimi-code`}/plugins/installed.json`,
   edit: (current, { pluginDir }) => {
     const config = current === undefined ? { version: 1, plugins: [] } : record(parseJson(current))
     const plugins = config?.plugins
