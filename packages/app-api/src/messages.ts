@@ -187,7 +187,7 @@ export const useMessages = ({ sessionId, environmentId }: SessionRequest, { work
   const follows = watched && connected && tooOld === null
   const current = useRef(transcript)
   const chain = useRef(Promise.resolve())
-  const waiting = useRef({ older: false, newer: false })
+  const waiting = useRef({ older: false, newer: false, whole: false })
   const count = useRef(0)
   const blockId = useRef(0)
 
@@ -215,9 +215,10 @@ export const useMessages = ({ sessionId, environmentId }: SessionRequest, { work
     waiting.current.newer = true
     enqueue(async () => {
       const session = { sessionId, environmentId }
-      const after = current.current?.after ?? null
+      const after = waiting.current.whole ? null : (current.current?.after ?? null)
 
       waiting.current.newer = false
+      waiting.current.whole = false
       changeSent((each) => (each.way === "there" ? { ...each, way: "asked" } : each))
       setWriting(asked)
 
@@ -242,6 +243,11 @@ export const useMessages = ({ sessionId, environmentId }: SessionRequest, { work
       setFailures(0)
     })
   }, [api, changeSent, enqueue, environmentId, queryClient, sessionId])
+
+  const reload = useCallback(() => {
+    waiting.current.whole = true
+    readNewer()
+  }, [readNewer])
 
   const loadOlder = useCallback(() => {
     const before = current.current?.before
@@ -319,5 +325,5 @@ export const useMessages = ({ sessionId, environmentId }: SessionRequest, { work
     return true
   }, [])
 
-  return { transcript, writing, failed: failures > 0, tooOld, loadOlder, readNewer, sending, sent, unsent }
+  return { transcript, writing, failed: failures > 0, tooOld, loadOlder, readNewer, reload, sending, sent, unsent }
 }

@@ -13,6 +13,7 @@ import type { Conversation } from "./conversation.ts"
 import { type Attachment, type Draft, EMPTY, joined, type StoredWords, useDraft } from "./draft.ts"
 import { commandsKey, modelsKey, sessionKey, usedKey } from "./queries.ts"
 import { count } from "./rows.ts"
+import type { Rewordable } from "./turns.ts"
 
 export type ModelChoice = SessionModel.SwitchInput["model"]
 
@@ -170,6 +171,34 @@ export const useChat = (session: VibestSession["session"], conversation: Convers
     queryFn: () => api.commands(place),
   })
 
+  const resends = useLive(
+    ({ harnesses }) =>
+      harnesses.find((list) => list.environmentId === environmentId)?.harnesses.find(({ id }) => id === harness)
+        ?.editMessages === true,
+  )
+
+  const [rewording, setRewording] = useState<Rewordable | null>(null)
+
+  const resend = useMutation({
+    mutationFn: (said: Rewordable) => api.resend({ ...place, ...said }),
+    onMutate: () => setProblem(null),
+    onSuccess: () => {
+      setRewording(null)
+      conversation.reload()
+    },
+    onError: (error) =>
+      setProblem(
+        Predicate.isTagged(error, "MessageNotEdited")
+          ? `Couldn't change the message: ${error.message}.`
+          : "Couldn't send. Your text is still here.",
+      ),
+  })
+
+  const reword = useCallback((said: Rewordable) => {
+    setProblem(null)
+    setRewording(said)
+  }, [])
+
   const { models, missing } = useModels({ harness, provider: null, environmentId }, switches !== null)
 
   const putBack = (given: Draft) => setDraft((now) => joined(given, now))
@@ -276,10 +305,20 @@ export const useChat = (session: VibestSession["session"], conversation: Convers
     fill: fillOf(usage),
     commands: commands.filter(({ terminal }) => !terminal),
     problem,
-    draft,
+    draft: rewording === null ? draft : { ...EMPTY, text: rewording.text },
     changing: change.isPending,
+    canReword: resends && !conversation.busy && conversation.waiting.length === 0,
+    rewording: rewording !== null,
+    resending: resend.isPending,
+    reword,
+    dropReword: () => {
+      setProblem(null)
+      setRewording(null)
+    },
     write: (text: string) => {
       setProblem(null)
+
+      if (rewording !== null) return setRewording({ ...rewording, text })
       setDraft((now) => (now.text === text ? now : { text, files: now.files }))
     },
     attach: (files: readonly Attachment[]) => {
@@ -298,10 +337,12 @@ export const useChat = (session: VibestSession["session"], conversation: Convers
     sendNow: (inboxId: number) => steer.mutate(inboxId),
     stop: () => stop.mutate(),
     submit: () => {
-      const said = { ...draft, text: draft.text.trim() }
+      const said = { ...draft, text: (rewording?.text ?? draft.text).trim() }
       const refused = refusalOf(said.text, commands)
 
       if (refused !== null) return setProblem(refused)
+
+      if (rewording !== null) return resend.mutate({ messageId: rewording.messageId, text: said.text })
       setDraft(() => EMPTY)
       give(said)
     },

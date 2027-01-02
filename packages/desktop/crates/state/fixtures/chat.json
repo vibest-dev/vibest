@@ -118,7 +118,8 @@
             "listing": {
               "type": "pending"
             },
-            "switchModel": "default"
+            "switchModel": "default",
+            "editMessages": true
           }
         ]
       }

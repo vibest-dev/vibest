@@ -8,7 +8,7 @@ import { Icon } from "../icon.tsx"
 import { HarnessIcon, TILE_SM } from "../marks.tsx"
 import { IOS } from "../platform.ts"
 import { radius, space, useTheme } from "../theme.ts"
-import { tap, Txt } from "../ui.tsx"
+import { IconButton, tap, Txt } from "../ui.tsx"
 import { useChatPlace, useOpenAgent } from "./context.ts"
 import { Markdown } from "./markdown.tsx"
 import { Fold } from "./step.tsx"
@@ -62,9 +62,13 @@ function OwnMessage({ said }: { said: Said }) {
   const theme = useTheme()
   const [open, setOpen] = useState(false)
   const long = linesOf(said.text) > OWN_LINES
+  const reword = useChatPlace().rewordOf(said.id)
 
   return (
     <View style={styles.own}>
+      {reword === null ? null : (
+        <IconButton color={theme.faint} label="Edit message" name="square-pen" onPress={reword} size={15} />
+      )}
       <View
         accessibilityLabel={`You: ${said.text}${said.taken ? "" : ", on its way"}`}
         style={[styles.bubble, { backgroundColor: theme.tintFill, opacity: said.taken ? 1 : 0.6 }]}
@@ -144,7 +148,13 @@ export function Message({ said }: { said: Said }) {
 const styles = StyleSheet.create({
   pressed: { opacity: 0.55 },
   all: { alignSelf: "flex-start", paddingTop: 6 },
-  own: { alignItems: "flex-end", paddingTop: space.lg, paddingBottom: space.sm },
+  own: {
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    alignItems: "center",
+    paddingTop: space.lg,
+    paddingBottom: space.sm,
+  },
   bubble: {
     maxWidth: "84%",
     borderRadius: radius.bubble,

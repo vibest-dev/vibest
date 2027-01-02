@@ -258,6 +258,36 @@ const attachedTo =
     url: null,
   })
 
+export interface Rewordable {
+  readonly messageId: string
+  readonly text: string
+}
+
+const compacts = ({ parts }: Schema.Message) =>
+  parts.some((part) => part.type === "data-vibest-notice" && part.data.kind === "compacted")
+
+const ownWords = ({ id, metadata: { delivered }, parts }: Schema.Message) => {
+  if (delivered === undefined) {
+    if (parts.some(({ type }) => type === "file")) return []
+
+    return [[id, { messageId: id, text: textOf(parts) }] as const]
+  }
+
+  const [only, ...others] = delivered
+
+  if (only === undefined || others.length > 0 || (only.files?.length ?? 0) > 0) return []
+
+  if (shownActor(only.sender).type !== "person") return []
+
+  return [[`message-${only.messageId}`, { messageId: id, text: only.text }] as const]
+}
+
+export const rewordableIn = (messages: readonly Schema.Message[]): ReadonlyMap<Said["id"], Rewordable> => {
+  const after = messages.slice(messages.findLastIndex(compacts) + 1)
+
+  return new Map(after.flatMap((each) => (each.metadata.editable === true ? ownWords(each) : [])))
+}
+
 const addMessage = ({ items, endedAt }: Draft, message: Schema.Message) => {
   const { delivered, time } = message.metadata
   const mine = message.role === "user"

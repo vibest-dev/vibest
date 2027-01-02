@@ -319,6 +319,55 @@ impl Store {
         self.after(answer, take).detach();
     }
 
+    /// Whether an earlier message of the person can be changed in this pane now.
+    pub fn can_reword(&self, pane: &RowId) -> bool {
+        self.harness_in(pane).is_some_and(|harness| harness.edit_messages)
+            && !self.is_busy(pane)
+            && self.chat(pane).is_some_and(|chat| chat.waiting.is_empty())
+    }
+
+    pub fn is_resending(&self, pane: &RowId) -> bool {
+        self.resending.contains(pane)
+    }
+
+    /// Changes an earlier message of the person: `take_resent` has the pane once the agent went back.
+    pub fn resend(&mut self, pane: &RowId, message_id: String, words: String) {
+        let Some((client, target, session_id)) = self.session_call(pane) else {
+            return;
+        };
+        if !self.resending.insert(pane.clone()) {
+            return;
+        }
+        let answer = async move {
+            let call = client.session_message_resend(&target, &session_id, &message_id, &words);
+            call.await
+        };
+        let pane = pane.clone();
+        let take = move |store: &mut Self, answer: Result<(), Error>| {
+            store.resending.remove(&pane);
+            match answer {
+                Ok(()) => {
+                    store.resent.push(Field::Message { row: pane.clone() });
+                    if let Some(reading) = store.reading_mut(&pane) {
+                        reading.is_whole = true;
+                    }
+                }
+                Err(error) => store.fail("Couldn't change the message", error.message()),
+            }
+            store.refresh_chat(&pane);
+        };
+        self.after(answer, take).detach();
+    }
+
+    pub fn has_resent(&self) -> bool {
+        !self.resent.is_empty()
+    }
+
+    /// The fields whose changed message was sent since.
+    pub fn take_resent(&mut self) -> Vec<Field> {
+        std::mem::take(&mut self.resent)
+    }
+
     /// Has the agent read a message that waits for the end of the turn at its next step.
     pub fn send_now(&mut self, pane: &RowId, message_id: i64) {
         let Some((client, target, session_id)) = self.session_call(pane) else {

@@ -21,6 +21,7 @@ export interface ChatPlace {
   readonly toggle: Conversation["toggle"]
   readonly show: (shown: Shown) => void
   readonly say: ((text: string) => void) | null
+  readonly rewordOf: (itemId: string) => (() => void) | null
 }
 
 const PlaceContext = createContext<ChatPlace | null>(null)
