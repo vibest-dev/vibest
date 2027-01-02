@@ -167,7 +167,8 @@ export const make = Effect.gen(function* () {
     })
 
     const state = sessionStore.executionStatus(session.id, execution)
-    yield* Effect.sync(() => fs_walkdbg.appendFileSync("/tmp/walkdbg", Date.now() + " " + `WALKDBG launched startup=${adapter.startup !== undefined} typedFirst=${takesFirstMessage === undefined} state=${yield* state}` + "\n"))
+    const walkState = yield* state
+    fs_walkdbg.appendFileSync("/tmp/walkdbg", Date.now() + " " + `WALKDBG launched startup=${adapter.startup !== undefined} typedFirst=${takesFirstMessage === undefined} state=${walkState}` + "\n")
 
     const seenRunning = yield* Ref.make(false)
 
@@ -209,7 +210,8 @@ export const make = Effect.gen(function* () {
       Effect.raceFirst(exited),
     )
 
-    yield* Effect.sync(() => fs_walkdbg.appendFileSync("/tmp/walkdbg", Date.now() + " " + `WALKDBG took=${took === undefined ? "timeout" : took._tag} state=${yield* state}` + "\n"))
+    const walkTook = yield* state
+    fs_walkdbg.appendFileSync("/tmp/walkdbg", Date.now() + " " + `WALKDBG took=${took === undefined ? "timeout" : took._tag} state=${walkTook}` + "\n")
     if (took !== undefined) return took
     const shows = yield* screen.lastLinesOrHint(h, terminal, session)
     const notReady = pulls(adapter) && (yield* sessionStore.readyAt(session.id)) === undefined
