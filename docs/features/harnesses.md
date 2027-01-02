@@ -265,7 +265,7 @@ listed. They change when an execution ends.
 When Claude ends an execution on an API error with a window used up, the execution fails as a usage limit
 ([U5](update.md#u5-a-usage-limit-fails-the-execution)).
 
-## H27. Qwen Code (qwen)
+## H30. Qwen Code (qwen)
 
 A session runs the installed `qwen` (0.36.0 or newer) with `--approval-mode yolo`, its own session id (`--session-id`, or
 `--resume`) and Vibest's system prompt (`--append-system-prompt`). Vibest's hooks, with folder trust off, are a system
