@@ -43,8 +43,8 @@ next() { echo $(($(ends) + 1)); }
 forms() { vibest api experimental.session.form.list --session-id "$ID"; }
 
 say "start with a task"
-vibest api session.launch --harness copilot --runtime hc --title Walk --prompt "WALK_TOOLS look at the note" | tee "$OUT/run.json"
-ID=$(jq -r .sessionId "$OUT/run.json" | head -1)
+vibest run --harness copilot --runtime hc --title Walk -- "WALK_TOOLS look at the note" | tee "$OUT/run.json"
+ID=$(grep -o 'ses_[A-Za-z0-9]*' "$OUT/run.json" | head -1)
 await_end 1; screen start; chat start; cat note.txt
 say "a second message"
 vibest send "$ID" -- "WALK second message"; await_end 2; chat second
@@ -88,6 +88,7 @@ say "an empty start, then a first message"
 vibest api session.launch --harness copilot --runtime hc --title Empty | tee "$OUT/empty.json"
 ID=$(jq -r .sessionId "$OUT/empty.json" | head -1)
 sleep 10; screen empty; row
+hc keys "$(jq -r .terminal.address "$OUT/empty.json" | head -1)" enter; sleep 3
 vibest send "$ID" -- "WALK first message"; sleep 5; await_end 1; screen empty-sent
 
 cp -R ~/.copilot/session-state "$OUT/session-state"
