@@ -172,9 +172,10 @@ const answerFor = async (req, body) => {
     return { closed: true }
   }
 
-  const shell = findTool(tools, /bash|shell|powershell/i)
-  const read = findTool(tools, /view|read/i)
-  const edit = findTool(tools, /edit|str_replace|apply_patch|create|write/i)
+  const byName = (name) => tools.find((tool) => tool.name === name)
+  const shell = byName("bash")
+  const read = byName("view")
+  const edit = byName("edit")
   const toolCall = (tool, args, label) => {
     const id = `call_${++calls}`
     log({ ...summary, tool: tool.name, args, reply: label })
@@ -199,31 +200,23 @@ const answerFor = async (req, body) => {
     if (userText.includes("CASE busy")) return say("busy-done")
     if (toolResults === 1) {
       if (!read) return say("no-read-tool")
-      const keys = propsOf(read)
-      return toolCall(read, { [pick(keys, /path|file|target/i, "path")]: "note.txt" }, "read")
+      return toolCall(read, { path: "note.txt" }, "read")
     }
     if (toolResults === 2) {
       if (!edit) return say("no-edit-tool")
-      const keys = propsOf(edit)
-      const args = { [pick(keys, /path|file|target/i, "path")]: "note.txt" }
-      const oldKey = pick(keys, /old|find|search|original/i, "")
-      const newKey = pick(keys, /new|replace|content|text/i, "")
-      if (oldKey) args[oldKey] = "original line"
-      if (newKey && newKey !== oldKey) args[newKey] = "edited line"
-      if (!oldKey && !newKey && keys.includes("patch")) {
-        args.patch = "--- note.txt\n+++ note.txt\n@@\n-original line\n+edited line\n"
-      }
-      return toolCall(edit, args, "edit")
+      return toolCall(edit, { path: "note.txt", old_str: "original line", new_str: "edited line" }, "edit")
     }
     return say("tools-done")
   }
 
   if (userText.includes("CASE deny") || userText.includes("CASE fail")) {
-    if (toolResults > 0 || /DENY-RAN|Denied|denied|recorded denial/.test(lastText)) {
-      return say(lastText.includes("DENY-RAN") ? "ran-anyway" : "blocked-ack")
-    }
+    const toolText = messages
+      .filter((message) => message.role === "tool" || message.tool_call_id)
+      .map((message) => textOf(message.content))
+      .join("\n")
+    if (toolText) return say(toolText.includes("MARKER-DENY") ? "ran-anyway" : "blocked-ack")
     if (!shell) return say("no-shell-tool")
-    return toolCall(shell, shellArgs("echo DENY-RAN"), "deny-shell")
+    return toolCall(shell, shellArgs("echo MARKER-DENY"), "deny-shell")
   }
 
   if (userText.includes("CASE think")) return say("think-ack", { reasoning: "THINK-LINE" })

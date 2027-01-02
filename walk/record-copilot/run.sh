@@ -83,6 +83,7 @@ help_of commands help commands
 timeout 20 copilot models > "$OUT/help-models.txt" 2>&1 || echo "exit:$?" >> "$OUT/help-models.txt"
 timeout 20 copilot model --help > "$OUT/help-model-flag.txt" 2>&1 || echo "exit:$?" >> "$OUT/help-model-flag.txt"
 timeout 20 copilot sessions > "$OUT/help-sessions.txt" 2>&1 || echo "exit:$?" >> "$OUT/help-sessions.txt"
+timeout 20 copilot sessions list > "$OUT/help-sessions-list.txt" 2>&1 || echo "exit:$?" >> "$OUT/help-sessions-list.txt"
 timeout 20 copilot sessions --help > "$OUT/help-sessions-help.txt" 2>&1 || echo "exit:$?" >> "$OUT/help-sessions-help.txt"
 timeout 20 copilot help providers-env > "$OUT/help-providers-env.txt" 2>&1 || echo "exit:$?" >> "$OUT/help-providers-env.txt"
 timeout 20 copilot help input > "$OUT/help-input.txt" 2>&1 || echo "exit:$?" >> "$OUT/help-input.txt"
@@ -235,6 +236,10 @@ else
     tmux -L start send-keys -t s C-c
     sleep 0.4
     shot start half-cleared-cc
+    tmux -L start send-keys -t s -l "/model"
+    tmux -L start send-keys -t s Enter
+    sleep 2
+    shot start model-picker
   else
     auth_block start && log "stopped: account required on start"
   fi
@@ -352,7 +357,7 @@ else
 
     echo deny > "$HOOK_MODE"
     SID_DENY=99999999-9999-4999-8999-999999999999
-    run_interactive deny "$SID_DENY" fake/m -i "CASE deny. Run a shell command that prints DENY-RAN."
+    run_interactive deny "$SID_DENY" fake/m -i "CASE deny. Run a shell command."
     wait_reply blocked-ack 25 deny || wait_reply ran-anyway 5 deny || log "deny: no result"
     sleep 1
     shot deny deny
@@ -361,7 +366,7 @@ else
 
     echo fail > "$HOOK_MODE"
     SID_FAIL=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
-    run_interactive fail "$SID_FAIL" fake/m -i "CASE fail. Run a shell command that prints DENY-RAN."
+    run_interactive fail "$SID_FAIL" fake/m -i "CASE fail. Run a shell command."
     wait_reply blocked-ack 25 fail || wait_reply ran-anyway 5 fail || log "fail: no result"
     sleep 1
     shot fail fail
@@ -398,7 +403,7 @@ for raw in sorted(raw_dir.glob("*.raw")):
         if text not in unique:
             unique.append(text)
     (osc_dir / f"{raw.stem}.txt").write_text(
-        "\n".join(unique[:80]) + f"\n# osc {len(found)} unique {len(unique)} bytes {len(data)} 7501 {'yes' if b'7501' in data else 'no'}\n"
+        "\n".join(unique[:80]) + f"\n# osc {len(found)} unique {len(unique)} bytes {len(data)} osc7501 {'yes' if b'\x1b]7501' in data else 'no'}\n"
     )
     if len(data) > 200_000:
         raw.write_bytes(data[:100_000] + b"\n# truncated\n" + data[-100_000:])
