@@ -49,6 +49,8 @@ const allowed = {
   "harness-pi": ["@vibest/schema", "@vibest/protocol", "@vibest/client"],
   "harness-agy": ["@vibest/schema"],
   "harness-grok": ["@vibest/schema"],
+  "harness-copilot": ["@vibest/schema"],
+  "harness-kimi": ["@vibest/schema"],
   "harness-opencode": ["@vibest/schema", "@vibest/client"],
   "herdr-sdk": [],
   "herdr-core-sdk": [],

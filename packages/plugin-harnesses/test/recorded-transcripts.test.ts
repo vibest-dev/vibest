@@ -1,7 +1,7 @@
 import fs from "node:fs"
 
 import { assert, describe, it } from "@effect/vitest"
-import { fileInfo } from "@vibest/core/fakes/files"
+import { fileInfo, textFiles } from "@vibest/core/fakes/files"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Effect, FileSystem, Layer, type Schema, Stream } from "effect"
@@ -10,7 +10,9 @@ import { SqlClient } from "effect/sql"
 import { agyReader } from "../src/agy-transcript.ts"
 import { claudeLine } from "../src/claude-transcript.ts"
 import { codexLine, codexTranscript } from "../src/codex-transcript.ts"
+import { copilotLine, copilotTranscript } from "../src/copilot-transcript.ts"
 import { grokReader } from "../src/grok-transcript.ts"
+import { kimiLine, kimiReader, kimiTranscript } from "../src/kimi-transcript.ts"
 import { opencodeReader } from "../src/opencode-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
 import { agyMessages, claudeMessages, countsOf, piMessages, readFrom } from "./shown.ts"
@@ -60,6 +62,79 @@ const outline = (messages: ReadonlyArray<T.Message>) =>
   ])
 
 describe("conversations recorded from the real programs", () => {
+  it("Kimi Code 2.12.0: tool calls with their own times, and a picture it read", () => {
+    const [user, assistant] = kimiTranscript(linesIn("kimi-wire.jsonl").map(kimiLine))
+
+    assert.deepStrictEqual(outline([user!]), [["user", "CASE-TOOLS"]])
+
+    assert.deepStrictEqual(
+      outline([assistant!])[0]!.map((line) => line.replaceAll("/home/runner/walk/work/", "")),
+      [
+        "assistant",
+        "command printf shell-ok; sleep 1 ended",
+        "read note.txt ended",
+        "edit note.txt ended",
+        "note.txt +2-1",
+        "edit made.txt ended",
+        "made.txt +2-0",
+        "search two ended",
+        "search *.txt ended",
+        "read dot.png ended",
+        "dot.png image/png",
+        "command exit 3 failed",
+        "command echo DENYME failed",
+        "other To-dos ended",
+        "other AskUserQuestion failed",
+        "reasoning",
+        "tools-done",
+      ],
+    )
+    const first = assistant!.parts.find((part) => part.type === "dynamic-tool")!.callProviderMetadata.vibest
+
+    assert.strictEqual(first.endedAt! - first.startedAt!, 1047)
+  })
+
+  it("Kimi Code 2.12.0: commands the person typed, a compaction, and a plan under review", () => {
+    const typed = outline(kimiTranscript(linesIn("kimi-wire-typed.jsonl").map(kimiLine)))
+
+    assert.deepStrictEqual(typed[0], [
+      "user",
+      "!printf typed-by-the-person",
+      "command printf typed-by-the-person ended",
+    ])
+    assert.deepStrictEqual(typed[1], ["user", "!echo DENYME", "command echo DENYME failed"])
+    assert.include(typed.flat(), "The conversation was compacted")
+    const plan = outline(kimiTranscript(linesIn("kimi-wire-plan.jsonl").map(kimiLine)))
+
+    assert.include(plan.flat(), "# The plan Do one thing. ")
+  })
+
+  it.effect("Kimi Code's picture is the file its session keeps, with its name and size", () =>
+    Effect.gen(function* () {
+      const session = "/k/sessions/wd_shop/session_1"
+      const id = "f_13df935953777dcaee9b6466261417840981db1816cb0174200311ca2ee89601"
+
+      const files = {
+        [`${session}/agents/main/wire.jsonl`]: recording("kimi-wire.jsonl").toString(),
+        [`${session}/media/meta/${id}.json`]: JSON.stringify({
+          key: `${id}.png`,
+          name: "dot.png",
+          mediaType: "image/png",
+        }),
+        [`${session}/media/${id}.png`]: "1234",
+      }
+
+      const reader = kimiReader(textFiles((file) => files[file], []))
+      const { messages } = yield* reader.open(`${session}/agents/main/wire.jsonl`, "key")
+      const pictures = messages.flatMap((m) => m.parts).filter((part) => part.type === "file")
+
+      assert.deepStrictEqual(
+        pictures.map((part) => [part.filename, part.url, part.providerMetadata?.vibest?.size]),
+        [["dot.png", `${session}/media/${id}.png`, 4]],
+      )
+    }),
+  )
+
   it("Codex 0.180.0", () => {
     const [user, assistant] = outline(codexTranscript(linesIn("codex-rollout.jsonl").map(codexLine)))
 
@@ -379,4 +454,47 @@ describe("conversations recorded from the real programs", () => {
       ])
     }).pipe(Effect.provide(memorySqlOnly)),
   )
+
+  it("Copilot CLI 1.0.129", () => {
+    const messages = copilotTranscript(linesIn("copilot-session.jsonl").map((line) => copilotLine(line, false)))
+
+    assert.deepStrictEqual(outline(messages), [
+      ["user", "CASE tools. Run a shell command, read note.txt, then edit note.txt."],
+      [
+        "assistant",
+        "command echo SHELL-OK ended",
+        "read note.txt ended",
+        "edit note.txt ended",
+        "note.txt +1-1",
+        "tools-done",
+      ],
+      ["user", "CASE deny. Run a shell command."],
+      ["assistant", "command echo MARKER-DENY denied", "blocked-ack"],
+      ["user", "CASE think. Look at @pic.png and reply with exactly think-ack.", "pic.png image/png"],
+      ["assistant", "reasoning", "think-ack"],
+      ["user", "!echo BANG-LINE", "command echo BANG-LINE ended"],
+      ["user", "WALK_LOOK at it"],
+      ["assistant", "read /home/runner/shop/pic.png ended", "pic.png image/png", "PLAN-LINE one PLAN-LINE two"],
+    ])
+
+    const lines = linesIn("copilot-session.jsonl")
+    const attached = messages.find(({ parts }) => parts.some((part) => part.type === "file"))!
+
+    const [opened] = copilotTranscript(
+      lines.slice(lines.findIndex(({ ref }) => ref === attached.id)).map((line) => copilotLine(line, true)),
+    )
+
+    const picture = opened!.parts.find((part) => part.type === "file")
+
+    assert.strictEqual(opened!.id, attached.id)
+    assert.strictEqual(atob(picture!.url.split(",")[1]!).length, 70)
+    assert.notInclude(JSON.stringify(lines.map((line) => copilotLine(line, false))), "diff --git")
+
+    const step = messages.flatMap(({ parts }) => parts).find((part) => part.type === "dynamic-tool")
+
+    assert.deepStrictEqual(
+      [step?.callProviderMetadata?.vibest.startedAt, step?.callProviderMetadata?.vibest.endedAt],
+      [Date.parse("2027-01-02T07:44:37.654Z"), Date.parse("2027-01-02T07:44:37.903Z")],
+    )
+  })
 })
