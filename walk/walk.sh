@@ -1,0 +1,81 @@
+#!/bin/bash
+# The Codex walk: the real program in herdr-core against the scripted model in model.mjs, used as a person would.
+set -u
+kit=$(cd "$(dirname "$0")" && pwd)
+mkdir -p "$OUT"
+say() { echo; echo "===== $* ($SECONDS s)"; }
+
+say "the programs"
+npm install -g --no-audit --no-fund @openai/codex@0.180.0 | tail -1
+codex --version; hc --version; vibest --version
+mkdir -p ~/.codex ~/.vibest
+cat > ~/.codex/config.toml <<END
+model = "$(codex debug models | node -e 'let s="";process.stdin.on("data",(d)=>(s+=d)).on("end",()=>console.log(JSON.parse(s).models.find((m)=>m.visibility==="list").slug))')"
+model_provider = "walk"
+
+[model_providers.walk]
+name = "walk"
+base_url = "http://127.0.0.1:8931/v1"
+wire_api = "responses"
+request_max_retries = 0
+stream_max_retries = 0
+
+[projects."$HOME/shop"]
+trust_level = "trusted"
+END
+cp ~/.codex/config.toml "$OUT/config.toml"
+echo '{"plugins":["-vibest.runtime-herdr","-vibest.runtime-rex"]}' > ~/.vibest/vibest.json
+MODEL_LOG=$OUT/model.log nohup node "$kit/model.mjs" > "$OUT/model.out" 2>&1 < /dev/null &
+
+mkdir -p ~/shop && cd ~/shop
+git init -q -b main && git config user.name Sam && git config user.email sam@example.com
+echo 'export const stock = 1' > stock.js
+echo iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpN1QAAAABJRU5ErkJggg== | base64 -d > dot.png
+git add -A && git commit -qm start
+
+hc server start | head -2
+vibest server start
+vibest project add | tail -1
+say "harness ls, models, doctor"
+vibest harness ls | tee "$OUT/harness-ls.json" | jq -c '.data[] | select(.harnessId=="codex")'
+vibest harness models codex | tee "$OUT/models.json" | head -c 600
+
+row() { vibest ls | jq -c --arg id "$ID" '.data[] | select(.sessionId==$id)'; }
+ends() { vibest api experimental.session.log --session-id "$ID" --after 0 --limit 500 --full | jq '[.. | .type? // empty | select(test("^session.execution.(completed|failed|interrupted|unresolved)"))] | length'; }
+await_end() { # $1: the number of ended turns to wait for
+  for _ in $(seq 90); do [ "$(ends)" -ge "$1" ] && break; sleep 1; done
+  sleep 2; row | jq -c '{state, needs, outcome: .execution.outcome, summary: .execution.summary, error: .execution.error}'
+}
+screen() { say "screen: $1"; vibest read "$ID" | tee "$OUT/screen-$1.txt" | grep -v '^ *$' | tail -30; }
+chat() { vibest api experimental.session.message.list --session-id "$ID" > "$OUT/chat-$1.json"; say "chat: $1"; jq -c '.. | objects | select(has("role") and has("parts")) | [.role, (.parts[] | if .type=="text" then .text[0:90] elif .type=="dynamic-tool" then "\(.toolName) \(.state) \(.callProviderMetadata.vibest.title[0:60])" else "\(.type) \(.data // .mediaType // "" | tostring | .[0:90])" end)]' "$OUT/chat-$1.json"; }
+
+say "start with a task"
+vibest run --harness codex --title Walk -- "WALK_TOOLS look at the stock" | tee "$OUT/run.json"
+ID=$(jq -r .sessionId "$OUT/run.json" | head -1)
+await_end 1; screen start; chat start
+say "a second message"
+vibest send "$ID" -- "WALK second message"; await_end 2; chat second
+say "send while it works"
+vibest send "$ID" -- "WALK_SLOW one"; sleep 6; vibest send "$ID" -- "WALK queued behind it"; screen queued; await_end 4; chat queued
+say "steer"
+vibest send "$ID" -- "WALK_SLOW two"; sleep 6; vibest send --steer "$ID" -- "WALK steered in"; await_end 6; screen steer; chat steer
+say "stop, and send straight after"
+vibest send "$ID" -- "WALK_SLOW three"; sleep 6; vibest interrupt "$ID"; vibest send "$ID" -- "WALK right after the stop"; await_end 8; screen stop; chat stop
+say "a model error"
+vibest send "$ID" -- "WALK_ERROR please"; await_end 9; screen error
+say "after the error"
+vibest send "$ID" -- "WALK after the error"; await_end 10
+say "close and resume"
+vibest stop "$ID"; sleep 3; vibest send "$ID" -- "WALK after closing"; await_end 11; screen resume; chat resume
+say "compaction"
+vibest send "$ID" -- "/compact"; sleep 15; chat compact
+say "a usage limit"
+vibest send "$ID" -- "WALK_LIMIT please"; await_end 12; screen limit; row
+
+say "what was kept"
+vibest api experimental.session.log --session-id "$ID" --after 0 --limit 500 --full > "$OUT/session-log.json"
+jq -c '.. | objects | select((.type? // "") | test("^session.execution.(completed|failed|interrupted|unresolved)")) | [.type, .data]' "$OUT/session-log.json" | cut -c1-400
+cp -R ~/.codex/sessions "$OUT/rollouts"
+cp ~/.codex/config.toml "$OUT/config-after.toml"
+cp ~/.vibest/vibestd.log "$OUT/" 2>/dev/null
+vibest harness ls | jq -c '.data[] | select(.harnessId=="codex")'
