@@ -67,10 +67,10 @@ describe("conversations recorded from the real programs", () => {
     assert.deepStrictEqual(assistant, [
       "assistant",
       "reasoning",
-      "command cat stock.js; echo hello-from-codex ended 0",
-      "edit /home/runner/shop/stock.js ended",
-      "/home/runner/shop/stock.js +1-1",
+      "command cat stock.js; echo hello-from-codex ended",
+      "edit /home/runner/shop/notes.md ended",
       "/home/runner/shop/notes.md +1-0",
+      "/home/runner/shop/stock.js +1-1",
       "command ls; false failed 1",
       "The tools are done.",
       "The conversation was compacted",
