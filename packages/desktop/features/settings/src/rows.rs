@@ -50,6 +50,8 @@ pub struct Row {
     control: Control,
     /// Brings the usual value back. None while it has that.
     reset: Option<Change>,
+    /// Shown greyed: it does nothing as things are.
+    disabled: bool,
 }
 
 enum Control {
@@ -88,6 +90,7 @@ impl Row {
             about: String::new(),
             control,
             reset: None,
+            disabled: false,
         }
     }
 
@@ -141,6 +144,11 @@ impl Row {
 
     pub fn about(mut self, words: impl Into<String>) -> Self {
         self.about = words.into();
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
         self
     }
 
@@ -253,41 +261,6 @@ pub fn named(
     })
 }
 
-/// One of a list of names, displaying a formatted label while keeping the raw name in settings.
-pub fn labeled(
-    app: &App,
-    title: &str,
-    names: impl Fn(&App) -> Vec<String> + 'static,
-    label: fn(&str) -> String,
-    get: impl Fn(&Settings) -> String,
-    set: impl Fn(&mut Settings, &str) + 'static,
-) -> Row {
-    let chosen = get(app[&FILES].settings());
-    let usual = get(&Settings::default());
-    let back = Rc::new(set);
-    let set = back.clone();
-    let chosen_label = label(&chosen);
-    let list = Row::options(
-        title,
-        (&chosen, &chosen_label),
-        move |app| {
-            names(app)
-                .into_iter()
-                .map(|name| {
-                    let display = label(&name);
-                    (name, display)
-                })
-                .collect()
-        },
-        move |app, name, _| {
-            app[&FILES].change(|settings| set(settings, name));
-        },
-    );
-    list.usual(chosen == usual, move |app| {
-        app[&FILES].change(|settings| back(settings, &usual));
-    })
-}
-
 /// One of a few values, each with its label.
 pub fn choice<T: Copy + PartialEq + 'static>(
     app: &App,
@@ -325,15 +298,16 @@ fn setting(app: &App, item: Row, k: &Kit) -> El {
     let p = k.ext::<Palette>();
     let about =
         (!item.about.is_empty()).then(|| text(item.about.as_str()).font(TEXT_XS).color(p.muted_foreground).wrap());
+    let ink = if item.disabled { p.dim } else { p.foreground };
     let words = col()
         .grow(1.0)
         .flex_basis(WORDS_WIDTH)
         .shrink()
         .min_w(0.0)
         .gap(ABOUT_GAP)
-        .child(text(item.title.as_str()).font(TEXT_SM).color(p.foreground).wrap())
+        .child(text(item.title.as_str()).font(TEXT_SM).color(ink).wrap())
         .children(about);
-    let reset = item.reset.clone().map(|back| {
+    let reset = item.reset.clone().filter(|_| !item.disabled).map(|back| {
         inline_icon_button(&icons::REFRESH_CW, "Back to the usual", false)
             .on_press(move |app: &mut App| back(app))
             .build(k)
@@ -359,7 +333,13 @@ fn setting(app: &App, item: Row, k: &Kit) -> El {
 }
 
 fn control(app: &App, item: Row, k: &Kit) -> El {
-    let Row { key, title, about, .. } = item;
+    let Row {
+        key,
+        title,
+        about,
+        disabled,
+        ..
+    } = item;
     match item.control {
         Control::Number { value, range, set } => {
             let fresh = NumberFieldState::default();
@@ -401,6 +381,7 @@ fn control(app: &App, item: Row, k: &Kit) -> El {
                 .hide_label()
                 .value_text(shown.clone())
                 .fill()
+                .disabled(disabled)
                 .on_change(move |app: &mut App, next: f32, done: bool| {
                     let next = f64::from(next);
                     if done {
@@ -415,7 +396,7 @@ fn control(app: &App, item: Row, k: &Kit) -> El {
             let label = text(shown)
                 .key(value_key)
                 .font(TEXT_SM)
-                .color(p.muted_foreground)
+                .color(if disabled { p.dim } else { p.muted_foreground })
                 .w(SLIDER_VALUE_WIDTH)
                 .shrink_by(0.0)
                 .align(Align::End);
@@ -431,6 +412,7 @@ fn control(app: &App, item: Row, k: &Kit) -> El {
             .key(key)
             .label(title)
             .hide_label()
+            .disabled(disabled)
             .on_toggle(move |app: &mut App| app[&FILES].change(|settings| set(settings, !is_on)))
             .build(k),
         // Its values are read once it is open: there can be hundreds of fonts.

@@ -2643,6 +2643,7 @@ dependencies = [
  "qrcode",
  "rune",
  "rune-kit-core",
+ "rune-objc",
  "serde_json",
  "vibest-api",
  "vibest-kernel",

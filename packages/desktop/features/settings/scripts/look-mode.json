@@ -7,11 +7,6 @@
       "key": "settings"
     },
     {
-      "t": 0.6,
-      "type": "tap",
-      "key": "color-mode-trigger"
-    },
-    {
       "t": 1.1,
       "type": "tap",
       "key": "color-mode-option-Light"

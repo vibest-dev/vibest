@@ -134,6 +134,11 @@ pub fn view(app: &App, cx: &mut Cx<App>, first: Bar) -> El {
                 .transition(motion::fade())
         });
         let contents = col().child(heading).child(body).children(veil);
+        // A terminal stays solid, whatever the pane it is in lets through.
+        let contents = match key.as_ref().is_some_and(|key| !store.is_chat(key)) {
+            true => contents.fill(p.background),
+            false => contents,
+        };
         let frame = if is_full { contents } else { pane(&k, contents) };
         let name = format!("terminal-panel-{}-{id}", group.key);
         let hit = name.clone();

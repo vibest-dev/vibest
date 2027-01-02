@@ -36,19 +36,17 @@ fn slider_knob_center(client: &Client) -> (f32, f32) {
     let knob = client
         .elements()
         .into_iter()
-        .find(|el| !el.exiting && el.path.ends_with("/sidebar-transparency/knob"))
+        .find(|el| !el.exiting && el.path.ends_with("/transparency/knob"))
         .expect("sidebar transparency slider knob");
     (knob.rect[0] + knob.rect[2] * 0.5, knob.rect[1] + knob.rect[3] * 0.5)
 }
 
 fn slider_travel(client: &Client) -> f32 {
-    let slider = client
-        .element("sidebar-transparency")
-        .expect("sidebar transparency slider");
+    let slider = client.element("transparency").expect("sidebar transparency slider");
     let knob = client
         .elements()
         .into_iter()
-        .find(|el| !el.exiting && el.path.ends_with("/sidebar-transparency/knob"))
+        .find(|el| !el.exiting && el.path.ends_with("/transparency/knob"))
         .expect("sidebar transparency slider knob");
     slider.rect[2] - knob.rect[2]
 }
@@ -63,7 +61,7 @@ fn slider_drag_updates_live_writes_settings_file_and_resets() {
     client.wait_until(|c| c.has_text("Appearance"));
 
     if !sidebar_transparency_available() {
-        assert!(!client.has_element("setting-sidebar-transparency"));
+        assert!(!client.has_element("setting-transparency"));
         client.state[&FILES].change(|settings| settings.sidebar_transparency = 35);
         client.settle();
         assert_eq!(client.element("shell-page").unwrap().fill, DARK.sidebar);
@@ -74,9 +72,9 @@ fn slider_drag_updates_live_writes_settings_file_and_resets() {
         return;
     }
 
-    assert!(client.has_element("setting-sidebar-transparency"));
+    assert!(client.has_element("setting-transparency"));
     assert_eq!(
-        client.element("sidebar-transparency-value").unwrap().text.as_deref(),
+        client.element("transparency-value").unwrap().text.as_deref(),
         Some("0%")
     );
     assert_eq!(client.element("shell-page").unwrap().fill, DARK.sidebar);
@@ -95,7 +93,7 @@ fn slider_drag_updates_live_writes_settings_file_and_resets() {
     client.pointer_move(mid_x, y0);
     client.settle();
     assert_eq!(
-        client.element("sidebar-transparency-value").unwrap().text.as_deref(),
+        client.element("transparency-value").unwrap().text.as_deref(),
         Some("20%")
     );
     assert_eq!(client.element("shell-page").unwrap().fill, DARK.sidebar.alpha(0.8));
@@ -110,10 +108,10 @@ fn slider_drag_updates_live_writes_settings_file_and_resets() {
     client.settle();
 
     assert_eq!(
-        client.element("sidebar-transparency-value").unwrap().text.as_deref(),
+        client.element("transparency-value").unwrap().text.as_deref(),
         Some("35%")
     );
-    assert!(client.has_element("reset-sidebar-transparency"));
+    assert!(client.has_element("reset-transparency"));
     assert_eq!(sidebar_transparency_preview(&client.state), None);
     assert_eq!(client.element("shell-page").unwrap().fill, DARK.sidebar.alpha(0.65));
     assert_eq!(
@@ -133,13 +131,13 @@ fn slider_drag_updates_live_writes_settings_file_and_resets() {
         Some(sidebar_muted(DARK.blocked, DARK.foreground, 0.175))
     );
 
-    client.click("reset-sidebar-transparency");
+    client.click("reset-transparency");
     client.settle();
     assert_eq!(
-        client.element("sidebar-transparency-value").unwrap().text.as_deref(),
+        client.element("transparency-value").unwrap().text.as_deref(),
         Some("0%")
     );
-    assert!(!client.has_element("reset-sidebar-transparency"));
+    assert!(!client.has_element("reset-transparency"));
     assert_eq!(client.element("shell-page").unwrap().fill, DARK.sidebar);
     assert_eq!(text_color_of(&client, "Projects"), Some(DARK.muted_foreground));
     assert_eq!(text_color_of(&client, "Working"), Some(DARK.working));
@@ -172,7 +170,7 @@ fn escape_cancels_slider_drag_without_writing_settings_file() {
     client.pointer_move(mid_x, y0);
     client.settle();
     assert_eq!(
-        client.element("sidebar-transparency-value").unwrap().text.as_deref(),
+        client.element("transparency-value").unwrap().text.as_deref(),
         Some("20%")
     );
     assert_eq!(client.element("shell-page").unwrap().fill, DARK.sidebar.alpha(0.8));
@@ -185,7 +183,7 @@ fn escape_cancels_slider_drag_without_writing_settings_file() {
 
     assert!(client.has_text("Appearance"));
     assert_eq!(
-        client.element("sidebar-transparency-value").unwrap().text.as_deref(),
+        client.element("transparency-value").unwrap().text.as_deref(),
         Some("0%")
     );
     assert_eq!(sidebar_transparency_preview(&client.state), None);
@@ -272,7 +270,6 @@ fn reduced_transparency_floating_drawer_and_theme_change_keep_rules() {
     assert_eq!(text_color_of(&client, "Working"), Some(shifted_working));
     assert_eq!(text_color_of(&client, "Needs you"), Some(shifted_blocked));
 
-    client.click("dark-theme-trigger");
     client.wait_until(|c| c.has_element("dark-theme-option-ink"));
     client.click("dark-theme-option-ink");
     client.settle();
@@ -293,4 +290,20 @@ fn reduced_transparency_floating_drawer_and_theme_change_keep_rules() {
     assert_eq!(text_color_of(&client, "Projects"), Some(ink.muted_foreground));
     assert_eq!(text_color_of(&client, "Working"), Some(ink.working));
     assert_eq!(text_color_of(&client, "Needs you"), Some(ink.blocked));
+}
+
+#[test]
+fn panes_too_lets_a_pane_through_by_half_in_the_dark() {
+    if !sidebar_transparency_available() {
+        return;
+    }
+    let mut client = Client::open("../state/fixtures/focus.json");
+    client.state[&FILES].change(|settings| settings.sidebar_transparency = 40);
+    client.settle();
+    let see_through = DARK.background.alpha(0.5);
+    assert!(client.elements().iter().all(|el| el.fill != see_through));
+
+    client.state[&FILES].change(|settings| settings.panes_too = true);
+    client.settle();
+    assert!(client.elements().iter().any(|el| el.fill == see_through));
 }

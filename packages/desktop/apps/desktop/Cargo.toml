@@ -75,7 +75,8 @@ features = [
 ]
 
 [target.'cfg(target_os = "macos")'.dependencies]
-rune = { workspace = true, features = ["metal-backend", "metal-wgsl-compiler"] }
+# macos-backdrop blurs behind the window by as much as the person says, with private parts of macOS.
+rune = { workspace = true, features = ["macos-backdrop", "metal-backend", "metal-wgsl-compiler"] }
 rune-host.workspace = true
 rune-objc.workspace = true
 

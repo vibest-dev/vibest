@@ -33,6 +33,8 @@ pub struct Files {
     themes: Vec<String>,
     light: Palette,
     dark: Palette,
+    /// Every theme as it looks, by name: the light ones in the light mode, then the dark ones in the dark.
+    looks: [Vec<(String, Palette)>; 2],
     /// What is wrong, by the name of the file.
     mistakes: BTreeMap<&'static str, String>,
     /// Something in the folder is different since it was read.
@@ -49,6 +51,7 @@ impl Files {
             themes: vec![],
             light: theme::LIGHT.clone(),
             dark: theme::DARK.clone(),
+            looks: Default::default(),
             mistakes: BTreeMap::new(),
             changed: Arc::default(),
         };
@@ -131,6 +134,18 @@ impl Files {
         if let Ok(dark) = dark {
             self.dark = dark;
         }
+        self.looks = [&*theme::LIGHT, &*theme::DARK].map(|mode| {
+            let looks = self.themes().into_iter().filter_map(|name| {
+                let palette = self::palette(self.folder.as_deref(), &name, mode, &self.settings).ok()?;
+                (is_dark(&palette) == is_dark(mode)).then_some((name, palette))
+            });
+            looks.collect()
+        });
+    }
+
+    /// The light or the dark themes, each with its colours.
+    pub fn looks(&self, is_dark: bool) -> &[(String, Palette)] {
+        &self.looks[usize::from(is_dark)]
     }
 
     /// Changes the settings and their file.
@@ -212,8 +227,6 @@ impl Files {
 
     /// Those of them that are light or dark, as what is shown now.
     pub fn themes_like(&self, shown: &Palette) -> Vec<String> {
-        // A grey halfway between black and white has this luminance.
-        let is_dark = |palette: &Palette| palette.background.luminance() < 0.2;
         let mut themes = self.themes();
         themes.retain(|name| {
             let palette = palette(self.folder.as_deref(), name, shown, &self.settings);
@@ -221,6 +234,11 @@ impl Files {
         });
         themes
     }
+}
+
+/// A grey halfway between black and white has this luminance.
+fn is_dark(palette: &Palette) -> bool {
+    palette.background.luminance() < 0.2
 }
 
 /// What stands in the person's files. state.json is in the same folder and changes far more often.

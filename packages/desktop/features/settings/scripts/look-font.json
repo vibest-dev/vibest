@@ -7,6 +7,13 @@
       "key": "settings"
     },
     {
+      "t": 0.3,
+      "type": "resize",
+      "dw": 0,
+      "dh": 900,
+      "dur": 0.1
+    },
+    {
       "t": 0.6,
       "type": "tap",
       "key": "interface-font-trigger"
