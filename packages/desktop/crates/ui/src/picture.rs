@@ -10,8 +10,8 @@ use vibest_kernel::{App, Slot};
 use crate::motion::BASE;
 use crate::theme::Palette;
 
-/// So far that no word behind the picture can be read.
-const BLUR: f32 = 28.0;
+/// So far that rows behind the picture stay rows and no word can be read.
+const BLUR: f32 = 10.0;
 
 pub(crate) static OPEN: Slot<Zoomed> = Slot::new();
 
@@ -27,6 +27,15 @@ pub fn open(app: &mut App, image: Image) {
         image: Some(image),
         zoom: ImageZoom::new(),
     };
+}
+
+/// Whether a picture is over the window. What the veil cannot blur, such as a web view, leaves it meanwhile.
+pub fn is_open(app: &App) -> bool {
+    app[&OPEN].image.is_some()
+}
+
+pub fn close(app: &mut App) {
+    app[&OPEN].image = None;
 }
 
 /// Whether the picture still moves.
@@ -48,10 +57,14 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let still = cx.system_reduced_motion();
     let picture = Preview::new(|app: &mut App| &mut app[&OPEN].zoom, size, el().pixels(image.pixels()))
         .label("Picture")
-        .on_close(|app: &mut App, _: &mut Tx| app[&OPEN].image = None);
+        .on_close(|app: &mut App, _: &mut Tx| close(app));
     let k = cx.kit();
     // Without the blur, which the system's "Reduce transparency" takes away, only a thick ground hides the words.
-    let ground = if cx.system_reduced_transparency() { 0.9 } else { 0.68 };
+    let ground = match (cx.system_reduced_transparency(), k.dark) {
+        (true, _) => 0.9,
+        (false, true) => 0.5,
+        (false, false) => 0.45,
+    };
     let spring = Spring::new(BASE, 0.0);
     let fade = Transition::opacity().springs(SpringPair::new(spring, spring));
     // The one float that blurs: what is below would be read as part of the picture.

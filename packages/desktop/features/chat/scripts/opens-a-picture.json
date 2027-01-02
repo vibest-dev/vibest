@@ -1,5 +1,5 @@
 {
-  "fixture": "crates/state/fixtures/chat.json",
+  "fixture": "crates/state/fixtures/chat-full.json",
   "answers": {
     "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
       "data": [
@@ -114,6 +114,12 @@
       "t": 1.4,
       "type": "wait",
       "key": "chat-picture-c41:1/#0",
+      "wait_s": 5
+    },
+    {
+      "t": 1.5,
+      "type": "tap",
+      "key": "tab-agents",
       "wait_s": 5
     },
     {

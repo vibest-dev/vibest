@@ -15,6 +15,7 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, PanelTab, file_name};
 use vibest_ui::marks::{HoverTarget, Tool};
 use vibest_ui::parts::unread_tone;
+use vibest_ui::picture;
 use vibest_ui::prose::selectable;
 use vibest_ui::style::{EDGE, TEXT_SM};
 use vibest_ui::theme::Palette;
@@ -659,7 +660,12 @@ pub(crate) fn view(
                     .grow(1.0)
                     .shrink()
                     .min_h(0.0)
-                    .child(body(id, live, size, held, p))
+                    // A web view cannot be blurred, so behind an opened picture its place is empty. The page itself lives on.
+                    .child(if picture::is_open(app) {
+                        col().w_full().h_full()
+                    } else {
+                        body(id, live, size, held, p)
+                    })
                     .children(overlay)
                     .children(floating_bar)
                     .children(field);
