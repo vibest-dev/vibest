@@ -109,12 +109,6 @@ impl Store {
         self.reading(pane).map_or(0, |reading| reading.reads)
     }
 
-    /// Whether this pane's chat is currently reading or waiting to refresh its latest page.
-    pub fn is_chat_reading(&self, pane: &RowId) -> bool {
-        self.reading(pane)
-            .is_some_and(|reading| reading.is_reading || reading.is_stale || reading.wants_inbox || reading.sending > 0)
-    }
-
     /// What stands in place of the chat of a session whose Vibest is too old for it.
     pub fn chat_needs(&self, pane: &RowId) -> Option<String> {
         let too_old = self.reading(pane)?.too_old?;

@@ -1,41 +1,28 @@
 import { hasPull } from "@vibest/state/issues"
 import type { VibestIssue } from "@vibest/state/project-focus"
 import { NO_PULLS, type PullList, type PullRow } from "@vibest/state/pulls"
-import { type ReadyToReview, reviewPullsKey } from "@vibest/state/review"
 import type { exec } from "herdr"
 
 import { GitHub, type GitHubPlace } from "../../shared/github.ts"
-import type { ReviewSpawner } from "./review-work.ts"
 
 export type ReadPullList = (place: GitHubPlace, known: PullList, show: (list: PullList) => void) => Promise<PullList>
 
-export type PullsScope = "overview" | "issue"
-
-export interface PullsDemand {
-  readonly scope: PullsScope
-  readonly readKey: string
+export type PullsSpawner = {
+  spawn(run: (task: { notify(): void }) => Promise<void>): void
 }
 
 export const pullsDemand = (options: {
-  readonly overviewShown: boolean
   readonly showingIssues: boolean
+  readonly showingAttention: boolean
   readonly projectKey: string
-  readonly ready: ReadyToReview
   readonly activeIssue: VibestIssue | null
+  readonly issues: readonly VibestIssue[]
   readonly bundleLoadedAt: number
-}): PullsDemand | null => {
-  if (options.overviewShown) {
-    const readKey = reviewPullsKey(options.projectKey, options.ready)
-
-    return readKey === null ? null : { scope: "overview", readKey }
-  }
-
-  if (options.showingIssues && options.activeIssue !== null && hasPull(options.activeIssue)) {
-    return { scope: "issue", readKey: `issues:${options.projectKey}:${options.bundleLoadedAt}` }
-  }
-
-  return null
-}
+}): string | null =>
+  (options.showingIssues && options.activeIssue !== null && hasPull(options.activeIssue)) ||
+  (options.showingAttention && options.issues.some(hasPull))
+    ? `issues:${options.projectKey}:${options.bundleLoadedAt}`
+    : null
 
 export const githubPullReader = (run: typeof exec): ReadPullList => {
   const github = new GitHub(run)
@@ -43,11 +30,11 @@ export const githubPullReader = (run: typeof exec): ReadPullList => {
   return (place, known, show) => github.list(place, known, (list) => show(list))
 }
 
-export class ReviewPulls {
+export class IssuePulls {
   private readonly lists = new Map<string, PullList>()
   private readonly askedKeys = new Map<string, string>()
   private readonly readingKeys = new Map<string, string>()
-  private active: { readonly projectKey: string; readonly scope: PullsScope } | null = null
+  private active: string | null = null
 
   constructor(private readonly read: ReadPullList) {}
 
@@ -59,23 +46,19 @@ export class ReviewPulls {
     this.askedKeys.delete(projectKey)
     this.readingKeys.delete(projectKey)
 
-    if (this.active?.projectKey === projectKey) this.active = null
+    if (this.active === projectKey) this.active = null
   }
 
-  follow(projectKey: string, demand: PullsDemand | null, place: GitHubPlace | null, cx: ReviewSpawner): void {
-    const nextScope = demand?.scope ?? null
+  follow(projectKey: string, readKey: string | null, place: GitHubPlace | null, cx: PullsSpawner): void {
+    if (this.active !== null && (this.active !== projectKey || readKey === null)) this.leave(this.active)
 
-    if (this.active !== null && (this.active.projectKey !== projectKey || this.active.scope !== nextScope)) {
-      this.leave(this.active.projectKey)
-    }
+    if (readKey === null) return
 
-    if (demand === null) return
-
-    this.active = { projectKey, scope: demand.scope }
-    this.syncOnce(projectKey, demand.readKey, place, cx)
+    this.active = projectKey
+    this.syncOnce(projectKey, readKey, place, cx)
   }
 
-  syncOnce(projectKey: string, readKey: string | null, place: GitHubPlace | null, cx: ReviewSpawner): void {
+  syncOnce(projectKey: string, readKey: string | null, place: GitHubPlace | null, cx: PullsSpawner): void {
     if (readKey === null || place === null || place.repositories.length === 0) return
 
     if (this.askedKeys.get(projectKey) === readKey || this.readingKeys.get(projectKey) === readKey) return

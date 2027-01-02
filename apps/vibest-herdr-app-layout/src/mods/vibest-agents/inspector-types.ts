@@ -5,6 +5,7 @@ import type { SavedQuestion } from "@vibest/state/panel-state"
 import type { InspectorTab } from "@vibest/state/panel-tabs"
 import type { VibestAttention } from "@vibest/state/project-focus"
 import type { ProjectGroup } from "@vibest/state/project-groups"
+import type { PullRow } from "@vibest/state/pulls"
 import type { VibestSession } from "@vibest/state/vibest-model"
 import type { ScrollHandle } from "gpui-base"
 import type { Context, Element, FocusHandle, KeyEvent, MouseButtonEvent } from "gpui-kit"
@@ -14,7 +15,6 @@ import type { ChangesTarget } from "../../shared/changes-target.ts"
 import type { WorkContextState } from "./context.ts"
 import type { IssueState } from "./issue-state.ts"
 import type { Library } from "./library.ts"
-import type { ReadyUi } from "./ready-panel.ts"
 
 export type ListedSession = VibestSession["session"]
 
@@ -38,7 +38,7 @@ export interface InspectorUi {
   readonly attentionVisible: boolean
   readonly savedAttentionQuestion: SavedQuestion | null
   readonly panelKey: string
-  readonly ready: ReadyUi
+  readonly knownPulls: readonly PullRow[]
   readonly now: number
   readonly issueFilter: IssueFilter
   readonly issues: IssueState

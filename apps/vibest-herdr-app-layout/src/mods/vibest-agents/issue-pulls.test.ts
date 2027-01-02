@@ -1,12 +1,11 @@
 import { Issue } from "@vibest/schema/issue"
+import { issueParts } from "@vibest/state/issues"
 import type { VibestIssue } from "@vibest/state/project-focus"
 import { NO_PULLS, type PullList } from "@vibest/state/pulls"
-import { EMPTY_READY, type ReadyToReview } from "@vibest/state/review"
 import { describe, expect, it } from "vitest"
 
 import type { GitHubPlace } from "../../shared/github.ts"
-import { pullsDemand, ReviewPulls } from "./review-pulls.ts"
-import type { ReviewSpawner } from "./review-work.ts"
+import { IssuePulls, pullsDemand, type PullsSpawner } from "./issue-pulls.ts"
 
 const place: GitHubPlace = {
   on: null,
@@ -57,7 +56,7 @@ const sampleList = (known: PullList): PullList => ({
 const makeCx = (onNotify: () => void = () => {}) => {
   const tasks: Promise<void>[] = []
 
-  const cx: ReviewSpawner = {
+  const cx: PullsSpawner = {
     spawn(run) {
       tasks.push(run({ notify: onNotify }))
     },
@@ -74,11 +73,37 @@ const makeCx = (onNotify: () => void = () => {}) => {
   }
 }
 
-describe("ReviewPulls", () => {
-  it("reads pull requests once per key, skips when null, and re-reads after leaving Overview", async () => {
+describe("IssuePulls", () => {
+  it("names the pull request of an issue opened from Attention", async () => {
+    const pulls = new IssuePulls(async (_place, known) => sampleList(known))
+    const { cx, flush } = makeCx()
+
+    const demand = pullsDemand({
+      showingIssues: false,
+      showingAttention: true,
+      projectKey: "p1",
+      activeIssue: null,
+      issues: [linkedIssue],
+      bundleLoadedAt: 100,
+    })
+
+    pulls.follow("p1", demand, place, cx)
+    await flush()
+
+    const parts = issueParts(linkedIssue, {
+      live: new Map(),
+      past: new Map(),
+      headings: new Map(),
+      pulls: pulls.rows("p1"),
+    })
+
+    expect(parts.pulls[0]?.known).toMatchObject({ title: "Ship it", state: "open" })
+  })
+
+  it("reads pull requests once per key, skips when null, and re-reads after leaving", async () => {
     let calls = 0
 
-    const pulls = new ReviewPulls(async (_place, known): Promise<PullList> => {
+    const pulls = new IssuePulls(async (_place, known): Promise<PullList> => {
       calls++
 
       return sampleList(known)
@@ -111,12 +136,10 @@ describe("ReviewPulls", () => {
     let calls = 0
     let redraws = 0
 
-    let overviewShown = false
     let showingIssues = true
     let activeIssue: VibestIssue | null = null
-    let ready: ReadyToReview = EMPTY_READY
 
-    const pulls = new ReviewPulls(async (_place, known, show): Promise<PullList> => {
+    const pulls = new IssuePulls(async (_place, known, show): Promise<PullList> => {
       calls++
       const list = sampleList(known)
       show({ ...known, rows: list.rows.slice(0, 1) })
@@ -128,11 +151,11 @@ describe("ReviewPulls", () => {
       redraws++
 
       const demand = pullsDemand({
-        overviewShown,
         showingIssues,
+        showingAttention: false,
         projectKey: "p1",
-        ready,
         activeIssue,
+        issues: [linkedIssue],
         bundleLoadedAt: 100,
       })
 
@@ -166,15 +189,5 @@ describe("ReviewPulls", () => {
     render()
     await flush()
     expect(calls).toBe(2)
-
-    overviewShown = true
-    showingIssues = false
-    activeIssue = null
-    ready = { agents: [], issues: [linkedIssue] }
-    render()
-    await flush()
-    render()
-    await flush()
-    expect(calls).toBe(3)
   })
 })

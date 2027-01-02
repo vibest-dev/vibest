@@ -1,4 +1,4 @@
-import { type ChangeTotals, changeTotals, parseStatus, type WorkContext } from "@vibest/state/branch"
+import { changeTotals, parseStatus, type WorkContext } from "@vibest/state/branch"
 import { type ChangedFile, changedFiles, lineCounts, type Untracked } from "@vibest/state/changed-files"
 import { BASE_REFS, compareBase } from "@vibest/state/git-refs"
 import { exec } from "herdr"
@@ -92,26 +92,4 @@ export const commitRange = async (
   const count = Number(await git(cwd, on, ["rev-list", "--count", `${base}..${tip}`, "--"]))
 
   return count > 0 ? { count, range: [base, tip] } : null
-}
-
-export interface ReviewWorkSummary {
-  readonly branch: string | null
-  readonly base: string | null
-  readonly totals: ChangeTotals
-}
-
-export const readReviewWork = async (cwd: string, on: string | null): Promise<ReviewWorkSummary> => {
-  const [statusRaw, refs] = await Promise.all([
-    git(cwd, on, ["status", "--porcelain=v2", "--branch"]),
-    git(cwd, on, ["for-each-ref", "--format=%(refname)%09%(symref)", ...BASE_REFS]),
-  ])
-
-  const status = parseStatus(statusRaw)
-  const base = compareBase(refs)
-  const range = base === null ? null : await commitRange(cwd, on, base, "HEAD").catch((): CommitRange | null => null)
-  const against = range ? range.range[0] : "HEAD"
-
-  const files = await readChanged(cwd, on, [against], true).catch((): ChangedFile[] => [])
-
-  return { branch: status.branch, base, totals: changeTotals(files) }
 }

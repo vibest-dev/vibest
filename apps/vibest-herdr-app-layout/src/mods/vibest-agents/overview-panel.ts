@@ -1,13 +1,6 @@
 import { branchLabel, changesLabel, shortFolder, syncLabel } from "@vibest/state/branch"
 import { ISSUES_NOT_LOADED, overviewUnknown, type ProjectBundle } from "@vibest/state/panel-data"
-import { openIssueCount, workingAgentCount } from "@vibest/state/project-focus"
-import {
-  fullName,
-  groupAgents,
-  hasRepositories,
-  type ProjectGroup,
-  type ProjectMember,
-} from "@vibest/state/project-groups"
+import { fullName, hasRepositories, type ProjectGroup, type ProjectMember } from "@vibest/state/project-groups"
 import { hcMachine, isDisconnected, type VibestState } from "@vibest/state/vibest-model"
 import { h_flex, v_flex } from "gpui-base"
 import { div, type Element, svg } from "gpui-kit"
@@ -15,14 +8,13 @@ import { div, type Element, svg } from "gpui-kit"
 import { button, readable, readableLine } from "../../shared/controls.ts"
 import { icon, INLINE_ICON } from "../../shared/icon-button.ts"
 import type { ActionIcon } from "../../shared/icons.ts"
-import { showPanelChanges, showPanelTab } from "../../shared/panel-tabs.ts"
+import { showPanelChanges } from "../../shared/panel-tabs.ts"
 import type { Selected } from "../../shared/session-ui.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import { destructiveColor, type Theme } from "../../shared/theme-colors.ts"
 import {
   CARD_INSET_X,
   CARD_PART_GAP,
-  HEADING_HEIGHT,
   INLINE_GAP,
   INLINE_GAP_TIGHT,
   MENU_ITEM_RADIUS,
@@ -33,30 +25,6 @@ import {
 import type { WorkContextState } from "./context.ts"
 import type { InspectorUi } from "./inspector-types.ts"
 import { paneText } from "./panel-parts.ts"
-import { readySection } from "./ready-panel.ts"
-
-const jump = (t: Theme, tab: "agents" | "issues", label: string): Element =>
-  button(`overview-${tab}`, "Show", label)
-    .h(HEADING_HEIGHT)
-    .items_center()
-    .text_size(BODY)
-    .text_color(t.muted)
-    .hover((el) => el.text_color(t.foreground))
-    .cursor_pointer()
-    .on_click(() => showPanelTab(tab))
-    .child(label)
-
-const elsewhere = (t: Theme, working: number, openIssues: number): Element =>
-  h_flex()
-    .flex_none()
-    .px(CARD_INSET_X)
-    .gap(INLINE_GAP)
-    .items_center()
-    .when(working > 0, (el) => el.child(jump(t, "agents", `${working} working`)))
-    .when(working > 0 && openIssues > 0, (el) => el.child(div().text_size(BODY).text_color(t.muted).child("·")))
-    .when(openIssues > 0, (el) =>
-      el.child(jump(t, "issues", openIssues === 1 ? "1 open issue" : `${openIssues} open issues`)),
-    )
 
 const DETAIL_ROW = 28
 
@@ -188,9 +156,6 @@ export const overviewBody = (
   if (unknown !== "") return paneText(t, unknown)
 
   const group = shown?.group
-  const issues = bundle?.issues ?? []
-  const working = group ? workingAgentCount(groupAgents(group, shown!.top), ui.attention) : 0
-  const openIssues = openIssueCount(issues)
 
   const children: Element[] = []
 
@@ -201,12 +166,6 @@ export const overviewBody = (
   if (member !== null) addSection(contextSection(t, group, ui.projectTile, member, ui.work, state))
 
   if (bundle?.loadFailed) addSection(readable("load-error", ISSUES_NOT_LOADED).text_size(BODY).text_color(t.muted))
-
-  const ready = readySection(t, ui.ready)
-
-  if (ready !== null) addSection(ready)
-
-  if (working > 0 || openIssues > 0) addSection(elsewhere(t, working, openIssues))
 
   const waiting = ui.attentionView.renderOverviewLanding(
     t,

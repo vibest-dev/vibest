@@ -37,7 +37,7 @@ const inspectorBody = (
             folder: bundle?.info ?? null,
             folderMemberKey: bundle?.memberKey ?? null,
             issues: bundle?.issues ?? [],
-            pulls: ui.ready.knownPulls,
+            pulls: ui.knownPulls,
             panelKey: ui.panelKey,
             savedQuestion: ui.savedAttentionQuestion,
           })

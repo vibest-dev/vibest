@@ -9,9 +9,7 @@ use vibest_state::identity::RowId;
 
 use vibest_api::types::{AttentionInfo, EnvironmentInfoStatus, IssueInfo};
 use vibest_state::agents::session_in;
-use vibest_state::focus::{
-    AgentCard, Attention, Focus, OpenAsk, agent_cards, focus_of, merge_issues, open_attention, open_issue_count,
-};
+use vibest_state::focus::{AgentCard, Attention, OpenAsk, merge_issues, open_attention, open_issue_count};
 use vibest_state::groups::{ProjectGroup, ProjectMember, agents_under};
 use vibest_state::model::Session;
 use vibest_state::panel_data::{ISSUES_NOT_LOADED, steady_agents};
@@ -71,7 +69,6 @@ pub struct ProjectData {
     pub agents: Vec<AgentCard>,
     /// The ones under that conversation that have ended, the one active last first.
     pub earlier: Vec<Arc<Session>>,
-    pub focus: Focus,
 }
 
 fn key(member: &ProjectMember) -> (String, String) {
@@ -127,7 +124,6 @@ pub fn project_data(
     let read = snapshot.issues.get(&at.0);
     let issues = issues_of(snapshot, member);
     let problem = issues_problem(snapshot, &at.0);
-    let cards = agent_cards(&group.sessions, &issues);
     let parent = session.or_else(|| session_of(group, last_agent?));
     let (under, earlier) = parent
         .map(|s| agents_under(group, snapshot.state.root_of(s).unwrap_or(s)))
@@ -140,7 +136,6 @@ pub fn project_data(
         loading: read.is_none() && problem.is_none(),
         problem,
         open_issues: open_issue_count(&issues),
-        focus: focus_of(&cards, &attention_of(snapshot, member)),
         agents: steady_agents(&under, &issues),
         earlier,
         issues,

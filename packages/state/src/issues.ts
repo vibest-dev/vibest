@@ -97,13 +97,6 @@ export const pullOf = (reference: string, pulls: readonly PullRow[]): IssuePull 
   return { url: reference, number, known }
 }
 
-export const issuePulls = (issue: Pick<VibestIssue, "artifacts">, pulls: readonly PullRow[]): IssuePull[] =>
-  issue.artifacts.flatMap((reference) => {
-    const pull = pullOf(reference, pulls)
-
-    return pull === null ? [] : [pull]
-  })
-
 export interface IssueFile {
   readonly path: string
   readonly title: string

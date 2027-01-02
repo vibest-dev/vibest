@@ -108,15 +108,6 @@ pub(crate) fn pull_of<'a>(reference: &'a str, pulls: &'a [PullRow]) -> Option<Is
     })
 }
 
-/// All pull requests linked on an issue, with what GitHub told of them.
-pub fn issue_pulls<'a>(issue: &'a IssueInfo, pulls: &'a [PullRow]) -> Vec<IssuePull<'a>> {
-    issue
-        .artifacts
-        .iter()
-        .filter_map(|reference| pull_of(reference, pulls))
-        .collect()
-}
-
 /// An agent that is over. Its title and the rest are there once they are read.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EndedAgent<'a> {
