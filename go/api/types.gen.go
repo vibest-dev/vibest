@@ -7596,6 +7596,7 @@ type SessionInfo struct {
 	Needs           *SessionNeeds        `json:"needs,omitzero"`
 	CreatedAt       Float                `json:"createdAt"`
 	ActiveAt        Float                `json:"activeAt"`
+	TurnStartedAt   *Float               `json:"turnStartedAt,omitzero"`
 }
 
 func (v SessionInfo) MarshalJSON() ([]byte, error) {

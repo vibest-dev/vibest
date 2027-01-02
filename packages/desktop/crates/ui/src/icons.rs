@@ -41,6 +41,7 @@ icons! {
     FILES "files"
     FILTER "filter"
     FOLDER "folder"
+    GITHUB "github"
     GIT_BRANCH "git-branch"
     GIT_COMPARE "git-compare"
     GIT_MERGE "git-merge"

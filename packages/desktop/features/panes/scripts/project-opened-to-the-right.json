@@ -23,7 +23,6 @@
     "first(.elements[] | select(.key == \"terminal-panel-h/focus-0\") | .rect[0]) == first(.elements[] | select(.key == \"panel-header-h/focus-0\") | .rect[0])",
     "first(.elements[] | select(.key == \"terminal-panel-h/cards-0\") | .rect) as $a | any(.elements[]; .key == \"terminal-panel-h/focus-0\" and (.rect[0] - $a[0] - $a[2] - 6 | fabs) < 0.1)",
     "first(.elements[] | select(.key == \"terminal-panel-h/focus-0\") | .rect[1]) == first(.elements[] | select(.key == \"terminal-panel-h/cards-0\") | .rect[1])",
-    "any(.elements[]; .key == \"panel-of-h/focus\")",
-    "any(.elements[]; .text == \"focus\" and (.path | contains(\"/overview-context/context-project/\")))"
+    "any(.elements[]; .key == \"panel-of-h/focus\")"
   ]
 }

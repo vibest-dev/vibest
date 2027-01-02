@@ -28,6 +28,7 @@ export const ACTION_ICONS = {
   "file-text": { ios: "doc.text", android: "description", web: "description" },
   files: { ios: "doc.on.doc", android: "content_copy", web: "content_copy" },
   folder: { ios: "folder", android: "folder", web: "folder" },
+  github: { ios: "chevron.left.forwardslash.chevron.right", android: "code", web: "code" },
   "git-branch": { ios: "arrow.triangle.branch", android: "account_tree", web: "account_tree" },
   globe: { ios: "globe", android: "language", web: "language" },
   hand: { ios: "hand.raised", android: "pan_tool", web: "pan_tool" },

@@ -204,6 +204,7 @@ export const make = Effect.gen(function* () {
           needs: needsOf(row, statusNow(row)),
           createdAt: row.createdAt,
           activeAt: row.lastActiveAt,
+          turnStartedAt: row.openExecution?.startedAt ?? null,
         }
       })
     })

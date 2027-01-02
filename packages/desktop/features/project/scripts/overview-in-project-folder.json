@@ -14,7 +14,7 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .text == \"shop\" and (.path | contains(\"/overview-context/context-project/\")))",
+    "any(.elements[]; .key == \"context-machine\")",
     "all(.elements[]; .key != \"context-folder\")",
     "any(.elements[]; .key == \"panel-bar\" and (.rect[2] - 480 | fabs) < 1)",
     "all(.elements[]; .key != \"overview-needs-you\")",

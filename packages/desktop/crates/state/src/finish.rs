@@ -32,6 +32,7 @@ pub struct Errand {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BranchPull {
     pub number: u64,
+    pub title: String,
     pub url: String,
     pub state: PullState,
     /// The last commit GitHub has of it.
@@ -48,7 +49,7 @@ impl BranchPull {
 pub fn branch_query(repository: &str, branch: &str) -> String {
     let fields = format!(
         "pullRequests(headRefName: {}, first: 10, orderBy: {{field: CREATED_AT, direction: DESC}}) \
-         {{ nodes {{ number url state isDraft headRefOid isCrossRepository }} }}",
+         {{ nodes {{ number title url state isDraft headRefOid isCrossRepository }} }}",
         Value::from(branch)
     );
     format!("query {{ {} }}", repository_query(repository, 0, &fields))
@@ -58,6 +59,8 @@ pub fn branch_query(repository: &str, branch: &str) -> String {
 #[serde(rename_all = "camelCase")]
 struct BranchReply {
     number: u64,
+    #[serde(default)]
+    title: String,
     url: String,
     state: GitHubState,
     is_draft: bool,
@@ -81,6 +84,7 @@ pub fn branch_pull(json: &str) -> Result<Option<BranchPull>, String> {
         .filter(|pull| !pull.is_cross_repository);
     let pull = |pull: BranchReply| BranchPull {
         number: pull.number,
+        title: pull.title,
         url: pull.url,
         state: pull_state(pull.state, pull.is_draft),
         tip: pull.head_ref_oid,

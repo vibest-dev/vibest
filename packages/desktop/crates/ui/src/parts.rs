@@ -29,12 +29,12 @@ use crate::style::{
     CHAT_BUBBLE_TAIL, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
     OPACITY_ALERT_BORDER, OPACITY_ALERT_DEFAULT_DARK, OPACITY_ALERT_FILL, OPACITY_BUBBLE_INCOMING, OPACITY_BUBBLE_OWN,
     OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, OPACITY_SIDEBAR_GROUP_LIGHT, OPACITY_SIDEBAR_HOVER_LIGHT, PANE_GAP,
-    PANE_ROUNDED, PANEL_CARD_PADDING, PANEL_CARD_ROUNDED, SEGMENTED_CONTROL_FORM_ITEM_HEIGHT,
+    PANE_ROUNDED, PANEL_CARD_PADDING, PANEL_CARD_ROUNDED, RADIUS_LG, RADIUS_XL, SEGMENTED_CONTROL_FORM_ITEM_HEIGHT,
     SEGMENTED_CONTROL_FORM_ITEM_PADDING, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SEGMENTED_CONTROL_PADDING,
     SEGMENTED_CONTROL_ROUNDED, SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING, SIDEBAR_MENU_BUTTON_ROUNDED,
     SIDEBAR_MENU_SUB_BUTTON_HEIGHT, SIDEBAR_MENU_SUB_BUTTON_PADDING, SIDEBAR_MENU_SUB_BUTTON_ROUNDED, SIZE_BAR,
-    SIZE_ICON, SIZE_ICON_SM, SIZE_TILE_SM, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
-    shadow_pane, shadow_row,
+    SIZE_ICON, SIZE_ICON_SM, SIZE_TILE_SM, SPACING_1, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS,
+    TEXT_XS_MEDIUM, shadow_pane, shadow_row,
 };
 use crate::theme::Palette;
 use crate::{apps, icons, things};
@@ -475,6 +475,16 @@ pub fn counted_label(label: &str, count: &str, p: &Palette) -> El {
         .center_y()
         .child(text(label).font(TEXT_XS_MEDIUM).color(p.muted_foreground))
         .child(text(count).font(TEXT_XS).color(p.muted_foreground))
+}
+
+/// A titled group of rows: a filled surface with a lighter one inside for the rows.
+pub fn group(heading: El, rows: El, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    // A dark card is darker than the fill around it.
+    let inner = if k.dark { p.muted } else { p.card };
+    let rows = rows.w_full().padding(SPACING_1).radius(RADIUS_LG).fill(inner);
+    let group = col().w_full().padding(SPACING_1).radius(RADIUS_XL).fill(p.muted);
+    group.child(heading).child(rows)
 }
 
 /// A surface that stands out from its pane.
