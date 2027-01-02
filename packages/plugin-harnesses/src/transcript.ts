@@ -36,14 +36,17 @@ const TODOS = "To-dos"
 const NAMES = new Map([
   ["AskUserQuestion", "Question"],
   ["AskQuestion", "Question"],
+  ["ask_user_question", "Question"],
   ["ask_question", "Question"],
   ["question", "Question"],
   ["ExitPlanMode", "Plan"],
   ["CreatePlan", "Plan"],
+  ["exit_plan_mode", "Plan"],
   ["TodoWrite", TODOS],
   ["UpdateTodos", TODOS],
   ["ReadTodos", TODOS],
   ["todowrite", TODOS],
+  ["todo_write", TODOS],
   ["update_steps", TODOS],
 ])
 

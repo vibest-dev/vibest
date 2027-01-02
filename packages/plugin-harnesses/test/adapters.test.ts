@@ -14,6 +14,7 @@ import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
 import { grok, grokBoxIsEmpty, grokModels } from "../src/grok.ts"
 import { opencode } from "../src/opencode.ts"
 import { pi, piModels } from "../src/pi.ts"
+import { qwenExecutionEnd } from "../src/qwen.ts"
 
 const transcripts = new Map<string, string>()
 const reads: Array<ReadRange> = []
@@ -318,6 +319,25 @@ describe("HarnessAdapter", () => {
     const config = JSON.parse(content)
     assert.strictEqual(Buffer.from(config.plugins[0].options.systemBase64, "base64").toString("utf8"), systemPrompt)
     assert.notProperty(config, "instructions")
+  })
+
+  it("qwen's turn ends at Stop, at StopFailure with a used quota's reset time, or as interrupted when it only waits again", () => {
+    assert.deepStrictEqual(
+      qwenExecutionEnd({ hook_event_name: "Stop", session_id: "s", last_assistant_message: "ok" }),
+      {
+        reply: "ok",
+        harnessSessionId: "s",
+      },
+    )
+    const failure = "Quota exhausted: quota has been exhausted and will reset at 2030-01-01T00:00:00Z"
+    assert.deepStrictEqual(
+      qwenExecutionEnd({ hook_event_name: "StopFailure", error: "billing_error", error_details: failure }),
+      { reply: "", failure: `billing_error: ${failure}`, limit: { resetAt: Date.parse("2030-01-01T00:00:00Z") } },
+    )
+    assert.deepStrictEqual(qwenExecutionEnd({ hook_event_name: "Notification", notification_type: "idle_prompt" }), {
+      reply: "",
+      interrupted: true,
+    })
   })
 
   it("grok gets vibest's system prompt as its own appended rules on every start, so no first prompt has to carry it", () => {

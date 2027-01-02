@@ -1,11 +1,11 @@
 # Harnesses and models
 
-Vibest ships integrations for Claude Code, Pi, Antigravity (`agy`), Grok Build (`grok`) and OpenCode (`opencode`).
+Vibest ships integrations for Claude Code, Pi, Antigravity (`agy`), Grok Build (`grok`), OpenCode (`opencode`) and Qwen Code (`qwen`).
 Install the coding CLIs you want to use separately.
 
 ## H1. Listing harnesses
 
-`vibest harness ls` shows one entry per loaded harness (Claude, Pi, agy, grok and opencode): its id, binary, version, a
+`vibest harness ls` shows one entry per loaded harness (Claude, Pi, agy, grok, opencode and qwen): its id, binary, version, a
 `status` (`available`, or `missing`, `outdated`, `setup` or `plugin` with the message saying why it cannot start) and a
 `listing` (`pending` until its first model listing ends, then `listed` with `listedAt` or `failed` with `listedAt` and the
 reason). A harness whose CLI is missing says so. `status` is worked out again on every read; nothing watches the binary, the plugin files or the harness's config. The event stream sends a `harness.updated` row when a listing ends (start-up, a background listing after the 5 minutes, or a replaced or removed binary), after `vibest harness setup` applies a change, when a read sees that the binary changed (the row then shows `pending`), and when a read sees `status` change kind (for example a plugin folder that disappeared or a config edited outside vibest), so the stream and the list differ for at most one read. A client reads the list after the stream's `server.connected` and applies the rows that arrive after it. A peer's rows arrive on the same stream with its `environmentId`. On its relayed `server.connected`, refresh
@@ -264,3 +264,18 @@ listed. They change when an execution ends.
 
 When Claude ends an execution on an API error with a window used up, the execution fails as a usage limit
 ([U5](update.md#u5-a-usage-limit-fails-the-execution)).
+
+## H27. Qwen Code (qwen)
+
+A session runs the installed `qwen` (0.36.0 or newer) with `--approval-mode yolo`, its own session id (`--session-id`, or
+`--resume`) and Vibest's system prompt (`--append-system-prompt`). Vibest's hooks, with folder trust off, are a system
+settings file in Vibest's own folder, named by `QWEN_CODE_SYSTEM_SETTINGS_PATH`; the person's hooks run beside them, and
+their sign-in, models and settings stay as they are. Messages are typed, and wait until the turn has ended; `--steer`
+stops it with Esc first. A cancelled turn is reported by the notification that Qwen Code waits for input again, so it ends
+about a second later. A call refused by the guard, or a guard that fails, does not run. A question can be answered from
+Vibest: Vibest closes it in the terminal and types the answer as the next message.
+
+Limits: a plan is approved in the terminal only. No command lists the models without starting a turn, so
+`vibest harness models qwen` fails and `vibest doctor` says so; a run without a model uses Qwen Code's own, and a given
+name is passed to Qwen Code as it is. A machine-wide Qwen Code system settings file is not read in a Vibest session. Qwen
+Code gets no Vibest skills from files; its agents read them with `vibest skill get <name>`.

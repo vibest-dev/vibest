@@ -151,6 +151,11 @@
       "inputs": ["$TURBO_DEFAULT$"],
       "outputs": []
     },
+    "@vibest/harness-qwen#test": {
+      "dependsOn": ["^typecheck", "@vibest/cli#build"],
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputs": []
+    },
     "@vibest/oxlint#test": {
       "dependsOn": ["^typecheck"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json"],
