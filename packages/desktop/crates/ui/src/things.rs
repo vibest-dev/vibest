@@ -113,7 +113,7 @@ things! {
 }
 
 /// The harnesses and the shell.
-pub static HARNESSES: [&Row; 17] = [
+pub static HARNESSES: [&Row; 18] = [
     &CLAUDE,
     &CODEX,
     &GROK,
