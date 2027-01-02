@@ -43,7 +43,7 @@ vibest doctor 2>&1 | grep -i qwen
 
 row() { vibest ls | jq -c --arg id "$ID" '.data[] | select(.sessionId==$id)'; }
 log() { vibest api experimental.session.log --session-id "$ID" --after 0 --limit 500 --full; }
-ends() { log | jq '[.. | .type? // empty | select(test("^session.execution.(cqwenleted|failed|interrupted|unresolved)"))] | length'; }
+ends() { log | jq '[.. | .type? // empty | select(test("^session.execution.(completed|failed|interrupted|unresolved)"))] | length'; }
 await_end() { # $1: the number of ended turns to wait for
   for _ in $(seq 200); do [ "$(ends)" -ge "$1" ] && break; sleep 1; done
   sleep 2; echo "ended: $(ends)"; row | jq -c '{state, needs, outcome: .execution.outcome, summary: .execution.summary, error: .execution.error}'
@@ -53,7 +53,7 @@ chat() { vibest api experimental.session.message.list --session-id "$ID" > "$OUT
 next() { echo $(($(ends) + 1)); }
 
 say "start with a task"
-vibest api session.launch --harness qwen --runtime hc --title Walk --prqwent "WALK_TOOLS look at the stock" | tee "$OUT/run.json"
+vibest api session.launch --harness qwen --runtime hc --title Walk --prompt "WALK_TOOLS look at the stock" | tee "$OUT/run.json"
 ID=$(jq -r .sessionId "$OUT/run.json" | head -1)
 [ -n "$ID" ] && [ "$ID" != null ] || exit 1
 await_end 1; screen start; chat start
