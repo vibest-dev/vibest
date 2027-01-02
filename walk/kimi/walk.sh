@@ -59,7 +59,7 @@ say "setup again"
 vibest harness setup kimi
 
 say "outside a vibest session the hooks do nothing"
-(cd ~/shop && timeout 40 kimi --auto -p "WALK outside" 2>&1 | tail -5)
+(cd ~/shop && timeout 40 kimi -p "WALK outside" 2>&1 | tail -5)
 
 row() { vibest ls | jq -c --arg id "$ID" '.data[] | select(.sessionId==$id)'; }
 log() { vibest api experimental.session.log --session-id "$ID" --after 0 --limit 500 --full; }
@@ -73,6 +73,8 @@ say "start with a task"
 vibest api session.launch --harness kimi --runtime hc --title Walk --prompt "WALK_TOOLS look at the stock" | tee "$OUT/run.json"
 ID=$(jq -r .sessionId "$OUT/run.json" | head -1)
 [ -n "$ID" ] && [ "$ID" != null ] || exit 1
+for i in $(seq 14); do echo "--- t=$i"; vibest read "$ID" 2>&1 | grep -v '^ *$' | tail -14 | cut -c1-160; sleep 1; done
+row
 await_end 1; screen start; chat start; head stock.js notes.md; ls
 say "a second message"
 n=$(next); vibest send "$ID" -- "WALK second message"; await_end $n; chat second
@@ -101,6 +103,6 @@ python3 -c "import PIL" 2>/dev/null || pip install -q --break-system-packages pi
 python3 "$kit/shot.py" "$OUT"/screen-start.txt "$OUT"/screen-queued.txt "$OUT"/screen-error.txt
 log > "$OUT/session-log.json"
 jq -c '.. | objects | select((.type? // "") | test("^session.execution.(completed|failed|interrupted|unresolved)")) | [.type, .data]' "$OUT/session-log.json" | cut -c1-300
-cp -R ~/.kimi-code/sessions "$OUT/sessions"; cp "$file" "$OUT/installed-end.json"
+cp -R ~/.kimi-code/logs "$OUT/kimi-logs"; cp -R ~/.kimi-code/sessions "$OUT/sessions"; cp "$file" "$OUT/installed-end.json"
 cp ~/.vibest/vibestd.log "$OUT/" 2>/dev/null
 entry
