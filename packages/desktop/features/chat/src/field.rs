@@ -467,7 +467,7 @@ fn rewording_line(app: &App, pane: &Field, k: &Kit, p: &Palette) -> Option<El> {
             .px(CONTROL_INSET_X)
             .gap(INLINE_GAP)
             .center_y()
-            .child(words.grow(1.0))
+            .child(words.wrap().grow(1.0).shrink().min_w(0.0))
             .child(stop),
     )
 }
