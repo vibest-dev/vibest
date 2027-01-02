@@ -1,3 +1,4 @@
+import fs_walkdbg from "node:fs"
 import { Harness as PluginHarness } from "@vibest/plugin/builtin"
 import { messageOf } from "@vibest/schema/error"
 import type { Actor } from "@vibest/schema/event"
@@ -554,7 +555,7 @@ export const make = Effect.gen(function* () {
       const near = beside === undefined ? undefined : terminalOf(beside)?.target
       yield* fs.makeDirectory(layout.artifacts(session.projectId), { recursive: true })
       const plan = yield* launching(session, first, now.env)
-      yield* Effect.logWarning(`WALKDBG start first=${first !== undefined} opening`)
+      yield* Effect.sync(() => fs_walkdbg.appendFileSync("/tmp/walkdbg", Date.now() + " " + `WALKDBG start first=${first !== undefined} opening` + "\n"))
 
       const terminal = yield* plan.starting(
         undoOnFailure(
@@ -573,9 +574,9 @@ export const make = Effect.gen(function* () {
         ),
       )
 
-      yield* Effect.logWarning("WALKDBG opened, delivering")
+      yield* Effect.sync(() => fs_walkdbg.appendFileSync("/tmp/walkdbg", Date.now() + " " + "WALKDBG opened, delivering" + "\n"))
       const pickup = yield* plan.deliver(h, session, terminal)
-      yield* Effect.logWarning(`WALKDBG delivered ${pickup._tag}`)
+      yield* Effect.sync(() => fs_walkdbg.appendFileSync("/tmp/walkdbg", Date.now() + " " + `WALKDBG delivered ${pickup._tag}` + "\n"))
 
       if (Predicate.isTagged(pickup, "NotStarted")) yield* notice(session, pickup.message)
 

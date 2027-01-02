@@ -30,6 +30,7 @@ ID=$(jq -r .sessionId "$OUT/run.json" | head -1)
 for i in $(seq 1 10); do sleep 2; say "t$i"; vibest read "$ID" | grep -E "trust|❯|Answer|Working" | head -5; done
 vibest api experimental.session.log --session-id "$ID" --after 0 --limit 100 --full > "$OUT/session-log.json"
 cp ~/.vibest/vibestd.log "$OUT/"
+cp /tmp/walkdbg "$OUT/"; cut -c1-200 /tmp/walkdbg | head -40
 ls -la ~/vibest ~/vibest/bin ~/.vibest
 grep -rlac WALKDBG ~/vibest | head; grep -rhao "WALKDBG[^\"\x60]\{0,40\}" ~/vibest | sort | uniq -c
 ps aux | grep -i "[v]ibestd" | cut -c1-250
