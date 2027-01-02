@@ -576,6 +576,21 @@ const edited = (harness: StatusHarness): Check => ({
       await w.ok(["send", agent, "--", "word-three"], at)
       await model.next("ANSWER-THREE")
       await ended(3)
+      let turns = 3
+
+      if (harness === "claude") {
+        for (const words of ["!touch bang.txt", "/clear"]) {
+          await w.ok(["send", agent, "--", words], at)
+          await model.next("ANSWER-AS-WRITTEN")
+          await ended(++turns)
+          const asked = model.requests.at(-1)!
+          await w.writeEvidence(path.join(evidence, `S101-${harness}-${turns}.json`), asked)
+          expect(asked.includes(words) && asked.includes("word-two-old"), `${words} did not reach the model as words`)
+        }
+
+        expect(!(await Bun.file(path.join(directory, "bang.txt")).exists()), "a message starting with ! ran")
+      }
+
       const before = { id: conversationId(), messages: await messages() }
       await w.writeEvidence(path.join(evidence, `S101-${harness}-before.json`), JSON.stringify(before, null, 2))
       const target = said(before.messages, "word-two-old")
@@ -584,7 +599,7 @@ const edited = (harness: StatusHarness): Check => ({
       const edit = ["api", "experimental.session.message.resend", "--session-id", agent, "--message-id", target!.id]
       await w.ok([...edit, "--data", JSON.stringify({ text: "word-two-new" })], at)
       await model.next("ANSWER-NEW")
-      await ended(4)
+      await ended(turns + 1)
       const request = model.requests.at(-1)!
       const after = { id: conversationId(), messages: await messages() }
       await w.writeEvidence(
@@ -599,9 +614,14 @@ const edited = (harness: StatusHarness): Check => ({
       )
       expect((await fs.readFile(file, "utf8")) === "changed", "the file was restored")
       expect(before.id === after.id, "the conversation has another id")
-      expect(said(after.messages, "word-two-new") !== undefined, "the chat does not show the new message as delivered")
+      expect(
+        said(after.messages, "word-two-new")?.metadata.editable === true,
+        "the chat does not show the new message as delivered",
+      )
       expect(!shown.includes("word-two-old") && !shown.includes("word-three"), "the chat still shows the old turns")
       expect((await inboxOf(w, agent, at)).length === 0, "a message still waits")
+      const turnsSeen = row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ?", agent)
+      expect(turnsSeen?.n === turns + 1, `${turnsSeen?.n} turns for ${turns + 1} messages`)
     }),
 })
 

@@ -117,14 +117,16 @@ const ENVELOPED =
 export const unwrapped = (rendered: string) => ENVELOPED.exec(rendered)?.[2] ?? rendered
 
 type Delivered = {
+  readonly id: number
   readonly sender: Detail["sender"]
   readonly text: string
 }
 
-export const detailOf = (batch: ReadonlyArray<Delivered>): ReadonlyArray<Detail> =>
+export const detailOf = (batch: ReadonlyArray<Delivered>, written?: ReadonlySet<number>): ReadonlyArray<Detail> =>
   batch.map((row) => ({
     sender: row.sender,
     text: row.sender.type === "user" ? row.text : unwrapped(row.text),
+    ...(written?.has(row.id) && { written: true }),
   }))
 
 export type ObservedEnd = {

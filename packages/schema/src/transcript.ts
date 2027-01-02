@@ -155,6 +155,9 @@ export type Delivered = typeof Delivered.Type
 
 export const Metadata = Schema.Struct({
   harness: Schema.String,
+  editable: Schema.optionalKey(Schema.Boolean).annotate({
+    description: "The harness can go back to before this message, for experimental.session.message.resend",
+  }),
   time: Schema.optionalKey(Schema.Number),
   executionId: Schema.optionalKey(Schema.Int).annotate({
     description: "The turn the message belongs to; absent when vibest did not see it",

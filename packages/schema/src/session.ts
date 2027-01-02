@@ -191,6 +191,9 @@ export type InboxRow = typeof InboxRow.Type
 export const Detail = Schema.Struct({
   sender: InboxActor,
   text: Schema.String,
+  written: Schema.optionalKey(Schema.Boolean).annotateKey({
+    description: "The person wrote these words themselves: neither an answer to an attention item nor an automation's",
+  }),
 })
 
 export type Detail = typeof Detail.Type
