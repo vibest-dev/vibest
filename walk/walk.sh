@@ -108,12 +108,14 @@ sleep 10; vibest send "$ID" -- "MODE-REPLY hello second model"; await_end; scree
 grep 'hello second model' "$OUT/model.log" | jq -c '{model, title}'
 
 say "undo with the chat open"
-vibest send "$ID" -- "MODE-REPLY to be undone"; await_end
+vibest send "$ID" -- "MODE-UNDO to be undone"; await_end
 vibest api experimental.session.message.list --session-id "$ID" > "$OUT/undo-before.json"; chat before-undo
 type_line /undo; screen undone; chat undone
 CURSOR=$(jq -r '.cursor.previous // empty' "$OUT/undo-before.json")
 vibest api experimental.session.message.list --session-id "$ID" --cursor "$CURSOR" | head -c 1500; echo
-type_line /redo; chat redone
+vibest api experimental.session.message.list --session-id "$ID" > "$OUT/undo-after.json"; chat read-again
+CURSOR=$(jq -r '.cursor.previous // empty' "$OUT/undo-after.json"); echo "cursor: ${#CURSOR} characters: $CURSOR"; echo "lines with the file's content: $(echo "$CURSOR" | grep -c UNDONE-CONTENT) $(echo "$CURSOR" | grep -c 'diff --git')"
+ls; type_line /redo; chat redone
 
 say "/new after a resume runs nothing again"
 vibest stop "$ID"; sleep 3; vibest send "$ID" -- "MODE-REPLY the resumed task"

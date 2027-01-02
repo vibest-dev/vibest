@@ -43,6 +43,7 @@ const steps = (mode, planFile) =>
       ["bash", { command: "ls; false", description: "Fail" }],
       ["read", { filePath: `${work}/dot.png` }],
     ],
+    UNDO: [["write", { filePath: `${work}/undone.md`, content: "UNDONE-CONTENT\n" }]],
     REFUSE: [["write", { filePath: `${work}/secret.md`, content: "Not allowed.\n" }]],
     SLOW: [["bash", { command: "sleep 25; echo slept", description: "Wait" }]],
     ASK: [
