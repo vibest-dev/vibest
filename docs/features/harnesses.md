@@ -270,8 +270,8 @@ When Claude ends an execution on an API error with a window used up, the executi
 
 `vibest run --harness copilot` starts `copilot` with vibest's session id, `--allow-all` and vibest's plugin
 (`--plugin-dir`); your own home, sign-in, servers and update setting stay as they are. The task is its first prompt,
-which also carries vibest's system prompt. When Copilot asks whether to trust the folder, vibest answers yes for that
-session. A message sent while it works waits for the turn to end; `--steer` and
+which also carries vibest's system prompt. When Copilot asks whether to trust the folder, vibest answers yes for an
+agent's session; in one you open yourself, you answer. A message sent while it works waits for the turn to end; `--steer` and
 `vibest interrupt` press Escape twice first. The chat shows the messages, tool steps with counts of changed lines,
 that it thought and attached pictures, read from `session-state/<id>/events.jsonl` under `COPILOT_HOME` or
 `~/.copilot`. A question it asks (`ask_user`) can be answered from vibest. See the
