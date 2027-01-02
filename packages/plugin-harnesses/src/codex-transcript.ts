@@ -8,9 +8,9 @@ import { type Dialect, type Step, TITLE_KEYS, transcriptBuilder } from "./transc
 
 const Change = Schema.Struct({
   type: Schema.Literals(["add", "delete", "update"]),
-  content: Schema.optional(Schema.String),
-  unified_diff: Schema.optional(Schema.String),
-  move_path: Schema.optional(Schema.NullOr(Schema.String)),
+  content: Schema.optionalKey(Schema.String),
+  unified_diff: Schema.optionalKey(Schema.String),
+  move_path: Schema.optionalKey(Schema.NullOr(Schema.String)),
 })
 
 const Item = Schema.Struct({
