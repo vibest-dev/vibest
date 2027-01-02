@@ -46,19 +46,26 @@ look() { echo "{\"updates\":\"off\",\"appearance\":\"$1\",\"theme\":{\"light\":\
 look light
 open -n --env HERDR_RELEASES_URL=http://127.0.0.1:9 "$HOME/Applications/Herdr.app"; sleep 10; place
 herdr-app do layout.switch --name vibest > /dev/null; sleep 4
-herdr-app do layout.resize --id right-panel --px 800 > /dev/null
+herdr-app do layout.resize --id right-panel --px 740 > /dev/null
 press 1204 $((H - 33))
 
 
 W=1420 H=800; place; sleep 1.5
-herdr-app do layout.resize --id right-panel --px 800 > /dev/null; sleep 2
+herdr-app do layout.resize --id right-panel --px 740 > /dev/null; sleep 2
 on "Fast checkout" 100 225; sleep 3
 picture 00-open
 
 tool() { screencapture -x -o -l "$id" at.png; ./words at.png "$1"; }
-plus() { press ${PLUS_X:-$((W - 90))} 26; sleep 1.2; }
-plus; picture 01-plus
-on "Library" 900 100; sleep 3
+open_tab() {
+  local x at
+  for x in $((W - 55)) $((W - 90)) $((W - 125)) $((W - 160)); do
+    press $x 26; at=$(tool "$1")
+    if [ -n "$at" ]; then echo "plus at $x, $1 at $at"; press $at; sleep 3; return; fi
+    key 53
+  done
+  echo "no $1 in the menu"
+}
+open_tab Library
 picture 02-library-list
 on "notes.md" 700 450; sleep 3
 picture 03-library-doc-light
@@ -73,8 +80,7 @@ fi
 picture 04-library-narrow-light
 look dark; picture 04-library-narrow-dark; look light
 
-plus; picture 05-plus
-on "Files" 900 140; sleep 3
+open_tab Files
 on "README.md" 1250 200; sleep 3
 picture 06-files-light
 look dark; picture 06-files-dark
