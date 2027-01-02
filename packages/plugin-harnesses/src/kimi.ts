@@ -73,7 +73,13 @@ export const kimiSetup: Harness.Setup = {
 
     const entry =
       found === undefined
-        ? { id: ENTRY, root: pluginDir, source: "local-path", enabled: true, installedAt: new Date(0).toISOString() }
+        ? {
+            id: ENTRY,
+            root: pluginDir,
+            source: "local-path",
+            enabled: true,
+            installedAt: `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`,
+          }
         : { ...found, enabled: true }
 
     const next = found === undefined ? [...plugins, entry] : plugins.map((other) => (other === ours ? entry : other))
