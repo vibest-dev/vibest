@@ -296,7 +296,9 @@ export const make = Effect.gen(function* () {
     const definition = found.setup
 
     if (definition === undefined) return undefined
-    const context = { userHome, pluginDir: yield* stablePlugin(id) }
+    const name = definition.configDirEnv
+    const configDir = name === undefined ? undefined : yield* loginEnv(name)
+    const context = { userHome, pluginDir: yield* stablePlugin(id), configDir }
     const file = definition.file(context)
     const unavailable = (message: string) => new HarnessUnavailable({ harness: id, message: `${file}: ${message}` })
     const present = yield* fs.exists(file).pipe(Effect.orElseSucceed(() => false))
