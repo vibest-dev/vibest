@@ -50,7 +50,7 @@ screen() { say "screen: $1"; vibest read "$ID" | tee "$OUT/screen-$1.txt" | grep
 chat() { vibest api experimental.session.message.list --session-id "$ID" > "$OUT/chat-$1.json"; say "chat: $1"; jq -c '.. | objects | select(has("role") and has("parts")) | [.role, (.parts[] | if .type=="text" then .text[0:90] elif .type=="dynamic-tool" then "\(.toolName) \(.state) \(.callProviderMetadata.vibest.title[0:60])" else "\(.type) \(.data // .mediaType // "" | tostring | .[0:90])" end)]' "$OUT/chat-$1.json"; }
 
 say "start with a task"
-vibest run --harness codex --title Walk -- "WALK_TOOLS look at the stock" | tee "$OUT/run.json"
+vibest api session.launch --harness codex --runtime hc --title Walk --prompt "WALK_TOOLS look at the stock" | tee "$OUT/run.json"
 ID=$(jq -r .sessionId "$OUT/run.json" | head -1)
 await_end 1; screen start; chat start
 say "a second message"
