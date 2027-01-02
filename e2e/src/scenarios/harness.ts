@@ -7,7 +7,7 @@ import { type HarnessInfo, type HarnessModel, usable, whyNot } from "../harness-
 import { expect, type World } from "../world.ts"
 import { piShadow } from "../world/shadow.ts"
 
-const HARNESSES = ["claude", "pi", "agy", "grok", "opencode", "copilot", "codex", "qwen", "vibe"] as const
+const HARNESSES = ["claude", "pi", "agy", "grok", "opencode", "copilot", "codex", "qwen", "omp", "vibe"] as const
 
 const listed = (w: World) =>
   w.json<{ data: Array<HarnessInfo> }>(["harness", "ls"], { timeoutMs: 120_000 }).then((l) => l.data)

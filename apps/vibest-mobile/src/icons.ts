@@ -198,6 +198,12 @@ export const THINGS = {
     commands: ["pi-coding-agent/dist/cli.js"],
     svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="165.29 165.29 469.43 469.43" fill="currentColor"><path fill-rule="evenodd" d=" M165.29 165.29 H517.36 V400 H400 V517.36 H282.65 V634.72 H165.29 Z M282.65 282.65 V400 H400 V282.65 Z "/><path d="M517.36 400 H634.72 V634.72 H517.36 Z"/></svg>',
   },
+  omp: {
+    label: "oh-my-pi",
+    tile: "#000000",
+    ink: "#ffffff",
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" fill="currentColor"><path d="M15 16.5H81V30H64.5V79.5H51V30H37.5V62.5H24V30H15Z"/></svg>',
+  },
   qwen: {
     label: "Qwen Code",
     tile: "#615ced",
@@ -209,6 +215,12 @@ export const THINGS = {
     tile: "#000000",
     ink: "#ffffff",
     svg: '<svg fill-rule="evenodd" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" fill="currentColor"><path d="M16 6H8v12h8V6zm4 16H4V2h16v20z"></path></svg>',
+  },
+  kilo: {
+    label: "Kilo",
+    tile: "#000000",
+    ink: "#ffdd00",
+    svg: '<svg viewBox="91 91 330 330" xmlns="http://www.w3.org/2000/svg" fill="currentColor"><path d="M322 377H377V421H307.857L278 391.143V322H322V377ZM421 307.857L391.143 278H322V322L377 322V377H421V307.857ZM234 278H190V322H234V278ZM91 391.143L120.857 421H234V377H135V278H91V391.143ZM371.172 189.999V120.856L341.315 90.9995H278V135H327.172V189.999H278V233.999H421V189.999H371.172ZM135 91H91V233.999H135V184.5H190V233.999H234V184.5L190 140.5H135V91ZM234 91H190V140.5H234V91Z"/></svg>',
   },
   antigravity: {
     label: "Antigravity",
@@ -533,8 +545,10 @@ export const HARNESSES: readonly ThingId[] = [
   "codex",
   "grok",
   "pi",
+  "omp",
   "qwen",
   "opencode",
+  "kilo",
   "antigravity",
   "gemini",
   "amp",

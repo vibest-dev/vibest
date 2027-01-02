@@ -109,7 +109,7 @@ export function SettingsSheet({
 
   const rows =
     settings.reduce((sum, { options }, index) => sum + Math.max(1, options.length) + (index === 0 ? 0 : 1), 0) +
-    (fill === null ? 0 : 2) +
+    (fill === null ? 0 : fill.lastTurn === null ? 2 : 3) +
     (note === null ? 0 : 1)
 
   const tall = rows > FITS_ROWS ? "whole" : false
@@ -123,6 +123,7 @@ export function SettingsSheet({
         <Section title="Context">
           <ListRow
             detail={`${fill.percent}%`}
+            subtitle={fill.lastTurn ?? undefined}
             title={`${thousands(fill.tokens)} of ${thousands(fill.window)} tokens`}
           />
         </Section>

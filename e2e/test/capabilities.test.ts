@@ -98,6 +98,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
     "H28",
     "packages/harness-codex/test/plugin.test.ts, packages/plugin-harnesses/test/adapters.test.ts and recorded-transcripts.test.ts",
   ],
+  ["H33", "packages/plugin-harnesses/test/adapters.test.ts and recorded-transcripts.test.ts; a real run on GitHub"],
   [
     "S91",
     "packages/desktop/crates/terminal/tests/{hc,place,session}.rs and packages/desktop/features/terminal/tests/typing.rs",
@@ -120,6 +121,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ],
   ["D18", "packages/cli/test/integration/server/web-login.test.ts"],
   ["G24", "packages/plugin/test/public.test.ts and packages/core/test/generate.test.ts"],
+  ["H27", "packages/plugin-harnesses/test/omp.test.ts and recorded-transcripts.test.ts; no check installs omp"],
   ["I16", "agent tier (H17)"],
   ["M12", "packages/cli/test/integration/server/environment-releases.test.ts"],
   [

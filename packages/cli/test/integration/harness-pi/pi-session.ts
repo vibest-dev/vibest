@@ -6,7 +6,7 @@ import { CLAUDE, AGY, PI } from "@vibest/core/fakes/harnesses"
 import * as FakeSpawner from "@vibest/core/fakes/spawner"
 import { Project } from "@vibest/core/project"
 import { extension, services } from "@vibest/harness-pi/src/extension.ts"
-import { Pi, type PiApi } from "@vibest/harness-pi/src/pi.ts"
+import { type HostFacts, Pi, PI as PI_HOST, type PiApi } from "@vibest/harness-pi/src/pi.ts"
 import { piRequest } from "@vibest/plugin-harnesses/pi-request"
 import { Layout } from "@vibest/schema/layout"
 import { ConfigProvider, Effect, FileSystem, Layer, type Schema, Scope } from "effect"
@@ -32,18 +32,16 @@ export type FakeHandler = (e: FakeEvent, ctx: FakeContext) => FakeAnswer | Promi
 
 export type SentMessage = Parameters<ExtensionAPI["sendMessage"]>[0]
 
+export const PULLED_PI = {
+  ...PI,
+  delivery: "pull" as const,
+  switchModel: "session" as const,
+  switchWithoutModel: true,
+  request: (event: Schema.JsonObject) => Effect.succeed(piRequest(event)),
+}
+
 export const pulled = {
-  harnesses: [
-    {
-      ...PI,
-      delivery: "pull" as const,
-      switchModel: "session" as const,
-      switchWithoutModel: true,
-      request: (event: Schema.JsonObject) => Effect.succeed(piRequest(event)),
-    },
-    CLAUDE,
-    AGY,
-  ],
+  harnesses: [PULLED_PI, CLAUDE, AGY],
   models: ["glm-5.4-air", "locked", "broken"],
 }
 
@@ -57,7 +55,7 @@ export const test = <E>(
 
 export const noProcess = FakeSpawner.make(() => Effect.die("unit tests start no process")).layer
 
-export const session = (env: Record<string, string>) =>
+export const session = (env: Record<string, string>, host: HostFacts = PI_HOST) =>
   Effect.gen(function* () {
     const layout = yield* Layout
     const fs = yield* FileSystem.FileSystem
@@ -93,6 +91,7 @@ export const session = (env: Record<string, string>) =>
     const messages: Array<{ message: SentMessage; options: Parameters<ExtensionAPI["sendMessage"]>[1] }> = []
     const renderers: Array<unknown> = []
     const controls: Array<string> = []
+    const entries: Array<unknown> = []
     const efforts = ["low", "medium", "high"] as const
     let effort: (typeof efforts)[number] = "high"
 
@@ -113,6 +112,7 @@ export const session = (env: Record<string, string>) =>
     }
 
     const controlled: Omit<PiApi, "on" | "sendMessage"> = {
+      appendEntry: (customType, data) => void entries.push({ customType, data }),
       sendUserMessage: (content) => void controls.push(`say ${String(content)}`),
       setModel: async ({ provider, id }) => {
         if (id === "broken") throw new Error("the model list is broken")
@@ -167,12 +167,16 @@ export const session = (env: Record<string, string>) =>
     )
 
     yield* Effect.promise(() =>
-      Pi.runMain(api, extension.pipe(Layer.provide(Layer.mergeAll(services, noTty, noProcess)), Layer.provide(config))),
+      Pi.runMain(
+        api,
+        extension.pipe(Layer.provide(Layer.mergeAll(services, noTty, noProcess)), Layer.provide(config)),
+        host,
+      ),
     )
 
     yield* Effect.addFinalizer(() => emit("session_shutdown"))
 
-    return { handlers, messages, renderers, controls, statuses, emit }
+    return { handlers, messages, renderers, controls, entries, statuses, emit }
   })
 
 export const tuiStart = {
@@ -201,7 +205,7 @@ export const executionEnd = (mode: string, sessionId: string, notes: Array<strin
   ui: { notify: (message: string) => void notes.push(message) },
 })
 
-export const idleRow = <H extends "pi" | "claude">(harnessId: H) => ({
+export const idleRow = <H extends "pi" | "claude" | "omp">(harnessId: H) => ({
   agent: "general",
   name: "n",
   harnessId,
