@@ -48,6 +48,8 @@ const fake = (id: string): HarnessPlugin.HarnessDefinition => ({
   },
 })
 
+const { models: _, ...unlisted } = fake("unlisted")
+
 const world = () => {
   const installed = new Map<string, () => FakeSpawner.Process>()
   const files = new Map<string, number>()
@@ -64,6 +66,7 @@ const world = () => {
   install("quick", () => ({ stdout: "quick-model\n" }))
   install("hang", () => (signedIn.now ? { stdout: "hang-model\n" } : { stdout: Stream.never }))
   install("old", () => ({ stdout: "old 1.0.0\n" }))
+  install("unlisted", () => ({ exitCode: 1 }))
 
   const spawner = FakeSpawner.make((call) => {
     if (call.command === "/bin/sh") {
@@ -87,7 +90,9 @@ const world = () => {
 
   const layer = Harness.layer.pipe(
     Layer.provideMerge(memoryBus),
-    Layer.provideMerge(harnessesLayer([fake("quick"), fake("hang"), { ...fake("old"), version: { min: "2.0.0" } }])),
+    Layer.provideMerge(
+      harnessesLayer([fake("quick"), fake("hang"), { ...fake("old"), version: { min: "2.0.0" } }, unlisted]),
+    ),
     Layer.provideMerge(Layer.effect(Layout, Layout.make("/home/vibest"))),
     Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: "/shipped" }))),
     Layer.provideMerge(Layer.mergeAll(spawner.layer, pathsLayer(files), Path.layer)),
@@ -195,6 +200,16 @@ describe("harness availability and models", () => {
       }).pipe(Effect.provide(w.layer))
     },
   )
+
+  it.effect("a harness without a model lister has an empty list, starts nothing and takes any model name", () => {
+    const w = world()
+
+    return Effect.gen(function* () {
+      assert.deepStrictEqual(yield* harnessModels("unlisted", null), [])
+      assert.deepStrictEqual(yield* preflight("unlisted", null, "any-name"), [])
+      assert.strictEqual(w.probes("unlisted"), 0)
+    }).pipe(Effect.provide(w.layer))
+  })
 
   it.effect("keeps the models it knows when a later listing takes too long, and lists again after 30 seconds", () => {
     const w = world()

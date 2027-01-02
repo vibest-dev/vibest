@@ -17,6 +17,7 @@ import { grok, grokBoxIsEmpty, grokModels } from "../src/grok.ts"
 import { codexLimit } from "../src/limit.ts"
 import { opencode } from "../src/opencode.ts"
 import { pi, piModels } from "../src/pi.ts"
+import { qwenExecutionEnd, qwenGuardCall } from "../src/qwen.ts"
 
 const transcripts = new Map<string, string>()
 const reads: Array<ReadRange> = []
@@ -335,6 +336,34 @@ describe("HarnessAdapter", () => {
     const config = JSON.parse(content)
     assert.strictEqual(Buffer.from(config.plugins[0].options.systemBase64, "base64").toString("utf8"), systemPrompt)
     assert.notProperty(config, "instructions")
+  })
+
+  it("qwen's guard sees a shell command as Bash and every other tool as Qwen names it", () => {
+    assert.deepStrictEqual(qwenGuardCall({ tool_name: "run_shell_command", tool_input: { command: "ls" } }), {
+      tool_name: "Bash",
+      tool_input: { command: "ls" },
+    })
+    const other = { tool_name: "mcp__shop__order", tool_input: { count: 1 } }
+    assert.deepStrictEqual(qwenGuardCall(other), other)
+  })
+
+  it("qwen's turn ends at Stop, at StopFailure with a used quota's reset time, or as interrupted when it only waits again", () => {
+    assert.deepStrictEqual(
+      qwenExecutionEnd({ hook_event_name: "Stop", session_id: "s", last_assistant_message: "ok" }),
+      {
+        reply: "ok",
+        harnessSessionId: "s",
+      },
+    )
+    const failure = "Quota exhausted: quota has been exhausted and will reset at 2030-01-01T00:00:00Z"
+    assert.deepStrictEqual(
+      qwenExecutionEnd({ hook_event_name: "StopFailure", error: "billing_error", error_details: failure }),
+      { reply: "", failure: `billing_error: ${failure}`, limit: { resetAt: Date.parse("2030-01-01T00:00:00Z") } },
+    )
+    assert.deepStrictEqual(qwenExecutionEnd({ hook_event_name: "Notification", notification_type: "idle_prompt" }), {
+      reply: "",
+      interrupted: true,
+    })
   })
 
   it("copilot's tool guard sees every tool, and every file of a patch", () => {

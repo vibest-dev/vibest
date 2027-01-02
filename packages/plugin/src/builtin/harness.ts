@@ -150,6 +150,7 @@ export interface HarnessDefinition {
   readonly failureStatus?: "blocked" | "idle"
   readonly unreported?: ReadonlyArray<string>
   readonly clearKeys?: ReadonlyArray<string>
+  readonly restoredPromptKeys?: ReadonlyArray<string>
   readonly promptArgs: ReadonlyArray<string>
   readonly startup?: Effect.Effect<(pane: StartupPane) => Effect.Effect<void>>
   readonly takesFirstMessage?: Effect.Effect<(pane: StartupPane) => Effect.Effect<boolean>>
