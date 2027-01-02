@@ -17,7 +17,11 @@ describe("Copilot CLI, over what 1.0.129 showed and wrote", () => {
       const start = await Effect.runPromise(copilot.startup!)
 
       await Effect.runPromise(
-        start({ screen: Effect.succeed(screen), sendKeys: (sent) => Effect.sync(() => void keys.push(...sent)) }),
+        start({
+          screen: Effect.succeed(screen),
+          logFile: "",
+          sendKeys: (sent) => Effect.sync(() => void keys.push(...sent)),
+        }),
       )
 
       return keys
