@@ -11,10 +11,17 @@ use vibest_ui::theme::Palette;
 pub const TITLE: &str = "No coding agent found on this Mac";
 
 const INSTALL_LINKS: &str = "Install [Claude Code](https://code.claude.com/docs/en/quickstart), \
+[Codex](https://developers.openai.com/codex/cli), \
 [Pi](https://pi.dev), \
 [Grok Build](https://docs.grok.com/build/overview), \
-[Antigravity](https://antigravity.google/docs/cli) or \
-[OpenCode](https://opencode.ai/docs).";
+[Antigravity](https://antigravity.google/docs/cli), \
+[OpenCode](https://opencode.ai/docs), \
+[GitHub Copilot](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli), \
+[Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/quickstart/), \
+[Kimi Code](https://moonshotai.github.io/kimi-code/en/guides/getting-started), \
+[Mistral Vibe](https://docs.mistral.ai/vibe/code/cli), \
+[Kilo](https://kilo.ai/docs/code-with-ai/platforms/cli) or \
+[oh-my-pi](https://omp.sh).";
 
 /// Whether the local Mac has loaded its harness list and none of the coding agents are installed.
 pub fn missing_here(state: &Watched, environment_id: &str) -> bool {

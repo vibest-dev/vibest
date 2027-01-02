@@ -46,13 +46,11 @@ describe("no coding agent notice", () => {
     expect(missingHere(state, oneInstalled, LOCAL)).toBe(false)
   })
 
-  it("names this Mac on macOS and includes all five coding agent install links", () => {
+  it("names this Mac on macOS and includes all twelve coding agent install links", () => {
     expect(noAgentTitleFor(true)).toBe("No coding agent found on this Mac")
     expect(noAgentTitleFor(false)).toBe("No coding agent found on this computer")
-    expect(NO_AGENT_INSTALL_LINKS).toContain("Claude Code")
-    expect(NO_AGENT_INSTALL_LINKS).toContain("Pi")
-    expect(NO_AGENT_INSTALL_LINKS).toContain("Grok Build")
-    expect(NO_AGENT_INSTALL_LINKS).toContain("Antigravity")
-    expect(NO_AGENT_INSTALL_LINKS).toContain("OpenCode")
+    expect(NO_AGENT_INSTALL_LINKS.replace(/\]\([^)]*\)/g, "").replaceAll("[", "")).toBe(
+      "Install Claude Code, Codex, Pi, Grok Build, Antigravity, OpenCode, GitHub Copilot, Qwen Code, Kimi Code, Mistral Vibe, Kilo or oh-my-pi.",
+    )
   })
 })
