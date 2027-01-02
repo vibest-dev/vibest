@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import type { Harness } from "@vibest/plugin/builtin"
-import type { Schema } from "effect"
+import { Effect, type Schema } from "effect"
 
 import { kilo, kiloRequest } from "../src/kilo.ts"
 
@@ -17,6 +17,14 @@ const input: Parameters<Harness.HarnessDefinition["launchArgs"]>[0] = {
 }
 
 describe("Kilo", () => {
+  it("kilo's 429 ends the turn as a usage limit without a time, and another error does not", () => {
+    const end = (status: number) =>
+      Effect.runSync(kilo.executionEnd!({ type: "execution.end", reply: "", failure: "no", status }))
+
+    assert.deepStrictEqual(end(429), { reply: "", failure: "no", limit: {} })
+    assert.deepStrictEqual(end(400), { reply: "", failure: "no" })
+  })
+
   it("kilo gets vibest's plugin for this start only, and resumes its own conversation", () => {
     const at = { ...input, harnessSessionId: null, provider: "p", model: "m", pluginDir: "/opt/vibest/harnesses/kilo" }
 
