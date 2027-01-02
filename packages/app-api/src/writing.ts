@@ -91,6 +91,6 @@ export const writingRows = (writing: Writing, said: readonly Row[]): readonly Ro
     .map((block) => {
       const id = writingKey(block)
 
-      return { key: id, inside: false, line: { type: "item", item: { type: "text", id, text: block.text } } }
+      return { key: id, line: { type: "item", item: { type: "text", id, text: block.text } } }
     })
 }

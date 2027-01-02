@@ -25,7 +25,6 @@ pub(super) fn live_rows<'a>(
             written.push(Row {
                 line: Line::Writes(writing.text.clone(), writes_epoch(was, &key, &writing.text)),
                 key,
-                is_inside: false,
             });
         }
     }

@@ -23,7 +23,12 @@ export {
 
 export type PageEdge =
   | { readonly kind: "back"; readonly onBack: (cx: Context) => void }
-  | { readonly kind: "toggle"; readonly shown: boolean; readonly onToggle: (cx: Context) => void }
+  | {
+      readonly kind: "toggle"
+      readonly shown: boolean
+      readonly onToggle: (cx: Context) => void
+      readonly under?: (page: Element) => Element
+    }
 
 export const backButton = (t: Theme, id: string, onBack: (cx: Context) => void): Element =>
   iconButton(t, id, "chevron-left", "Back to the list", onBack).tooltip("Back to the list")

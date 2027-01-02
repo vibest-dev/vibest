@@ -98,8 +98,8 @@ const sentRows = ({ id, text, files, at }: Sent): readonly Row[] => {
   const attached = { type: "files" as const, id: `${key}/files`, mine: true, sent: true, files }
 
   return [
-    ...(text === "" ? [] : [{ key, inside: false, line: { ...line, item: said } }]),
-    ...(files.length === 0 ? [] : [{ key: attached.id, inside: false, line: { ...line, item: attached } }]),
+    ...(text === "" ? [] : [{ key, line: { ...line, item: said } }]),
+    ...(files.length === 0 ? [] : [{ key: attached.id, line: { ...line, item: attached } }]),
   ]
 }
 

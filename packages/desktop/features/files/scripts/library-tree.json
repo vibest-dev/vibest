@@ -95,5 +95,11 @@
     "any(.elements[]; .text == \"preferences.md\" and .rect[2] >= 85)",
     "first(.elements[] | select(.key == \"library-toggle-list\") | .rect) as $button | first(.elements[] | select(.key == \"library:artifacts\") | .rect) as $row | $row[1] >= $button[1] + $button[3] and $button[0] + $button[2] >= $row[0] + $row[2] - 1",
     "all(.elements[]; .key != \"library-modified\")"
+  ],
+  "programs": [
+    {
+      "words": ["files", "/home/project/notes.md"],
+      "stdout": "# Notes\n\nThe shop ships from two warehouses.\n\n- Checkout asks both for stock at once.\n- Photos are resized before upload.\n"
+    }
   ]
 }

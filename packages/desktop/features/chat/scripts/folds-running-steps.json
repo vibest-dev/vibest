@@ -331,6 +331,7 @@
       "any(.elements[]; .key == \"chat-s3\")",
       "any(.elements[]; .key == \"chat-s4\")",
       "any(.elements[]; .key == \"chat-s5\")",
+      "[.elements[] | select(.key == \"chat-s1/group\" or .key == \"chat-s1\" or .key == \"chat-s5\") | .rect[0]] | length == 3 and (unique | length) == 1",
       "all(.elements[]; (.text != \"Thought\") and (.text != \"Thinking…\") and (.text != \"14s\"))",
       "any(.elements[]; (.text // \"\") | startswith(\"Working · 1m \") and contains(\"git grep -n 'UIMessage'\"))"
     ]
