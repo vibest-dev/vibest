@@ -28,10 +28,25 @@
     }
   ],
   "expect": [
-    "[.elements[] | select(.key == \"chat-attached-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd-0\") | [.role, .label, .rect[2], .rect[3]]] == [[\"button\", \"Open sign.svg\", 72, 48]]",
+    "[range(2) as $n | .elements[] | select(.key == \"chat-attached-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd-\\($n)\") | .rect] | map([.[2], .[3]]) == [[96, 24], [48, 48]]",
+    "any(.elements[]; .key == \"chat-attached-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd-0\" and .role == \"button\" and .label == \"Open sign.svg\")",
     "any(.elements[]; .key == \"chat-attached-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd-1\" and .label == \"Open icon-192.png\")",
     "all(.elements[]; .key != \"chat-attached-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd-2\")",
+    "all(.elements[]; .text != \"sign.svg\" and .text != \"icon-192.png\")",
+    "any(.elements[]; .text == \"AGENTS.md\")",
     "any(.elements[]; .key == \"chat-remove-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd-0\")",
     "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")))"
-  ]
+  ],
+  "frames": {
+    "3.0": [
+      "[range(2) as $n | .elements[] | select(.key == \"chat-attached-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd-\\($n)\") | .rect] | map([.[2], .[3]]) == [[96, 24], [48, 48]]",
+      "any(.elements[]; .key == \"chat-attached-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd-0\" and .role == \"button\" and .label == \"Open sign.svg\")",
+      "any(.elements[]; .key == \"chat-attached-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd-1\" and .label == \"Open icon-192.png\")",
+      "all(.elements[]; .key != \"chat-attached-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd-2\")",
+      "all(.elements[]; .text != \"sign.svg\" and .text != \"icon-192.png\")",
+      "any(.elements[]; .text == \"AGENTS.md\")",
+      "any(.elements[]; .key == \"chat-remove-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd-0\")",
+      "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")))"
+    ]
+  }
 }
