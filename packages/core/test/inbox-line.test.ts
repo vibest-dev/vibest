@@ -23,7 +23,7 @@ const alpha: SessionActor = {
   title: "Alpha",
 }
 
-const row = (text: string, sender: Actor) => ({ sender, text })
+const row = (text: string, sender: Actor) => ({ id: 0, sender, text })
 
 describe("the person's files", () => {
   it("follow the text by path, and come apart from it again", () => {

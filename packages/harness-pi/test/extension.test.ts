@@ -87,6 +87,7 @@ describe("@vibest/harness-pi extension", () => {
           getThinkingLevel: () => "medium",
           setThinkingLevel: () => {},
           getCommands: () => [],
+          registerCommand: () => {},
         }
 
         const httpClient = HttpClient.make((request, url) =>
@@ -203,6 +204,7 @@ describe("@vibest/harness-pi extension", () => {
         getThinkingLevel: () => "medium",
         setThinkingLevel: () => {},
         getCommands: () => [],
+        registerCommand: () => {},
       }
 
       const httpClient = HttpClient.make((request, url) =>

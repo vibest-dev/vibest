@@ -8,6 +8,7 @@ import { SessionChat } from "@vibest/core/session/chat"
 import { HarnessStates } from "@vibest/core/session/harness-state"
 import { SessionStore } from "@vibest/core/session/store"
 import { Transcript } from "@vibest/core/session/transcript"
+import { Environment } from "@vibest/schema/environment"
 import { Session } from "@vibest/schema/session"
 import { Deferred, Effect, Fiber, Layer, PubSub } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -28,13 +29,18 @@ describe("SessionChat", () => {
         Layer.provide([
           Layer.mock(Bus.Service, { subscribe: (() => Effect.flatMap(PubSub.unbounded(), PubSub.subscribe)) as never }),
           Layer.mock(SessionStore.Service, {
+            environmentId: Environment.Id.make("11111111-1111-4111-8111-111111111111"),
             getSession: () => Effect.sync(row),
             currentProcessId: () => Effect.sync(() => process),
             openExecution: () => Effect.succeed(undefined),
           }),
-          Layer.mock(Harnesses.Service, { find: () => ({ editMessages: true }) as never }),
+          Layer.mock(Harnesses.Service, { all: [], find: () => ({ editMessages: true }) as never }),
           Layer.mock(Harness.Service, {}),
-          Layer.mock(HarnessStates.Service, { merge: () => Effect.void }),
+          Layer.mock(HarnessStates.Service, {
+            of: () => ({}) as never,
+            reported: () => false,
+            merge: () => Effect.void,
+          }),
           Layer.mock(Transcript.Service, { anchor: () => Effect.succeed("entry-2") }),
           Layer.mock(Dispatch.Service, {
             reopen: () =>
@@ -45,6 +51,7 @@ describe("SessionChat", () => {
               }),
           }),
           Layer.mock(Inbox.Service, {
+            pulls: () => false,
             hand: (_id, to, asked) =>
               Effect.suspend(() => {
                 order.push(`asked process ${to} to go back`)
