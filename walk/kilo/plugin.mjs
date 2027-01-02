@@ -160,11 +160,44 @@ export default async function plugin(input) {
   } catch (error) {
     log({ hook: "client-methods", error: clip(error?.message || error) })
   }
+  const probed = {}
+  for (const path of [
+    ["session", "list"],
+    ["session", "create"],
+    ["session", "prompt"],
+    ["session", "promptAsync"],
+    ["session", "abort"],
+    ["session", "status"],
+    ["event", "subscribe"],
+    ["tui", "submitPrompt"],
+    ["tui", "appendPrompt"],
+    ["tui", "clearPrompt"],
+    ["permission", "reply"],
+    ["v2", "session"],
+  ]) {
+    let cur = input.client
+    try {
+      for (const key of path) cur = cur?.[key]
+      probed[path.join(".")] = typeof cur
+    } catch (error) {
+      probed[path.join(".")] = "throw:" + (error?.message || error)
+    }
+  }
+  let sessionMethods = []
+  try {
+    sessionMethods = Object.getOwnPropertyNames(Object.getPrototypeOf(input.client.session)).filter(
+      (key) => key !== "constructor",
+    )
+  } catch (error) {
+    sessionMethods = ["throw:" + (error?.message || error)]
+  }
   log({
     hook: "load",
     serverUrl: String(input.serverUrl),
     directory: input.directory,
     methods: names,
+    probed,
+    sessionMethods,
   })
   listen(input.client).catch((error) => log({ hook: "listen-error", error: clip(error?.message || error) }))
   watch(input.client)

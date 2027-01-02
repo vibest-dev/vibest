@@ -56,34 +56,42 @@ function sleep(ms, req) {
 let call = 0
 
 async function stream(req, res, parts, gap) {
-  if (req.destroyed) return
-  res.writeHead(200, {
-    "content-type": "text/event-stream",
-    "cache-control": "no-cache",
-    connection: "keep-alive",
-  })
+  if (req.destroyed) {
+    log({ sent: false, reason: "request already closed" })
+    return
+  }
+  const body = []
   for (const part of parts) {
-    if (req.destroyed) return
-    res.write(
+    body.push(
       `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", created: 1, model: "m", ...part })}\n\n`,
     )
     if (gap) await sleep(gap, req)
   }
-  if (!req.destroyed) {
-    res.write("data: [DONE]\n\n")
-    res.end()
-  }
+  body.push("data: [DONE]\n\n")
+  const payload = body.join("")
+  res.writeHead(200, {
+    "content-type": "text/event-stream",
+    "cache-control": "no-cache",
+    connection: "close",
+    "content-length": Buffer.byteLength(payload),
+  })
+  res.flushHeaders()
+  res.end(payload)
+  log({ sent: true, bytes: Buffer.byteLength(payload) })
 }
 
-function textParts(text) {
-  return [
-    { choices: [{ index: 0, delta: { reasoning_content: "thinking-about-it" }, finish_reason: null }] },
+function textParts(text, reasoning) {
+  const parts = [
     { choices: [{ index: 0, delta: { role: "assistant", content: text }, finish_reason: null }] },
-    {
-      choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
-      usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-    },
   ]
+  if (reasoning) {
+    parts.push({ choices: [{ index: 0, delta: { reasoning_content: "thinking-about-it" }, finish_reason: null }] })
+  }
+  parts.push({
+    choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+    usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+  })
+  return parts
 }
 
 function toolParts(name, args) {
@@ -115,15 +123,20 @@ function toolParts(name, args) {
   ]
 }
 
-async function readBody(req) {
-  const chunks = []
-  for await (const chunk of req) chunks.push(chunk)
-  const raw = Buffer.concat(chunks).toString("utf8")
-  try {
-    return JSON.parse(raw)
-  } catch {
-    return { unparsed: raw.slice(0, 300) }
-  }
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = []
+    req.on("data", (chunk) => chunks.push(chunk))
+    req.on("end", () => {
+      const raw = Buffer.concat(chunks).toString("utf8")
+      try {
+        resolve(JSON.parse(raw))
+      } catch {
+        resolve({ unparsed: raw.slice(0, 300) })
+      }
+    })
+    req.on("error", reject)
+  })
 }
 
 const server = http.createServer(async (req, res) => {
@@ -174,14 +187,14 @@ const server = http.createServer(async (req, res) => {
   if (mode === "MODE-HOLD") {
     await sleep(12000, req)
     if (req.destroyed) return
-    await stream(req, res, textParts("hold-done"))
+    await stream(req, res, textParts("hold-done", false))
     return
   }
 
   if (mode === "MODE-SLOW") {
     await sleep(6000, req)
     if (req.destroyed) return
-    await stream(req, res, textParts("slow-done"), 400)
+    await stream(req, res, textParts("slow-done", true), 400)
     return
   }
 
@@ -198,11 +211,11 @@ const server = http.createServer(async (req, res) => {
       await stream(req, res, toolParts("edit", { filePath: note, oldString: "hello", newString: "hello-edited" }))
       return
     }
-    await stream(req, res, textParts("tools-done"))
+    await stream(req, res, textParts("tools-done", false))
     return
   }
 
-  await stream(req, res, textParts(mode === "MODE-TOOLS" ? "title-ok" : "reply-ok"))
+  await stream(req, res, textParts(mode === "MODE-TOOLS" ? "title-ok" : "reply-ok", false))
 })
 
 server.listen(0, "127.0.0.1", () => {

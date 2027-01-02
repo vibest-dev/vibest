@@ -19,6 +19,10 @@ collect() {
   cp -f /tmp/kilo-walk/hooks.jsonl "$OUT/hooks.jsonl" 2>/dev/null || true
   cp -f /tmp/kilo-walk/model.log "$OUT/model.log" 2>/dev/null || true
   find /tmp/kilo-home -type f 2>/dev/null | sed 's|/tmp/kilo-home|HOME|' | sort > "$OUT/config-after.txt" || true
+  latest=$(ls -t /tmp/kilo-home/.local/share/kilo/log/*.log 2>/dev/null | head -1 || true)
+  if [ -n "$latest" ]; then
+    tail -c 60000 "$latest" | sed 's|/home/runner|RUNNER_HOME|g; s|/tmp/kilo-home|HOME|g' > "$OUT/kilo-log.txt" || true
+  fi
   python3 - "$OUT" << 'PY'
 import pathlib, re, sys
 out = pathlib.Path(sys.argv[1])
@@ -82,7 +86,7 @@ cfg = {
     "fake": {
       "npm": "@ai-sdk/openai-compatible",
       "name": "Fake",
-      "options": {"baseURL": f"http://127.0.0.1:{port}/v1", "apiKey": "test"},
+      "options": {"baseURL": f"http://127.0.0.1:{port}/v1", "apiKey": "test", "timeout": 20000, "headerTimeout": False},
       "models": {
         "m": {
           "name": "m",
@@ -202,6 +206,7 @@ dump_db() {
 SELECT id, title FROM session;
 SELECT id, json_extract(data,'$.role') FROM message ORDER BY time_created;
 SELECT json_extract(data,'$.type'), json_extract(data,'$.tool'), json_extract(data,'$.state.status'), substr(coalesce(json_extract(data,'$.text'), json_extract(data,'$.state.input.command'), json_extract(data,'$.state.input.filePath'), ''), 1, 140) FROM part ORDER BY time_created;
+SELECT json_extract(data,'$.role'), substr(data, 1, 240) FROM message WHERE json_extract(data,'$.role')='assistant' ORDER BY time_created;
 SELECT type, seq, substr(data, 1, 180) FROM session_message ORDER BY time_created LIMIT 50;
 SQL
   } > "$OUT/db-$name.txt" 2>&1 || true
@@ -277,6 +282,9 @@ before=$(closes)
 type_line "MODE-HOLD stop-me"
 sleep 2
 shot before-esc
+tmux send-keys -t kilo Escape
+sleep 0.6
+shot after-esc-once
 tmux send-keys -t kilo Escape
 sleep 2
 shot after-esc
