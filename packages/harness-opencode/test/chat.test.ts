@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 
-import { factsOf, runCommand, switchModel } from "../src/chat.ts"
+import { factsOf, runCommand, switchModel, turnOf } from "../src/chat.ts"
 import type { Message, ModelRef } from "../src/opencode.ts"
 
 const answer = (id: string, input: number): Message => ({
@@ -85,6 +85,21 @@ describe("the chat of OpenCode", () => {
     assert.strictEqual(await tokens([answer("a", 90), answer("b", 190)], "b"), 100)
     assert.isUndefined(await tokens([answer("a", 90), compaction]))
     assert.strictEqual(await tokens([answer("a", 90), compaction, answer("b", 40)]), 50)
+  })
+
+  it("sums what the turn that ended used, and names a cost only when OpenCode does", () => {
+    const person: Message = { id: "u", type: "user" }
+
+    const step: Message = {
+      id: "s",
+      type: "assistant",
+      tokens: { input: 7157, output: 1200, reasoning: 0, cache: { read: 64, write: 0 } },
+    }
+
+    assert.deepStrictEqual(turnOf([answer("a", 90), person, step, step]), { written: 2400, cached: 128 })
+    assert.deepStrictEqual(turnOf([person, { ...step, cost: 0.5 }]), { written: 1200, cached: 64, cost: 0.5 })
+    assert.deepStrictEqual(turnOf([person, step, { ...step, id: "t" }], "s"), { written: 1200, cached: 64 })
+    assert.isUndefined(turnOf([person]))
   })
 
   it("runs a command with OpenCode's own calls, after the running work", async () => {

@@ -12,6 +12,9 @@ type Env = "VIBEST_SESSION_ID" | "VIBEST_HOME" | "VIBEST_PROCESS_ID" | "HOME"
 const inChat = ({ name, source }: { readonly name: string; readonly source: string }) =>
   source !== "builtin" || name === "compact"
 
+export const turnOf = (usage?: { readonly output_tokens: number; readonly cache_read_input_tokens: number }) =>
+  usage && { written: usage.output_tokens, cached: usage.cache_read_input_tokens }
+
 export function nativeHost($: EngineInterface) {
   return {
     env: (name: Env) => {
@@ -37,12 +40,15 @@ export function nativeHost($: EngineInterface) {
     rateLimits: async () => (await $.session.usage()).rateLimits,
     abort: (turnId: string) => $.turn.abort({ turnId }),
     run: async (command: string, args: string) => plain((await $.command.run({ command, args })).text),
-    facts: async (variant: string | null): Promise<Facts> => {
+    facts: async (variant: string | null, turn?: ReturnType<typeof turnOf>): Promise<Facts> => {
       const [id, { context }, commands] = await Promise.all([$.session.model(), $.session.usage(), $.command.list()])
 
       return {
         model: { providerId: null, id, variant },
-        usage: context.tokens === undefined ? null : { window: { measured: context.tokens, limit: context.window } },
+        usage:
+          context.tokens === undefined
+            ? null
+            : { window: { measured: context.tokens, limit: context.window }, ...(turn && { turn }) },
         commands: commands.map((each) => ({
           name: each.name,
           description: each.description,

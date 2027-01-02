@@ -294,6 +294,22 @@ describe("Claude plugin chat", () => {
     await settle()
     assert.deepStrictEqual(reports().slice(before), [{ usage: null }])
   })
+
+  it("says what the last finished turn used, and nothing for a turn that does not say", async () => {
+    const { h, reports } = await chatting(async () => ({}))
+    const window = { measured: 4200, limit: 200_000 }
+    const usage = { input_tokens: 7157, output_tokens: 1200, cache_read_input_tokens: 64 }
+
+    await h.turnStart("go", "t1")
+    await h.executionComplete({ turnId: "t1", reason: "answer", answer: "done", usage })
+    await settle()
+    assert.deepStrictEqual(reports().at(-1), { usage: { window, turn: { written: 1200, cached: 64 } } })
+
+    await h.turnStart("go", "t2")
+    await h.executionComplete({ turnId: "t2", reason: "aborted", answer: "" })
+    await settle()
+    assert.deepStrictEqual(reports().at(-1), { usage: { window } })
+  })
 })
 
 describe("Claude plugin started with /compact", () => {

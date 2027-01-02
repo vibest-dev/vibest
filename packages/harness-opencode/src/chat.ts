@@ -81,6 +81,22 @@ const tokensOf = (messages: ReadonlyArray<Message>, reverted: string | undefined
   return input + output + reasoning + cache.read + cache.write
 }
 
+export const turnOf = (messages: ReadonlyArray<Message>, after?: string): SessionModel.ContextUsage["turn"] => {
+  const counted = messages.findIndex(({ id }) => id === after)
+  const start = counted < 0 ? messages.findLastIndex(({ type }) => type === "user") : counted
+
+  const answers = messages.slice(start + 1).filter(({ type }) => type === "assistant")
+
+  const sum = (of: (message: Message) => number | undefined) =>
+    answers.reduce((total, message) => total + (of(message) ?? 0), 0)
+
+  const written = sum(({ tokens }) => tokens && tokens.output + tokens.reasoning)
+  const cached = sum(({ tokens }) => tokens?.cache.read)
+  const cost = sum((message) => message.cost)
+
+  return written + cached === 0 ? undefined : { written, cached, ...(cost > 0 && { cost }) }
+}
+
 export interface Conversation {
   readonly session: string
   readonly messages: ReadonlyArray<Message>

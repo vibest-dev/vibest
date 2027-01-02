@@ -119,6 +119,7 @@ export interface Message {
   readonly status?: string
   readonly content?: ReadonlyArray<{ readonly type: string; readonly text?: string }>
   readonly tokens?: Tokens
+  readonly cost?: number
 }
 
 export interface SystemPart {
