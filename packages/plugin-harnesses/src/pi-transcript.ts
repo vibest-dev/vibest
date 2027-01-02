@@ -1,11 +1,13 @@
 import type { Harness } from "@vibest/plugin/builtin"
+import { isJsonObject } from "@vibest/schema/json"
 import { Detail, formatDelivery } from "@vibest/schema/session"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Effect, type FileSystem, Option, Predicate, Schema } from "effect"
+import { Base64 } from "effect/encoding"
 
-import { countsIn } from "./patch.ts"
+import { countsIn, countsOf } from "./patch.ts"
 import { edgesOf, openLines, sizeOf } from "./transcript-file.ts"
-import { activeBranch, type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
+import { activeBranch, type Dialect, type Step, TITLE_KEYS, transcriptBuilder } from "./transcript.ts"
 
 const Block = Schema.Struct({
   type: Schema.String,
@@ -36,6 +38,7 @@ const Message = Schema.Struct({
     ]),
   ),
   isError: Schema.optional(Schema.Boolean),
+  synthetic: Schema.optional(Schema.Boolean),
   command: Schema.optional(Schema.String),
   output: Schema.optional(Schema.String),
   exitCode: Schema.optional(Schema.Number),
@@ -62,13 +65,17 @@ const decodeEntry = Schema.decodeUnknownOption(Schema.fromJsonString(Entry))
 const blocksOf = (content: Content | undefined): ReadonlyArray<Block> =>
   Predicate.isString(content) ? [{ type: "text", text: content }] : (content ?? [])
 
+const BLOB = "blob:sha256:"
+
+const isBlob = (data: string) => data.startsWith(BLOB)
+
 const lightened = (message: Message): Message => {
   const isResult = message.role === "toolResult"
 
   const content = blocksOf(message.content).map((block) => ({
     ...block,
     ...(block.thinking && { thinking: "…" }),
-    ...(block.data !== undefined && { data: "", size: T.bytesIn(block.data) }),
+    ...(block.data !== undefined && !isBlob(block.data) && { data: "", size: T.bytesIn(block.data) }),
     ...(isResult && block.text !== undefined && { text: edgesOf(block.text) }),
   }))
 
@@ -97,6 +104,34 @@ const KINDS = {
   ls: "search",
 } as const
 
+const OMP_KINDS = {
+  ...KINDS,
+  glob: "search",
+  ast_grep: "search",
+  ast_edit: "edit",
+  web_search: "web",
+  task: "agent",
+  eval: "command",
+} as const
+
+const OmpFile = Schema.Struct({ path: Schema.String, diff: Schema.String })
+
+const decodeOmpEdit = Schema.decodeUnknownOption(
+  Schema.Union([Schema.Struct({ perFileResults: Schema.Array(OmpFile) }), OmpFile]),
+)
+
+const ompEdits = ({ toolName, input, detail }: Step): ReadonlyArray<T.FileCounts> => {
+  if (toolName !== "edit") return toolName === "write" ? piEdits({ toolName, input, detail }) : []
+  const edit = Option.getOrUndefined(decodeOmpEdit(detail))
+
+  if (edit === undefined) return []
+
+  return ("perFileResults" in edit ? edit.perFileResults : [edit]).map(({ path, diff }) => ({
+    path,
+    ...countsOf([{ lines: diff.split("\n") }]),
+  }))
+}
+
 const piEdits = ({ toolName, input, detail }: Step): ReadonlyArray<T.FileCounts> => {
   const path = T.field(input, ["path"])
   const patch = T.field(detail, ["patch"])
@@ -109,6 +144,9 @@ const piEdits = ({ toolName, input, detail }: Step): ReadonlyArray<T.FileCounts>
 }
 
 const EXIT_CODE = /Command exited with code (\d+)$/
+
+const exitCodeOf = (details: Schema.Json | undefined) =>
+  isJsonObject(details) && Predicate.isNumber(details.exitCode) ? details.exitCode : undefined
 
 const attachedOf = ({ type, data, mimeType, size }: Block): T.Attached | undefined =>
   type === "image" && data !== undefined && mimeType !== undefined
@@ -125,8 +163,16 @@ const textOf = (content: Content | undefined) =>
     .flatMap((block) => block.text ?? [])
     .join("\n")
 
-export const piTranscript = (entries: ReadonlyArray<ReturnType<typeof piLine>>, shown?: string) => {
-  const transcript = transcriptBuilder({ harness: "pi", kinds: KINDS, titleKeys: TITLE_KEYS, editsOf: piEdits })
+const PI = { harness: "pi", kinds: KINDS, titleKeys: TITLE_KEYS, editsOf: piEdits }
+
+const OMP = { harness: "omp", kinds: OMP_KINDS, titleKeys: TITLE_KEYS, editsOf: ompEdits }
+
+export const piTranscript = (
+  entries: ReadonlyArray<ReturnType<typeof piLine>>,
+  shown?: string,
+  dialect: Dialect = PI,
+) => {
+  const transcript = transcriptBuilder(dialect)
 
   const active = activeBranch(
     entries.flatMap(({ entry }) =>
@@ -176,7 +222,7 @@ export const piTranscript = (entries: ReadonlyArray<ReturnType<typeof piLine>>, 
 
     if (role === "assistant") return assistant(ref, at, message)
 
-    if (role === "user" && content !== undefined) return user(ref, at, content)
+    if (role === "user" && content !== undefined) return message.synthetic ? undefined : user(ref, at, content)
 
     if (role === "toolResult" && toolCallId !== undefined) {
       const failed = message.isError === true
@@ -187,7 +233,7 @@ export const piTranscript = (entries: ReadonlyArray<ReturnType<typeof piLine>>, 
         failed,
         output: () => textOf(content),
         detail: details,
-        exitCode: exit === null ? undefined : Number(exit[1]),
+        exitCode: exit === null ? exitCodeOf(details) : Number(exit[1]),
         files: blocksOf(content).flatMap((block) => attachedOf(block) ?? []),
       })
     }
@@ -242,3 +288,66 @@ export const piReader = (fs: FileSystem.FileSystem): Harness.TranscriptReader =>
   version: sizeOf(fs),
   open: openLines(fs, piLine, (entries, shown) => Effect.sync(() => ({ messages: piTranscript(entries, shown) }))),
 })
+
+export const ompTranscript = (entries: ReadonlyArray<ReturnType<typeof piLine>>, shown?: string) =>
+  piTranscript(entries, shown, OMP)
+
+const blobsRead = (fs: FileSystem.FileSystem, blobs: string) =>
+  Effect.fn("ompBlobs")(function* ({ ref, entry }: ReturnType<typeof piLine>) {
+    const content = entry?.message?.content
+
+    if (entry?.message === undefined || content === undefined || Predicate.isString(content)) return { ref, entry }
+
+    const read = yield* Effect.forEach(content, (block) =>
+      block.data === undefined || !isBlob(block.data)
+        ? Effect.succeed(block)
+        : fs.readFile(`${blobs}/${block.data.slice(BLOB.length)}`).pipe(
+            Effect.map((bytes) => ({ ...block, data: Base64.encode(bytes), size: bytes.length })),
+            Effect.orElseSucceed(() => block),
+          ),
+    )
+
+    return { ref, entry: { ...entry, message: { ...entry.message, content: read } } }
+  })
+
+const ompHome = ({ userHome, configDir }: Harness.TranscriptSource) => configDir ?? `${userHome}/.omp/agent`
+
+const TITLE_LINE = '{"type":"title"'
+
+export const ompReader = (fs: FileSystem.FileSystem): Harness.TranscriptReader => {
+  const conversationFile = (source: Harness.TranscriptSource) => {
+    const sessions = `${ompHome(source)}/sessions`
+
+    return Effect.flatMap(fs.readDirectory(sessions), (folders) =>
+      Effect.forEach(folders, (folder) =>
+        fs.readDirectory(`${sessions}/${folder}`).pipe(
+          Effect.map((names) => names.find((name) => name.endsWith(`_${source.harnessSessionId}.jsonl`))),
+          Effect.map((name) => name && `${sessions}/${folder}/${name}`),
+          Effect.orElseSucceed(() => undefined),
+        ),
+      ),
+    ).pipe(
+      Effect.map((found) => found.find((each) => each !== undefined)),
+      Effect.orElseSucceed(() => undefined),
+    )
+  }
+
+  return {
+    configDirEnv: "PI_CODING_AGENT_DIR",
+    file: conversationFile,
+    version: sizeOf(fs),
+    open: (file, ...rest) => {
+      const blobs = `${file.split("/").slice(0, -3).join("/")}/blobs`
+
+      return openLines(
+        fs,
+        piLine,
+        (lines, shown) =>
+          Effect.forEach(lines, blobsRead(fs, blobs)).pipe(
+            Effect.map((entries) => ({ messages: ompTranscript(entries, shown) })),
+          ),
+        [TITLE_LINE],
+      )(file, ...rest)
+    },
+  }
+}

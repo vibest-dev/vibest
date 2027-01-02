@@ -21,9 +21,10 @@ const PiModel = Schema.Struct({
   provider: Schema.String,
   id: Schema.String,
   name: Schema.String,
-  contextWindow: Schema.Number,
-  maxTokens: Schema.Number,
+  contextWindow: Schema.NullOr(Schema.Number),
+  maxTokens: Schema.NullOr(Schema.Number),
   reasoning: Schema.optional(Schema.Boolean),
+  thinking: Schema.optional(Schema.Struct({ efforts: Schema.Array(Schema.String) })),
   thinkingLevelMap: Schema.optional(Schema.Record(Schema.String, Schema.NullOr(Schema.String))),
 })
 
@@ -31,12 +32,14 @@ const LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
 
 const ONLY_WHEN_MAPPED = new Set(["xhigh", "max"])
 
-const effortsOf = ({ reasoning, thinkingLevelMap: mapped }: (typeof PiModel)["Type"]) =>
-  reasoning
-    ? LEVELS.filter(
-        (level) => mapped?.[level] !== null && (mapped?.[level] !== undefined || !ONLY_WHEN_MAPPED.has(level)),
-      )
-    : []
+const effortsOf = ({ reasoning, thinking, thinkingLevelMap: mapped }: (typeof PiModel)["Type"]) =>
+  thinking
+    ? ["off", ...thinking.efforts]
+    : reasoning
+      ? LEVELS.filter(
+          (level) => mapped?.[level] !== null && (mapped?.[level] !== undefined || !ONLY_WHEN_MAPPED.has(level)),
+        )
+      : []
 
 const piList = findMessage(
   Schema.Struct({
@@ -101,4 +104,12 @@ export const pi: Harness.HarnessDefinition = {
   request: (event) => Effect.succeed(piRequest(event)),
   switchModel: "session",
   switchWithoutModel: true,
+}
+
+export const omp: Harness.HarnessDefinition = {
+  ...pi,
+  id: "omp",
+  binary: "omp",
+  version: { min: "19.9.2" },
+  launchArgs: (i) => ["--approval-mode", "yolo", ...pi.launchArgs(i)],
 }
