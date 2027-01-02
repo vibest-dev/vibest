@@ -1,0 +1,28 @@
+name: rewind walk
+
+on:
+  push:
+    branches: [walk/rewind-4]
+
+jobs:
+  walk:
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [S101-claude, S101-pi, S101-opencode]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/e2e-tools
+      - run: pnpm run build
+      - run: pnpm run verify --stage archive,e2e --leg curl --jobs 1 ${{ matrix.check }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: rewind-walk-${{ matrix.check }}
+          path: |
+            e2e/evidence
+            /tmp/vbe-*/vibest/vibestd.log
+          if-no-files-found: warn
