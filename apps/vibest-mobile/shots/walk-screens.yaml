@@ -1,0 +1,48 @@
+appId: dev.vibest.mobile
+---
+- runFlow: common/demo.yaml
+- runFlow:
+    file: common/chat.yaml
+    env:
+      CHAT: ses_000000000028DemoDemoDemoDe
+- extendedWaitUntil:
+    visible: "Nothing has been said.*"
+    timeout: 60000
+- tapOn:
+    id: message
+- inputText: "Say what the shop does when a card is refused"
+- tapOn:
+    id: send-or-stop
+    waitToSettleTimeoutMs: 200
+- extendedWaitUntil:
+    visible: "Done: Say what.*"
+    timeout: 60000
+- tapOn:
+    id: message
+- inputText: "Now the same for a refused refund"
+- tapOn:
+    id: send-or-stop
+    waitToSettleTimeoutMs: 200
+- extendedWaitUntil:
+    visible: "Done: Now the same for a refused refund.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: phone-1-before
+- tapOn: "Edit message"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: phone-2-editing
+- tapOn:
+    id: message
+- eraseText: 80
+- inputText: "Now the same for a late delivery"
+- tapOn:
+    id: send-or-stop
+    waitToSettleTimeoutMs: 200
+- extendedWaitUntil:
+    visible: "Done: Now the same for a late delivery.*"
+    timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: phone-3-after
