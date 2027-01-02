@@ -36,7 +36,7 @@ pub fn view(pinned: Vec<Row>, window: (f32, f32), k: &Rc<Kit>) -> Option<El> {
     )
 }
 
-pub fn owner(app: &App, group: &ProjectGroup, p: &Palette) -> El {
+pub fn owner(app: &App, group: &ProjectGroup, k: &Kit, p: &Palette) -> El {
     row()
         .w_full()
         .center_y()

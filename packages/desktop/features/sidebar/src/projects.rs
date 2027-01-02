@@ -369,7 +369,7 @@ pub fn draw_card(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             return;
         };
         let names_project = matches!(pointed, Row::Item(_)) && store.is_pinned(item);
-        let owner = names_project.then(|| pins::owner(app, group, &p));
+        let owner = names_project.then(|| pins::owner(app, group, &k, &p));
         if let Item::Row(row) = item {
             let program = (rows.program)(store, group, row);
             let machine = group
