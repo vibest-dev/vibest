@@ -92,7 +92,6 @@ export const copilot = (fs: FileSystem.FileSystem): Harness.HarnessDefinition =>
   delivery: "typed",
   ownHarnessSessionId: true,
   systemPromptInPrompt: true,
-  // The first Escape only closes the question's dialog, and Copilot goes on; the next two stop that turn.
   interrupt: { keys: ["esc", "esc"], questionKeys: () => ["esc", "esc", "esc"] },
   clearKeys: ["ctrl+u"],
   unreported: ["/compact"],
