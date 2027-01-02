@@ -25,6 +25,7 @@ export interface Errand {
 
 export interface BranchPull {
   readonly number: number
+  readonly title: string
   readonly url: string
   readonly state: PullState
   readonly tip: string
@@ -34,11 +35,12 @@ export const branchQuery = (repository: string, branch: string): string =>
   `query { ${repositoryQuery(
     repository,
     0,
-    `pullRequests(headRefName: ${JSON.stringify(branch)}, first: 10, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number url state isDraft headRefOid isCrossRepository } }`,
+    `pullRequests(headRefName: ${JSON.stringify(branch)}, first: 10, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number title url state isDraft headRefOid isCrossRepository } }`,
   )} }`
 
 interface BranchReply {
   readonly number: number
+  readonly title?: string
   readonly url: string
   readonly state: GitHubState
   readonly isDraft: boolean
@@ -51,7 +53,13 @@ export const branchPull = (json: string): BranchPull | null => {
   const pull = nodes.find((each) => !each.isCrossRepository)
 
   return pull
-    ? { number: pull.number, url: pull.url, state: pullState(pull.state, pull.isDraft), tip: pull.headRefOid }
+    ? {
+        number: pull.number,
+        title: pull.title ?? "",
+        url: pull.url,
+        state: pullState(pull.state, pull.isDraft),
+        tip: pull.headRefOid,
+      }
     : null
 }
 

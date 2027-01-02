@@ -31,7 +31,13 @@ const onABranch: Changed = {
   pull: null,
 }
 
-const branchPullIn = (state: BranchPull["state"]): BranchPull => ({ number: 12, url: URL, state, tip: "aaa" })
+const branchPullIn = (state: BranchPull["state"]): BranchPull => ({
+  number: 12,
+  title: "",
+  url: URL,
+  state,
+  tip: "aaa",
+})
 
 const words = (changed: Changed): string | null => {
   const next = changesNext(changed)
