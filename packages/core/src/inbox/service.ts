@@ -109,13 +109,18 @@ export const layer = Layer.effect(
           Queue.offerUnsafe(subscriber.wakes, WAKE)
       })
 
-    const hand = Effect.fn("Inbox.hand")(function* (sessionId: string, process: number, order: Order) {
+    const hand = Effect.fn("Inbox.hand")(function* (
+      sessionId: string,
+      process: number,
+      order: Order,
+      within: Duration.Input = HAND_WAIT,
+    ) {
       const taken = yield* Deferred.make<void>()
       handing.set(sessionId, { process, order, taken })
       yield* wake(sessionId)
 
       return yield* Deferred.await(taken).pipe(
-        Effect.timeoutOption(HAND_WAIT),
+        Effect.timeoutOption(within),
         Effect.map(Option.isSome),
         Effect.ensuring(Effect.sync(() => handing.delete(sessionId))),
       )

@@ -9,6 +9,7 @@ import { Clock, Context, Deferred, Effect, Layer, Option } from "effect"
 
 import { Bus } from "../bus.ts"
 import { exitedAt, harnessIdOf, type SessionRow } from "../database/rows.ts"
+import { Dispatch } from "../dispatch/dispatch.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Harness } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
@@ -24,6 +25,8 @@ export * as SessionChat from "./chat.ts"
 
 const ASK_WAIT = "30 seconds"
 
+const OPENING_WAIT = "90 seconds"
+
 const STOPPED = "The agent stopped before it was done"
 
 const make = Effect.gen(function* () {
@@ -33,6 +36,7 @@ const make = Effect.gen(function* () {
   const inbox = yield* Inbox.Service
   const states = yield* HarnessStates.Service
   const conversation = yield* Conversation.Service
+  const dispatch = yield* Dispatch.Service
   const reactor = yield* Reactor.make
   const nextId = yield* identifierSequence("ascending")
   const locks = yield* KeyedMutex.make<string>()
@@ -47,14 +51,15 @@ const make = Effect.gen(function* () {
     process: number,
     prefix: string,
     order: (id: string) => Order,
+    wait: typeof ASK_WAIT | typeof OPENING_WAIT = ASK_WAIT,
   ) {
     const id = `${prefix}_${yield* nextId(yield* Clock.currentTimeMillis)}`
     const failure = yield* Deferred.make<string | null>()
     asked.set(sessionId, { id, process, failure })
 
-    return yield* inbox.hand(sessionId, process, order(id)).pipe(
+    return yield* inbox.hand(sessionId, process, order(id), wait === OPENING_WAIT ? wait : undefined).pipe(
       Effect.flatMap((taken) => (taken ? Deferred.await(failure) : Effect.succeed("The agent did not take it"))),
-      Effect.timeoutOption(ASK_WAIT),
+      Effect.timeoutOption(wait),
       Effect.map(Option.getOrElse(() => "The agent did not answer")),
       Effect.ensuring(Effect.sync(() => asked.delete(sessionId))),
     )
@@ -153,19 +158,29 @@ const make = Effect.gen(function* () {
     function* (id: Session.Id, messageId: string) {
       const session = yield* requireSession(sessionStore, id)
       const refused = (message: string) => new Transcript.MessageNotEdited({ sessionId: id, message })
-      const process = yield* sessionStore.currentProcessId(id)
 
       if (harnesses.find(harnessIdOf(session))?.editMessages !== true)
         return yield* refused(`${harnessIdOf(session)} cannot go back to an earlier message`)
-
-      if (process === undefined || exitedAt(session) !== null)
-        return yield* refused("The agent does not run; send it a message first")
 
       if ((yield* sessionStore.openExecution(id)) !== undefined) return yield* refused("The agent is working")
       const anchor = yield* conversation.anchor(id, messageId)
 
       if (anchor === undefined) return yield* refused("The agent cannot go back to before this message")
-      const why = yield* askAgent(id, process, "rwd", (rewindId) => ({ rewind: { rewindId, anchor } }))
+      const stopped = exitedAt(session) !== null || (yield* sessionStore.currentProcessId(id)) === undefined
+
+      if (stopped) yield* dispatch.reopen(id)
+      const process = yield* sessionStore.currentProcessId(id)
+
+      if (process === undefined || exitedAt(yield* requireSession(sessionStore, id)) !== null)
+        return yield* refused("The agent could not be started")
+
+      const why = yield* askAgent(
+        id,
+        process,
+        "rwd",
+        (rewindId) => ({ rewind: { rewindId, anchor } }),
+        stopped ? OPENING_WAIT : ASK_WAIT,
+      )
 
       if (why !== null) return yield* refused(why)
     },
@@ -192,6 +207,7 @@ export const node = LayerNode.make({
     HarnessStates.node,
     Inbox.node,
     Conversation.node,
+    Dispatch.node,
     PlatformNode.secureRandom,
   ],
 })

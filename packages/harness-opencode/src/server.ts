@@ -452,13 +452,17 @@ export const integration = (ctx: Context, sessionId: string) =>
 
       const rewind = ({ rewindId, anchor }: Rewind) =>
         Effect.gen(function* () {
-          const sessionID = yield* Ref.get(current)
+          const shown = yield* Ref.get(screen).pipe(
+            Effect.repeat({ until: (seen) => seen !== undefined, schedule: Schedule.spaced("200 millis") }),
+          )
+
+          const sessionID = shown?.session
 
           if (sessionID !== undefined && emit !== undefined) {
             const send = emit
             yield* Effect.tryPromise(() => send({ sessionID, messageID: anchor, rewindId }))
           }
-        }).pipe(Effect.ignore)
+        }).pipe(Effect.timeout("60 seconds"), Effect.ignore)
 
       const compacted = ({ data: { sessionID, reason, error } }: CompactionEvent) =>
         Effect.gen(function* () {
