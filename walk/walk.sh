@@ -116,21 +116,19 @@ vibest api experimental.session.message.list --session-id "$ID" --cursor "$CURSO
 type_line /redo; chat redone
 
 say "/new after a resume runs nothing again"
-vibest stop "$ID"; sleep 3; vibest send "$ID" -- "MODE-REPLY the resumed task"; await_end; screen resumed-task
+vibest stop "$ID"; sleep 3; vibest send "$ID" -- "MODE-REPLY the resumed task"
+for _ in $(seq 60); do [ "$(asked 'the resumed task')" -ge 1 ] && break; sleep 1; done
+sleep 10; screen resumed-task
 before=$(asked 'the resumed task'); type_line /new 12; screen new-after-resume
 echo "requests with the task: $before before /new, $(asked 'the resumed task') after"
 
-say "a compaction that succeeds, on a resumed conversation"
+say "a compaction that succeeds"
 launch Compact --model fake/m --prompt "MODE-REPLY before the overflow"; await_end
 vibest send "$ID" -- "MODE-OVERFLOW too long"; await_end; sleep 5; screen compacted; chat compacted; row | jq -c '{state, outcome: .execution.outcome, error: .execution.error}'
 
 say "a plan in Plan mode"
-launch Planmode --model fake/m --prompt "MODE-REPLY plan start"; await_end
-for _ in 1 2 3 4 5; do
-  vibest read "$ID" | grep -q 'Plan ·' && break
-  hc send "$(term)" "$(printf '\t')"; sleep 2
-done
-screen plan-mode
+echo '{"default_agent":"plan"}' > kilo.json
+launch Planmode --model fake/m --prompt "MODE-REPLY plan start"; await_end; screen plan-mode
 type_line "MODE-PLAN plan it" 20; screen plan; chat plan
 vibest api experimental.session.form.list --session-id "$ID"; echo
 
