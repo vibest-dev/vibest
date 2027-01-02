@@ -117,7 +117,22 @@ describe("conversations recorded from the real programs", () => {
         }),
       )
 
-      assert.deepStrictEqual(outline(yield* readFrom(reader, "", "key", 0)), [
+      const messages = yield* readFrom(reader, "", "key", 0)
+      const parts = messages.flatMap((message) => message.parts)
+
+      assert.deepStrictEqual(
+        parts.flatMap((part) =>
+          part.type === "dynamic-tool" && part.toolName === "bash"
+            ? [[part.callProviderMetadata.vibest.startedAt, part.callProviderMetadata.vibest.endedAt]]
+            : [],
+        ),
+        [[Date.parse("2027-01-02T08:36:18.446Z"), Date.parse("2027-01-02T08:36:18.522Z")]],
+      )
+      assert.deepStrictEqual(
+        parts.flatMap((part) => (part.type === "file" ? [[part.filename, part.size]] : [])),
+        [["noise.png", 1]],
+      )
+      assert.deepStrictEqual(outline(messages), [
         ["user", "WALK_TOOLS look at the stock"],
         [
           "assistant",

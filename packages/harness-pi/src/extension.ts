@@ -68,6 +68,8 @@ const vibestMessageOf = (taken: Taken) => ({
   details: { ids: taken.messageIds, detail: taken.detail },
 })
 
+const SHELL_RUN = /^(?:!|\$\$? )/
+
 const decodeDetail = Schema.decodeUnknownOption(Schema.Array(Detail))
 
 const guarded = (sessionId: string) =>
@@ -382,7 +384,7 @@ const session = (interrupts: Interruption, turns: TurnReports): Role =>
       )
       yield* pi.handle("input", (e, ctx) =>
         Effect.gen(function* () {
-          if (e.text.trim() === "" || e.source === "extension") return
+          if (e.text.trim() === "" || e.source === "extension" || SHELL_RUN.test(e.text)) return
 
           if (e.text.startsWith("/") && terminalCommands.includes(e.text.slice(1).split(" ", 1)[0] ?? "")) return
           yield* Ref.set(turns.ordered, [])

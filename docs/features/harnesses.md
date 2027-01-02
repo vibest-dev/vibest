@@ -273,4 +273,5 @@ them, and an execution ends when its run does, not at a pause for background wor
 `~/.omp/agent/sessions` (or `PI_CODING_AGENT_DIR`).
 
 Limits: the `ask` tool asks one question at a time in the terminal instead of drawing its form, so that the question can
-also be answered outside it. Its plan review and its multi-line answers are answered in the terminal only.
+also be answered outside it. Its plan review and its multi-line answers are answered in the terminal only. In the chat its to-do list and its
+questions are ordinary steps, without their content.
