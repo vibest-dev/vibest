@@ -30,7 +30,7 @@ jobs:
           command -v kimi
           kimi --version
       - name: Record
-        run: python3 walk/kimi/record.py
+        run: python3 walk/kimi/record2.py
         env:
           OUT: ${{ github.workspace }}/walk-out
       - if: always()
