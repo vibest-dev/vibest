@@ -8713,6 +8713,7 @@ func (v *VibestUIMessageRole) UnmarshalJSON(data []byte) error {
 
 type VibestUIMessageMetadata struct {
 	Harness     string                    `json:"harness"`
+	Editable    *bool                     `json:"editable,omitzero"`
 	Time        *Float                    `json:"time,omitzero"`
 	ExecutionId *int64                    `json:"executionId,omitzero"`
 	Delivered   []SessionDeliveredMessage `json:"delivered,omitzero"`
@@ -11413,8 +11414,9 @@ func (v *InboxTakeResponseDetailItemSender) UnmarshalJSON(data []byte) error {
 }
 
 type InboxTakeResponseDetailItem struct {
-	Sender InboxTakeResponseDetailItemSender `json:"sender"`
-	Text   string                            `json:"text"`
+	Sender  InboxTakeResponseDetailItemSender `json:"sender"`
+	Text    string                            `json:"text"`
+	Written *bool                             `json:"written,omitzero"`
 }
 
 func (v InboxTakeResponseDetailItem) MarshalJSON() ([]byte, error) {

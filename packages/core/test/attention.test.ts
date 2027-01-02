@@ -186,6 +186,12 @@ describe("AttentionStore", () => {
         (yield* inbox.pendingInbox(ASKER)).map((row) => row.text),
         [`Re: ${name.attentionId} "which name: a or b?"\nb`],
       )
+
+      yield* inbox.sendOnce(ASKER, "from an agent", agent(ASKER))
+      yield* inbox.sendOnce(ASKER, "typed by the person")
+      const ids = (yield* inbox.pendingInbox(ASKER)).map((row) => row.id)
+
+      assert.deepStrictEqual([...(yield* inbox.writtenIds(ids))], [ids.at(-1)])
     }).pipe(Effect.provide(memory())),
   )
 

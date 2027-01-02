@@ -721,7 +721,7 @@ export function register(on: On) {
 
       if (!steer) submitted.length = 0
       submitted.push(batch)
-      const asUser = batch.detail.every((entry) => entry.sender.type === "user")
+      const asUser = batch.detail.every((entry) => entry.written === true)
       await host.submit(formatDelivery(batch.detail), asUser, steer ? false : undefined).then(
         async (r) => {
           draining = false

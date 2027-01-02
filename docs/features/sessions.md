@@ -564,7 +564,9 @@ its `attachment` reads a picture that the record keeps elsewhere, which only the
 agent leaves that message and everything after it out of the same conversation and is sent the new words. Files stay as
 they are. It works while the agent runs and rests, with a harness whose `harness.get` says `editMessages` (Claude Code,
 Pi, OpenCode); what cannot be done answers `MessageNotEdited` and changes nothing. Claude Code goes back only to before
-a message typed in its terminal or sent by the person from a client since this came, not to before its last compaction.
+a message typed in its terminal or sent by the person from a client since this came, not to before its last compaction. Only words the person
+wrote themselves reach Claude Code as typed by them: an agent's message, vibest's, an automation's and an answer to an
+attention item do not. `metadata.editable` of a message says that the agent can go back to before it.
 
 ## S96. Answering what an agent asks
 

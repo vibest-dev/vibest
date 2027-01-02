@@ -224,7 +224,8 @@ export const transcriptBuilder = (dialect: Dialect) => {
   const anchored = (ref: string, anchor: string) => {
     const last = messages.at(-1)
 
-    if (last?.role === "user" && last.id === ref) messages.splice(-1, 1, { ...last, anchor })
+    if (last?.role === "user" && last.id === ref)
+      messages.splice(-1, 1, { ...last, anchor, metadata: { ...last.metadata, editable: true } })
   }
 
   const add = (ref: string, at: At, part: T.Part) => {

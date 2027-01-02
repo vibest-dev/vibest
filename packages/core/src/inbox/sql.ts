@@ -366,6 +366,15 @@ export const limitWait = (sql: SqlClient.SqlClient, bus: Bus.Interface, sessionI
     return yield* limitGoesOnAt(bus, sessionId, latest.id)
   })
 
+export const writtenByPerson = (sql: SqlClient.SqlClient) =>
+  sql`m.sender_type = 'user' AND m.text NOT GLOB ${ANSWER}
+    AND (m.request_id IS NULL OR m.request_id NOT GLOB ${AUTOMATION_REQUEST})`
+
+export const writtenIds = (sql: SqlClient.SqlClient, ids: ReadonlyArray<number>) =>
+  sql<{ id: number }>`SELECT m.id FROM inbox m WHERE ${sql.in("m.id", ids)} AND ${writtenByPerson(sql)}`.pipe(
+    Effect.map((rows) => new Set(rows.map((row) => row.id))),
+  )
+
 export const lastTalk = (sql: SqlClient.SqlClient, sessionId: string, silentPrompts: ReadonlyArray<string>) =>
   sql<Talk>`SELECT e.allocated_at AS started_at, e.ended_at FROM execution e
     JOIN session s ON s.id = e.session_id AND s.parent_session_id IS NULL AND s.origin_environment_id IS NULL
@@ -374,8 +383,7 @@ export const lastTalk = (sql: SqlClient.SqlClient, sessionId: string, silentProm
       AND running.placed_at IS NOT NULL AND running.ended_at IS NULL
     WHERE e.session_id = ${sessionId} AND (
       EXISTS (SELECT 1 FROM inbox m WHERE m.recipient_session_id = e.session_id AND m.recipient_execution_id = e.id
-        AND m.sender_type = 'user' AND m.text NOT GLOB ${ANSWER} AND m.text != ${ROOT_FIRST_INPUT}
-        AND (m.request_id IS NULL OR m.request_id NOT GLOB ${AUTOMATION_REQUEST}))
+        AND ${writtenByPerson(sql)} AND m.text != ${ROOT_FIRST_INPUT})
       OR (${typedByPerson(sql)} AND instr(e.typed, ${SPILLED}) = 0)
       OR (e.typed IS NULL AND e.started_at IS NOT NULL
         AND EXISTS (SELECT 1 FROM process p WHERE p.session_id = e.session_id AND p.id = e.process_id

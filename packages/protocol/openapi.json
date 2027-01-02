@@ -10718,6 +10718,14 @@
                           },
                           "text": {
                             "type": "string"
+                          },
+                          "written": {
+                            "type": "boolean",
+                            "allOf": [
+                              {
+                                "description": "The person wrote these words themselves: neither an answer to an attention item nor an automation's"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -51489,6 +51497,10 @@
             "properties": {
               "harness": {
                 "type": "string"
+              },
+              "editable": {
+                "type": "boolean",
+                "description": "The harness can go back to before this message, for experimental.session.message.resend"
               },
               "time": {
                 "anyOf": [
