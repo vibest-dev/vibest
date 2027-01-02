@@ -163,7 +163,7 @@ PY
   echo "$sid" > "$OUT/sid-$name.txt"
   echo "$work" > "$OUT/work-$name.txt"
   wc -c < "$MODEL_LOG" | tr -d " " > "$OUT/mark-$name"
-  write_launch "$work" "$@" --model "$model" --add-dir "$work" --plugin-dir "$PLUGIN" --session-id "$sid" --allow-all --no-sandbox --no-banner
+  write_launch "$work" "$@" --model "$model" --add-dir "$work" --plugin-dir "$PLUGIN" --session-id "$sid" --allow-all --disable-builtin-mcps --no-auto-update --no-ask-user
   start_tmux "$name" "$work"
   tmux -L "$name" send-keys -t s "bash $(printf '%q' "$work/launch.sh")" Enter
 }
