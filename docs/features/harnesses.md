@@ -66,7 +66,7 @@ terminal asks or takes the only usable harness (S69). Otherwise the error names 
 
 ## H8. Every shipped harness is loaded
 
-Without any config, `vibest harness ls` lists all five integrations. A binary missing from both vibestd's `PATH` and
+Without any config, `vibest harness ls` lists all six integrations. A binary missing from both vibestd's `PATH` and
 its login shell's `PATH` is unavailable but does not block startup. vibestd starts with the login shell's `PATH`
 ([D2](server.md#d2-starting-the-server)) and reads it once more in the background when it is up. vibestd's own list, also the one a harness is chosen from, waits for no login shell. A lookup by name, such as `vibest harness models <harness>`, reads it again when the harness is missing,
 too old ([H15](#h15-a-harness-older-than-its-minimum-version-cannot-start)) or does not start, so a new install or a changed Node.js works without restarting vibestd. So do every start for its own harness, `vibest harness upgrade`, `vibest harness ls` and `vibest doctor`, and bare `vibest` before it says that no coding agent can start (S69).
@@ -268,12 +268,14 @@ When Claude ends an execution on an API error with a window used up, the executi
 ## H28. A Codex session runs on its hooks and its conversation file
 
 `vibest run --harness codex -- <task>` starts `codex --no-daemon` without approvals or sandbox, with vibest's hooks given
-in the arguments of that start and the session's folder trusted for that start only; Codex's config, sign-in and home are not written. The system prompt and the task are the first prompt. The chat reads the conversation's file under
-`~/.codex/sessions` (`CODEX_HOME` is honoured): messages, pictures, reasoning, commands, patches with their counts, MCP
-calls and compaction. `vibest interrupt` sends `Esc`, and a message sent right after it is its own turn. A model error
-fails the execution with Codex's text; a usage limit is recognised with its time. When its pane closes, the next send
-resumes the conversation with `codex resume <id>`. A tool call vibest's guard refuses does not run.
+in the arguments of that start and the session's folder trusted for that start only; Codex's config, sign-in and home are
+not written. The system prompt and the task are the first prompt. The chat reads the conversation's file under
+`~/.codex/sessions` (`CODEX_HOME` is honoured): messages, pictures, reasoning, plans, commands (yours after `!` as yours),
+patches with their counts, tool calls and compaction. `vibest interrupt` sends `Esc`, and a message sent right after it
+is its own turn. A model error fails the execution with Codex's text; a usage limit is recognised with its time. When its
+pane closes, the next send resumes the conversation with `codex resume <id>`. vibest's guard is asked before a tool
+call, once for each file of a patch, and a refusal stops the whole call.
 
-Limits: no vibest skills are loaded (`vibest skill get <name>` prints one), no question or permission reaches vibest
-(Codex asks none without approvals, and its question tool exists only in plan mode), and Codex's subagents are left out.
-A step shows in the chat once Codex finished it.
+Limits: no vibest skills are loaded (`vibest skill get <name>` prints one), Codex asks no permission without approvals,
+a question it asks in plan mode (`/plan`) is answered only in its terminal, and its subagents are left out. A step shows
+in the chat once Codex finished it; a refused call is no step.

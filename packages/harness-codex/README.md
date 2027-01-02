@@ -23,6 +23,6 @@ session's folder is trusted for this start only. Nothing is written into Codex's
 ## Limits (codex 0.180.0)
 
 - No Codex folder of skills can be given to one start, so an agent reads vibest's skills with `vibest skill get <name>`.
-- Without approvals Codex asks for no permission, and its question tool exists only in plan mode, so no question reaches
-  vibest.
+- Without approvals Codex asks for no permission. A question it asks in plan mode is answered only in its terminal: no
+  request hook is posted.
 - Codex's subagents are left out.
