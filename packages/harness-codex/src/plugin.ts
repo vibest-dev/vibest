@@ -5,9 +5,10 @@ const hookScript = (version: string) => `#!/bin/sh
 post() {
   printf '%s' "$2" | "\${VIBEST_CLI_PATH:-vibest}" harness hook "$1" "${HARNESS_HEADER}: codex" "${USER_AGENT_HEADER}: vibest-codex/${version}" "content-type: \${3:-text/plain}" 2>&1
 }
-# Codex waits for this hook before it writes that the turn ended, and vibestd waits for that line.
+# Codex writes that the turn ended only once every pipe of this hook is closed, and vibestd waits for that
+# line. The subshell keeps dash from holding a copy of them.
 end_later() {
-  post /api/hook/codex/execution-end "$input" </dev/null >/dev/null 2>&1 &
+  ( post /api/hook/codex/execution-end "$input" ) </dev/null >/dev/null 2>&1 &
 }
 if [ -z "\${VIBEST_SESSION_ID:-}" ]; then cat >/dev/null; exit 0; fi
 input=$(cat)
