@@ -435,7 +435,14 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, p
     return [
       200,
       {
-        data: messages.slice(from, to).reverse(),
+        data: messages
+          .slice(from, to)
+          .map((message) =>
+            message.role === "user" && message !== messages.find(({ role }) => role === "user")
+              ? { ...message, metadata: { ...message.metadata, editable: true } }
+              : message,
+          )
+          .reverse(),
         cursor: {
           ...(way !== "older" && { previous: `newer:${turn.runs ? runsFrom : messages.length}` }),
           ...(way !== "newer" && from > 0 && { next: `older:${from}` }),
@@ -498,6 +505,14 @@ export const demoChat = ({ stories, full, tell, statusOf, setStatus, setNeeds, p
       const [, harness] = /^\/api\/harness\/([^/]+)\/model$/.exec(path) ?? []
 
       return harness === undefined ? null : page(modelsOf(harness))
+    }
+
+    if (method === "POST" && path.endsWith("/resend")) {
+      story.messages.splice(story.messages.findIndex(({ id }) => id === decodeURIComponent(key)))
+      changed(sessionId)
+      send(story, body)
+
+      return NOTHING
     }
 
     switch (`${method} ${action}`) {
