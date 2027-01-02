@@ -27,8 +27,12 @@ vibest project add | tail -1
 
 vibest api session.launch --harness copilot --runtime hc --title Probe --prompt "WALK first" | tee "$OUT/run.json"
 ID=$(jq -r .sessionId "$OUT/run.json" | head -1)
-for i in $(seq 1 45); do sleep 2; say "t$i"; vibest read "$ID" | grep -E "trust|❯|Answer|Working" | head -5; done
+for i in $(seq 1 10); do sleep 2; say "t$i"; vibest read "$ID" | grep -E "trust|❯|Answer|Working" | head -5; done
 vibest api experimental.session.log --session-id "$ID" --after 0 --limit 100 --full > "$OUT/session-log.json"
 cp ~/.vibest/vibestd.log "$OUT/"
+ls -la ~/vibest ~/vibest/bin ~/.vibest
+grep -rlac WALKDBG ~/vibest | head; grep -rhao "WALKDBG[^\"\x60]\{0,40\}" ~/vibest | sort | uniq -c
+ps aux | grep -i "[v]ibestd" | cut -c1-250
+grep -r -c . ~/.vibest/logs 2>/dev/null | head
 grep -h WALKDBG ~/.vibest/vibestd.log | cut -c1-200 | head -40
 jq -c '.. | objects | select((.type? // "")|test("session\\.execution")) | [.createdAt, .type, .data.executionId]' "$OUT/session-log.json"
