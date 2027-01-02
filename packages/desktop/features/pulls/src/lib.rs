@@ -24,7 +24,7 @@ use rune_kit::diff::{DiffState, parse};
 use rune_kit::{KitCx as _, MenuState};
 use vibest_client::files_page::no_folder;
 use vibest_client::panel_pages::{PageId, Pages};
-use vibest_client::pulls_page::{Patch, PullsPage, PullsWatch, shows_pulls, watch_for};
+use vibest_client::pulls_page::{Patch, PullsPage, shows_issue_pulls};
 use vibest_client::store::{STORE, Store};
 use vibest_kernel::{App, Builder, Layer, Slot};
 use vibest_state::comments::{Line, Place, shown_lines, split_file_patches};
@@ -57,8 +57,6 @@ pub(crate) struct Pulls {
     comments: CommentBox,
     data_version: u64,
     list_width: ListWidth,
-    /// Cached watch mode per store version so idle ticks do not rebuild Overview's review rows.
-    watch: Option<(u64, PullsWatch)>,
 }
 
 impl Default for Pulls {
@@ -75,7 +73,6 @@ impl Default for Pulls {
             comments: CommentBox::default(),
             data_version: 0,
             list_width: ListWidth::of(SIZE_LIST),
-            watch: None,
         }
     }
 }
@@ -186,25 +183,12 @@ pub fn known(app: &App) -> &[PullRow] {
     list.map_or(&[], |list| &list.rows)
 }
 
-fn cached_watch(app: &mut App, id: PageId, item: Option<&PanelItem>) -> PullsWatch {
-    let version = app.version(&STORE);
-    if let Some((seen, watch)) = app[&PULLS][id].watch
-        && seen == version
-    {
-        return watch;
-    }
-    let watch = watch_for(&app[&STORE], item);
-    app[&PULLS][id].watch = Some((version, watch));
-    watch
-}
-
 fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
-    for id in Pages::sync_for(app, &PULLS, PanelTab::Prs, shows_pulls) {
+    for id in Pages::sync_for(app, &PULLS, PanelTab::Prs, shows_issue_pulls) {
         let item = app[&PULLS].shown(id).cloned();
-        let watch = cached_watch(app, id, item.as_ref());
-        if app[&PULLS][id].page.has_news(&app[&STORE], item.as_ref(), watch) {
-            let update = with_page(app, id, |page, store| page.poll(store, item.as_ref(), watch));
+        if app[&PULLS][id].page.has_news(&app[&STORE], item.as_ref()) {
+            let update = with_page(app, id, |page, store| page.poll(store, item.as_ref()));
             for (title, why) in update.refused {
                 messages::failed(app, &title, why, tx);
             }

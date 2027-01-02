@@ -240,8 +240,6 @@ pub struct Store {
     pub(crate) recorded: Option<HashMap<String, String>>,
     /// The panes that show their session as it is now, each with its key.
     pictures: HashMap<PaneId, RowId>,
-    /// Marked seen here, hidden from Ready to review until vibestd clears `needs` or a new turn ends.
-    marked_seen: HashMap<RowId, (i64, Option<i64>)>,
     /// The answers to agents that were sent, by field and request: true for those that got through.
     replies: HashMap<(Field, String), bool>,
     /// What the views keep in state.json, by name.
@@ -337,7 +335,6 @@ impl Store {
             update: VibestUpdate::default(),
             recorded: None,
             pictures: HashMap::new(),
-            marked_seen: HashMap::new(),
             kept: Saved::new(),
             drafts: drafts::Drafts::default(),
             reviews: reviews::Reviews::default(),
@@ -541,7 +538,6 @@ impl Store {
         let asks = open_asks(&self.snapshot, &self.groups);
         self.answered
             .retain(|key| asks.iter().any(|a| ask_key(a.ask.environment_id, a.ask.info) == *key));
-        self.prune_seen();
         self.follow_waiting();
         self.recount_automations();
         let mut numbers = std::mem::take(&mut self.numbers);

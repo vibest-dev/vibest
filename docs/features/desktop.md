@@ -252,8 +252,8 @@ Overview stays pinned. Each plus button offers the pages not already open in tha
 or from its menu; empty panes go away. A file or pull request opens where the last preview was put. Double-click the
 preview to keep it. Several files or pull requests can be read at once.
 
-Overview shows the project's facts first — name, computer, folder, branch, changes, what is ready to review, and how many
-agents work and issues are open — and puts Attention below them as the last part of the page. When nothing waits, the page
+Overview shows the project's facts first — name, computer, folder, branch and changes — and puts Attention below them
+as the last part of the page. When nothing waits, the page
 ends after the facts without an empty section. **Attention** is a page of the side panel beside Agents, Issues and the
 others: not open by default, listed in the plus menu, closable, movable and saved. It stands for all questions of that
 project. The count of what waits in this project on all its machines stands once: on the Attention tab while that tab is

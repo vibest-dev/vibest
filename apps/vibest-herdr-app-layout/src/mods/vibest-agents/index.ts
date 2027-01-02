@@ -5,7 +5,7 @@ import { agentRows, artifactFile, steadyAgents, mayRead, withFeedIssues } from "
 import { issueFile, type PanelFile } from "@vibest/state/panel-file"
 import { isInspectorTab, listOpen, listShown, visibleDoc } from "@vibest/state/panel-state"
 import type { InspectorTab } from "@vibest/state/panel-tabs"
-import { openIssueCount, projectRows, type VibestIssue } from "@vibest/state/project-focus"
+import { openIssueCount, projectRows } from "@vibest/state/project-focus"
 import {
   activeProjectMember,
   fullName,
@@ -13,7 +13,6 @@ import {
   type ProjectGroup,
   type ProjectMember,
 } from "@vibest/state/project-groups"
-import { EMPTY_READY, readyToReview, seenStamp, sessionNeeds } from "@vibest/state/review"
 import {
   isDisconnected,
   sameSession,
@@ -36,16 +35,14 @@ import { checking, exec, nextCommand, notify, panes, settings, terminals } from 
 import { AttentionView } from "../../shared/attention-view.ts"
 import { RecentListOpen } from "../../shared/beside.ts"
 import { iconPlace } from "../../shared/card.ts"
-import { readReviewWork, readWorkContext } from "../../shared/git-read.ts"
+import { readWorkContext } from "../../shared/git-read.ts"
 import type { GitHubPlace } from "../../shared/github.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
   closeActivePanelTab,
-  openPanelIssue,
   panelShownAt,
   panelShows,
   readPanel,
-  showPanelChanges,
   showPanelFile,
   updatePanel,
 } from "../../shared/panel-tabs.ts"
@@ -57,21 +54,14 @@ import { peekSession } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { PANEL_INSET, SECTION_GAP } from "../../shared/tokens.ts"
 import { TILE_SM } from "../../shared/tool-tile.ts"
-import {
-  launch,
-  markSeen,
-  projectSnapshot,
-  projectStoppedSessions,
-  SharedVibestState,
-} from "../../shared/vibest-source.ts"
+import { launch, projectSnapshot, projectStoppedSessions, SharedVibestState } from "../../shared/vibest-source.ts"
 import { viewState } from "../../shared/view-state.ts"
 import { WorkContextState } from "./context.ts"
 import type { InspectorUi, ListedSession } from "./inspector-types.ts"
+import { githubPullReader, IssuePulls, pullsDemand } from "./issue-pulls.ts"
 import { IssueState } from "./issue-state.ts"
 import { Library } from "./library.ts"
 import { ProjectReads } from "./project-reads.ts"
-import { githubPullReader, pullsDemand, ReviewPulls } from "./review-pulls.ts"
-import { ReviewWork } from "./review-work.ts"
 import { inspectorView } from "./view.ts"
 
 const CLOCK_MS = 30_000
@@ -102,13 +92,9 @@ export default class Agents extends View {
   earlierShown: number
   earlierTop: string | null
   openingEarlier: SessionRef | null
-  reviewWork: ReviewWork
-  reviewPulls: ReviewPulls
+  issuePulls: IssuePulls
   recentOpen: RecentListOpen
   activeListTab: "issues" | "library" | null
-  markedSeen: Map<string, string>
-  unfoldedReady: Set<string>
-  hoveredReady: string | null
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.now = Date.now()
@@ -144,13 +130,9 @@ export default class Agents extends View {
     this.earlierShown = 0
     this.earlierTop = null
     this.openingEarlier = null
-    this.reviewWork = new ReviewWork(readReviewWork)
-    this.reviewPulls = new ReviewPulls(githubPullReader(exec))
+    this.issuePulls = new IssuePulls(githubPullReader(exec))
     this.recentOpen = new RecentListOpen()
     this.activeListTab = null
-    this.markedSeen = new Map()
-    this.unfoldedReady = new Set()
-    this.hoveredReady = null
 
     if (checking()) return
 
@@ -423,16 +405,7 @@ export default class Agents extends View {
           : null,
         this.cx,
       )
-    } else if (!checking()) {
-      this.reviewWork.leave()
     }
-
-    this.pruneMarkedSeen(sessions)
-
-    const ready =
-      overviewShown && chosen && bundle && !bundle.loading
-        ? readyToReview(chosen.group.sessions, bundle.issues, this.feed.replies, (s) => this.isMarkedSeen(s))
-        : EMPTY_READY
 
     const changesMemberOf = (s: VibestSession): ProjectMember | null => {
       const place = activeProjectMember(chosen?.group, s)
@@ -458,17 +431,14 @@ export default class Agents extends View {
     const demand =
       !checking() && chosen
         ? pullsDemand({
-            overviewShown,
             showingIssues,
             projectKey: nextKey,
-            ready,
             activeIssue,
             bundleLoadedAt: bundle?.loadedAt ?? 0,
           })
         : null
 
-    const repos =
-      (overviewShown || demand !== null) && member ? githubRepositories(member.project.project.repositories) : []
+    const repos = demand !== null && member ? githubRepositories(member.project.project.repositories) : []
 
     const pullMachine =
       repos.length > 0 && member && !isDisconnected(state, member.environmentId) ? member.machine : undefined
@@ -489,19 +459,7 @@ export default class Agents extends View {
           }
         : null
 
-    if (!checking()) {
-      if (overviewShown && chosen) {
-        const shownReady = ready.agents.flatMap((agent) =>
-          this.unfoldedReady.has(sessionKey(agent.session.session))
-            ? [agent.session, ...agent.children.map((child) => child.session)]
-            : [agent.session],
-        )
-
-        this.reviewWork.sync(shownReady, (s) => changesMemberOf(s)?.machine, this.cx)
-      }
-
-      this.reviewPulls.follow(nextKey, demand, ghPlace, this.cx)
-    }
+    if (!checking()) this.issuePulls.follow(nextKey, demand, ghPlace, this.cx)
 
     const onDocFocus = (focused: boolean): void => {
       setPanelFocus("agents", focused || this.handle.is_focused() || this.library.focused)
@@ -573,35 +531,7 @@ export default class Agents extends View {
       attentionVisible: attentionShown,
       savedAttentionQuestion: panel.openQuestion ?? null,
       panelKey: nextKey,
-      ready: {
-        ready,
-        knownPulls: this.reviewPulls.rows(nextKey),
-        pullMachine,
-        now: this.now,
-        hovered: this.hoveredReady,
-        unfolded: this.unfoldedReady,
-        workOf: (s) => this.reviewWork.said(s, changesMemberOf(s)?.machine),
-        hasChanges: (s) => changesTargetOf(s) !== null,
-        openChanges: (s) => {
-          const target = changesTargetOf(s)
-
-          if (target) showPanelChanges(target)
-        },
-        hover: (key, cx) => {
-          if (key === this.hoveredReady) return
-          this.hoveredReady = key
-          cx.notify()
-        },
-        toggleHelpers: (key, cx) => {
-          if (!this.unfoldedReady.delete(key)) this.unfoldedReady.add(key)
-          cx.notify()
-        },
-        dismiss: (list, cx) => this.dismissReady(list, cx),
-        openIssue: (issue: VibestIssue) => {
-          if (member) openPanelIssue(member.environmentId, issue)
-        },
-        openArtifact,
-      },
+      knownPulls: this.issuePulls.rows(nextKey),
       issueFilter,
       issues: this.issues,
       openIssue,
@@ -645,48 +575,5 @@ export default class Agents extends View {
     }
 
     return inspectorView(theme, chosen, member, bundle, state, this.now, ui)
-  }
-
-  private pruneMarkedSeen(sessions: readonly VibestSession[]): void {
-    if (this.markedSeen.size === 0) return
-
-    const byKey = new Map(sessions.map((s) => [sessionKey(s.session), s]))
-
-    for (const [key, stamp] of this.markedSeen) {
-      const live = byKey.get(key)
-
-      if (!live || sessionNeeds(live) !== "look" || seenStamp(live) !== stamp) this.markedSeen.delete(key)
-    }
-  }
-
-  private isMarkedSeen(session: VibestSession): boolean {
-    return this.markedSeen.get(sessionKey(session.session)) === seenStamp(session)
-  }
-
-  private dismissReady(sessions: readonly VibestSession[], cx: Context): void {
-    for (const s of sessions) {
-      if (sessionNeeds(s) !== "look") continue
-
-      const key = sessionKey(s.session)
-      const stamp = seenStamp(s)
-
-      if (this.markedSeen.get(key) === stamp) continue
-
-      this.markedSeen.set(key, stamp)
-
-      if (s.session.needs !== "look") continue
-
-      this.cx.spawn(async (task) => {
-        try {
-          await markSeen(s.session)
-        } catch {
-          if (this.markedSeen.get(key) === stamp) this.markedSeen.delete(key)
-          notify({ title: "Couldn't mark as seen", level: "error" })
-          task.notify()
-        }
-      })
-    }
-
-    cx.notify()
   }
 }
