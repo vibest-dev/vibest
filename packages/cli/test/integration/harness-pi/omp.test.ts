@@ -49,23 +49,9 @@ describe("oh-my-pi", () => {
           Effect.orDie,
         )
 
+        yield* inbox.sendOnce(id, "a sent one", { type: "vibest" })
         const s = yield* session({ VIBEST_SESSION_ID: id, VIBEST_CLI_PATH: "vibest" }, OMP)
         yield* s.emit("session_start", { reason: "startup" }, tuiStart)
-
-        yield* s.emit("input", { type: "input", text: "!git status", source: "interactive" }, tuiStart)
-        assert.deepStrictEqual(yield* executions, [])
-
-        yield* s.emit("message_start", { message: { role: "user", content: "typed by hand" } }, tuiStart)
-
-        const stop = [{ role: "assistant", content: [{ type: "text", text: "done" }], stopReason: "stop" }]
-
-        yield* s.emit("agent_end", { messages: stop, willContinue: true }, tuiStart)
-        assert.deepStrictEqual(yield* executions, [{ input: "typed by hand", status: "working" }])
-        yield* s.emit("agent_end", { messages: stop }, tuiStart)
-        assert.deepStrictEqual(yield* executions, [{ input: "typed by hand", status: "completed" }])
-
-        yield* inbox.sendOnce(id, "the next one", { type: "vibest" })
-        yield* s.emit("agent_end", { messages: stop }, tuiStart)
         yield* until(
           Effect.sync(() => s.messages.length),
           (n) => n === 1,
@@ -76,6 +62,18 @@ describe("oh-my-pi", () => {
           tuiStart,
         )
         assert.deepStrictEqual(yield* inbox.pendingInbox(id), [])
+
+        const stop = [{ role: "assistant", content: [{ type: "text", text: "done" }], stopReason: "stop" }]
+        yield* s.emit("agent_end", { messages: stop }, tuiStart)
+
+        yield* s.emit("input", { type: "input", text: "!git status", source: "interactive" }, tuiStart)
+        assert.strictEqual((yield* executions).length, 1)
+
+        yield* s.emit("message_start", { message: { role: "user", content: "typed by hand" } }, tuiStart)
+        yield* s.emit("agent_end", { messages: stop, willContinue: true }, tuiStart)
+        assert.deepStrictEqual((yield* executions)[1], { input: "typed by hand", status: "working" })
+        yield* s.emit("agent_end", { messages: stop }, tuiStart)
+        assert.deepStrictEqual((yield* executions)[1], { input: "typed by hand", status: "completed" })
 
         const call = { toolName: "edit", input: { input: "patch", paths: ["a", "b"] } }
 
