@@ -12,7 +12,11 @@ const thought = (text) => ({ type: "reasoning", id: `rs_${++n}`, summary: [{ typ
 
 const PATCH = "*** Begin Patch\n*** Update File: stock.js\n@@\n-export const stock = 1\n+export const stock = 2\n*** Add File: notes.md\n+Counted twice.\n*** End Patch\n"
 
-const toolsOf = (body) => (body.tools ?? []).flatMap((t) => [t.name ?? t.type, ...(t.tools ?? []).map((x) => x.name)])
+const toolsOf = (body) =>
+  [...(body.tools ?? []), ...(body.input ?? []).flatMap((i) => (i.type === "additional_tools" ? i.tools : []))].flatMap((t) => [
+    t.name ?? t.type,
+    ...(t.tools ?? []).map((x) => x.name),
+  ])
 
 const answer = (body) => {
   const input = body.input ?? []
@@ -39,7 +43,7 @@ const answer = (body) => {
       () => [thought("I look first."), run("cat stock.js; echo hello-from-codex")],
       () => [patch()],
       () => [run("ls; false")],
-      () => [call("view_image", { path: "dot.png" })],
+      () => [names.includes("exec") ? custom("exec", 'const r = await tools.view_image({path: "dot.png"}); image(r)') : call("view_image", { path: "dot.png" })],
     ]
     return { output: done < steps.length ? steps[done]() : [said("The tools are done.")] }
   }

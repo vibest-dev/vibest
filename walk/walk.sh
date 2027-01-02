@@ -30,7 +30,7 @@ MODEL_LOG=$OUT/model.log nohup node "$kit/model.mjs" > "$OUT/model.out" 2>&1 < /
 mkdir -p ~/shop && cd ~/shop
 git init -q -b main && git config user.name Sam && git config user.email sam@example.com
 echo 'export const stock = 1' > stock.js
-echo iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpN1QAAAABJRU5ErkJggg== | base64 -d > dot.png
+echo iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAen63NgAAAAASUVORK5CYII= | base64 -d > dot.png
 git add -A && git commit -qm start
 
 hc server start | head -2
