@@ -164,7 +164,7 @@ export const vibeTranscript = (conversation: string, entries: ReadonlyArray<unkn
         failed: state?.status !== "completed",
         ...(Predicate.isNumber(returned) && { exitCode: returned }),
         ...(state?.status === "skipped" && { denied: { reason: state.reason ?? undefined } }),
-        ...(state?.output !== undefined && state.output !== null && { detail: state.output }),
+        detail: { _meta: state?.output?._meta ?? null, structured_content: state?.output?.structured_content ?? null },
         files: picturesIn(entry),
       })
     }
