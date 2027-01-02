@@ -103,6 +103,7 @@ export interface VibestHarness {
   readonly availability: HarnessAvailability
   readonly fix?: readonly string[]
   readonly switchModel?: NonNullable<HarnessInfo["switchModel"]>
+  readonly editMessages?: boolean
 }
 
 export interface HarnessList {

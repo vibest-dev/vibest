@@ -44,6 +44,12 @@ describe("harness lists", () => {
     })
   })
 
+  it("keeps that a harness can change an earlier message", () => {
+    const listed = harnessesConnected(connected, LOCAL, [{ ...info("claude", AVAILABLE), editMessages: true }])
+
+    expect(view(listed, LOCAL).harnesses).toEqual([{ id: "claude", availability: "available", editMessages: true }])
+  })
+
   it("applies a change to a listed harness in place and appends a new one", () => {
     const listed = harnessesConnected(connected, LOCAL, [info("pi", MISSING), info("claude", AVAILABLE)])
     const installed = harnessChanged(listed, LOCAL, info("pi", AVAILABLE))
