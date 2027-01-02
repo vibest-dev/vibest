@@ -121,9 +121,7 @@ const transcriptOf = (harness: LoadedHarness) =>
           environmentId: Environment.Id.make("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
           executionsSince: (_, since) =>
             Effect.sync(() =>
-              turns
-                .filter(({ endedAt }) => endedAt === null || endedAt >= since)
-                .map((turn) => ({ ...turn, resent: 0 })),
+              turns.flatMap((turn) => (turn.endedAt === null || turn.endedAt >= since ? [{ ...turn, resent: 0 }] : [])),
             ),
           sessionIdentity: () =>
             Effect.succeed({
