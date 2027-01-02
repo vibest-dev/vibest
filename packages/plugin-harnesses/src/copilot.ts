@@ -89,6 +89,7 @@ export const copilotGuardCall = (event: Schema.JsonObject) => copilotToolCall(ev
 const copilotStartup: NonNullable<Harness.HarnessDefinition["startup"]> = Effect.succeed((pane) =>
   Effect.gen(function* () {
     const screen = yield* pane.screen
+    yield* Effect.logWarning(`WALKDBG len=${screen.length} q=${screen.includes("Do you trust the files in this folder?")} y=${/❯ 1\. Yes/.test(screen)}`)
 
     if (screen.includes("Do you trust the files in this folder?") && /❯ 1\. Yes/.test(screen))
       yield* pane.sendKeys(["enter"])
