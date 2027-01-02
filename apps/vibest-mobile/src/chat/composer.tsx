@@ -79,6 +79,7 @@ export function Composer({
   return (
     <>
       <Commands chat={chat} />
+      <Txt kind="label">{chat.problem}</Txt>
       {chat.rewording ? (
         <Surface>
           <View style={styles.rewording}>

@@ -2,7 +2,7 @@ name: screens walk
 
 on:
   push:
-    branches: [walk/screens-3]
+    branches: [walk/screens-4]
 
 env:
   ZIG_VERSION: 0.16.0

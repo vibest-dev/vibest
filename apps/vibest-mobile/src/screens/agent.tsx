@@ -183,6 +183,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
     [archived, canReword, connected, reword, rewordable],
   )
 
+  const dbg = `r=${canReword} c=${connected} a=${archived} k=${[...rewordable.keys()].join(",")}`
   const asked = useAsked(conversation, chat.draft.text !== "")
   const waiting = waitingShown(conversation.waiting)
   const hasWaitingOthers = !asked.open && waiting.others.length > 0
@@ -350,7 +351,7 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
       <Dock
         agent={agent}
         asked={asked}
-        chat={chat}
+        chat={{ ...chat, problem: dbg }}
         connected={connected}
         conversation={conversation}
         onCloseWaiting={() => setWaitingOpen(false)}
