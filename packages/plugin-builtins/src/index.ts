@@ -4,6 +4,7 @@ import {
   codexPlugin,
   copilotPlugin,
   grokPlugin,
+  kimiPlugin,
   opencodePlugin,
   piPlugin,
 } from "@vibest/plugin-harnesses"
@@ -45,6 +46,7 @@ export const pre = (home: string) =>
     const pi = yield* piPlugin
     const claude = yield* claudePlugin
     const codex = yield* codexPlugin
+    const kimi = yield* kimiPlugin
     const agy = yield* agyPlugin
     const grok = yield* grokPlugin
     const opencode = yield* opencodePlugin
@@ -60,6 +62,7 @@ export const pre = (home: string) =>
       builtin(pi),
       builtin(claude),
       builtin(codex),
+      builtin(kimi),
       builtin(agy),
       builtin(grok),
       builtin(opencode),

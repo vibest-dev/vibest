@@ -44,6 +44,7 @@ const NAMES = new Map([
   ["TodoWrite", TODOS],
   ["UpdateTodos", TODOS],
   ["ReadTodos", TODOS],
+  ["TodoList", TODOS],
   ["todowrite", TODOS],
   ["update_steps", TODOS],
 ])

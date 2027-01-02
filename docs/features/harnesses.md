@@ -67,7 +67,7 @@ terminal asks or takes the only usable harness (S69). Otherwise the error names 
 
 ## H8. Every shipped harness is loaded
 
-Without any config, `vibest harness ls` lists all seven integrations. A binary missing from both vibestd's `PATH` and
+Without any config, `vibest harness ls` lists all eight integrations. A binary missing from both vibestd's `PATH` and
 its login shell's `PATH` is unavailable but does not block startup. vibestd starts with the login shell's `PATH`
 ([D2](server.md#d2-starting-the-server)) and reads it once more in the background when it is up. vibestd's own list, also the one a harness is chosen from, waits for no login shell. A lookup by name, such as `vibest harness models <harness>`, reads it again when the harness is missing,
 too old ([H15](#h15-a-harness-older-than-its-minimum-version-cannot-start)) or does not start, so a new install or a changed Node.js works without restarting vibestd. So do every start for its own harness, `vibest harness upgrade`, `vibest harness ls` and `vibest doctor`, and bare `vibest` before it says that no coding agent can start (S69).
@@ -300,3 +300,20 @@ Limits (Copilot CLI 1.0.129):
 - A failed turn ends after Copilot gave up its own retries; a usage limit's reset time is the provider's `resets_at`.
 - A plan it asks you to review is answered only in its terminal.
 - No usage or subscription reading.
+
+## H31. A Kimi Code session runs on a plugin set up once
+
+Kimi Code loads no hooks for a single start, so `vibest harness setup kimi` shows the one entry it adds to
+`~/.kimi-code/plugins/installed.json` and writes it after a yes; until then `kimi` is not available. Everything else in
+that file stays, and outside a vibest session the hooks do nothing. A start is `kimi --auto` with the session's folder
+trusted for that start only (`KIMI_CODE_TRUST_WORKSPACE`); the system prompt and the task are the first message, typed
+once the input box is ready. The chat reads the session's `wire.jsonl` (`KIMI_CODE_HOME` is honoured): messages,
+pictures, thinking, tool calls with their counts, commands (yours after `!` as yours), plans and compaction.
+`vibest interrupt` sends `Esc`. A model error fails the execution with Kimi Code's text; a rate limit is recognised as a
+usage limit. When its pane closes, the next send resumes with `kimi -S <id>`. vibest's guard is asked before each tool
+call.
+
+Limits: no models are listed (`kimi provider list` names only the default), no vibest skills are loaded, a plan of plan
+mode is approved only in its terminal, a hook that times out lets the tool run, the guard also sees your own `!`
+commands, and its subagents are left out.
+
