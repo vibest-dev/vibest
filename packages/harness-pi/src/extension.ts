@@ -7,6 +7,7 @@ import type {
   ExtensionAPI,
   ExtensionContext,
   ExtensionUIDialogOptions,
+  ToolCallEvent,
 } from "@earendil-works/pi-coding-agent"
 import * as NodeFileSystem from "@effect/platform-node-shared/NodeFileSystem"
 import * as NodePath from "@effect/platform-node-shared/NodePath"
@@ -70,7 +71,7 @@ const vibestMessageOf = (taken: Taken) => ({
 
 const decodeDetail = Schema.decodeUnknownOption(Schema.Array(Detail))
 
-const inputsOf = (toolName: string, input: unknown): ReadonlyArray<unknown> =>
+const inputsOf = (toolName: string, input: ToolCallEvent["input"]) =>
   toolName === "edit" && Predicate.hasProperty(input, "paths") && Array.isArray(input.paths)
     ? input.paths.map((path) => ({ ...input, path }))
     : [input]
@@ -364,6 +365,7 @@ const session = (interrupts: Interruption, turns: TurnReports): Role =>
       yield* pi.handle("session_compact_failed", (_e, ctx) => compaction(false, ctx))
       yield* pi.handle("plan_review_requested", (e) => pi.appendEntry("vibest-plan", { plan: e.planContent }))
       yield* pi.handle("agent_end", (e) => Ref.set(reply, lastReply(e.messages)))
+
       const typed = (text: string, ctx: ExtensionContext) =>
         Effect.gen(function* () {
           yield* Ref.set(interrupts.bound, undefined)

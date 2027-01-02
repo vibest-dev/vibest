@@ -23,7 +23,7 @@ import type {
   ToolExecutionStartEvent,
   TurnEndEvent,
 } from "@earendil-works/pi-coding-agent"
-import { Context, Effect, Exit, FiberSet, Layer, Scope } from "effect"
+import { Context, Effect, Exit, FiberSet, Layer, type Schema, Scope } from "effect"
 
 export interface HostFacts {
   readonly id: "pi" | "omp"
@@ -173,7 +173,7 @@ export class Pi extends Context.Service<
       event: K,
       f: (event: Events[K]["event"], ctx: Ctx<K>) => Effect.Effect<Events[K]["result"], E, R>,
     ) => Effect.Effect<void, never, R | Scope.Scope>
-    readonly appendEntry: (customType: string, data: unknown) => Effect.Effect<void>
+    readonly appendEntry: (customType: string, data: Schema.JsonObject) => Effect.Effect<void>
     readonly sendMessage: (...args: Parameters<ExtensionAPI["sendMessage"]>) => Effect.Effect<void>
     readonly sendUserMessage: (...args: Parameters<ExtensionAPI["sendUserMessage"]>) => Effect.Effect<void>
     readonly setModel: (...args: Parameters<ExtensionAPI["setModel"]>) => Effect.Effect<boolean>
