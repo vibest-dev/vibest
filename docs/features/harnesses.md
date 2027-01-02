@@ -270,7 +270,8 @@ When Claude ends an execution on an API error with a window used up, the executi
 
 `vibest run --harness copilot` starts `copilot` with vibest's session id, `--allow-all` and vibest's plugin
 (`--plugin-dir`); your own home, sign-in, servers and update setting stay as they are. The task is its first prompt,
-which also carries vibest's system prompt. A message sent while it works waits for the turn to end; `--steer` and
+which also carries vibest's system prompt. When Copilot asks whether to trust the folder, vibest answers yes for that
+session. A message sent while it works waits for the turn to end; `--steer` and
 `vibest interrupt` press Escape twice first. The chat shows the messages, tool steps with counts of changed lines,
 that it thought and attached pictures, read from `session-state/<id>/events.jsonl` under `COPILOT_HOME` or
 `~/.copilot`. A question it asks (`ask_user`) can be answered from vibest. See the
@@ -278,8 +279,6 @@ that it thought and attached pictures, read from `session-state/<id>/events.json
 
 Limits (Copilot CLI 1.0.129):
 
-- In a folder it does not trust yet, Copilot first asks in its terminal whether to trust it. The task starts once you
-  answer; a task that waits too long is reported as not started.
 - A guard hook that does not answer within 30 seconds lets the tool run.
 - No command lists models without a turn: `vibest harness models copilot` names only `auto`, and `--model` takes any
   name, which Copilot judges.

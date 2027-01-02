@@ -86,10 +86,20 @@ const copilotToolCall = claudeToolCall({
 
 export const copilotGuardCall = (event: Schema.JsonObject) => copilotToolCall(event.cwd, event.toolName, event.toolArgs)
 
+const copilotStartup: NonNullable<Harness.HarnessDefinition["startup"]> = Effect.succeed((pane) =>
+  Effect.gen(function* () {
+    const screen = yield* pane.screen
+
+    if (screen.includes("Do you trust the files in this folder?") && /❯ 1\. Yes/.test(screen))
+      yield* pane.sendKeys(["enter"])
+  }),
+)
+
 export const copilot = (fs: FileSystem.FileSystem): Harness.HarnessDefinition => ({
   id: "copilot",
   binary: "copilot",
   delivery: "typed",
+  startup: copilotStartup,
   ownHarnessSessionId: true,
   systemPromptInPrompt: true,
   interrupt: { keys: ["esc", "esc"], questionKeys: () => ["esc", "esc", "esc"] },
