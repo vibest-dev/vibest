@@ -150,13 +150,14 @@ export interface HarnessDefinition {
   readonly failureStatus?: "blocked" | "idle"
   readonly unreported?: ReadonlyArray<string>
   readonly clearKeys?: ReadonlyArray<string>
+  readonly restoredPromptKeys?: ReadonlyArray<string>
   readonly promptArgs: ReadonlyArray<string>
   readonly startup?: Effect.Effect<(pane: StartupPane) => Effect.Effect<void>>
   readonly takesFirstMessage?: Effect.Effect<(pane: StartupPane) => Effect.Effect<boolean>>
   readonly checkProvider?: (provider: string | null) => string | undefined
   readonly launchArgs: (input: LaunchInput) => ReadonlyArray<string>
   readonly launchEnv?: (input: LaunchInput) => Readonly<Record<string, string>>
-  readonly models: ModelLister
+  readonly models?: ModelLister
   readonly setup?: Setup
   readonly version?: HarnessVersion
   readonly selfUpdate?: SelfUpdate
