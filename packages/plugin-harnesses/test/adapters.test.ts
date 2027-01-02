@@ -13,7 +13,7 @@ import { agy as agyWith, agyModels, agyPlanWaits, agyStopped } from "../src/agy.
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
 import { grok, grokBoxIsEmpty, grokModels } from "../src/grok.ts"
 import { opencode } from "../src/opencode.ts"
-import { pi, piModels } from "../src/pi.ts"
+import { omp, pi, piModels } from "../src/pi.ts"
 
 const transcripts = new Map<string, string>()
 const reads: Array<ReadRange> = []
@@ -49,6 +49,13 @@ describe("HarnessAdapter", () => {
           "--",
           message,
         ])
+  })
+
+  it("oh-my-pi starts as Pi does, and asks for no approval", () => {
+    const argv = Harness.harnessArgv(omp, { ...input, resume: false }, message)
+
+    assert.deepStrictEqual(argv.slice(argv.indexOf("omp"), argv.indexOf("omp") + 3), ["omp", "--approval-mode", "yolo"])
+    assert.deepStrictEqual(argv.slice(-2), ["--", message])
   })
 
   it("run directly by a runtime, with no shell of its own, a launch finds the vibest that started it first on PATH", () => {
