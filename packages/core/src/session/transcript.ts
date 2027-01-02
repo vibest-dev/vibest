@@ -364,6 +364,75 @@ export const layer = Layer.effect(
         Effect.orElseSucceed(() => part),
       )
 
+    const compacts = ({ parts }: T.Read) =>
+      parts.some((part) => part.type === "data-vibest-notice" && part.data.kind === "compacted")
+
+    const firstSaid = Effect.fnUntraced(function* (file: File, reader: PluginHarness.TranscriptReader) {
+      let stretch = yield* reader.open(file.path, file.key, 0)
+      const isSaid = ({ role }: T.Read) => role === "user"
+
+      while (!stretch.ended && !stretch.messages.some(isSaid)) stretch = yield* stretch.later
+
+      return stretch.messages.find(isSaid)?.id
+    })
+
+    const lastCompaction = Effect.fnUntraced(function* (
+      file: File,
+      reader: PluginHarness.TranscriptReader,
+      floor: number,
+    ) {
+      let stretch = yield* (yield* reader.open(file.path, file.key)).earlier(floor)
+
+      while (stretch.from > floor && !stretch.messages.some(compacts)) stretch = yield* stretch.earlier(floor)
+
+      return stretch.messages.findLast(compacts)?.id
+    })
+
+    const editableOf = Effect.fnUntraced(function* (
+      harness: string,
+      file: File,
+      reader: PluginHarness.TranscriptReader,
+      read: Messages,
+      shown: ReadonlyArray<T.Message>,
+    ) {
+      const none = new Set<string>()
+
+      if (harnesses.find(harness)?.editMessages !== true) return none
+      const delivered = new Map(shown.map(({ id, metadata }) => [id, metadata.delivered]))
+      const sent = [...delivered.values()].flatMap((each) => each?.map(({ messageId }) => messageId) ?? [])
+      const written = sent.length === 0 ? new Set<number>() : yield* inboxStore.writtenIds(sent)
+
+      const said = read.filter(({ id, anchor, messageIds }) => {
+        if (anchor === undefined || !delivered.has(id)) return false
+
+        return delivered.get(id)?.every((each) => written.has(each.messageId)) ?? messageIds === undefined
+      })
+
+      if (said[0] === undefined) return none
+      const first = yield* firstSaid(file, reader)
+      const cut = yield* lastCompaction(file, reader, offsetOf(said[0].id))
+      const kept = said.filter(({ id }) => id !== first && (cut === undefined || offsetOf(id) > offsetOf(cut)))
+
+      return new Set(kept.map(({ id }) => id))
+    })
+
+    const marked = (editable: ReadonlySet<string>) => (message: T.Message) =>
+      editable.has(message.id) ? { ...message, metadata: { ...message.metadata, editable: true } } : message
+
+    const located = Effect.fnUntraced(function* (sessionId: string, messageId: string) {
+      const notFound = new T.MessageNotFound({ sessionId, messageId })
+      const at = parseRef(messageId)
+      const { harness, session, reader, file } = yield* source(sessionId)
+
+      if (at === undefined || session === undefined || reader === undefined || at.key !== file?.key)
+        return yield* notFound
+      const stretch = yield* readStretch(file, reader, at.offset, () => true)
+
+      if (stretch.messages[0]?.id !== messageId) return yield* notFound
+
+      return { harness, session, reader, file, stretch }
+    })
+
     const marksOf = Effect.fnUntraced(function* (sessionId: string, { reader, file }: Pick<Source, "reader" | "file">) {
       const own = yield* bus.sequenceOf(sessionId, CHANGES_MESSAGES)
 
@@ -407,7 +476,9 @@ export const layer = Layer.effect(
 
         if (read === undefined) return yield* invalid
         const { executions, placed, start, end, background } = read
-        const messages = yield* withDelivered(session, sessionId, placed.slice(start, end))
+        const page = placed.slice(start, end)
+        const delivered = yield* withDelivered(session, sessionId, page)
+        const messages = delivered.map(marked(yield* editableOf(harness, file, reader, page, delivered)))
         const items = withIdles(messages, placed, executions).filter((item) => !isRootFirstInput(item))
         const room = items.findIndex(({ role }, n) => role !== "system" && items.length - n <= Math.max(most, 2))
         const cut = Math.max(0, room)
@@ -432,7 +503,7 @@ export const layer = Layer.effect(
       get: Effect.fn("Transcript.get")(function* (sessionId, messageId, ref) {
         const notFound = new T.MessageNotFound({ sessionId, messageId })
         const at = parseRef(messageId)
-        const { session, reader, file } = yield* source(sessionId)
+        const { harness, session, reader, file } = yield* source(sessionId)
 
         if (at === undefined || session === undefined || reader === undefined || at.key !== file?.key)
           return yield* notFound
@@ -446,7 +517,9 @@ export const layer = Layer.effect(
         const { messages: turnContext, at: targetIndex } = yield* withTurnPrompt(file, stretch, messageId)
         const { placed } = yield* inTheirTurns(sessionId, turnContext)
         const target = placed[targetIndex]!
-        const { id, role, metadata } = target
+        const resolved = (yield* withDelivered(session, sessionId, [target]))[0]!
+        const editable = yield* editableOf(harness, file, reader, [target], [resolved])
+        const { id, role, metadata } = marked(editable)({ ...resolved, metadata: target.metadata })
         const content = contentOf(file, reader)
 
         if (recorded !== undefined) {
@@ -459,7 +532,7 @@ export const layer = Layer.effect(
           return { id, role, metadata, parts: [yield* content(part)] }
         }
 
-        const message = (yield* withDelivered(session, sessionId, [target]))[0]!
+        const message = marked(editable)(resolved)
         const sent = message.metadata.delivered ?? []
 
         if (ref !== undefined) {
@@ -497,17 +570,13 @@ export const layer = Layer.effect(
         return delivered.filter((id) => !known.has(id))
       }),
       anchor: Effect.fn("Transcript.anchor")(function* (sessionId, messageId) {
-        const notFound = new T.MessageNotFound({ sessionId, messageId })
-        const at = parseRef(messageId)
-        const { reader, file } = yield* source(sessionId)
+        const { harness, session, reader, file, stretch } = yield* located(sessionId, messageId)
+        const { messages: turnContext, at } = yield* withTurnPrompt(file, stretch, messageId)
+        const target = (yield* inTheirTurns(sessionId, turnContext)).placed[at]!
+        const delivered = yield* withDelivered(session, sessionId, [target])
+        const editable = yield* editableOf(harness, file, reader, [target], delivered)
 
-        if (at === undefined || reader === undefined || at.key !== file?.key) return yield* notFound
-        const stretch = yield* readStretch(file, reader, at.offset, () => true)
-        const message = stretch.messages[0]
-
-        if (message?.id !== messageId) return yield* notFound
-
-        return message.anchor
+        return editable.has(messageId) ? target.anchor : undefined
       }),
       userMessageCount: Effect.fn("Transcript.userMessageCount")(function* (sessionId) {
         const { reader, file } = yield* source(sessionId)

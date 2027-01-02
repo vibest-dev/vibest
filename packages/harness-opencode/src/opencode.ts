@@ -55,7 +55,9 @@ export interface Shown {
 
 export interface ScreenDefinition {
   readonly id: string
-  readonly methods: { readonly shown: { readonly input: Schema.JsonObject; readonly output: Schema.JsonObject } }
+  readonly methods: Readonly<
+    Record<"shown" | "rewound", { readonly input: Schema.JsonObject; readonly output: Schema.JsonObject }>
+  >
   readonly events: Readonly<Record<string, { readonly schema: Schema.JsonObject }>>
 }
 
@@ -277,6 +279,9 @@ export interface TuiContext {
       }
     }
     readonly session: {
+      readonly get: (input: { readonly sessionID: string }) => Promise<{
+        readonly revert?: { readonly files?: ReadonlyArray<object> }
+      }>
       readonly revert: {
         readonly stage: (input: {
           readonly sessionID: string

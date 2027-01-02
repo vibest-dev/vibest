@@ -22,6 +22,7 @@ describe("SessionChat", () => {
       let endedAt: number | null = 1
       const row = () => ({ id: S, process: { harness: "pi", endedAt } }) as never
       const handed = yield* Deferred.make<string>()
+      const handedAgain = yield* Deferred.make<string>()
 
       const layer = SessionChat.layer.pipe(
         Layer.provide([
@@ -48,7 +49,14 @@ describe("SessionChat", () => {
               Effect.suspend(() => {
                 order.push(`asked process ${to} to go back`)
 
-                return Effect.as(Deferred.succeed(handed, "rewind" in asked ? asked.rewind.rewindId : ""), true)
+                const id = "rewind" in asked ? asked.rewind.rewindId : ""
+
+                return Effect.as(
+                  Effect.flatMap(Deferred.succeed(handed, id), (first) =>
+                    first ? Effect.void : Deferred.succeed(handedAgain, id),
+                  ),
+                  true,
+                )
               }),
           }),
           SecureRandom.layerWebCrypto,
@@ -66,6 +74,12 @@ describe("SessionChat", () => {
       yield* Fiber.join(asked)
 
       assert.deepStrictEqual(order, ["opened", "asked process 2 to go back", "answered"])
+
+      const again = yield* Effect.forkChild(Effect.flip(chat.rewind(S, "c1:10")))
+      yield* Effect.yieldNow
+      const refusedId = yield* Deferred.await(handedAgain)
+      yield* chat.report(S, 2, "pi", { rewound: { rewindId: refusedId, failure: "on hold" } })
+      assert.include((yield* Fiber.join(again)).message, "on hold")
     }).pipe(Effect.scoped),
   )
 })

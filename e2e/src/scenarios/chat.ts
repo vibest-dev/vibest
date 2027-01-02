@@ -595,6 +595,26 @@ const edited = (harness: StatusHarness): Check => ({
       await w.writeEvidence(path.join(evidence, `S101-${harness}-before.json`), JSON.stringify(before, null, 2))
       const target = said(before.messages, "word-two-old")
       expect(target?.metadata.editable === true, "the chat does not offer to change the second message")
+
+      const resend = (messageId: string, text: string) => [
+        "api",
+        "experimental.session.message.resend",
+        "--session-id",
+        agent,
+        "--message-id",
+        messageId,
+        "--data",
+        JSON.stringify({ text }),
+      ]
+
+      const first = before.messages.findLast(({ role }) => role === "user")!
+      expect(first.metadata.editable !== true, "the chat offers to change the first message")
+      const asked = model.requests.length
+      const refused = await w.vibest(resend(first.id, "word-refused"), at)
+      expect(refused.code !== 0 && refused.stderr.includes("MessageNotEdited"), `refused: ${JSON.stringify(refused)}`)
+      expect(model.requests.length === asked, "a refused change reached the model")
+      expect((await inboxOf(w, agent, at)).length === 0, "the words of a refused change wait")
+      expect((await messages()).length === before.messages.length, "a refused change changed the chat")
       await w.ok(["stop", agent], at)
 
       await until(
@@ -603,8 +623,7 @@ const edited = (harness: StatusHarness): Check => ({
         60_000,
       )
 
-      const edit = ["api", "experimental.session.message.resend", "--session-id", agent, "--message-id", target!.id]
-      await w.ok([...edit, "--data", JSON.stringify({ text: "word-two-new" })], at)
+      await w.ok(resend(target!.id, "word-two-new"), at)
       await model.next("ANSWER-NEW")
       await ended(turns + 1)
       const request = model.requests.at(-1)!
@@ -631,6 +650,21 @@ const edited = (harness: StatusHarness): Check => ({
       expect((await inboxOf(w, agent, at)).length === 0, "a message still waits")
       const turnsSeen = row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ?", agent)
       expect(turnsSeen?.n === turns + 1, `${turnsSeen?.n} turns for ${turns + 1} messages`)
+
+      await w.ok(["send", agent, "--", "word-fails"], at)
+      await model.next({ error: "REFUSED-BY-MODEL" })
+      await ended(turns + 2)
+      const failed = await messages()
+      await w.writeEvidence(path.join(evidence, `S101-${harness}-failed.json`), JSON.stringify(failed, null, 2))
+      expect(JSON.stringify(failed).includes("REFUSED-BY-MODEL"), "the failed turn does not show its error")
+      await w.ok(resend(said(failed, "word-fails")!.id, "word-works"), at)
+      await model.next("ANSWER-WORKS")
+      await ended(turns + 3)
+      const fixed = await messages()
+      await w.writeEvidence(path.join(evidence, `S101-${harness}-fixed.json`), JSON.stringify(fixed, null, 2))
+      const left = JSON.stringify(fixed)
+      expect(!left.includes("word-fails") && !left.includes("REFUSED-BY-MODEL"), "the failed turn is still shown")
+      expect(left.includes("word-works"), "the new words are not shown")
     }),
 })
 

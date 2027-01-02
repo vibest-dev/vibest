@@ -192,6 +192,12 @@ describe("AttentionStore", () => {
       const ids = (yield* inbox.pendingInbox(ASKER)).map((row) => row.id)
 
       assert.deepStrictEqual([...(yield* inbox.writtenIds(ids))], [ids.at(-1)])
+
+      const answered = (yield* inbox.pendingInbox(ASKER)).find((row) => row.text.startsWith("Re: "))!
+      yield* inbox.sendOnce(ASKER, answered.text)
+      const same = (yield* inbox.pendingInbox(ASKER)).filter((row) => row.text === answered.text)
+
+      assert.deepStrictEqual([...(yield* inbox.writtenIds(same.map((row) => row.id)))], [same.at(-1)!.id])
     }).pipe(Effect.provide(memory())),
   )
 

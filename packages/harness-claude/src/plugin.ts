@@ -7,7 +7,7 @@ import type { On, Register, ToolCallInput } from "claude-code"
 import * as Predicate from "effect/Predicate"
 
 import { answerable, type Asked, isDecision, judged, type SubagentCall, subagentCallOf } from "./asks.ts"
-import { asUser, type Queued, submittedAt, takeQueued, withDeliveryContext } from "./delivery.ts"
+import { asUser, type Queued, takeQueued, withDeliveryContext } from "./delivery.ts"
 import { errorFailure, refusalFailure } from "./failure.ts"
 import { errorOf, type Json, member, parse } from "./json.ts"
 import { type Host, nativeHost, timeout, toolInput, turnOf } from "./native-host.ts"
@@ -806,9 +806,8 @@ export function register(on: On) {
     const handle = async () => {
       const host = nativeHost($)
 
-      const fromPlugin = event.origin.kind === "plugin" && event.origin.name === host.plugin()
-      const at = submittedAt(submitted, event.text, fromPlugin)
-      const own = fromPlugin || at !== -1
+      const own = event.origin.kind === "plugin" && event.origin.name === host.plugin()
+      const at = own ? submitted.findIndex((item) => formatDelivery(item.detail) === event.text) : -1
       const taken = !own || submitted.length === 0 ? undefined : submitted.splice(at === -1 ? 0 : at, 1)[0]
 
       if (own && taken === undefined) {
@@ -875,9 +874,7 @@ export function register(on: On) {
       return next(event)
     }
 
-    const person =
-      (event.origin.kind === "composer" || event.origin.kind === "bridge") &&
-      submittedAt(submitted, event.text, false) === -1
+    const person = event.origin.kind === "composer" || event.origin.kind === "bridge"
 
     if (person) lastSent = event.text
 

@@ -43,7 +43,9 @@ export function nativeHost($: EngineInterface) {
       const at = Array.isArray(rows) ? rows.findIndex((row) => row.handle === anchor) : -1
 
       if (!Array.isArray(rows) || at < 1) throw new Error("Claude Code cannot go back to before this message")
-      await $.session.load({ id, messages: rows.slice(0, at) })
+      const loaded = await $.session.load({ id, messages: rows.slice(0, at) })
+
+      if (loaded.id === undefined) throw new Error(loaded.skip ?? "Claude Code did not go back")
     },
     promptBox: async () => (await $.prompt.read()).text,
     rateLimits: async () => (await $.session.usage()).rateLimits,
