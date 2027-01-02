@@ -37,7 +37,7 @@ import {
   Stream,
 } from "effect"
 
-import { compacts, type Conversation, factsOf, runCommand, switchModel, turnOf } from "./chat.ts"
+import { compacts, type Conversation, factsOf, runCommand, switchModel, withStep } from "./chat.ts"
 import type {
   CompactionEvent,
   Context,
@@ -158,9 +158,10 @@ export const integration = (ctx: Context, sessionId: string) =>
       const commanding = yield* Ref.make(false)
       const uncompacted = yield* Ref.make<string | undefined>(undefined)
 
+      const stepped = yield* Ref.make<ReturnType<typeof withStep>>(undefined)
+
       const turned = yield* Ref.make<
-        | { readonly session: string; readonly last?: string | undefined; readonly turn: ReturnType<typeof turnOf> }
-        | undefined
+        { readonly session: string; readonly turn: ReturnType<typeof withStep> } | undefined
       >(undefined)
 
       const hooks = harnessHooks(layout.socket, HARNESS)
@@ -415,11 +416,13 @@ export const integration = (ctx: Context, sessionId: string) =>
       const live = hooks.live(headers, run)
 
       const writes = (event: WritingEvent) =>
-        Effect.map(Ref.get(current), (session) => {
-          if (event.data.sessionID !== session) return
+        Effect.gen(function* () {
+          if (event.data.sessionID !== (yield* Ref.get(current))) return
 
-          if (event.type === "session.step.ended") live.clear()
-          else if (event.type === "session.text.delta") live.add("text", event.data.ordinal, event.data.delta)
+          if (event.type === "session.step.ended") {
+            live.clear()
+            yield* Ref.update(stepped, (turn) => withStep(turn, event.data))
+          } else if (event.type === "session.text.delta") live.add("text", event.data.ordinal, event.data.delta)
           else live.add("reasoning", event.data.ordinal)
         })
 
@@ -501,7 +504,12 @@ export const integration = (ctx: Context, sessionId: string) =>
 
           if (session !== (yield* Ref.get(current))) return
 
-          if (!EXECUTION_ENDS.includes(event.type)) return yield* Effect.andThen(Ref.set(busy, true), settle)
+          if (!EXECUTION_ENDS.includes(event.type)) {
+            yield* Ref.set(stepped, undefined)
+            yield* Ref.set(busy, true)
+
+            return yield* settle
+          }
 
           live.clear()
 
@@ -510,11 +518,7 @@ export const integration = (ctx: Context, sessionId: string) =>
             Effect.orElseSucceed(() => undefined),
           )
 
-          if (read !== undefined) {
-            const before = yield* Ref.get(turned)
-            const turn = turnOf(read.messages, before?.session === session ? before.last : undefined)
-            yield* Ref.set(turned, { session, last: read.messages.at(-1)?.id, turn })
-          }
+          yield* Ref.set(turned, { session, turn: yield* Ref.getAndSet(stepped, undefined) })
 
           const uncompactedFor = yield* Ref.getAndSet(uncompacted, undefined)
           const failure = event.type === "session.execution.failed" ? failureOf(event) : uncompactedFor

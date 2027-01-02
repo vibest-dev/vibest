@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 
-import { factsOf, runCommand, switchModel, turnOf } from "../src/chat.ts"
+import { factsOf, runCommand, switchModel, withStep } from "../src/chat.ts"
 import type { Message, ModelRef } from "../src/opencode.ts"
 
 const answer = (id: string, input: number): Message => ({
@@ -87,19 +87,13 @@ describe("the chat of OpenCode", () => {
     assert.strictEqual(await tokens([answer("a", 90), compaction, answer("b", 40)]), 50)
   })
 
-  it("sums what the turn that ended used, and names a cost only when OpenCode does", () => {
-    const person: Message = { id: "u", type: "user" }
+  it("adds each step's use, and names a cost only when OpenCode does", () => {
+    const tokens = { input: 7157, output: 1200, reasoning: 0, cache: { read: 64, write: 0 } }
+    const one = withStep(undefined, { tokens, cost: 0 })
 
-    const step: Message = {
-      id: "s",
-      type: "assistant",
-      tokens: { input: 7157, output: 1200, reasoning: 0, cache: { read: 64, write: 0 } },
-    }
-
-    assert.deepStrictEqual(turnOf([answer("a", 90), person, step, step]), { written: 2400, cached: 128 })
-    assert.deepStrictEqual(turnOf([person, { ...step, cost: 0.5 }]), { written: 1200, cached: 64, cost: 0.5 })
-    assert.deepStrictEqual(turnOf([person, step, { ...step, id: "t" }], "s"), { written: 1200, cached: 64 })
-    assert.isUndefined(turnOf([person]))
+    assert.deepStrictEqual(one, { written: 1200, cached: 64 })
+    assert.deepStrictEqual(withStep(one, { tokens, cost: 0.5 }), { written: 2400, cached: 128, cost: 0.5 })
+    assert.isUndefined(withStep(undefined, {}))
   })
 
   it("runs a command with OpenCode's own calls, after the running work", async () => {

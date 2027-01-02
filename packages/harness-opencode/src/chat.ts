@@ -2,7 +2,7 @@ import type { Facts } from "@vibest/schema/harness-state"
 import type { Taken } from "@vibest/schema/session"
 import type { SessionModel } from "@vibest/schema/session-model"
 
-import type { Context, Message, Shown } from "./opencode.ts"
+import type { Context, Message, Shown, Step } from "./opencode.ts"
 
 const COMPACT = { name: "compact", description: "Compact the conversation", terminal: false }
 
@@ -81,20 +81,14 @@ const tokensOf = (messages: ReadonlyArray<Message>, reverted: string | undefined
   return input + output + reasoning + cache.read + cache.write
 }
 
-export const turnOf = (messages: ReadonlyArray<Message>, after?: string): SessionModel.ContextUsage["turn"] => {
-  const counted = messages.findIndex(({ id }) => id === after)
-  const start = counted < 0 ? messages.findLastIndex(({ type }) => type === "user") : counted
+type Turn = SessionModel.ContextUsage["turn"]
 
-  const answers = messages.slice(start + 1).filter(({ type }) => type === "assistant")
+export const withStep = (turn: Turn, { tokens, cost = 0 }: Step): Turn => {
+  const written = (turn?.written ?? 0) + (tokens === undefined ? 0 : tokens.output + tokens.reasoning)
+  const cached = (turn?.cached ?? 0) + (tokens?.cache.read ?? 0)
+  const total = (turn?.cost ?? 0) + cost
 
-  const sum = (of: (message: Message) => number | undefined) =>
-    answers.reduce((total, message) => total + (of(message) ?? 0), 0)
-
-  const written = sum(({ tokens }) => tokens && tokens.output + tokens.reasoning)
-  const cached = sum(({ tokens }) => tokens?.cache.read)
-  const cost = sum((message) => message.cost)
-
-  return written + cached === 0 ? undefined : { written, cached, ...(cost > 0 && { cost }) }
+  return written + cached === 0 ? undefined : { written, cached, ...(total > 0 && { cost: total }) }
 }
 
 export interface Conversation {

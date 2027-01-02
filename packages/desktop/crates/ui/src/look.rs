@@ -215,8 +215,7 @@ pub fn wear_theme<T: 'static>(theme: &KitTheme, cx: &mut Cx<T>, page: impl FnOnc
             .padding(TOOLTIP_PADDING, SPACING_1)
             .font(TOOLTIP_TYPOGRAPHY)
             .shadows(shadow_tooltip());
-        // Rune's own margin: at the kit's, the two lines of the context ring's hint would lie over the field.
-        cx.help_look(tip.help_look().margin(4.0));
+        cx.help_look(tip.help_look());
         // Rows and tabs are not controls of the kit, whose ring is in its metrics.
         cx.focus_ring(BORDER_FOCUS, -BORDER_FOCUS, p.ring);
         page(cx)

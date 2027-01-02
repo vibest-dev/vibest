@@ -88,6 +88,11 @@ export type InboxEvent =
       readonly data: { readonly sessionID: string; readonly inboxID: string }
     }
 
+export interface Step {
+  readonly tokens?: Tokens
+  readonly cost?: number
+}
+
 export type WritingEvent =
   | {
       readonly type: "session.text.delta"
@@ -97,7 +102,7 @@ export type WritingEvent =
       readonly type: "session.reasoning.started"
       readonly data: { readonly sessionID: string; readonly ordinal: number }
     }
-  | { readonly type: "session.step.ended"; readonly data: { readonly sessionID: string } }
+  | { readonly type: "session.step.ended"; readonly data: { readonly sessionID: string } & Step }
 
 export interface AskedForm {
   readonly id: string
@@ -119,7 +124,6 @@ export interface Message {
   readonly status?: string
   readonly content?: ReadonlyArray<{ readonly type: string; readonly text?: string }>
   readonly tokens?: Tokens
-  readonly cost?: number
 }
 
 export interface SystemPart {
