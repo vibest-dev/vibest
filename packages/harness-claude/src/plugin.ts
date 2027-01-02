@@ -732,21 +732,30 @@ export function register(on: On) {
           }));
         }
 
-        try {
-          const id = await $.session.id()
-          const rows = await $.session.messages({ id })
-          await note({ id, rows })
-          const at = rows.findIndex((row: any) => row.role === "user" && String(row.text).includes("word-two-old"))
-          const loaded = await $.session.load({ id, messages: rows.slice(0, at) })
-          await note({ at, loaded, after: await $.session.id() })
-        } catch (error) {
-          await note({ error: String(error) })
+        const id = await $.session.id()
+        const rows = await $.session.messages({ id })
+        await note({ id, rows })
+        const at = rows.findIndex((row: any) => row.role === "user" && String(row.text).includes("word-two-old"))
+
+        for (const kept of [at, at + 1, at - 1, 1]) {
+          try {
+            const loaded = await $.session.load({ id, messages: rows.slice(0, kept) })
+            await note({ loadedWith: kept, at, loaded, after: await $.session.id() })
+            break
+          } catch (error) {
+            await note({ error: String(error), kept, at })
+          }
         }
 
         words = words.replace("cut:", "")
       }
 
-      await host.submit(words, steer ? false : undefined).then(
+      const asUser = words.includes("user:")
+      words = words.replace("user:", "")
+
+      await (
+        asUser ? $.prompt.submit({ text: words, asUser: true } as any) : host.submit(words, steer ? false : undefined)
+      ).then(
         async (r) => {
           draining = false
 

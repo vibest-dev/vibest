@@ -545,8 +545,8 @@ const checks: ReadonlyArray<Check> = [
   ),
 ]
 
-const edited = (harness: "claude" | "opencode"): Check => ({
-  id: `EDIT-${harness}`,
+const edited = (harness: "claude" | "opencode", how: "sent" | "asuser" | "typed" = "sent"): Check => ({
+  id: how === "sent" ? `EDIT-${harness}` : `EDIT-${harness}-${how}`,
   title: `walk: ${harness} goes back to the second message with other words`,
   run: (w, evidence) =>
     statusCore(w, evidence, `EDIT-${harness}`, harness, async (core) => {
@@ -570,7 +570,12 @@ const edited = (harness: "claude" | "opencode"): Check => ({
             at,
           )
         ).data
-      const send = (words: string) => w.ok(["send", agent, "--", words], at)
+      const send = async (words: string) => {
+        if (how === "typed" && !words.startsWith("cut:")) {
+          await hc("send", terminal(), words)
+          await hc("keys", terminal(), "enter")
+        } else await w.ok(["send", agent, "--", how === "asuser" ? `user:${words}` : words], at)
+      }
       const ended = (n: number) =>
         until(
           `execution ${n}`,
@@ -636,4 +641,7 @@ const edited = (harness: "claude" | "opencode"): Check => ({
     }),
 })
 
-export default { source: import.meta.filename, checks: [...checks, edited("claude"), edited("opencode")] }
+export default {
+  source: import.meta.filename,
+  checks: [...checks, edited("claude"), edited("claude", "asuser"), edited("claude", "typed"), edited("opencode")],
+}

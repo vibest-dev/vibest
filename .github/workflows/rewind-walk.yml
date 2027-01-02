@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [EDIT-claude, EDIT-opencode]
+        check: [EDIT-claude, EDIT-claude-asuser, EDIT-claude-typed]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
