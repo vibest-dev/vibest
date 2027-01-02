@@ -7,6 +7,7 @@ import pty
 import re
 import select
 import signal
+import socket
 import subprocess
 import sys
 import termios
@@ -335,6 +336,23 @@ def open_stream(handler):
     handler.end_headers()
 
 
+def client_closed(conn):
+    try:
+        conn.setblocking(False)
+        try:
+            data = conn.recv(1, socket.MSG_PEEK)
+        except BlockingIOError:
+            return False
+        except OSError:
+            return True
+        return data == b""
+    finally:
+        try:
+            conn.setblocking(True)
+        except OSError:
+            return True
+
+
 def hold_open(handler, label, first=b"", seconds=12):
     STATE.holding = label
     outcome = "timeout"
@@ -344,6 +362,9 @@ def hold_open(handler, label, first=b"", seconds=12):
             handler.wfile.flush()
         deadline = time.time() + seconds
         while time.time() < deadline:
+            if client_closed(handler.connection):
+                outcome = "aborted"
+                break
             if STATE.release_hold:
                 outcome = "released"
                 break
