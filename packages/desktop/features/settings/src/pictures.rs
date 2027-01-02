@@ -18,26 +18,21 @@ const HEIGHT: f32 = 66.0;
 /// The pane in a picture: where it starts and how big it is.
 const PANE: (f32, f32, f32, f32) = (30.0, 5.0, 66.0, 57.0);
 
-/// What one picture shows: one window, or the light one with the dark one over its right half.
-#[derive(Clone)]
-enum Face {
-    One(Palette),
-    Both(Palette, Palette),
-}
-
-struct Choice {
+struct Choice<'a> {
     value: String,
     label: String,
-    face: Face,
+    face: &'a Palette,
+    /// Drawn over the right half of the picture.
+    half: Option<&'a Palette>,
 }
 
 pub fn color_mode(app: &App, cx: &rune::Cx<App>) -> Row {
     let files = &app[&FILES];
-    let (light, dark) = (files.light().clone(), files.dark().clone());
+    let (light, dark) = (files.light(), files.dark());
     let choices = [
-        (ColorMode::System, "System", Face::Both(light.clone(), dark.clone())),
-        (ColorMode::Light, "Light", Face::One(light)),
-        (ColorMode::Dark, "Dark", Face::One(dark)),
+        (ColorMode::System, "System", light, Some(dark)),
+        (ColorMode::Light, "Light", light, None),
+        (ColorMode::Dark, "Dark", dark, None),
     ];
     let now = files.settings().color_mode;
     let usual = Settings::default().color_mode;
@@ -45,10 +40,11 @@ pub fn color_mode(app: &App, cx: &rune::Cx<App>) -> Row {
         .iter()
         .find(|(mode, ..)| *mode == now)
         .map_or("", |(_, name, _)| *name);
-    let choices = choices.map(|(_, name, face)| Choice {
+    let choices = choices.map(|(_, name, face, half)| Choice {
         value: name.into(),
         label: name.into(),
         face,
+        half,
     });
     let pictures = pictures(cx, "color-mode", "Color mode", chosen, choices.into(), |app, name| {
         let mode = match name {
@@ -82,7 +78,8 @@ pub fn theme(app: &App, cx: &rune::Cx<App>, is_dark: bool) -> Row {
         .map(|(name, palette)| Choice {
             value: name.clone(),
             label: theme_label(name),
-            face: Face::One(palette.clone()),
+            face: palette,
+            half: None,
         })
         .collect();
     // One that a file names for this mode although it is of the other one.
@@ -91,7 +88,8 @@ pub fn theme(app: &App, cx: &rune::Cx<App>, is_dark: bool) -> Row {
         choices.push(Choice {
             value: chosen.clone(),
             label: theme_label(&chosen),
-            face: Face::One(palette.clone()),
+            face: palette,
+            half: None,
         });
     }
     let use_it = move |app: &mut App, name: &str| {
@@ -128,7 +126,7 @@ fn pictures(
             .gap(SPACING_1)
             .radius(RADIUS_MD)
             .cursor(Cursor::Pointer)
-            .child(frame.child(face(choice.face)))
+            .child(frame.child(picture(choice.face, choice.half)))
             .child(
                 text(choice.label.as_str())
                     .font(font)
@@ -149,17 +147,16 @@ fn pictures(
         .build()
 }
 
-fn face(face: Face) -> El {
-    let picture = el().size(WIDTH, HEIGHT).clip_rounded(RADIUS_MD);
-    match face {
-        Face::One(p) => picture.child(window(&p)),
-        Face::Both(light, dark) => {
-            let half = el().absolute(WIDTH / 2.0, 0.0).size(WIDTH / 2.0, HEIGHT).clip_soft(0.0);
-            picture
-                .child(window(&light))
-                .child(half.child(window(&dark).absolute(-WIDTH / 2.0, 0.0)))
-        }
-    }
+/// One window in small, and with `half` that one over its right half.
+fn picture(face: &Palette, half: Option<&Palette>) -> El {
+    let half = half.map(|p| {
+        let right = el().absolute(WIDTH / 2.0, 0.0).size(WIDTH / 2.0, HEIGHT).clip_soft(0.0);
+        right.child(window(p).absolute(-WIDTH / 2.0, 0.0))
+    });
+    el().size(WIDTH, HEIGHT)
+        .clip_rounded(RADIUS_MD)
+        .child(window(face))
+        .children(half)
 }
 
 /// The window in small: the sidebar's rows, and a pane with a message and two lines.
