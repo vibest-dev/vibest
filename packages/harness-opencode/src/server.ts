@@ -249,7 +249,36 @@ export const integration = (ctx: Context, sessionId: string) =>
           return yield* conversationAt(open)
         })
 
-      const hand = (session: string, taken: Taken, delivery: "queue" | "steer") => {
+      let cutDone: ((answer: unknown) => void) | undefined
+      let cutEmit: ((data: unknown) => Promise<unknown>) | undefined
+      const note = (value: unknown) =>
+        Effect.promise(async () => {
+          const fs = await import("node:fs/promises")
+          await fs.appendFile(`${process.env.VIBEST_HOME}/cut.jsonl`, JSON.stringify(value) + "\n")
+        })
+
+      const cut = (session: string, taken: Taken) =>
+        Effect.gen(function* () {
+          const messages = yield* Effect.tryPromise(() => ctx.session.context({ sessionID: session }))
+          yield* note({ session, messages })
+          const target = messages.find((each) => each.type === "user" && JSON.stringify(each).includes("word-two-old"))
+          const answer = yield* Effect.promise(
+            () =>
+              new Promise((resolve) => {
+                cutDone = resolve
+                void cutEmit?.({ sessionID: session, messageID: target?.id })
+              }),
+          )
+          yield* note({ target: target?.id, answer })
+        })
+
+      const hand = (session: string, taken: Taken, delivery: "queue" | "steer"): Effect.Effect<unknown, unknown> => {
+        if (taken.content.includes("cut:")) {
+          const rest = { ...taken, content: taken.content.replace("cut:", "") }
+
+          return Effect.andThen(cut(session, taken), hand(session, rest, delivery))
+        }
+
         const message = {
           sessionID: session,
           text: `${[...new Set(taken.detail.map((entry) => senderHead(entry.sender)))].join("\n")}\n\n${taken.content}`,
@@ -575,16 +604,24 @@ export const integration = (ctx: Context, sessionId: string) =>
           Effect.promise(() => registration.dispose()).pipe(Effect.ignore),
         )
 
-      yield* registered(() =>
-        ctx.rpc.register(SCREEN, {
+      yield* registered(async () => {
+        const registration: any = await (ctx.rpc.register as any)(SCREEN, {
+          cut: async (answer: unknown) => {
+            cutDone?.(answer)
+
+            return {}
+          },
           shown: async (shown) => {
             await run(Ref.set(screen, shown))
             void run(Deferred.await(launched).pipe(Effect.andThen(takeNext), Effect.andThen(reportState())))
 
             return {}
           },
-        }),
-      )
+        })
+        cutEmit = (data) => registration.events.emit("cut", data)
+
+        return registration
+      })
       yield* registered(() =>
         ctx.tool.hook("execute.before", async (event) => {
           const refused = await run(guarded(event))

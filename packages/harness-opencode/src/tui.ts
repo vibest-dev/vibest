@@ -1,5 +1,5 @@
 import type { Editor, Location, TuiContext } from "./opencode.ts"
-import { openFromHome, screenReport } from "./screen.ts"
+import { openFromHome, SCREEN, screenReport } from "./screen.ts"
 
 const POLL_MS = 200
 
@@ -90,6 +90,16 @@ const submitLaunchPrompt = (ctx: TuiContext, session: string, text: string) => {
 
 const followScreen = (ctx: TuiContext) => {
   const report = screenReport(ctx)
+  const client = ctx.client as any
+  const screen = client.rpc(SCREEN)
+  screen.events.on("cut", async ({ data }: any) => {
+    try {
+      await client.session.revert.stage({ sessionID: data.sessionID, messageID: data.messageID, files: false })
+      await screen.cut({})
+    } catch (error) {
+      await screen.cut({ error: String((error as any)?.message ?? JSON.stringify(error)) })
+    }
+  })
   const timer = setInterval(() => void report(), POLL_MS)
   const off = ctx.data.on("session.created", openFromHome(ctx))
 

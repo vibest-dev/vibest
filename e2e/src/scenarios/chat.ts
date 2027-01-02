@@ -10,7 +10,7 @@ import type { Schema } from "effect"
 import type { Check } from "../check.ts"
 import { type Message, reply, sseHeaders, text } from "../fake-model.ts"
 import { sessionChat } from "../session-chat.ts"
-import { expect, needs, row, runId, until, type World } from "../world.ts"
+import { expect, needs, row, runId, SESSIONS, until, type World } from "../world.ts"
 import { piShadow } from "../world/shadow.ts"
 import { isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
@@ -545,4 +545,95 @@ const checks: ReadonlyArray<Check> = [
   ),
 ]
 
-export default { source: import.meta.filename, checks }
+const edited = (harness: "claude" | "opencode"): Check => ({
+  id: `EDIT-${harness}`,
+  title: `walk: ${harness} goes back to the second message with other words`,
+  run: (w, evidence) =>
+    statusCore(w, evidence, `EDIT-${harness}`, harness, async (core) => {
+      const { env, model, hc, terminal } = core
+      const agent = await started[harness](w, core)
+      const at = { cwd: w.repository, env, timeoutMs: 60_000 }
+      const { directory } = (await w.json<typeof Session.Result.Encoded>(["result", agent], at)).session
+      const file = path.join(directory, "dropped.txt")
+      await fs.writeFile(file, "before")
+      const out: Record<string, unknown> = {}
+      const keep = async (name: string, value: unknown) => {
+        out[name] = value
+        await w.writeEvidence(path.join(evidence, `EDIT-${harness}.json`), JSON.stringify(out, null, 2))
+      }
+      const conversation = () =>
+        row<{ c: string | null }>(w, `SELECT s.harness_session_id AS c FROM ${SESSIONS} s WHERE id = ?`, agent)?.c
+      const messages = async () =>
+        (
+          await w.json<typeof Transcript.MessagePage.Encoded>(
+            ["api", "experimental.session.message.list", "--session-id", agent],
+            at,
+          )
+        ).data
+      const send = (words: string) => w.ok(["send", agent, "--", words], at)
+      const ended = (n: number) =>
+        until(
+          `execution ${n}`,
+          () =>
+            (row<{ n: number }>(
+              w,
+              "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome IS NOT NULL",
+              agent,
+            )?.n ?? 0) >= n,
+          60_000,
+        )
+
+      try {
+        await model.next("ANSWER-ONE")
+        await ended(1)
+        await send("word-two-old")
+
+        if (harness === "opencode")
+          await model.next({ tool: "shell", input: { command: "echo changed > dropped.txt", description: "edit" } })
+        else {
+          await until("the second request", () => model.waiting.length > 0, 60_000)
+          await fs.writeFile(file, "changed\n")
+        }
+        await model.next("ANSWER-TWO")
+        await ended(2)
+        await send("word-three")
+        await model.next("ANSWER-THREE")
+        await ended(3)
+        const before = { id: conversation(), messages: await messages(), screen: await hc("read", terminal()) }
+        await keep("before", before)
+        await send("cut:word-two-new")
+        await model.next("ANSWER-NEW")
+        await ended(4)
+        const request = model.requests.at(-1)!
+        await keep("request", JSON.parse(request))
+        const after = { id: conversation(), messages: await messages(), screen: await hc("read", terminal()) }
+        await keep("after", after)
+        const shown = JSON.stringify(after.messages)
+        const verdict = {
+          request: ["Run the terminal status fixture", "word-two-new", "word-two-old", "word-three", "ANSWER-TWO"].map(
+            (word) => [word, request.includes(word)],
+          ),
+          reader: ["word-two-new", "word-two-old", "word-three"].map((word) => [word, shown.includes(word)]),
+          file: await fs.readFile(file, "utf8"),
+          sameId: before.id === after.id,
+        }
+        await keep("verdict", verdict)
+        console.log(harness, JSON.stringify(verdict), after.screen)
+        expect(
+          request.includes("word-two-new") && !request.includes("word-two-old") && !request.includes("word-three"),
+          "the request still has the old turns",
+        )
+        expect(verdict.file.startsWith("changed") && verdict.sameId, "the file or the id moved")
+        expect(!shown.includes("word-two-old") && !shown.includes("word-three"), "the reader shows the old turns")
+      } finally {
+        console.log(harness, await fs.readFile(path.join(w.vibestHome, "cut.jsonl"), "utf8").catch(String))
+        console.log(await hc("read", terminal()).catch(String))
+        await keep("requests", model.requests.length)
+        await w
+          .copyEvidence(path.join(w.vibestHome, "cut.jsonl"), path.join(evidence, `EDIT-${harness}-cut.jsonl`))
+          .catch(() => undefined)
+      }
+    }),
+})
+
+export default { source: import.meta.filename, checks: [...checks, edited("claude"), edited("opencode")] }

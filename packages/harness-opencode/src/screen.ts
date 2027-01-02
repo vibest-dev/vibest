@@ -19,8 +19,9 @@ export const SCREEN: ScreenDefinition = {
       },
       output: { type: "object" },
     },
+    cut: { input: { type: "object" }, output: { type: "object" } },
   },
-  events: {},
+  events: { cut: { schema: { type: "object" } } },
 }
 
 export const sessionShown = async (

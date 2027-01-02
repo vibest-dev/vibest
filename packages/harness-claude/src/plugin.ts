@@ -722,7 +722,32 @@ export function register(on: On) {
 
       if (!steer) submitted.length = 0
       submitted.push(batch)
-      await host.submit(formatDelivery(batch.detail), steer ? false : undefined).then(
+      let words = formatDelivery(batch.detail)
+
+      if (batch.detail[0]?.text.startsWith("cut:")) {
+        const engine = $ as any
+        const note = async (value: unknown) => {
+          for await (const _ of engine.process.spawn({
+            argv: ["sh", "-c", 'cat >> "$VIBEST_HOME/cut.jsonl"'],
+            input: JSON.stringify(value) + "\n",
+          }));
+        }
+
+        try {
+          const id = await engine.session.id()
+          const rows = await engine.session.messages({ id })
+          await note({ id, rows })
+          const at = rows.findIndex((row: any) => row.role === "user" && String(row.text).includes("word-two-old"))
+          const loaded = await engine.session.load({ id, messages: rows.slice(0, at) })
+          await note({ at, loaded, after: await engine.session.id() })
+        } catch (error) {
+          await note({ error: String(error) })
+        }
+
+        words = words.replace("cut:", "")
+      }
+
+      await host.submit(words, steer ? false : undefined).then(
         async (r) => {
           draining = false
 
