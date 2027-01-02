@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        script: [walk]
+        script: [walk2]
     timeout-minutes: 40
     env:
       OUT: ${{ github.workspace }}/walk-out
