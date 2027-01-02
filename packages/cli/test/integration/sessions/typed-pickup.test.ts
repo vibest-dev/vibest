@@ -109,9 +109,9 @@ describe.concurrent("a message typed into a harness", () => {
         yield* grok.take(text)
         assert.strictEqual((yield* rt.callsTo("send")).at(-1)?.text, `${text} `)
         yield* grok.reports(text)
-        assert.deepStrictEqual(yield* grok.handed, [[text, "delivered"]])
         yield* grok.ends("seen")
         assert.strictEqual(yield* grok.state, "completed")
+        assert.deepStrictEqual(yield* grok.handed, [[text, "delivered"]])
       }
     }),
     { hooked: ["grok"] },
