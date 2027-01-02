@@ -11,11 +11,11 @@ use vibest_kernel::App;
 use vibest_state::focus::Waiting;
 use vibest_state::watch::{List, unread_lines};
 use vibest_ui::motion::{self, at_once};
-use vibest_ui::parts::pane;
+use vibest_ui::parts::{centred, pane};
 use vibest_ui::prose::readable;
 use vibest_ui::style::{
-    BORDER_LINE, LIST_ROW_HEIGHT, LIST_ROW_PADDING, PANE_GAP, PANE_ROUNDED, SIZE_BAR, SPACING_0_5, SPACING_1,
-    SPACING_1_5, SPACING_2, SPACING_3, SPACING_4, SPACING_6, TEXT_SM, TEXT_XS_MEDIUM,
+    BORDER_LINE, LIST_ROW_HEIGHT, LIST_ROW_PADDING, PANE_GAP, PANE_ROUNDED, SIZE_BAR, SIZE_READ, SPACING_0_5,
+    SPACING_1, SPACING_1_5, SPACING_2, SPACING_3, SPACING_4, SPACING_6, TEXT_SM, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 
@@ -30,7 +30,6 @@ use crate::{PAGE_X, empty, unread};
 
 const LIST_W: f32 = 300.0;
 const PAIR_MIN: f32 = 860.0;
-const BODY_MAX_W: f32 = 680.0;
 
 /// The page Attention (all projects, grouped by project) inside one rounded pane.
 pub fn attention_view(app: &App, cx: &mut Cx<App>, bar: El) -> El {
@@ -312,7 +311,6 @@ fn shared_view(app: &App, cx: &mut Cx<App>, place: Place, page_bar: Option<El>, 
                 col()
                     .key(format!("question-body-{}", selected_key.1))
                     .w_full()
-                    .max_w(BODY_MAX_W)
                     .px(SPACING_4)
                     .pt(SPACING_2)
                     .pb(SPACING_6)
@@ -339,7 +337,7 @@ fn shared_view(app: &App, cx: &mut Cx<App>, place: Place, page_bar: Option<El>, 
                 .grow(1.0)
                 .shrink()
                 .min_h(0.0)
-                .child(words)
+                .child(centred(words, SIZE_READ + 2.0 * SPACING_4))
                 .scroll(ScrollSpec { stick_bottom: false });
             k.scroll_bar(vibest_ui::reading::remember(scroll, body_owner.as_str(), &body_key))
         }

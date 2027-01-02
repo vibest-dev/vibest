@@ -14,7 +14,7 @@ use vibest_state::model::{Session, agent_label, failure, millis, relative_time, 
 use vibest_state::panel_tabs::{IssueRef, PanelTab};
 use vibest_ui::beside::{PageEdge, back_button, list_button};
 use vibest_ui::changed::pull_color;
-use vibest_ui::parts::{chevron, file_tile, icon_button, issue_badge, pane_text, pill, status_word};
+use vibest_ui::parts::{centred, chevron, file_tile, icon_button, issue_badge, pane_text, pill, status_word};
 use vibest_ui::style::{
     CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, RADIUS_MD, SIZE_ICON_SM, SIZE_READ,
     SIZE_TILE_SM, SIZE_TOOLBAR, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
@@ -106,8 +106,6 @@ fn view_with(app: &App, cx: &mut Cx<App>, at: &IssueRef, edge: Option<PageEdge>,
         row().px(CONTROL_INSET_X).child(words)
     });
     let body = col()
-        .w_full()
-        .max_w(SIZE_READ)
         .gap(SPACING_4)
         .pt(INLINE_GAP_TIGHT)
         .pb(SPACING_4)
@@ -119,7 +117,7 @@ fn view_with(app: &App, cx: &mut Cx<App>, at: &IssueRef, edge: Option<PageEdge>,
     let body = scrolls(
         app,
         &format!("issue-page-{}", at.issue_id),
-        col().label(name).child(body),
+        col().label(name).child(centred(body, SIZE_READ)),
         &k,
     );
     col()

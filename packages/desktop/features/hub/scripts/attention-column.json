@@ -181,5 +181,8 @@
     "2.1": ["any(.elements[]; .key == \"question-body-att_000000000003FixtureFixture\")"],
     "3.0": ["any(.elements[]; .key == \"question-body-att_000000000003FixtureFixture\")"]
   },
-  "expect": ["any(.elements[]; .key == \"question-body-att_000000000003FixtureFixture\")"]
+  "expect": [
+    "any(.elements[]; .key == \"question-body-att_000000000003FixtureFixture\")",
+    "([.elements[] | select(.key == \"question-body-att_000000000003FixtureFixture\") | .rect][0]) as $c | ([.elements[] | select(.key == \"attention-question\") | .rect][0]) as $s | $c[2] == 792 and (($c[0] - $s[0]) - ($s[0] + $s[2] - $c[0] - $c[2]) | fabs) <= 1"
+  ]
 }

@@ -26,12 +26,12 @@ use vibest_state::watch::{List, is_reading, unread_lines};
 use vibest_ui::beside::{ListWidth, Side, beside};
 use vibest_ui::markdown_files::{self, Layout};
 use vibest_ui::messages;
-use vibest_ui::parts::{empty_state, raised};
+use vibest_ui::parts::{centred, empty_state, raised};
 use vibest_ui::prose::{markdown, readable, selectable};
 use vibest_ui::stories::Story;
 use vibest_ui::style::{
-    INLINE_GAP, LIST_ROW_PADDING, SIZE_ICON_SM, SIZE_LIST, SIZE_TILE, SIZE_TILE_SM, SPACING_2, SPACING_3, SPACING_4,
-    TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    INLINE_GAP, LIST_ROW_PADDING, SIZE_ICON_SM, SIZE_LIST, SIZE_READ, SIZE_TILE, SIZE_TILE_SM, SPACING_2, SPACING_3,
+    SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
@@ -211,7 +211,10 @@ fn list_and_detail(
             .min_h(0.0)
             .child(list.grow(1.0).shrink()),
         Some(detail) => {
-            let detail = column("detail", readable(col().child(detail)));
+            let detail = column(
+                "detail",
+                readable(col().child(centred(detail, SIZE_READ + 2.0 * SPACING_3))),
+            );
             row().ml(-LIST_ROW_PADDING).grow(1.0).shrink().min_h(0.0).child(beside(
                 cx,
                 Side::Left,

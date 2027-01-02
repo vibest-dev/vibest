@@ -14,7 +14,7 @@ use vibest_state::workflow::{
 };
 use vibest_ui::dialog;
 use vibest_ui::markdown_files::{self, Layout};
-use vibest_ui::parts::{chevron, icon_button, pane_text, pill, step_mark, step_tone};
+use vibest_ui::parts::{centred, chevron, icon_button, pane_text, pill, step_mark, step_tone};
 use vibest_ui::prose::{markdown, selectable};
 use vibest_ui::style::{
     BORDER_LINE, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, SIZE_READ, SIZE_TILE_SM,
@@ -77,13 +77,13 @@ pub fn view(app: &App, cx: &mut Cx<App>, at: &WorkflowRef) -> El {
         .gap(SPACING_4)
         .pt(INLINE_GAP_TIGHT)
         .pb(SPACING_4)
-        .child(page.head(run).max_w(SIZE_READ))
+        .child(page.head(run))
         .children(page.result(run).map(|result| result.key("workflow-outcome")))
-        .children((!run.steps.is_empty()).then(|| page.steps(run).max_w(SIZE_READ).key("workflow-steps")));
+        .children((!run.steps.is_empty()).then(|| page.steps(run).key("workflow-steps")));
     let body = scrolls(
         app,
         &format!("workflow-page-{}", at.run_id),
-        col().label(run.heading()).child(body),
+        col().label(run.heading()).child(centred(body, SIZE_READ)),
         &k,
     );
     col()
@@ -226,7 +226,7 @@ impl Page<'_> {
         match run.status {
             Status::Running => None,
             Status::Stopped => Some(
-                section.max_w(SIZE_READ).child(
+                section.child(
                     text("Stopped before there was a result.")
                         .font(TEXT_SM)
                         .color(p.muted_foreground)
@@ -239,7 +239,6 @@ impl Page<'_> {
                 let why = text(why).font(TEXT_SM).color(p.foreground).wrap_anywhere().w_full();
                 Some(
                     section
-                        .max_w(SIZE_READ)
                         .child(heading("What went wrong", p))
                         .child(why)
                         .child(note("There is no result. What the other steps found is below.")),
@@ -274,7 +273,7 @@ impl Page<'_> {
             self.field(&field.name, indent, value)
         });
         let line = (at > 0).then(|| col().w_full().h(BORDER_LINE).fill(self.p.border));
-        col().w_full().max_w(SIZE_READ).children(line).children(rows)
+        col().w_full().children(line).children(rows)
     }
 
     fn field(&self, name: &str, indent: f32, value: El) -> El {
@@ -305,8 +304,7 @@ impl Page<'_> {
                 .font(TEXT_SM)
                 .color(self.p.foreground)
                 .wrap_anywhere()
-                .w_full()
-                .max_w(SIZE_READ);
+                .w_full();
         }
         let drawn = markdown(self.app, key, words, self.k);
         markdown_files::attach(

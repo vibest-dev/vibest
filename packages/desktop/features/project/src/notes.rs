@@ -11,9 +11,9 @@ use vibest_client::store::STORE;
 use vibest_kernel::{App, Slot};
 use vibest_state::panel_data::{LOADING, NO_PROJECT};
 use vibest_ui::markdown_files::{self, Layout};
-use vibest_ui::parts::{empty_state, pane_text};
+use vibest_ui::parts::{centred, empty_state, pane_text};
 use vibest_ui::prose::{markdown, selectable};
-use vibest_ui::style::{SPACING_2, SPACING_4, TEXT_SM};
+use vibest_ui::style::{SIZE_READ, SPACING_2, SPACING_4, TEXT_SM};
 use vibest_ui::theme::Palette;
 
 use crate::{scrolls, unread_tone};
@@ -66,7 +66,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         words,
         scope_notes(&app[&STORE]),
         Layout {
-            text_width: (room_w - 2.0 * SPACING_4).max(160.0),
+            text_width: (room_w - 2.0 * SPACING_4).clamp(160.0, SIZE_READ),
             pane_height: room_h,
             image_key: format!("notes-img-{project_id}"),
             revision: format!("notes:{project_id}#{}", notes.version()),
@@ -80,7 +80,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .px(SPACING_4)
         .pt(SPACING_2)
         .pb(SPACING_4)
-        .child(words);
+        .child(centred(words, SIZE_READ));
     col()
         .key("notes-room")
         .w_full()
