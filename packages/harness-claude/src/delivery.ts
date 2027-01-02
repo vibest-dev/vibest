@@ -93,3 +93,8 @@ export const takeQueued = (queued: Array<Queued>, match: (item: Queued) => boole
 
   return picked
 }
+
+export const asUser = (taken: Taken) => taken.detail.every((entry) => entry.written === true)
+
+export const submittedAt = (submitted: ReadonlyArray<Taken>, text: string, fromPlugin: boolean) =>
+  submitted.findIndex((item) => formatDelivery(item.detail) === text && (fromPlugin || asUser(item)))

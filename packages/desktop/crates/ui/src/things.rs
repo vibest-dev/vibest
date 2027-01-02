@@ -63,6 +63,7 @@ things! {
     OMP ("omp", "oh-my-pi", &[], program_mark!("omp"), "#000000", "#ffffff", false)
     QWEN ("qwen", "Qwen Code", &[], mark!("qwen"), "#615ced", "#ffffff", false)
     OPENCODE ("opencode", "OpenCode", &[], mark!("opencode"), "#000000", "#ffffff", false)
+    KILO ("kilo", "Kilo", &[], mark!("kilo"), "#000000", "#ffdd00", false)
     ANTIGRAVITY ("antigravity", "Antigravity", &["agy"], mark!("antigravity"), "#3186ff", "#ffffff", false)
     GEMINI ("gemini", "Gemini CLI", &[], mark!("gemini"), "#4893fc", "#ffffff", false)
     AMP ("amp", "Amp", &[], mark!("amp"), "#f34e3f", "#ffffff", false)
@@ -113,7 +114,7 @@ things! {
 }
 
 /// The harnesses and the shell.
-pub static HARNESSES: [&Row; 18] = [
+pub static HARNESSES: [&Row; 19] = [
     &CLAUDE,
     &CODEX,
     &GROK,
@@ -121,6 +122,7 @@ pub static HARNESSES: [&Row; 18] = [
     &OMP,
     &QWEN,
     &OPENCODE,
+    &KILO,
     &ANTIGRAVITY,
     &GEMINI,
     &AMP,

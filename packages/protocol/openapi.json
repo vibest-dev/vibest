@@ -42175,12 +42175,42 @@
               "limit"
             ],
             "additionalProperties": false
+          },
+          "turn": {
+            "$ref": "#/components/schemas/SessionTurnUsage"
           }
         },
         "required": [
           "window"
         ],
         "additionalProperties": false
+      },
+      "SessionTurnUsage": {
+        "type": "object",
+        "properties": {
+          "written": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The tokens the last finished turn wrote"
+          },
+          "cached": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The tokens the last finished turn read from the cache"
+          },
+          "cost": {
+            "type": "number",
+            "description": "In USD; only from a harness that names a cost itself"
+          }
+        },
+        "required": [
+          "written",
+          "cached"
+        ],
+        "additionalProperties": false,
+        "description": "Left out until a turn has finished, and where the harness does not say"
       },
       "SessionModel": {
         "type": "object",

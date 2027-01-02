@@ -57,6 +57,7 @@
     "@vibest/harness-codex": "workspace:*",
     "@vibest/harness-copilot": "workspace:*",
     "@vibest/harness-grok": "workspace:*",
+    "@vibest/harness-kilo": "workspace:*",
     "@vibest/harness-opencode": "workspace:*",
     "@vibest/harness-pi": "workspace:*",
     "@vibest/harness-qwen": "workspace:*",

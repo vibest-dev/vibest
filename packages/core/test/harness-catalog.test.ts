@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Bus, HarnessChanged } from "@vibest/core/bus"
+import { Dispatch } from "@vibest/core/dispatch/dispatch"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { session, testIdentityLayer } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
@@ -392,10 +393,12 @@ describe("harness availability and models", () => {
               PlatformNode.fileSystem.replace(paths),
               PlatformNode.fileExecutable.replace(paths),
               PlatformNode.path.replace(Path.layer),
+              Dispatch.node.replace(Layer.mock(Dispatch.Service, {})),
               Inbox.node.replace(
                 Layer.mock(Inbox.Service, {
                   pulls: () => false,
-                  hand: (_sessionId, _process, switchModel) => Queue.offer(handed, switchModel),
+                  hand: (_sessionId, _process, order) =>
+                    "switchModel" in order ? Queue.offer(handed, order.switchModel) : Effect.succeed(false),
                 }),
               ),
             ],

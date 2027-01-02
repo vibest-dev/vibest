@@ -236,11 +236,25 @@ type TurnReports = Effect.Success<ReturnType<typeof turnReports>>
 const isPlaceholderModel = (model: NonNullable<ExtensionContext["model"]>) =>
   model.provider === "unknown" && model.id === "unknown" && model.api === "unknown"
 
+type Turn = SessionModel.ContextUsage["turn"]
+
+const turnOf = (messages: AgentEndEvent["messages"]): Turn => {
+  const used = messages.flatMap((message) => (message.role === "assistant" && message.usage ? [message.usage] : []))
+  const sum = (of: (usage: (typeof used)[number]) => number) => used.reduce((total, usage) => total + of(usage), 0)
+  const written = sum((usage) => usage.output)
+  const cached = sum((usage) => usage.cacheRead)
+  const cost = sum((usage) => usage.cost.total)
+
+  return written + cached === 0 ? undefined : { written, cached, ...(cost > 0 && { cost }) }
+}
+
 const chatting = Effect.fn("chatting")(function* (turns: TurnReports) {
   const pi = yield* Pi
   const layout = yield* Layout
   const host = yield* Host
   const state = yield* stateReports(layout.socket, host.id)
+  let ran: AgentEndEvent["messages"] = []
+  let turn: Turn
 
   const factsOf = (ctx: ExtensionContext) =>
     Effect.gen(function* () {
@@ -259,7 +273,10 @@ const chatting = Effect.fn("chatting")(function* (turns: TurnReports) {
             variant: model.reasoning === true ? thinkingLevel : null,
           },
         }),
-        usage: usage === undefined || measured === null ? null : { window: { measured, limit: usage.contextWindow } },
+        usage:
+          usage === undefined || measured === null
+            ? null
+            : { window: { measured, limit: usage.contextWindow }, ...(turn !== undefined && { turn }) },
         commands: [
           COMPACT,
           ...commands
@@ -338,6 +355,22 @@ const chatting = Effect.fn("chatting")(function* (turns: TurnReports) {
 
       yield* turns.end(ctx, { own: true, reply: "", ...(failure !== undefined && { failure }) })
     })
+
+  const forget = () =>
+    Effect.sync(() => {
+      ran = []
+      turn = undefined
+    })
+
+  yield* pi.handle("session_start", forget)
+  yield* pi.handle("session_switch", forget)
+  yield* pi.handle("agent_end", (e) => Effect.sync(() => void ran.push(...e.messages)))
+  yield* pi.handle("agent_settled", () =>
+    Effect.sync(() => {
+      turn = turnOf(ran)
+      ran = []
+    }),
+  )
 
   const rewound = (ctx: ExtensionContext, rewindId: string, failure: string | null) =>
     report(ctx, { rewound: { rewindId, failure } })

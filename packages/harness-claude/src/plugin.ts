@@ -7,11 +7,11 @@ import type { On, Register, ToolCallInput } from "claude-code"
 import * as Predicate from "effect/Predicate"
 
 import { answerable, type Asked, isDecision, judged, type SubagentCall, subagentCallOf } from "./asks.ts"
-import { type Queued, takeQueued, withDeliveryContext } from "./delivery.ts"
+import { asUser, type Queued, submittedAt, takeQueued, withDeliveryContext } from "./delivery.ts"
 import { errorFailure, refusalFailure } from "./failure.ts"
 import { errorOf, type Json, member, parse } from "./json.ts"
-import { type Host, nativeHost, timeout, toolInput } from "./native-host.ts"
-import { EFFORT_SET, effortAfter, MODEL_SET, plain, PRINTED, PRINTED_MS } from "./printed.ts"
+import { type Host, nativeHost, timeout, toolInput, turnOf } from "./native-host.ts"
+import { type Change, EFFORT_SET, effortAfter, MODEL_SET, plain, PRINTED, PRINTED_MS } from "./printed.ts"
 
 declare const VIBEST_VERSION: string
 
@@ -33,15 +33,6 @@ const WAKE = /vibest: you have new messages \[([a-z0-9]{6})\]$/
 type Reply = { readonly status: number; readonly body: Json | undefined }
 
 type Answered = Record<string, Record<string, Json | string | null>>
-
-interface Change {
-  readonly kind: string
-  readonly to: string
-  readonly heard: () => void
-  running: boolean
-  made: boolean
-  text: string | undefined
-}
 
 const byPerson = (kind: string) => kind === "composer" || kind === "bridge"
 
@@ -74,6 +65,7 @@ export function register(on: On) {
   let changing: Change | undefined
   let commandBegan = () => {}
   let told: Facts = {}
+  let turn: ReturnType<typeof turnOf>
   let states: Promise<void> = Promise.resolve()
   let printed: string | undefined
   let notCompacted: string | undefined
@@ -226,7 +218,7 @@ export function register(on: On) {
 
   const tellState = async (host: Host, answered?: Answered) => {
     if (!(await identity(host).catch(() => undefined))) return
-    const now = await host.facts(effort).catch((): Facts => ({}))
+    const now = await host.facts(effort, turn).catch((): Facts => ({}))
     const changed = changedFacts(told, now)
 
     if (answered !== undefined || Object.keys(changed).length > 0)
@@ -721,8 +713,7 @@ export function register(on: On) {
 
       if (!steer) submitted.length = 0
       submitted.push(batch)
-      const asUser = batch.detail.every((entry) => entry.written === true)
-      await host.submit(formatDelivery(batch.detail), asUser, steer ? false : undefined).then(
+      await host.submit(formatDelivery(batch.detail), asUser(batch), steer ? false : undefined).then(
         async (r) => {
           draining = false
 
@@ -772,6 +763,7 @@ export function register(on: On) {
       launchTimer?.cancel()
       running = undefined
       live?.clear()
+      turn = turnOf(event.usage)
 
       if (interruptFor === bound) interruptFor = undefined
       submitted.splice(0, submitted.length, ...submitted.filter((item) => steers.has(item)))
@@ -814,8 +806,9 @@ export function register(on: On) {
     const handle = async () => {
       const host = nativeHost($)
 
-      const at = submitted.findIndex((item) => formatDelivery(item.detail) === event.text)
-      const own = at !== -1 || (event.origin.kind === "plugin" && event.origin.name === host.plugin())
+      const fromPlugin = event.origin.kind === "plugin" && event.origin.name === host.plugin()
+      const at = submittedAt(submitted, event.text, fromPlugin)
+      const own = fromPlugin || at !== -1
       const taken = !own || submitted.length === 0 ? undefined : submitted.splice(at === -1 ? 0 : at, 1)[0]
 
       if (own && taken === undefined) {
@@ -884,7 +877,7 @@ export function register(on: On) {
 
     const person =
       (event.origin.kind === "composer" || event.origin.kind === "bridge") &&
-      !submitted.some((item) => formatDelivery(item.detail) === event.text)
+      submittedAt(submitted, event.text, false) === -1
 
     if (person) lastSent = event.text
 

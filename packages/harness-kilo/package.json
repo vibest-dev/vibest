@@ -1,0 +1,36 @@
+{
+  "name": "@vibest/harness-kilo",
+  "private": true,
+  "description": "vibest's Kilo plugin, loaded per launch through KILO_CONFIG_CONTENT: it reports prompts and execution ends, pulls inbox delivery, asks for questions and guards tool calls.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vibest-dev/vibest.git",
+    "directory": "packages/harness-kilo"
+  },
+  "files": [
+    "src",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsrs --noEmit --fast",
+    "test": "bun ./node_modules/vitest/vitest.mjs run --config @vibest/vitest/config packages/harness-kilo",
+    "lint": "cd ../.. && oxlint packages/harness-kilo"
+  },
+  "dependencies": {
+    "@effect/platform-node-shared": "catalog:",
+    "@vibest/client": "workspace:*",
+    "@vibest/schema": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/bun": "catalog:",
+    "@vibest/harness-build": "workspace:*",
+    "@vibest/typescript": "workspace:*",
+    "@vibest/vitest": "workspace:*",
+    "vitest": "catalog:"
+  }
+}

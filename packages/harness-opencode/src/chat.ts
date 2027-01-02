@@ -2,7 +2,7 @@ import type { Facts } from "@vibest/schema/harness-state"
 import type { Taken } from "@vibest/schema/session"
 import type { SessionModel } from "@vibest/schema/session-model"
 
-import type { Context, Message, Shown } from "./opencode.ts"
+import type { Context, Message, Shown, Step } from "./opencode.ts"
 
 const COMPACT = { name: "compact", description: "Compact the conversation", terminal: false }
 
@@ -79,6 +79,16 @@ const tokensOf = (messages: ReadonlyArray<Message>, reverted: string | undefined
   const { input, output, reasoning, cache } = used.tokens
 
   return input + output + reasoning + cache.read + cache.write
+}
+
+type Turn = SessionModel.ContextUsage["turn"]
+
+export const withStep = (turn: Turn, { tokens, cost = 0 }: Step): Turn => {
+  const written = (turn?.written ?? 0) + (tokens === undefined ? 0 : tokens.output + tokens.reasoning)
+  const cached = (turn?.cached ?? 0) + (tokens?.cache.read ?? 0)
+  const total = (turn?.cost ?? 0) + cost
+
+  return written + cached === 0 ? undefined : { written, cached, ...(total > 0 && { cost: total }) }
 }
 
 export interface Conversation {
