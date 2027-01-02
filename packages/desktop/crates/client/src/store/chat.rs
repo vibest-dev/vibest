@@ -57,6 +57,8 @@ pub(super) struct Reading {
     reads: u64,
     /// The messages that came or changed are wanted.
     is_stale: bool,
+    /// The next one reads the newest page anew: the agent left messages out.
+    pub(super) is_whole: bool,
     /// What waits is wanted, and they with it.
     wants_inbox: bool,
     /// The same, if something waits here: the agent took a message, or ended a turn.
@@ -632,7 +634,8 @@ impl Reading {
             if let Some(chat) = self.chat.as_mut().filter(|_| with_inbox) {
                 chat.ask();
             }
-            (self.chat.as_ref().map_or(Which::Newest, Chat::newer), with_inbox)
+            let newer = self.chat.as_ref().filter(|_| !std::mem::take(&mut self.is_whole));
+            (newer.map_or(Which::Newest, Chat::newer), with_inbox)
         } else if std::mem::take(&mut self.wants_older) {
             (self.chat.as_ref()?.older()?, false)
         } else {

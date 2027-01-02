@@ -422,3 +422,25 @@ fn a_session_shows_its_terminal_until_the_person_switches() {
     views.show(&a, false);
     assert_eq!(views, Views::default());
 }
+
+#[test]
+fn neither_the_first_message_nor_one_before_the_last_compaction_is_changed() {
+    let said = |id: &str| {
+        json!({ "id": id, "role": "user", "metadata": { "harness": "pi", "editable": true },
+        "parts": [{ "type": "text", "text": id }] })
+    };
+    let compacted = json!({ "id": "c", "role": "assistant", "metadata": { "harness": "pi" },
+        "parts": [{ "type": "data-vibest-notice", "data": { "kind": "compacted", "text": "" } }] });
+    let changed = |messages: Value| {
+        let chat = Chat {
+            messages: serde_json::from_value(messages).unwrap(),
+            ..Chat::default()
+        };
+        ["a", "b", "d"].map(|id| chat.rewordable(id).is_some())
+    };
+    assert_eq!(changed(json!([said("a"), said("b")])), [false, true, false]);
+    assert_eq!(
+        changed(json!([said("a"), said("b"), compacted, said("d")])),
+        [false, false, true]
+    );
+}

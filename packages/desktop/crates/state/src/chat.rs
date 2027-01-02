@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use vibest_api::types::{
-    SessionIdle, SessionInboxItem, SessionMessagePage, SessionMessagePart as Part,
+    SessionDeliveredMessageSender, SessionIdle, SessionInboxItem, SessionMessagePage, SessionMessagePart as Part,
     SessionMessagePartDataVibestNoticeDataKind, VibestUiMessage, VibestUiMessageRole as Role,
 };
 
@@ -153,6 +153,13 @@ impl Which {
     }
 }
 
+/// A message of the person that the agent can go back to before.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Rewordable {
+    pub message_id: String,
+    pub text: String,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Chat {
     /// The oldest first, what was sent just now at the end. That a turn ended is a message of its own.
@@ -209,6 +216,22 @@ impl Chat {
     /// The page before the first message.
     pub fn older(&self) -> Option<Which> {
         self.older.clone().map(Which::Before)
+    }
+
+    /// What changes an item of the conversation, by its id: none for the first message, before the last compaction, and
+    /// where the agent cannot go back to before it.
+    pub fn rewordable(&self, item: &str) -> Option<Rewordable> {
+        let compacted = self.messages.iter().rposition(compacts);
+        let first = match self.older {
+            Some(_) => None,
+            None => self.messages.iter().position(|each| each.role == Role::User),
+        };
+        self.messages
+            .iter()
+            .enumerate()
+            .skip(compacted.map_or(0, |at| at + 1))
+            .filter(|(at, each)| Some(*at) != first && each.metadata.editable == Some(true))
+            .find_map(|(_, each)| own_words(each, item))
     }
 
     /// The id of the message that has a file with this `ref`.
@@ -486,6 +509,36 @@ impl Chat {
 /// What no other message is sent with, from here or from another machine.
 pub fn new_request(now: i64) -> String {
     format!("desktop-{now}-{:x}", RandomState::new().build_hasher().finish())
+}
+
+fn compacts(message: &VibestUiMessage) -> bool {
+    message.parts.iter().any(|part| {
+        matches!(part, Part::DataVibestNotice(notice)
+            if notice.data.kind == SessionMessagePartDataVibestNoticeDataKind::Compacted)
+    })
+}
+
+/// The words of the person in this item, where they are the whole of its message: a resend takes back all of it.
+fn own_words(message: &VibestUiMessage, item: &str) -> Option<Rewordable> {
+    let text = match message.metadata.delivered.as_slice() {
+        [] if message.id == item && files(message).next().is_none() => {
+            let texts = message.parts.iter().filter_map(|part| match part {
+                Part::Text(text) => Some(text.text.as_str()),
+                _ => None,
+            });
+            texts.collect::<Vec<_>>().join("\n\n")
+        }
+        [only]
+            if format!("message-{}", only.message_id) == item
+                && only.files.is_empty()
+                && matches!(only.sender, None | Some(SessionDeliveredMessageSender::User(_))) =>
+        {
+            only.text.clone()
+        }
+        _ => return None,
+    };
+    let message_id = message.id.clone();
+    (!text.is_empty()).then_some(Rewordable { message_id, text })
 }
 
 /// How a turn ended, which vibestd says in a message of its own.

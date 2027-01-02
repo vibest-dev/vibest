@@ -287,6 +287,7 @@ mod tests {
             fix: None,
             model_retry_at: None,
             switch_model: None,
+            edit_messages: false,
         };
         let destination = Destination::checked(&harness, &usage, 1).unwrap();
         let model = |provider| HarnessModel {
@@ -326,6 +327,7 @@ mod tests {
             fix: None,
             model_retry_at: Some(2),
             switch_model: None,
+            edit_messages: false,
         };
         let checked = |usage: &UsagePage, now| Destination::checked(&harness, usage, now);
         assert_eq!(

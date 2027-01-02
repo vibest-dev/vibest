@@ -79,9 +79,19 @@ export function Composer({
   return (
     <>
       <Commands chat={chat} />
+      {chat.rewording ? (
+        <Surface>
+          <View style={styles.rewording}>
+            <Txt kind="small" style={styles.about}>
+              Sending goes on from this message. Files stay as they are.
+            </Txt>
+            <IconButton label="Stop editing" name="x" onPress={chat.dropReword} size={15} />
+          </View>
+        </Surface>
+      ) : null}
       <MessageField
         above={<AttachmentStrip files={draft.files} onRemove={chat.detach} />}
-        canSend={written && connected}
+        canSend={written && connected && !chat.resending}
         label={`Message ${title}`}
         onChange={chat.write}
         onSend={() => {
@@ -91,7 +101,14 @@ export function Composer({
         placeholder={empty ? "Ask, or describe a task" : "Send a follow-up"}
         tools={
           <>
-            <IconButton label="Add photos or files" name="plus" onPress={() => setSheet("attach")} testID="add-files" />
+            {chat.rewording ? null : (
+              <IconButton
+                label="Add photos or files"
+                name="plus"
+                onPress={() => setSheet("attach")}
+                testID="add-files"
+              />
+            )}
             <View style={styles.settings}>
               {chosen === "" ? null : canOpenSettings ? (
                 <Pressable
@@ -138,6 +155,7 @@ export function Composer({
 const styles = StyleSheet.create({
   command: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 44, paddingHorizontal: space.lg },
   about: { flex: 1 },
+  rewording: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingLeft: space.lg },
   settings: { flex: 1, flexDirection: "row" },
   setting: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 44, flexShrink: 1 },
   chosen: { flexShrink: 1 },

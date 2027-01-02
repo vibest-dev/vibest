@@ -8,7 +8,7 @@ import { useAsks } from "./asks.ts"
 import { saidNow, unsupportedOf, useMessages, waitingOf } from "./messages.ts"
 import { openTodo } from "./progress.ts"
 import { doingOf, type Row, turnRows } from "./rows.ts"
-import { turnsOf } from "./turns.ts"
+import { rewordableIn, turnsOf } from "./turns.ts"
 import { notRecorded, writingKey, writingRows } from "./writing.ts"
 
 const idOf = ({ key, line }: Row) => (line.type === "item" ? line.item.id : key)
@@ -60,6 +60,8 @@ export const useConversation = (
   const runningGroups = useRef<Map<string, Set<string>>>(new Map())
 
   const turns = useMemo(() => (transcript === null ? [] : turnsOf(transcript.messages, works)), [transcript, works])
+
+  const rewordable = useMemo(() => rewordableIn(transcript?.messages ?? [], transcript?.before === null), [transcript])
 
   const goingIds = turns.flatMap((turn) => (turn.endedAt === null ? [turn.id] : []))
   const going = goingIds.join("\n")
@@ -166,6 +168,7 @@ export const useConversation = (
     open,
     toggle,
     waiting,
+    rewordable,
     unsupported: transcript === null ? null : unsupportedOf(transcript),
     doing,
     todo,

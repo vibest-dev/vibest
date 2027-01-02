@@ -171,6 +171,18 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
   useDraftFiles(sessionId, chat.draft.files, chat.attach)
 
   const { say } = chat
+  const { canReword, reword } = rawChat
+  const { rewordable } = conversation
+
+  const rewordOf = useCallback(
+    (itemId: string) => {
+      const said = canReword && connected && !archived ? rewordable.get(itemId) : undefined
+
+      return said === undefined ? null : () => reword(said)
+    },
+    [archived, canReword, connected, reword, rewordable],
+  )
+
   const asked = useAsked(conversation, chat.draft.text !== "")
   const waiting = waitingShown(conversation.waiting)
   const hasWaitingOthers = !asked.open && waiting.others.length > 0
@@ -257,8 +269,9 @@ function Conversation({ agent, detail }: { agent: VibestSession; detail: Session
       toggle,
       show: setShown,
       say: connected ? say : null,
+      rewordOf,
     }),
-    [connected, directory, environmentId, harnesses, open, say, sessionId, toggle],
+    [connected, directory, environmentId, harnesses, open, rewordOf, say, sessionId, toggle],
   )
 
   const toEnd = useCallback(() => list.current?.toEnd(), [])

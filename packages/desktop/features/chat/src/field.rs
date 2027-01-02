@@ -9,17 +9,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::time::Duration;
 
-use rune::{ClipboardContent, Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, WakeKey, col, el, row};
+use rune::{ClipboardContent, Cx, El, Key, KeyEvent, Mods, TextEdit, Tx, WakeKey, col, el, row, text};
 use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit, KitCx as _, TextArea};
 use vibest_client::attached::Adding;
 use vibest_client::store::{DraftChange, STORE};
 use vibest_client::work::Job;
 use vibest_kernel::{App, Builder, Layer, Slot};
+use vibest_state::chat::Rewordable;
 use vibest_state::composer::{Attached, Letter, Unsent, mention};
 use vibest_state::identity::{Field, RowId};
-use vibest_ui::parts::{faded, working_mark_in};
+use vibest_ui::parts::{faded, inline_icon_button, working_mark_in};
 use vibest_ui::style::{
-    BORDER_LINE, COMPOSER_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, SPACING_1,
+    BORDER_LINE, COMPOSER_HEIGHT, COMPOSER_PADDING, COMPOSER_ROUNDED, CONTROL_INSET_X, INLINE_GAP, INLINE_GAP_TIGHT,
+    SPACING_1, TEXT_SM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, lines};
@@ -52,6 +54,8 @@ pub struct Draft {
     pub is_shut: bool,
     /// The words were there before the agent asked something, or came back: they stay a message until the field is empty.
     pub is_message: bool,
+    /// The words change an earlier message.
+    pub rewording: Option<Rewording>,
 }
 
 #[derive(Default)]
@@ -73,6 +77,12 @@ const SAVE_INTERVAL: f64 = 1.0;
 struct PendingSave {
     due: f64,
     timer: Job<()>,
+}
+
+/// An earlier message that is being changed in the field, and what was written there before.
+pub struct Rewording {
+    message_id: String,
+    kept: Letter,
 }
 
 #[derive(Default)]
@@ -102,13 +112,17 @@ impl Draft {
         if matches!(field, Field::Answer { .. }) {
             return None;
         }
-        let words = if self.edit.text.trim().is_empty() {
+        // While an earlier message is changed, what is kept is what was written before.
+        let (words, files) = match &self.rewording {
+            Some(rewording) => (&rewording.kept.text, &rewording.kept.files),
+            None => (&self.edit.text, &self.files),
+        };
+        let words = if words.trim().is_empty() {
             String::new()
         } else {
-            self.edit.text.clone()
+            words.clone()
         };
-        let files: Vec<PathBuf> = self
-            .files
+        let files: Vec<PathBuf> = files
             .iter()
             .filter_map(|file| file.path.clone())
             .chain(self.adding.pending_paths().cloned())
@@ -137,6 +151,18 @@ impl Draft {
         self.write(text);
         self.files = files;
         self.is_message = true;
+    }
+
+    /// Leaves the change of an earlier message, and has what was written before in the field again.
+    fn drop_rewording(&mut self) -> bool {
+        let Some(Rewording { kept, .. }) = self.rewording.take() else {
+            return false;
+        };
+        let added = std::mem::take(&mut self.files);
+        self.write(kept.text);
+        self.files = kept.files;
+        self.files.extend(added);
+        true
     }
 
     pub fn write(&mut self, words: String) {
@@ -179,7 +205,12 @@ impl Draft {
 pub fn register(app: &mut Builder) {
     let drafts = app.slot(&DRAFTS).slot(&DRAFT_SYNC).layer(Layer::Menu, commands::draw);
     drafts.on_poll(|app, now, tx| {
-        let is_new = [attach::poll(app, tx), take_returned(app), take_task(app, tx)];
+        let is_new = [
+            attach::poll(app, tx),
+            take_returned(app),
+            take_resent(app),
+            take_task(app, tx),
+        ];
         let changed = is_new.contains(&true);
         if changed {
             schedule_unsent(app, now, tx);
@@ -382,6 +413,65 @@ fn take_returned(app: &mut App) -> bool {
     true
 }
 
+/// Gives the fields whose changed message went through what was written in them before.
+fn take_resent(app: &mut App) -> bool {
+    if !app[&STORE].has_resent() {
+        return false;
+    }
+    for pane in app[&STORE].take_resent() {
+        drop_rewording(app, &pane);
+    }
+    true
+}
+
+/// Puts an earlier message into the field to change it.
+pub(crate) fn reword(app: &mut App, pane: &Field, said: Rewordable, tx: &mut Tx) {
+    let draft = editor(app, pane);
+    let kept = match draft.rewording.take() {
+        Some(rewording) => rewording.kept,
+        None => draft.take(),
+    };
+    draft.write(said.text);
+    draft.rewording = Some(Rewording {
+        message_id: said.message_id,
+        kept,
+    });
+    mark_dirty(app, pane);
+    choose(pane, tx);
+}
+
+fn drop_rewording(app: &mut App, pane: &Field) -> bool {
+    let is_dropped = editor(app, pane).drop_rewording();
+    if is_dropped {
+        mark_dirty(app, pane);
+    }
+    is_dropped
+}
+
+/// What says that the field changes an earlier message, and leaves that.
+fn rewording_line(app: &App, pane: &Field, k: &Kit, p: &Palette) -> Option<El> {
+    app[&DRAFTS].by_pane.get(pane)?.rewording.as_ref()?;
+    let pane = pane.clone();
+    let stop = inline_icon_button(&icons::X, "Stop editing", false)
+        .on_press(move |app: &mut App| {
+            drop_rewording(app, &pane);
+        })
+        .build(k)
+        .key("stop-editing");
+    let words = text("Sending goes on from this message. Files stay as they are.")
+        .font(TEXT_SM)
+        .color(p.muted_foreground);
+    Some(
+        row()
+            .w_full()
+            .px(CONTROL_INSET_X)
+            .gap(INLINE_GAP)
+            .center_y()
+            .child(words.grow(1.0))
+            .child(stop),
+    )
+}
+
 /// Puts what the start page was opened for into its field, which takes the keyboard.
 fn take_task(app: &mut App, tx: &mut Tx) -> bool {
     let Some(pane) = app[&STORE].start_field().filter(|_| app[&STORE].has_task()) else {
@@ -414,6 +504,7 @@ fn can_go(app: &App, pane: &Field) -> bool {
     let (store, draft) = (&app[&STORE], app[&DRAFTS].by_pane.get(pane));
     let is_read = draft.is_none_or(|draft| draft.adding.is_empty());
     is_read
+        && pane.row().is_none_or(|row| !store.is_resending(row))
         && match pane.project() {
             Some(project) => store.starting_in(project).is_none() && store.start_harness(project).is_some(),
             None => match draft {
@@ -463,6 +554,7 @@ pub fn dock(app: &App, cx: &mut Cx<App>, row_id: &RowId, width: f32, high: f32) 
         .children(request::card(app, cx, pane, None))
         .children(progress::view(app, row_id, others.len(), width, &k))
         .children(own_waiting)
+        .children(rewording_line(app, pane, &k, &p))
         .child(
             col()
                 .w_full()
@@ -544,6 +636,9 @@ fn field(app: &App, cx: &Cx<App>, pane: &Field, is_stacked: bool, highest: f32, 
                     true
                 }
                 Key::Escape => {
+                    if drop_rewording(app, &hears) {
+                        return true;
+                    }
                     if hears.row().is_some_and(|row| waiting::close(app, row)) {
                         return true;
                     }
@@ -594,7 +689,13 @@ fn field(app: &App, cx: &Cx<App>, pane: &Field, is_stacked: bool, highest: f32, 
             .w_full()
             .items_end()
             .gap(INLINE_GAP_TIGHT)
-            .child(el().key("add").py(COMPOSER_PADDING).child(attach::button(pane, k)))
+            .children(
+                // A changed message takes no files.
+                draft
+                    .rewording
+                    .is_none()
+                    .then(|| el().key("add").py(COMPOSER_PADDING).child(attach::button(pane, k))),
+            )
             .child(beside)
             .children(runs.map(|runs| row().key("runs").py(COMPOSER_PADDING).shrink().min_w(0.0).child(runs)))
             .child(el().key("go").py(COMPOSER_PADDING).child(button))
@@ -655,6 +756,18 @@ pub fn take_words(app: &mut App, pane: &Field) -> Option<String> {
 /// words are the answer.
 fn send(app: &mut App, pane: &Field, tx: &mut Tx) {
     if !can_go(app, pane) {
+        return;
+    }
+    let rewording = app[&DRAFTS]
+        .by_pane
+        .get(pane)
+        .and_then(|draft| draft.rewording.as_ref());
+    if let Some((row, id)) = pane.row().zip(rewording.map(|rewording| rewording.message_id.clone())) {
+        // The words stay in the field until the agent has gone back.
+        let words = editor(app, pane).edit.text.trim().to_string();
+        if !words.is_empty() {
+            app[&STORE].resend(row, id, words);
+        }
         return;
     }
     if words(app, pane).is_some() {

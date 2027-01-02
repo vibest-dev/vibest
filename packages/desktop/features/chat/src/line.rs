@@ -20,7 +20,9 @@ use vibest_ui::apps::{harness_label, row_of, tile};
 use vibest_ui::changed::line_counts;
 use vibest_ui::feedback::copy_button;
 use vibest_ui::markdown_files::{self, Layout};
-use vibest_ui::parts::{AlertTone, alert, chat_bubble, chevron, pill, raised, ringed, working_mark};
+use vibest_ui::parts::{
+    AlertTone, alert, chat_bubble, chevron, inline_icon_button, pill, raised, ringed, working_mark,
+};
 use vibest_ui::prose::{self, readable, selectable};
 use vibest_ui::style::{
     BORDER_LINE, BUTTON_XS_HEIGHT, CONTROL_INSET_X, EDGE, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT,
@@ -248,6 +250,18 @@ impl Drawing<'_> {
     }
 
     fn own_message(&self, key: &str, message: &Message) -> El {
+        let pane = Field::Message { row: self.pane.clone() };
+        let store = &self.app[&STORE];
+        let reword = matches!(message.from, Sender::Person)
+            .then(|| store.chat(self.pane)?.rewordable(&message.id))
+            .flatten()
+            .filter(|_| store.can_reword(self.pane))
+            .map(|said| {
+                inline_icon_button(&icons::SQUARE_PEN, "Edit message", false)
+                    .on_press(move |app: &mut App, tx: &mut Tx| field::reword(app, &pane, said.clone(), tx))
+                    .build(self.k)
+                    .key(format!("chat-edit-{key}"))
+            });
         let below = row()
             .h(BUTTON_XS_HEIGHT)
             .gap(INLINE_GAP_TIGHT)
@@ -257,7 +271,8 @@ impl Drawing<'_> {
             .children((!message.text.is_empty()).then(|| {
                 let name = format!("chat-copy-{key}");
                 copy_button(self.app, &name, "Copy message", message.text.clone(), self.k)
-            }));
+            }))
+            .children(reword);
         let is_seen = if message.is_on_its_way { ON_ITS_WAY } else { 1.0 };
         let card = (!message.text.is_empty()).then(|| self.own_bubble(key, &message.text, is_seen));
         let files = self.files(&message.files);

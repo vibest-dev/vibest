@@ -167,6 +167,20 @@ impl Client {
             .await
     }
 
+    /// Goes back to before an earlier message of the person and sends these words in its place.
+    pub async fn session_message_resend(
+        &self,
+        target: &Target,
+        session_id: &str,
+        message_id: &str,
+        text: &str,
+    ) -> Result<(), Error> {
+        let path = chat_path(session_id, "message");
+        let path = format!("{path}/{}/resend", encode(message_id));
+        let input = serde_json::json!({ "text": text });
+        self.told(Method::POST, path, target, &input).await
+    }
+
     pub async fn session_command(
         &self,
         target: &Target,

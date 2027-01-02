@@ -256,6 +256,9 @@ pub struct Store {
     models: HashMap<chat_controls::ModelsOf, chat_controls::Models>,
     /// The messages that came back and are not in their fields yet, each with its pane.
     returned: Vec<(Field, Letter)>,
+    /// The panes where an earlier message is being changed, and the fields whose change went through since.
+    resending: HashSet<RowId>,
+    resent: Vec<Field>,
     /// What the agents ask, by the key of a pane.
     asked: HashMap<RowId, asked::Asked>,
     /// What changes of the conversations.
@@ -347,6 +350,8 @@ impl Store {
             chats: vec![],
             models: HashMap::new(),
             returned: vec![],
+            resending: HashSet::new(),
+            resent: vec![],
             asked: HashMap::new(),
             news: broadcast::Sender::new(1),
             asks: mpsc::channel(1).0,

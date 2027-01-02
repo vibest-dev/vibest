@@ -47,6 +47,9 @@ pub struct Harness {
     pub model_retry_at: Option<i64>,
     /// What a change of the model from outside its terminal changes; None when only the terminal can.
     pub switch_model: Option<HarnessSwitchModel>,
+    /// The agent can go back to before an earlier message of the person.
+    #[serde(default)]
+    pub edit_messages: bool,
 }
 
 impl Harness {
@@ -84,6 +87,7 @@ fn harness_of(info: &HarnessInfo) -> Harness {
             _ => None,
         },
         switch_model: info.switch_model,
+        edit_messages: info.edit_messages == Some(true),
     }
 }
 

@@ -279,6 +279,11 @@ export interface InboxRequest extends SessionRequest {
 
 export interface SwitchModelRequest extends SessionRequest, SessionModel.SwitchInput {}
 
+export interface ResendRequest extends SessionRequest {
+  readonly messageId: string
+  readonly text: string
+}
+
 export interface ModelsRequest {
   readonly harness: string
   readonly provider: string | null
@@ -553,6 +558,15 @@ export const promiseApi = (
       run(
         Effect.flatMap(VibestClient, (client) =>
           client["server.session"]["experimental.session.switchModel"]({ params: { sessionId }, payload: { model } }),
+        ).pipe(on(target(environmentId))),
+      ),
+    resend: ({ sessionId, environmentId, messageId, text }: ResendRequest): Promise<void> =>
+      run(
+        Effect.flatMap(VibestClient, (client) =>
+          client["server.session"]["experimental.session.message.resend"]({
+            params: { sessionId, messageId },
+            payload: { text },
+          }),
         ).pipe(on(target(environmentId))),
       ),
     contextUsage: ({ sessionId, environmentId }: SessionRequest): Promise<SessionModel.ContextUsage | null> =>
