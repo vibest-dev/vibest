@@ -19,6 +19,8 @@ const answer = async (req, messages) => {
 
   log({ said: said.slice(0, 600), results: results.map((r) => textOf(r.content).slice(0, 300)) })
 
+  if (said.includes("WALK_PARTIAL")) return { partial: true, content: "Partial words of " + word }
+  if (said.includes("WALK_SLEEP")) return results.length ? { content: "Slept." } : call("bash", { command: "sleep 30", description: "Sleep" })
   if (said.includes("WALK_LIMIT")) return { status: 429 }
   if (said.includes("WALK_ERROR")) return { status: 400 }
   if (said.includes("WALK_SLOW")) {
@@ -78,6 +80,7 @@ http
       write({}, "tool_calls")
     } else {
       write({ role: "assistant", content: a.content })
+      if (a.partial) await new Promise((resolve) => setTimeout(resolve, 30000))
       write({}, "stop")
     }
     res.end("data: [DONE]\n\n")
