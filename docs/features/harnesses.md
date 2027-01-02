@@ -15,7 +15,7 @@ with `vibest harness ls --environment <environment>`. The local `environment.upd
 
 ## H2. Listing models
 
-`vibest harness models <harness>` lists a non-empty set of models for an installed harness; one without a model list (H30) answers an empty one, and a named model is passed to it unchecked. A harness whose listing failed is refused with `HarnessListingFailed`: the reason (`timeout`, `no_list` or `failed`), the
+`vibest harness models <harness>` lists a non-empty set of models for an installed harness; one without a model list (H30, H33) answers an empty one, and a named model is passed to it unchecked. A harness whose listing failed is refused with `HarnessListingFailed`: the reason (`timeout`, `no_list` or `failed`), the
 harness's own text, and `retryAt`, when a request next lists it again; its `listing` shows the same; one that cannot start is refused with `HarnessUnavailable`. vibestd lists models for available harnesses at startup, keeps a list for 5 minutes (30 seconds
 after a failure) and lists again when someone asks after that: a reader gets a kept list at once while the new listing runs in the background, and waits for the new listing after a failure. A
 listing that times out does not replace the models known before it, unless the program was replaced since.
@@ -323,15 +323,17 @@ Code gets no Vibest skills from files; its agents read them with `vibest skill g
 
 `vibest run --harness kilo -- <task>` starts `kilo --auto --prompt "<task>" <directory>`, with `--model <provider>/<model>`
 when one is chosen. vibest's plugin, system prompt and skills come for that start only through `KILO_CONFIG_CONTENT` and
-`KILO_TUI_CONFIG`; Kilo's
-config, sign-in and home are not written. Messages are pulled by the plugin and handed to Kilo as its next prompt, and
+`KILO_TUI_CONFIG`, so a `KILO_TUI_CONFIG` of yours is not read in that session, and with `KILO_NO_DAEMON`, so the
+session has a process of its own beside a running `kilo daemon`. Vibest writes nothing of Kilo's config, sign-in or
+home; what Kilo writes itself when a session starts is Kilo's own.
+Messages are pulled by the plugin and handed to Kilo as its next prompt, and
 `vibest interrupt` aborts the session through the plugin without pressing a key. An execution completes with Kilo's last
 reply and fails with Kilo's error; a 429 is a usage limit without a time. Resuming runs `kilo --session <id>`, and the
 plugin hands Kilo the task there, which Kilo submits itself only on its start screen. vibest's
 guard is asked before every tool call, once for each file of a patch. A question Kilo asks, such as the one after a plan,
 can be answered from any client or in Kilo. The chat reads `~/.local/share/kilo/kilo.db` (`XDG_DATA_HOME` is
 honoured): messages, pictures, reasoning, plans, commands (yours after `!` as yours), tool calls and compaction.
-`vibest harness models kilo` is read from `kilo models`.
 
-Limits: Kilo's subagents are left out of the chat, vibest follows one conversation at a time, and neither a model switch from
+Limits: `kilo models` can rewrite Kilo's configuration, so Vibest does not run it: `vibest harness models kilo` answers
+an empty list, and a given name is passed to Kilo unchecked. Kilo's subagents are left out of the chat, vibest follows one conversation at a time, and neither a model switch from
 vibest nor live text is offered.

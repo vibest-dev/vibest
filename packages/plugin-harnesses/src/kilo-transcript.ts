@@ -1,7 +1,7 @@
 import type { Harness } from "@vibest/plugin/builtin"
 import { Json } from "@vibest/schema/json"
 import { Transcript as T } from "@vibest/schema/transcript"
-import { Effect, type FileSystem, Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 
 import { SqliteFile } from "./sqlite-file.ts"
@@ -80,7 +80,11 @@ const decodeChanges = Schema.decodeUnknownOption(
   }),
 )
 
-const kiloEdits = ({ detail }: Step): ReadonlyArray<T.FileCounts> => {
+const kiloEdits = ({ detail }: Step) => countsOfChanges(detail)
+
+const editedBy = (detail: Schema.Json | undefined) => countsOfChanges(detail).map(({ path }) => path)
+
+const countsOfChanges = (detail: Schema.Json | undefined): ReadonlyArray<T.FileCounts> => {
   const changes = Option.getOrUndefined(decodeChanges(detail))
   const files = changes?.files ?? (changes?.filediff === undefined ? [] : [changes.filediff])
 
@@ -142,132 +146,142 @@ const after: SqliteFile.Store["after"] = Effect.fnUntraced(function* (conversati
   return row?.place
 })
 
-const readStore = (fs: FileSystem.FileSystem): SqliteFile.Store["read"] =>
-  Effect.fnUntraced(function* (conversation, from, to) {
-    const sql = yield* SqlClient.SqlClient
+const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation, from, to) {
+  const sql = yield* SqlClient.SqlClient
 
-    const [session] = yield* sql<{ readonly revert: string | null; readonly directory: string }>`
-      SELECT revert, directory FROM session WHERE id = ${conversation}`
+  const [session] = yield* sql<{ readonly revert: string | null }>`
+      SELECT revert FROM session WHERE id = ${conversation}`
 
-    const undone = Option.getOrUndefined(decodeRevert(session?.revert))
+  const undone = Option.getOrUndefined(decodeRevert(session?.revert))
 
-    const [first] =
-      undone === undefined
-        ? []
-        : yield* sql<{ readonly place: number }>`SELECT rowid AS place FROM message WHERE id = ${undone.messageID}`
+  const [first] =
+    undone === undefined
+      ? []
+      : yield* sql<{ readonly place: number }>`SELECT rowid AS place FROM message WHERE id = ${undone.messageID}`
 
-    const until = Math.min(to, first?.place ?? SqliteFile.END)
+  const until = Math.min(to, first?.place ?? SqliteFile.END)
 
-    const rows = yield* sql<MessageRow>`
+  const rows = yield* sql<MessageRow>`
       SELECT id, rowid AS place, time_created AS time, data FROM message
       WHERE session_id = ${conversation} AND rowid >= ${from} AND rowid < ${until} ORDER BY rowid`
 
-    const parts = yield* sql<{ readonly message: string; readonly data: string }>`
+  const parts = yield* sql<{ readonly message: string; readonly data: string }>`
       SELECT part.message_id AS message, part.data AS data
       FROM part JOIN message ON message.id = part.message_id
       WHERE message.session_id = ${conversation} AND message.rowid >= ${from} AND message.rowid < ${until}
       ORDER BY part.id`
 
-    const partsOf = Map.groupBy(parts, (part) => part.message)
-    const transcript = transcriptBuilder({ harness: "kilo", kinds: KINDS, titleKeys: TITLE_KEYS, editsOf: kiloEdits })
-    let shell = false
+  const partsOf = Map.groupBy(parts, (part) => part.message)
+  const transcript = transcriptBuilder({ harness: "kilo", kinds: KINDS, titleKeys: TITLE_KEYS, editsOf: kiloEdits })
+  const written = new Map<string, string>()
+  let shell = false
 
-    for (const row of rows) {
-      const { time } = row
-      const ref = T.refAt(conversation, row.place)
-      const message = Option.getOrUndefined(decodeMessage(row.data))
+  for (const row of rows) {
+    const { time } = row
+    const ref = T.refAt(conversation, row.place)
+    const message = Option.getOrUndefined(decodeMessage(row.data))
 
-      const stored = (partsOf.get(row.id) ?? []).map((part) =>
-        Option.getOrElse(decodePart(part.data), () => UNREADABLE),
-      )
+    const stored = (partsOf.get(row.id) ?? []).map((part) => Option.getOrElse(decodePart(part.data), () => UNREADABLE))
 
-      if (message === undefined) {
-        transcript.add(ref, time, T.notice("unsupported", "a Kilo entry Vibest cannot read"))
-        continue
-      }
-
-      if (message.role === "user") {
-        shell = stored.some((part) => part.synthetic === true && part.text === SHELL)
-        const typed = stored.filter((part) => part.type === "text" && !part.synthetic && part.text)
-        const text = typed.map((part) => part.text).join("")
-
-        const files = stored.flatMap(({ type, mime, url, filename }, n) =>
-          type === "file" && mime !== undefined && url?.startsWith("data:")
-            ? [T.file(`${ref}.${n}`, { mediaType: mime, url, filename })]
-            : [],
-        )
-
-        if (text === "" && files.length === 0) continue
-        transcript.user(ref, time, [...(text === "" ? [] : [{ type: "text" as const, text }]), ...files])
-        const ids = typed.find((part) => part.metadata?.vibest?.ids !== undefined)?.metadata?.vibest?.ids
-
-        if (ids !== undefined) transcript.given(text, ids)
-        continue
-      }
-
-      if (message.summary === true) {
-        transcript.add(ref, time, T.notice("compacted", "The conversation was compacted"))
-        continue
-      }
-
-      for (const [n, block] of stored.entries()) {
-        const part = `${ref}.${n}`
-
-        if (block.type === "text") {
-          if (block.text && !block.ignored) transcript.add(ref, time, { type: "text", text: block.text })
-          continue
-        }
-
-        if (block.type === "reasoning") {
-          if (block.text) transcript.add(ref, time, T.reasoning(part))
-          continue
-        }
-
-        if (block.type !== "tool" || block.tool === undefined || block.state === undefined) continue
-
-        const { tool: toolName, callID: toolCallId = part, state } = block
-        const input = inputOf(toolName, state.input ?? {})
-        const exitCode = Option.getOrUndefined(decodeExit(state.metadata))?.exit
-
-        if (shell) transcript.ran(ref, time, toolName, T.field(input, ["command"]) ?? "")
-        else transcript.call(ref, state.time?.start ?? time, { ref: part, toolCallId, toolName, input })
-
-        if (state.status !== "completed" && state.status !== "error") continue
-
-        transcript.resolve(shell ? ref : toolCallId, {
-          at: state.time?.end,
-          failed: state.status === "error",
-          output: () => state.output ?? state.error ?? "",
-          detail: state.metadata,
-          exitCode,
-          files: (state.attachments ?? []).map(({ mime, url, filename }) => ({ mediaType: mime, url, filename })),
-        })
-
-        const plan = Option.getOrUndefined(decodePlan(state.metadata))?.plan
-
-        if (toolName !== "plan_exit" || state.status !== "completed" || plan === undefined) continue
-        const path = plan.startsWith("/") ? plan : `${session?.directory}/${plan}`
-        const proposed = yield* fs.readFileString(path).pipe(Effect.orElseSucceed(() => ""))
-
-        if (proposed !== "") transcript.add(ref, time, { type: "text", text: proposed })
-      }
+    if (message === undefined) {
+      transcript.add(ref, time, T.notice("unsupported", "a Kilo entry Vibest cannot read"))
+      continue
     }
 
-    return transcript.messages
-  })
+    if (message.role === "user") {
+      shell = stored.some((part) => part.synthetic === true && part.text === SHELL)
+      const typed = stored.filter((part) => part.type === "text" && !part.synthetic && part.text)
+      const text = typed.map((part) => part.text).join("")
+
+      const files = stored.flatMap(({ type, mime, url, filename }, n) =>
+        type === "file" && mime !== undefined && url?.startsWith("data:")
+          ? [T.file(`${ref}.${n}`, { mediaType: mime, url, filename })]
+          : [],
+      )
+
+      if (text === "" && files.length === 0) continue
+      transcript.user(ref, time, [...(text === "" ? [] : [{ type: "text" as const, text }]), ...files])
+      const ids = typed.find((part) => part.metadata?.vibest?.ids !== undefined)?.metadata?.vibest?.ids
+
+      if (ids !== undefined) transcript.given(text, ids)
+      continue
+    }
+
+    if (message.summary === true) {
+      transcript.add(ref, time, T.notice("compacted", "The conversation was compacted"))
+      continue
+    }
+
+    for (const [n, block] of stored.entries()) {
+      const part = `${ref}.${n}`
+
+      if (block.type === "text") {
+        if (block.text && !block.ignored) transcript.add(ref, time, { type: "text", text: block.text })
+        continue
+      }
+
+      if (block.type === "reasoning") {
+        if (block.text) transcript.add(ref, time, T.reasoning(part))
+        continue
+      }
+
+      if (block.type !== "tool" || block.tool === undefined || block.state === undefined) continue
+
+      const { tool: toolName, callID: toolCallId = part, state } = block
+      const input = inputOf(toolName, state.input ?? {})
+      const exitCode = Option.getOrUndefined(decodeExit(state.metadata))?.exit
+
+      if (shell) transcript.ran(ref, time, toolName, T.field(input, ["command"]) ?? "")
+      else transcript.call(ref, state.time?.start ?? time, { ref: part, toolCallId, toolName, input })
+
+      if (state.status !== "completed" && state.status !== "error") continue
+
+      transcript.resolve(shell ? ref : toolCallId, {
+        at: state.time?.end,
+        failed: state.status === "error",
+        output: () => state.output ?? state.error ?? "",
+        detail: state.metadata,
+        exitCode,
+        files: (state.attachments ?? []).map(({ mime, url, filename }) => ({ mediaType: mime, url, filename })),
+      })
+
+      if (state.status !== "completed") continue
+      const file = T.field(input, ["file_path"])
+
+      if (toolName === "write") {
+        const content = T.field(input, ["content"])
+
+        if (file !== undefined && content !== undefined) written.set(file, content)
+      } else if (toolName === "edit" || toolName === "apply_patch") {
+        for (const path of editedBy(state.metadata)) written.delete(path)
+      }
+
+      const plan = Option.getOrUndefined(decodePlan(state.metadata))?.plan
+
+      if (toolName !== "plan_exit" || plan === undefined) continue
+      const proposed = [...written].find(([path]) => path === plan || path.endsWith(`/${plan}`))?.[1]
+
+      if (proposed !== undefined) transcript.add(ref, time, { type: "text", text: proposed })
+    }
+  }
+
+  return transcript.messages
+})
 
 const version = Effect.fnUntraced(function* (conversation: string) {
   const sql = yield* SqlClient.SqlClient
 
   const [row] = yield* sql<{ readonly version: string | null }>`
-    SELECT count(*) || ':' || max(time_updated) AS version FROM part WHERE session_id = ${conversation}`
+    SELECT count(*) || ':' || max(time_updated) || ':' ||
+      coalesce((SELECT revert FROM session WHERE id = ${conversation}), '') AS version
+    FROM part WHERE session_id = ${conversation}`
 
   return row?.version ?? undefined
 })
 
-export const kiloReader = (sqlite: SqliteFile.Interface, fs: FileSystem.FileSystem): Harness.TranscriptReader => ({
+export const kiloReader = (sqlite: SqliteFile.Interface): Harness.TranscriptReader => ({
   configDirEnv: "XDG_DATA_HOME",
   file: ({ userHome, configDir }) => Effect.succeed(`${configDir ?? `${userHome}/.local/share`}/kilo/kilo.db`),
   version: SqliteFile.versionIn(sqlite, version),
-  open: SqliteFile.openStore(sqlite, { harness: "kilo", count: 64, before, after, read: readStore(fs) }),
+  open: SqliteFile.openStore(sqlite, { harness: "kilo", count: 64, before, after, read }),
 })

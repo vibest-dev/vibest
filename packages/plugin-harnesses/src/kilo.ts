@@ -4,7 +4,6 @@ import { Base64 } from "effect/encoding"
 
 import { kiloLimit, limitedEnd } from "./limit.ts"
 import { opt } from "./models.ts"
-import { opencodeModels } from "./opencode.ts"
 import { patchFiles } from "./patch.ts"
 import { record, text } from "./subscriptions/index.ts"
 import { claudeToolCall } from "./tool-call.ts"
@@ -88,6 +87,7 @@ const config = (i: Harness.LaunchInput) => ({
       `file://${i.pluginDir}/server.mjs`,
       {
         ...(i.resume && i.harnessSessionId !== null && { session: i.harnessSessionId }),
+        ...(i.model !== null && { model: namedModel(i) }),
         systemBase64: Base64.encode(i.systemPrompt),
       },
     ],
@@ -112,12 +112,13 @@ export const kilo: Harness.HarnessDefinition = {
     ...(i.resume && i.harnessSessionId !== null ? ["--session", i.harnessSessionId] : []),
     ...opt("--model", namedModel(i)),
     i.directory,
+    ...(i.resume ? ["--"] : []),
   ],
   launchEnv: (i) => ({
     KILO_CONFIG_CONTENT: JSON.stringify(config(i)),
     KILO_TUI_CONFIG: `${i.pluginDir}/tui.json`,
+    KILO_NO_DAEMON: "1",
   }),
-  models: { args: () => ["models"], answer: opencodeModels },
   harnessSessionIdOf: (event) => (Predicate.isString(event.harnessSessionId) ? event.harnessSessionId : undefined),
   prompt: Harness.hookPrompt,
   executionEnd: limitedEnd(kiloLimit),

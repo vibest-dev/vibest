@@ -44,6 +44,18 @@ export type Event =
   | { readonly type: "question.replied"; readonly properties: { readonly requestID: string } }
   | { readonly type: "question.rejected"; readonly properties: { readonly requestID: string } }
 
+export interface Message {
+  readonly info: {
+    readonly id: string
+    readonly role: string
+    readonly error?: {
+      readonly name: string
+      readonly data?: { readonly message?: string; readonly statusCode?: number }
+    }
+  }
+  readonly parts: ReadonlyArray<Part>
+}
+
 interface Answered<A> {
   readonly data?: A
   readonly error?: unknown
@@ -62,7 +74,10 @@ export interface Client {
     >
     readonly promptAsync: (input: {
       readonly path: { readonly id: string }
-      readonly body: { readonly parts: ReadonlyArray<Part> }
+      readonly body: {
+        readonly parts: ReadonlyArray<Part>
+        readonly model?: { readonly providerID: string; readonly modelID: string }
+      }
     }) => Promise<Answered<unknown>>
     readonly abort: (input: { readonly path: { readonly id: string } }) => Promise<Answered<unknown>>
   }
@@ -83,5 +98,6 @@ export interface PluginInput {
 
 export interface Options {
   readonly session?: string
+  readonly model?: string
   readonly systemBase64?: string
 }

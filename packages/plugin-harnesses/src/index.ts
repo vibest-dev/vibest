@@ -44,9 +44,7 @@ export const opencodePlugin = Effect.flatMap(stores, (sqlite) =>
 
 export const copilotPlugin = Effect.flatMap(files, (fs) => harnessPlugin(copilot(fs)))
 
-export const kiloPlugin = Effect.flatMap(files, (fs) =>
-  Effect.flatMap(stores, (sqlite) => harnessPlugin({ ...kilo, transcript: kiloReader(sqlite, fs) })),
-)
+export const kiloPlugin = Effect.flatMap(stores, (sqlite) => harnessPlugin({ ...kilo, transcript: kiloReader(sqlite) }))
 
 export const qwenPlugin = Effect.flatMap(files, (fs) => harnessPlugin(qwen(fs)))
 

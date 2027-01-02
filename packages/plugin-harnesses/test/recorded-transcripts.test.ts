@@ -351,8 +351,7 @@ describe("conversations recorded from the real programs", () => {
           value ->> 'time_updated' AS time_updated, value ->> 'data' AS data
         FROM json_each(${recorded}, '$.part')`
 
-      const plans = FileSystem.makeNoop({ readFileString: () => Effect.succeed("1. Count the stock twice.") })
-      const reader = kiloReader(opened(sql), plans)
+      const reader = kiloReader(opened(sql))
       const messages = yield* readFrom(reader, "", "ses_d29f0165dffeTm2Fhz8epnysIA", 0)
       const shownAs = outline(messages).map((message) => message.map((part) => part.replaceAll("/tmp/probe/work/", "")))
 
@@ -399,7 +398,11 @@ describe("conversations recorded from the real programs", () => {
       assert.deepStrictEqual([tools[1]!.startedAt, tools[1]!.endedAt], [1798887782724, 1798887782743])
 
       const planned = outline(yield* readFrom(reader, "", "ses_d29e91bdcffeYspyRoLfVkyjpx", 0))
-      assert.include(planned.flat(), "1. Count the stock twice.")
+      assert.include(planned.flat(), "1. Do it.")
+
+      const before = yield* reader.version("", "ses_d29f0165dffeTm2Fhz8epnysIA")
+      yield* sql`UPDATE session SET revert = '{"messageID":"msg_1"}' WHERE id = 'ses_d29f0165dffeTm2Fhz8epnysIA'`
+      assert.notStrictEqual(yield* reader.version("", "ses_d29f0165dffeTm2Fhz8epnysIA"), before)
     }).pipe(Effect.provide(memorySqlOnly)),
   )
 
