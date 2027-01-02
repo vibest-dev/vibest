@@ -164,6 +164,26 @@ def last_user(messages):
     return ""
 
 
+def cue_of(messages):
+    lines = [line.strip() for line in last_user(messages).splitlines() if line.strip()]
+    for line in reversed(lines):
+        if "QWEN_MARK_" in line or "WHILE_WORKING" in line:
+            return line
+    return lines[-1] if lines else ""
+
+
+def returns_since_user(messages):
+    last = -1
+    for index, message in enumerate(messages):
+        if isinstance(message, dict) and message.get("role") == "user":
+            last = index
+    count = 0
+    for message in messages[last + 1 :]:
+        if isinstance(message, dict) and message.get("role") in ("tool", "function"):
+            count += 1
+    return count
+
+
 def sse_chunk(delta, finish, usage=False):
     body = {
         "id": "x",
@@ -223,13 +243,13 @@ def plain_completion(content):
 
 def decide(body, work):
     messages = body.get("messages") if isinstance(body.get("messages"), list) else []
-    user = last_user(messages)
-    returns = tool_returns(messages)
+    user = cue_of(messages)
+    returns = returns_since_user(messages)
     note = work / "note.txt"
     picture = work / "dot.png"
     if "QWEN_MARK_TOOLS" in user:
         if returns == 0:
-            return "tool-shell", reply_tool("run_shell_command", {"command": "sleep 2; printf RAN_SHELL"})
+            return "tool-shell", reply_tool("run_shell_command", {"command": "printf RAN_SHELL"})
         if returns == 1:
             return "tool-read", reply_tool("read_file", {"file_path": str(note)})
         if returns == 2:
@@ -259,7 +279,9 @@ def decide(body, work):
             return "tool-exit2", reply_tool("run_shell_command", {"command": "printf RAN_EXIT2"})
         return "exit2-done", reply_text("QWEN_MARK_EXIT2_DONE")
     if "QWEN_MARK_READY" in user and returns == 0:
-        return "ready", reply_text("<think>tagged-thought</think>QWEN_MARK_READY", "pondering-marker")
+        return "ready", reply_text("QWEN_MARK_READY")
+    if "QWEN_MARK_THINK" in user:
+        return "think", reply_text("QWEN_MARK_THINK", "pondering-marker")
     if "QWEN_MARK_SECOND" in user:
         return "second", reply_text("QWEN_MARK_SECOND")
     if "QWEN_MARK_AFTER" in user:
@@ -323,7 +345,7 @@ class Handler(BaseHTTPRequestHandler):
         except json.JSONDecodeError:
             body = {}
         messages = body.get("messages") if isinstance(body.get("messages"), list) else []
-        user = last_user(messages)[-240:]
+        user = cue_of(messages)
         tools = body.get("tools") if isinstance(body.get("tools"), list) else []
         names = []
         for tool in tools:
@@ -362,7 +384,7 @@ class Handler(BaseHTTPRequestHandler):
                 [("Retry-After", "120")],
             )
             return
-        if "QWEN_MARK_SLOW" in user and tool_returns(messages) == 0:
+        if "QWEN_MARK_SLOW" in user and returns_since_user(messages) == 0:
             record["decision"] = "slow"
             STATE.add(record)
             self.send_response(200)
@@ -372,7 +394,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             hold_then(self, sse_chunk({"role": "assistant", "content": ""}, None), reply_text("QWEN_MARK_SLOW_DONE"), "slow", "slow")
             return
-        if "QWEN_MARK_STOP" in user and tool_returns(messages) == 0:
+        if "QWEN_MARK_STOP" in user and returns_since_user(messages) == 0:
             record["decision"] = "stop"
             STATE.add(record)
             self.send_response(200)
@@ -885,6 +907,7 @@ def main():
     screen(term, "half-after-ctrl-u")
     notes.append("ctrl-u recent tail: " + " | ".join(term.recent().splitlines()[-4:]))
     turn("second", "Say exactly QWEN_MARK_SECOND", "QWEN_MARK_SECOND", decision="second")
+    turn("think", "Say exactly QWEN_MARK_THINK", "QWEN_MARK_THINK", decision="think")
 
     start = term.mark()
     send_line(term, "Do the tool steps for QWEN_MARK_TOOLS")
