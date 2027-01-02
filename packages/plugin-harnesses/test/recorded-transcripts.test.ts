@@ -400,7 +400,7 @@ describe("conversations recorded from the real programs", () => {
       ["assistant", "reasoning", "think-ack"],
       ["user", "!echo BANG-LINE", "command echo BANG-LINE ended"],
       ["user", "WALK_LOOK at it"],
-      ["assistant", "read /home/runner/shop/pic.png ended", "pic.png image/png", "PLAN-LINE one\nPLAN-LINE two"],
+      ["assistant", "read /home/runner/shop/pic.png ended", "pic.png image/png", "PLAN-LINE one PLAN-LINE two"],
     ])
 
     const step = messages.flatMap(({ parts }) => parts).find((part) => part.type === "dynamic-tool")
