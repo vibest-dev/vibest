@@ -24,7 +24,7 @@ def steps(user: str, done: int):
         "WALK_ASK": [("ask_user_question", {"questions": [{"question": "Which one?", "header": "Pick", "options": [{"label": "A"}, {"label": "B"}]}]})],
         "WALK_SLOW": [("bash", {"command": "sleep 25; echo slept"})],
         "WALK_EXIT": [("bash", {"command": "echo before-exit; exit 1"})],
-        "WALK_OVER": [("write_file", {"path": str(shop / "notes.md"), "content": "Counted twice.\nAnd again.\n", "overwrite": True})],
+        "WALK_OVER": [("write_file", {"path": str(shop / "notes.md"), "content": "Counted twice.\nAnd again.\n"})],
     }
     for marker, calls in plan.items():
         if marker in user:
@@ -49,6 +49,8 @@ class Handler(BaseHTTPRequestHandler):
         if "WALK_LIMIT" in user:
             return r.send_json(self, 429, {"error": {"message": "Rate limit reached.", "type": "rate_limit_error"}}, {"Retry-After": "60"})
         try:
+            if "WALK_ASK" in user and r.tool_returns(body, user):
+                time.sleep(8)
             if "WALK_HOLD" in user:
                 time.sleep(20)
             payload = steps(user, r.tool_returns(body, user))

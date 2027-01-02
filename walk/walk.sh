@@ -124,10 +124,12 @@ say "a shell that exits with 1"
 next_end "WALK_EXIT please"; screen exit; chat exit
 say "a file written over"
 next_end "WALK_OVER please"; chat over
-say "a picture mentioned"
-next_end "WALK what is on @dot.png"; screen mention; chat mention
 say "a picture pasted"
 N=$(ends); key $'\e[200~'"$HOME/shop/dot.png"$'\e[201~'; sleep 1; screen pasted; key $' WALK pasted\r'; await_end $((N+1)) 60; screen pasted-sent; chat pasted
+say "a picture mentioned inside a message"
+next_end "WALK look at @dot.png please"; screen mention; chat mention
+say "a message that ends in a mention"
+vibest send "$ID" -- "WALK what is on @dot.png"; sleep 15; screen mention-end; row | jq -c '{state, outcome: .execution.outcome}'; key $'\x03'; sleep 2
 ps -eo pid,args | grep '[v]ibest.sh watch' || echo "no watcher left"
 say "a usage limit"
 N=$(ends); vibest send "$ID" -- "WALK_LIMIT please"; await_end $((N+1)) 420; screen limit; vibest harness ls | jq -c '.. | objects | select(has("limit")) | {harnessId, limit}'
