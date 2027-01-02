@@ -125,7 +125,7 @@ describe("conversations recorded from the real programs", () => {
           "read stock.js ended",
           "reasoning",
           "edit stock.js ended",
-          "stock.js +1-1",
+          "/home/runner/shop/stock.js +1-1",
           "reasoning",
           "command echo hello-from-omp; ls; false failed 1",
           "reasoning",
