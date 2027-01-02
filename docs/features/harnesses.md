@@ -14,7 +14,7 @@ with `vibest harness ls --environment <environment>`. The local `environment.upd
 
 ## H2. Listing models
 
-`vibest harness models <harness>` lists a non-empty set of models for an installed harness. A harness whose listing failed is refused with `HarnessListingFailed`: the reason (`timeout`, `no_list` or `failed`), the
+`vibest harness models <harness>` lists a non-empty set of models for an installed harness; one without a model list (H30) answers an empty one, and a named model is passed to it unchecked. A harness whose listing failed is refused with `HarnessListingFailed`: the reason (`timeout`, `no_list` or `failed`), the
 harness's own text, and `retryAt`, when a request next lists it again; its `listing` shows the same; one that cannot start is refused with `HarnessUnavailable`. vibestd lists models for available harnesses at startup, keeps a list for 5 minutes (30 seconds
 after a failure) and lists again when someone asks after that: a reader gets a kept list at once while the new listing runs in the background, and waits for the new listing after a failure. A
 listing that times out does not replace the models known before it, unless the program was replaced since.
@@ -290,7 +290,8 @@ stops it with Esc first. A cancelled turn is reported by the notification that Q
 about a second later. A call refused by the guard, or a guard that fails, does not run. A question can be answered from
 Vibest: Vibest closes it in the terminal and types the answer as the next message.
 
-Limits: a plan is approved in the terminal only, and with `yolo` Qwen Code enters plan mode only when asked to. No command lists the models without starting a turn, so
-`vibest harness models qwen` fails and `vibest doctor` says so; a run without a model uses Qwen Code's own, and a given
-name is passed to Qwen Code as it is. A machine-wide Qwen Code system settings file is not read in a Vibest session. Qwen
+Limits: a plan is approved in the terminal only, and with `yolo` Qwen Code enters plan mode only when asked to. No
+command lists the models without starting a turn, so `vibest harness models qwen` answers an empty list and the clients
+offer no model to choose; a run without a model uses Qwen Code's own, and a given name is passed to Qwen Code unchecked.
+A machine-wide Qwen Code system settings file is not read in a Vibest session. Qwen
 Code gets no Vibest skills from files; its agents read them with `vibest skill get <name>`.

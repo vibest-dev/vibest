@@ -88,7 +88,6 @@ const qwenDefinition: Harness.HarnessDefinition = {
     ...opt("--model", i.model),
   ],
   launchEnv: (i) => ({ QWEN_CODE_SYSTEM_SETTINGS_PATH: `${i.pluginDir}/settings.json` }),
-  models: { args: () => ["--version"], answer: () => [] },
   harnessSessionIdOf: (event) => text(event.session_id),
   prompt: (event) => {
     if (event.hook_event_name !== "UserPromptSubmit") return undefined

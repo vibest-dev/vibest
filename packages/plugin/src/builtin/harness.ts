@@ -156,7 +156,7 @@ export interface HarnessDefinition {
   readonly checkProvider?: (provider: string | null) => string | undefined
   readonly launchArgs: (input: LaunchInput) => ReadonlyArray<string>
   readonly launchEnv?: (input: LaunchInput) => Readonly<Record<string, string>>
-  readonly models: ModelLister
+  readonly models?: ModelLister
   readonly setup?: Setup
   readonly version?: HarnessVersion
   readonly selfUpdate?: SelfUpdate
