@@ -32,18 +32,16 @@ export type FakeHandler = (e: FakeEvent, ctx: FakeContext) => FakeAnswer | Promi
 
 export type SentMessage = Parameters<ExtensionAPI["sendMessage"]>[0]
 
+export const PULLED_PI = {
+  ...PI,
+  delivery: "pull" as const,
+  switchModel: "session" as const,
+  switchWithoutModel: true,
+  request: (event: Schema.JsonObject) => Effect.succeed(piRequest(event)),
+}
+
 export const pulled = {
-  harnesses: [
-    {
-      ...PI,
-      delivery: "pull" as const,
-      switchModel: "session" as const,
-      switchWithoutModel: true,
-      request: (event: Schema.JsonObject) => Effect.succeed(piRequest(event)),
-    },
-    CLAUDE,
-    AGY,
-  ],
+  harnesses: [PULLED_PI, CLAUDE, AGY],
   models: ["glm-5.4-air", "locked", "broken"],
 }
 
