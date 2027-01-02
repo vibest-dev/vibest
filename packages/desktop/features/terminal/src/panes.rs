@@ -15,6 +15,7 @@ use rune_kit::KitCx as _;
 use serde_json::{Value, json};
 use vibest_api::Target;
 use vibest_api::types::SessionNeeds;
+use vibest_client::prose_files::scope_session;
 use vibest_client::settings::files::FILES;
 use vibest_client::settings::{self, OptionKey};
 use vibest_client::store::{PaneId, STORE, Store};
@@ -441,7 +442,8 @@ fn grant(app: &mut App) {
         match wish {
             Wish::File(links) => {
                 let (folder, machine) = store.folder_of(&key).unzip();
-                store.open_link(machine.flatten(), folder, links);
+                let vibest_project = scope_session(store, &key).vibest_project;
+                store.open_link(machine.flatten(), folder, links, vibest_project);
             }
             Wish::Terminal(address) => {
                 let mut others = store.neighbours(&place).into_iter();

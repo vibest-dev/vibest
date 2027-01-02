@@ -203,14 +203,16 @@ the runtime owns its connections to its product.
   the ready timeout ends it `not_started`. Every harness has one: Claude, Pi and grok take `--` (Claude's
   `--allowedTools` would otherwise swallow the message), agy `--prompt-interactive`, OpenCode `--prompt`. A definition with
   `takesFirstMessage` (agy, whose hooks do not run before its feature flags have arrived, and Kimi Code, which takes no
-  prompt as an argument) is started without the message, by a run, a root start and a handoff alike; vibestd types it once
-  that step says so, which reads the screen and the log file that `launchArgs` got as `logFile`. A start whose harness never
+  prompt as an argument) is started without the message, by
+  `Launcher` and in a handoff; vibestd types it once
+  that step says so, which reads the screen and the log file that `launchArgs` got as `logFile`. A root start keeps its first input in the argv,
+  except for a definition with no `promptArgs` (Kimi Code): there it is typed the same way, and a harness that never
   gets that far ends its execution `not_started`, with the text kept on the session. No other start waits for a ready
   report first, and messages to a running process keep their own delivery (typed or pulled). When `vibest upgrade`
   stops a process mid-execution, it queues the continue notice as an input; Dispatch resumes the same
   harness session with it as the launch's first message, and the process continues the interrupted work. The root session's first input (`ROOT_FIRST_INPUT` in `session/entry.ts`, given to a harness that takes
   the system prompt in a prompt) goes the same way: `startRoot` opens its execution with the
-  process, and `Launch.sessionCommand` puts it in the launch argv or, with `takesFirstMessage`, hands it to
+  process, and `Launch.sessionCommand` puts it in the launch argv or, for a definition with no `promptArgs`, hands it to
   `Launcher.typeFirst`.
 - Every start names its process: every launch line carries `VIBEST_PROCESS_ID=<n>` among its identity pairs (`launchLine`).
   Every start, a resume too, runs in a terminal opened for it, or in the one a person typed bare `vibest` in; vibest closes

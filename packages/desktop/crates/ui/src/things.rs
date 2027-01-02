@@ -67,7 +67,7 @@ things! {
     GEMINI ("gemini", "Gemini CLI", &[], mark!("gemini"), "#4893fc", "#ffffff", false)
     AMP ("amp", "Amp", &[], mark!("amp"), "#f34e3f", "#ffffff", false)
     GOOSE ("goose", "Goose", &[], mark!("goose"), "#000000", "#ffffff", false)
-    KIMI ("kimi", "Kimi", &["kimi-code", "kimicodecli"], mark!("kimi"), "#1783ff", "#ffffff", false)
+    KIMI ("kimi", "Kimi Code", &["kimi-code", "kimicodecli"], mark!("kimi"), "#1783ff", "#ffffff", false)
     COPILOT ("copilot", "Copilot", &["github-copilot"], mark!("copilot"), "#000000", "#ffffff", false)
     CURSOR ("cursor", "Cursor", &["agent", "cursor-agent"], mark!("cursor"), "#000000", "#ffffff", false)
     KIRO ("kiro", "Kiro", &["kiro-cli"], mark!("kiro"), "#9046ff", "#ffffff", false)

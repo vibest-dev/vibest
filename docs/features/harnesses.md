@@ -337,7 +337,7 @@ Code gets no Vibest skills from files; its agents read them with `vibest skill g
 ## H31. A Kimi Code session runs on a plugin set up once
 
 Kimi Code loads no hooks for a single start, so `vibest harness setup kimi` shows the one entry it adds to
-`~/.kimi-code/plugins/installed.json` (under `KIMI_CODE_HOME` when your login shell sets it) and writes it after a yes; until then `kimi` is not available. Everything else in
+`~/.kimi-code/plugins/installed.json` (under `KIMI_CODE_HOME` when your login shell sets it) and writes it after showing the change and the user answering yes or pressing Enter; until then `kimi` is not available. An entry of vibest's that was turned off is turned on again the same way; another plugin named `vibest` is refused. Everything else in
 that file stays, and outside a vibest session the hooks do nothing. A start is `kimi --auto` with the session's folder
 trusted for that start only (`KIMI_CODE_TRUST_WORKSPACE`); the system prompt and the task are the first message, typed
 once the input box is ready. The chat reads the session's `wire.jsonl` (`KIMI_CODE_HOME` is honoured): messages,
@@ -347,5 +347,5 @@ usage limit. When its pane closes, the next send resumes with `kimi -S <id>`. vi
 call.
 
 Limits: no models are listed (`kimi provider list` names only the default), no vibest skills are loaded, a plan of plan
-mode is approved only in its terminal, a hook that times out lets the tool run, the guard also sees your own `!`
+mode is approved only in its terminal, a hook that times out, or whose script is gone, lets the tool run, the guard also sees your own `!`
 commands, and its subagents are left out.

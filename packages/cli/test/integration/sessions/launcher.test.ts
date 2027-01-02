@@ -822,33 +822,50 @@ const rootStart = (harness: string) =>
   })
 
 describe.concurrent("a root start with a task, on a harness that takes its first message typed", () => {
-  for (const harness of [AGY, KIMI_LIKE]) {
-    test(
-      `${harness.id}: the task stays out of argv and is typed once the box is ready`,
-      Effect.gen(function* () {
-        const fake = yield* FakeRuntime
-        yield* rootStart(harness.id)
+  test(
+    "a harness with no argument for a prompt: the task stays out of argv and is typed once",
+    Effect.gen(function* () {
+      const fake = yield* FakeRuntime
+      yield* rootStart(KIMI_LIKE.id)
 
-        const [run] = yield* fake.callsTo("run")
-        assert.notInclude(run!.argv.join("\n"), "THE TASK")
-        const sends = yield* until(fake.callsTo("send"), (calls) => calls.length > 0)
-        assert.include(sends[0]!.text, "THE TASK")
-      }),
-      { harnesses: [{ ...harness, takesFirstMessage: READY_BOX }] },
-    )
+      const [run] = yield* fake.callsTo("run")
+      assert.notInclude(run!.argv.join("\n"), "THE TASK")
 
-    test(
-      `${harness.id}: a box that never becomes ready ends the execution as not started`,
-      Effect.gen(function* () {
-        const store = yield* SessionStore.Service
-        const { sessionId } = yield* rootStart(harness.id)
+      const typed = Effect.map(fake.callsTo("send"), (calls) =>
+        calls.filter((call) => call.text?.includes("THE TASK") === true),
+      )
 
-        yield* untilVirtual(
-          Effect.map(store.getSession(sessionId), (session) => executionStateOf(session!)),
-          (state) => state === "not_started",
-        )
-      }),
-      { harnesses: [{ ...harness, takesFirstMessage: NEVER_READY }] },
-    )
-  }
+      yield* until(typed, (calls) => calls.length > 0)
+      yield* TestClock.adjust("30 seconds")
+      assert.lengthOf(yield* typed, 1)
+    }),
+    { harnesses: [{ ...KIMI_LIKE, takesFirstMessage: READY_BOX }] },
+  )
+
+  test(
+    "a box that never becomes ready ends the execution as not started",
+    Effect.gen(function* () {
+      const store = yield* SessionStore.Service
+      const { sessionId } = yield* rootStart(KIMI_LIKE.id)
+
+      yield* untilVirtual(
+        Effect.map(store.getSession(sessionId), (session) => executionStateOf(session!)),
+        (state) => state === "not_started",
+      )
+    }),
+    { harnesses: [{ ...KIMI_LIKE, takesFirstMessage: NEVER_READY }] },
+  )
+
+  test(
+    "agy takes the task as an argument, so that its trust question stays the person's to answer",
+    Effect.gen(function* () {
+      const fake = yield* FakeRuntime
+      yield* rootStart(AGY.id)
+
+      const [run] = yield* fake.callsTo("run")
+      assert.include(run!.argv.join("\n"), "--prompt-interactive")
+      assert.include(run!.argv.join("\n"), "THE TASK")
+    }),
+    { harnesses: [{ ...AGY, takesFirstMessage: NEVER_READY }] },
+  )
 })

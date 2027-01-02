@@ -78,16 +78,20 @@ const decodeEdit = Schema.decodeUnknownOption(
     path: Schema.String,
     old_string: Schema.optional(Schema.String),
     new_string: Schema.optional(Schema.String),
-    content: Schema.optional(Schema.String),
+    replace_all: Schema.optional(Schema.Boolean),
   }),
 )
+
+const EXIT_CODE = /Command failed with exit code: (\d+)\.?$/
 
 const kimiEdits = ({ toolName, input }: Step): ReadonlyArray<T.FileCounts> => {
   if (toolName !== "Edit" && toolName !== "Write") return []
 
   return Option.toArray(decodeEdit(input)).map((edit) => ({
     path: edit.path,
-    ...countsOf([replacing(edit.old_string ?? "", edit.new_string ?? edit.content ?? "")]),
+    ...(toolName === "Edit" &&
+      edit.replace_all !== true &&
+      countsOf([replacing(edit.old_string ?? "", edit.new_string ?? "")])),
   }))
 }
 
@@ -157,9 +161,13 @@ export const kimiTranscript = (lines: ReadonlyArray<ReturnType<typeof kimiLine>>
         } else {
           const { output = "", isError } = event.result
 
+          const said = Predicate.isString(output) ? output : textOf(output)
+          const exit = isError === true ? EXIT_CODE.exec(said) : null
+
           transcript.resolve(event.toolCallId, {
             at: time,
-            output: () => (Predicate.isString(output) ? output : textOf(output)),
+            ...(exit !== null && { exitCode: Number(exit[1]) }),
+            output: () => said,
             failed: isError === true,
             files: Predicate.isString(output) ? [] : output.flatMap((part) => pictureOf(part) ?? []),
           })

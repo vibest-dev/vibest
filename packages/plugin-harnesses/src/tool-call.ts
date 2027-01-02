@@ -2,6 +2,17 @@ import { Predicate, type Schema } from "effect"
 
 import { record, text } from "./subscriptions/index.ts"
 
+export const denyPreToolUse = (reason: string | undefined) =>
+  reason
+    ? {
+        hookSpecificOutput: {
+          hookEventName: "PreToolUse",
+          permissionDecision: "deny",
+          permissionDecisionReason: reason,
+        },
+      }
+    : {}
+
 export interface ToolNames {
   readonly shell: ReadonlySet<string>
   readonly command: string

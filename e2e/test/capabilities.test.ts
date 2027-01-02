@@ -96,7 +96,7 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["H21", "agent tier"],
   [
     "H31",
-    "packages/harness-kimi/test/plugin.test.ts, packages/plugin-harnesses/test/adapters.test.ts and recorded-transcripts.test.ts",
+    "packages/harness-kimi/test/plugin.test.ts, packages/plugin-harnesses/test/kimi.test.ts and recorded-transcripts.test.ts",
   ],
   [
     "H28",

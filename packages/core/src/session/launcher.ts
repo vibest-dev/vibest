@@ -10,7 +10,7 @@ import { Cause, Clock, Context, Effect, Exit, FileSystem, Layer, Path, Predicate
 import { SecureRandom } from "effect/crypto"
 import { ChildProcessSpawner } from "effect/process"
 
-import { argvMessage, definitionIn, terminalEnv, withProcess, type Launch } from "../agent/launch.ts"
+import { definitionIn, terminalEnv, withProcess, type Launch } from "../agent/launch.ts"
 import { Agents } from "../agent/registry.ts"
 import { Bus } from "../bus.ts"
 import {
@@ -274,7 +274,7 @@ export const make = Effect.gen(function* () {
       env,
     }
 
-    const inArgv = argvMessage(adapter, first)
+    const inArgv = adapter.takesFirstMessage === undefined ? first : undefined
 
     const launch = (process: number | undefined): Launch => {
       const logFile = launchLog(layout.scratchRoot, session.id, process)
