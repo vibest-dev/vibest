@@ -45,7 +45,7 @@ row() { vibest ls | jq -c --arg id "$ID" '.data[] | select(.sessionId==$id)'; }
 log() { vibest api experimental.session.log --session-id "$ID" --after 0 --limit 500 --full; }
 ends() { log | jq '[.. | .type? // empty | select(test("^session.execution.(completed|failed|interrupted|unresolved)"))] | length'; }
 await_end() { # $1: the number of ended turns to wait for
-  for _ in $(seq 200); do [ "$(ends)" -ge "$1" ] && break; sleep 1; done
+  for _ in $(seq 120); do [ "$(ends)" -ge "$1" ] && break; sleep 1; done
   sleep 2; echo "ended: $(ends)"; row | jq -c '{state, needs, outcome: .execution.outcome, summary: .execution.summary, error: .execution.error}'
 }
 screen() { say "screen: $1"; vibest read "$ID" | tee "$OUT/screen-$1.txt" | grep -v '^ *$' | tail -30; }
@@ -70,7 +70,7 @@ n=$(next); vibest send "$ID" -- "WALK_ASK me"; sleep 10; screen question; chat a
 FORM=$(jq -r '[.. | objects | .formId? // .id? // empty][0] // empty' "$OUT/forms.json")
 KEY=$(jq -r '[.. | objects | .fields? // empty][0] // [] | if type=="array" then .[0].key else keys[0] end' "$OUT/forms.json")
 echo "form $FORM field $KEY"
-vibest api experimental.session.form.reply --session-id "$ID" --form-id "$FORM" --answer "{\"$KEY\":\"Red\"}" 2>&1 | head -c 600
+vibest api experimental.session.form.reply --session-id "$ID" --form-id "$FORM" --data "{\"answer\":{\"$KEY\":\"Red\"}}" 2>&1 | head -c 600
 sleep 25; screen answered; chat question; row
 say "a plan"
 n=$(next); vibest send "$ID" -- "WALK_PLAN now"; sleep 12; screen plan; row; vibest api experimental.session.form.list --session-id "$ID" | head -c 600; echo

@@ -38,7 +38,7 @@ const answer = (body) => {
       : { text: "Thanks for the color." }
   if (asked.startsWith("WALK_PLAN"))
     return done === 0 ? call("enter_plan_mode", {}) : done === 1 ? call("exit_plan_mode", { plan: "1. Count the stock." }) : { text: "The plan is settled." }
-  if (asked.startsWith("WALK_GUARD")) return done === 0 ? call("run_shell_command", { command: "hc server stop", is_background: false }) : { text: "I saw the guard." }
+  if (asked.startsWith("WALK_GUARD")) return done === 0 ? call("run_shell_command", { command: "vibest harness hook qwen guard", is_background: false }) : { text: "I saw the guard." }
   if (asked.startsWith("WALK_SLOW"))
     return done === 0 ? call("run_shell_command", { command: "node -e \"setTimeout(()=>console.log('slept'),25000)\"", is_background: false }) : { text: "The slow one is done." }
   if (asked.startsWith("WALK_HOLD")) return { text: "Held long enough.", hold: 25000 }
