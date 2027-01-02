@@ -57,8 +57,12 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         checkout.poll(&app[&STORE]);
         app[&CHECKOUT] = checkout;
     }
-    app[&STORE].read_model_names(&unnamed);
-    checkout_news || !unnamed.is_empty()
+    // Taking the store to write counts as a change, so only with something to read.
+    let read = !unnamed.is_empty();
+    if read {
+        app[&STORE].read_model_names(&unnamed);
+    }
+    checkout_news || read
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
