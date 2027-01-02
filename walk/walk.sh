@@ -6,6 +6,7 @@ mkdir -p "$OUT"
 say() { echo; echo "===== $* ($SECONDS s)"; }
 
 say "the programs"
+sudo apt-get install -y -qq imagemagick fonts-dejavu-core > /dev/null
 npm install -g --no-audit --no-fund @kilocode/cli@7.11.3 | tail -1
 kilo --version; hc --version; vibest --version
 export KILO_DISABLE_AUTOUPDATE=1
@@ -52,7 +53,7 @@ await_end() { # $1: how many more turns must end
 }
 screen() {
   say "screen: $1"; vibest read "$ID" | tee "$OUT/screen-$1.txt" | grep -v '^ *$' | tail -30
-  convert -background '#101010' -fill '#e8e8e8' -font DejaVu-Sans-Mono -pointsize 14 label:@"$OUT/screen-$1.txt" "$OUT/screen-$1.png" 2>/dev/null || true
+  convert -background '#101010' -fill '#e8e8e8' -font DejaVu-Sans-Mono -pointsize 14 label:@"$OUT/screen-$1.txt" "$OUT/screen-$1.png" || echo "no picture of $1"
 }
 chat() { vibest api experimental.session.message.list --session-id "$ID" > "$OUT/chat-$1.json"; say "chat: $1"; jq -c '.. | objects | select(has("role") and has("parts")) | [.role, (.parts[] | if .type=="text" then .text[0:100] elif .type=="dynamic-tool" then "\(.toolName) \(.state) \(.callProviderMetadata.vibest.title[0:60]) \(.callProviderMetadata.vibest.endedAt - .callProviderMetadata.vibest.startedAt)ms" else "\(.type) \(.data // .mediaType // "" | tostring | .[0:100]) \(.filename // "") \(.providerMetadata.vibest.size // "")" end)]' "$OUT/chat-$1.json"; }
 seen=0
