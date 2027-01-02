@@ -12,16 +12,23 @@ import (
 
 var harnessInstallers = []struct{ id, name, command string }{
 	{"claude", "Claude Code", "curl -fsSL https://claude.ai/install.sh | bash"},
+	{"codex", "Codex", "curl -fsSL https://chatgpt.com/codex/install.sh | sh"},
 	{"pi", "Pi", "curl -fsSL https://pi.dev/install.sh | sh"},
-	{"agy", "Antigravity", "curl -fsSL https://antigravity.google/cli/install.sh | bash"},
 	{"grok", "Grok Build", "curl -fsSL https://x.ai/cli/unified/install.sh | bash"},
+	{"agy", "Antigravity", "curl -fsSL https://antigravity.google/cli/install.sh | bash"},
 	{"opencode", "OpenCode", "curl -fsSL https://opencode.ai/v2/install | bash"},
+	{"copilot", "GitHub Copilot", "curl -fsSL https://gh.io/copilot-install | bash"},
+	{"qwen", "Qwen Code", "curl -fsSL https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.sh | bash"},
+	{"kimi", "Kimi Code", "curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash"},
+	{"vibe", "Mistral Vibe", "curl -LsSf https://mistral.ai/vibe/install.sh | bash"},
+	{"kilo", "Kilo", "curl -fsSL https://kilo.ai/cli/install | bash"},
+	{"omp", "oh-my-pi", "curl -fsSL https://omp.sh/install | sh"},
 }
 
 func noHarnessHelp() string {
 	help := "no coding agent can start on this machine. Install one, then run vibest again:"
 	for _, installer := range harnessInstallers {
-		help += fmt.Sprintf("\n  %-14s%s", installer.name, installer.command)
+		help += fmt.Sprintf("\n  %-16s%s", installer.name, installer.command)
 	}
 	return help
 }

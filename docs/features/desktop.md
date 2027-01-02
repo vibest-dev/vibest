@@ -51,8 +51,8 @@ away until the app starts the next time; when `vibestd` refuses the app, the dia
 an update fails, the dialog says why in one sentence, offers “Update” again and shows `vibest upgrade` to copy. When the
 app is older than `vibestd`, a banner over the page shows “This app is too old” and tells you to update the app. When no
 coding agent is installed on this Mac, the home page and start page show “No coding agent found on this Mac” with
-clickable links to install Claude Code, Pi, Grok Build, Antigravity or OpenCode, and refresh automatically once one is
-installed. When the connection drops, what was read stays, and the window catches up by itself: it asks again at once,
+clickable links to install Claude Code, Codex, Pi, Grok Build, Antigravity, OpenCode, GitHub Copilot, Qwen Code, Kimi
+Code, Mistral Vibe, Kilo or oh-my-pi, and refresh automatically once one is installed. When the connection drops, what was read stays, and the window catches up by itself: it asks again at once,
 then every three seconds.
 
 ## Sidebar
