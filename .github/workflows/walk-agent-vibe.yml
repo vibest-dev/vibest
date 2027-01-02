@@ -1,0 +1,37 @@
+name: Walk Vibe guard
+on:
+  push:
+    branches: ["walk/agent-vibe"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: walk-agent-vibe-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install the published program
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          uv python install 3.12
+          uv tool install --python 3.12 "mistral-vibe==3.2.10"
+          command -v vibe
+          vibe --version
+      - name: Record
+        env:
+          OUT: ${{ github.workspace }}/walk-out
+        run: python3 walk/guard_vibe.py
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: vibe-guard
+          path: walk-out/
+          if-no-files-found: ignore
