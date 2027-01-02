@@ -30,6 +30,17 @@ jobs:
           ln -sf ~/vibest/bin/vibest ~/.local/bin/vibest
       - name: The walk
         run: env -u CI -u GITHUB_ACTIONS bash -l walk/${{ matrix.script }}.sh 2>&1 | tee "$RUNNER_TEMP/walk.log"; mkdir -p "$OUT"; cp "$RUNNER_TEMP/walk.log" "$OUT/"
+      - name: Screens as pictures
+        if: always()
+        run: |
+          cd "$OUT"
+          for n in start answered guard; do
+            grep -v '^ *-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ matrix.script }}
+          path: walk-out/
+          if-no-files-found: ignore "screen-$n.txt" | tail -32 | cut -c1-170 | convert -background '#101014' -fill '#dddddd' -font DejaVu-Sans-Mono -pointsize 14 -interline-spacing 0 label:@- "screen-$n.png" || echo "no picture of $n"
+          done
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
