@@ -83,7 +83,7 @@ interface SessionSwitch {
 declare module "@earendil-works/pi-coding-agent" {
   interface ExtensionAPI {
     on(event: "session_switch", handler: (event: SessionSwitch, ctx: ExtensionContext) => Promise<void>): () => void
-    on(event: "plan_review_requested", handler: (event: PlanReview) => Promise<void>): () => void
+    on(event: "plan_review_requested", handler: (event: PlanReview, ctx: ExtensionContext) => Promise<void>): () => void
     registerMessageRenderer(
       customType: string,
       renderer: (message: { readonly details?: unknown }) => string | undefined,

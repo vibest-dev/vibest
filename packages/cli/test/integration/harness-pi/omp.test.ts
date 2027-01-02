@@ -11,7 +11,7 @@ import { Session } from "@vibest/schema/session"
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 
-import { idleRow, idsOf, pulled, session, tuiStart } from "./pi-session.ts"
+import { idleRow, idsOf, pulled, PULLED_PI, session, tuiStart } from "./pi-session.ts"
 
 const refusesB = toBuiltin(
   PromisePlugin.define({
@@ -23,8 +23,6 @@ const refusesB = toBuiltin(
     },
   }),
 )
-
-const [pi, ...others] = pulled.harnesses
 
 describe("oh-my-pi", () => {
   test(
@@ -39,8 +37,8 @@ describe("oh-my-pi", () => {
 
         const executions = sql<{
           input: string
-          outcome: string | null
-        }>`SELECT input, outcome FROM ${sql.literal(EXECUTIONS)} m WHERE session_id = ${id} ORDER BY id`.pipe(
+          status: string
+        }>`SELECT input, status FROM ${sql.literal(EXECUTIONS)} m WHERE session_id = ${id} ORDER BY id`.pipe(
           Effect.orDie,
         )
 
@@ -55,9 +53,9 @@ describe("oh-my-pi", () => {
         const stop = [{ role: "assistant", content: [{ type: "text", text: "done" }], stopReason: "stop" }]
 
         yield* s.emit("agent_end", { messages: stop, willContinue: true }, tuiStart)
-        assert.deepStrictEqual(yield* executions, [{ input: "typed by hand", outcome: null }])
+        assert.deepStrictEqual(yield* executions, [{ input: "typed by hand", status: "working" }])
         yield* s.emit("agent_end", { messages: stop }, tuiStart)
-        assert.deepStrictEqual(yield* executions, [{ input: "typed by hand", outcome: "completed" }])
+        assert.deepStrictEqual(yield* executions, [{ input: "typed by hand", status: "completed" }])
 
         yield* inbox.sendOnce(id, "the next one", { type: "vibest" })
         yield* until(
@@ -79,6 +77,6 @@ describe("oh-my-pi", () => {
         assert.deepStrictEqual(s.entries, [{ customType: "vibest-plan", data: { plan: "# Plan" } }])
       }),
     ),
-    { ...pulled, harnesses: [{ ...pi, id: "omp", binary: "omp" }, pi, ...others], plugins: [refusesB] },
+    { ...pulled, harnesses: [{ ...PULLED_PI, id: "omp", binary: "omp" }, ...pulled.harnesses], plugins: [refusesB] },
   )
 })
