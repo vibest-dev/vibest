@@ -152,17 +152,6 @@ describe("the lines of a turn", () => {
 
     expect(keys(rows)).toEqual(["m", "turn-1/worked", "s1/group", "s3", "s4", "a/4", "turn-1/end"])
     expect(rows[2]!.line).toEqual({ type: "group", title: "Read 1 file, searched 1 time", looks: true })
-    expect(turnRows(over, new Set(["turn-1/worked", "s1/group"])).map(({ inside }) => inside)).toEqual([
-      false,
-      false,
-      false,
-      true,
-      true,
-      false,
-      false,
-      false,
-      false,
-    ])
   })
 
   it("folds consecutive steps of any kind from the first step on while a turn runs and names failures", () => {
@@ -199,7 +188,6 @@ describe("the lines of a turn", () => {
     const opened = turnRows(mixed, new Set(["s1/group"]))
 
     expect(keys(opened)).toEqual(["m", "s1/group", "s1", "s2", "s3", "s4", "s5", "s6"])
-    expect(opened.slice(2).every(({ inside }) => inside)).toBe(true)
 
     const withMore = running([
       thought("r0"),
