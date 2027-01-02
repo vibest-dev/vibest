@@ -1,3 +1,0 @@
--keep class com.sun.jna.** { *; }
--keep class computer.iroh.** { *; }
--dontwarn java.awt.**

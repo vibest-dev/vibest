@@ -1,7 +1,0 @@
-{
-  "name": "@vibest/agent-skills",
-  "private": true,
-  "scripts": {
-    "lint": "oxlint ."
-  }
-}

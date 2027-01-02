@@ -1,7 +1,0 @@
-{
-  "extends": "@vibest/typescript/neutral.json",
-  "compilerOptions": {
-    "lib": ["ESNext", "DOM", "DOM.Iterable"]
-  },
-  "include": ["src", "test"]
-}

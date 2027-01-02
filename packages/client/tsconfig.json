@@ -1,7 +1,0 @@
-{
-  "extends": "@vibest/typescript/bun.json",
-  "compilerOptions": {
-    "customConditions": []
-  },
-  "include": ["src", "test"]
-}

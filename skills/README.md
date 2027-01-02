@@ -1,8 +1,0 @@
-# Built-in skills
-
-Each skill lives in `<name>/SKILL.md` with `name` and `description` in frontmatter.
-
-- `packages/cli/script/build-harnesses.ts` copies skill directories into the Claude, Pi, Antigravity and OpenCode
-  bundles. Grok uses `vibest skill get <name>` instead.
-- `skills/skills.go` embeds the skill bodies for `vibest skill ls` and `vibest skill get`.
-  `go/cli/skills_test.go` compares each embedded body with its source.

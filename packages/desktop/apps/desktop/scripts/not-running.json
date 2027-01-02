@@ -1,8 +1,0 @@
-{
-  "fixture": "apps/desktop/scripts/not-running.json",
-  "events": [],
-  "expect": [
-    "any(.elements[]; .text == \"vibest is not running\")",
-    "any(.elements[]; .text == \"Projects\") and all(.elements[]; .text != \"Reconnecting…\")"
-  ]
-}

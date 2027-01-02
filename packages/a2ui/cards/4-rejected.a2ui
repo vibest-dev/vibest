@@ -1,1 +1,0 @@
-root = Column([Carousel([Text("a")]), Text("b")])
