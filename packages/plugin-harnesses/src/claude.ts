@@ -151,4 +151,5 @@ export const claude: Harness.HarnessDefinition = {
       return end && { ...end, ...(limits.length > 0 && { limits }) }
     }),
   switchModel: "default",
+  editMessages: true,
 }

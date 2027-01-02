@@ -294,6 +294,8 @@ export const piTranscript = (
 
     if (entry.type === "custom_message" && entry.display === true) custom(ref, entry)
 
+    transcript.anchored(ref, entry.id)
+
     const plan =
       entry.type === "custom" && entry.customType === "vibest-plan" ? T.field(entry.data, ["plan"]) : undefined
 

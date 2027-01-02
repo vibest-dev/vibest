@@ -231,6 +231,17 @@ export class MessageNotFound extends GuidedError<MessageNotFound>()(
   }),
 ) {}
 
+export const EditInput = Schema.Struct({
+  text: Schema.String.check(Schema.isNonEmpty()),
+}).annotate({ identifier: "SessionMessageEditInput" })
+
+export class MessageNotEdited extends GuidedError<MessageNotEdited>()(
+  "MessageNotEdited",
+  { sessionId: Schema.String, message: Schema.String },
+  409,
+  () => ({ action: "Nothing was changed. Send the words as a new message instead.", actionBy: "user" }),
+) {}
+
 export interface Line {
   readonly ref: string
   readonly text: string
@@ -239,6 +250,7 @@ export interface Line {
 export interface Read extends Message {
   readonly given?: string
   readonly messageIds?: ReadonlyArray<number>
+  readonly anchor?: string
 }
 
 const SUMMARY_TEXT = 200

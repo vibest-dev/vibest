@@ -1,3 +1,5 @@
+import { messageOf } from "@vibest/schema/error"
+
 import type { Context, ScreenDefinition, SessionCreated, Shown, TuiContext } from "./opencode.ts"
 
 const text = { type: "string" }
@@ -19,8 +21,24 @@ export const SCREEN: ScreenDefinition = {
       },
       output: { type: "object" },
     },
+    rewound: {
+      input: {
+        type: "object",
+        properties: { rewindId: text, failure: { type: ["string", "null"] } },
+        required: ["rewindId", "failure"],
+      },
+      output: { type: "object" },
+    },
   },
-  events: {},
+  events: {
+    rewind: {
+      schema: {
+        type: "object",
+        properties: { sessionID: text, messageID: text, rewindId: text },
+        required: ["sessionID", "messageID", "rewindId"],
+      },
+    },
+  },
 }
 
 export const sessionShown = async (
@@ -35,6 +53,18 @@ export const sessionShown = async (
       metadata: { vibest: {} },
     })
   ).id
+
+export const followRewinds = ({ client }: Pick<TuiContext, "client">) => {
+  const screen = client.rpc(SCREEN)
+
+  return screen.events.on("rewind", async ({ data: { sessionID, messageID, rewindId } }) => {
+    const failure = await client.session.revert
+      .stage({ sessionID, messageID, files: false })
+      .then(() => null, messageOf)
+
+    await screen.rewound({ rewindId, failure })
+  })
+}
 
 type Screen = Pick<TuiContext, "client"> & { readonly ui: Pick<TuiContext["ui"], "router" | "model"> }
 

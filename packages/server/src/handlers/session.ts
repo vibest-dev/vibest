@@ -652,6 +652,13 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           Effect.flatMap((resolved) => requests.cancel(resolved, formId, message)),
         ),
       )
+      .handle("experimental.session.message.resend", ({ params: { sessionId: id, messageId }, payload: { text } }) =>
+        Effect.gen(function* () {
+          const resolved = yield* personSession("experimental.session.message.resend", id, PERSONS_CHAT)
+          yield* chat.rewind(resolved, messageId)
+          yield* sends.send(resolved, text).pipe(Effect.catchTag("RequestConflict", Effect.die))
+        }),
+      )
       .handle("experimental.session.switchModel", ({ params: { sessionId: id }, payload }) =>
         personSession("experimental.session.switchModel", id, PERSONS_CHAT).pipe(
           Effect.flatMap((resolved) => chat.switchModel(resolved, payload)),

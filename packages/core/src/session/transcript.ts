@@ -33,6 +33,7 @@ export interface Interface {
   readonly get: (sessionId: string, messageId: string, part?: string) => Effect.Effect<T.Message, T.MessageNotFound>
   readonly lacks: (sessionId: string, delivered: ReadonlyArray<number>) => Effect.Effect<ReadonlyArray<number>>
   readonly userMessageCount: (sessionId: string) => Effect.Effect<number | undefined>
+  readonly anchor: (sessionId: string, messageId: string) => Effect.Effect<string | undefined, T.MessageNotFound>
   readonly watch: (sessionId: Session.Id) => Stream.Stream<Changed>
 }
 
@@ -494,6 +495,19 @@ export const layer = Layer.effect(
         )
 
         return delivered.filter((id) => !known.has(id))
+      }),
+      anchor: Effect.fn("Transcript.anchor")(function* (sessionId, messageId) {
+        const notFound = new T.MessageNotFound({ sessionId, messageId })
+        const at = parseRef(messageId)
+        const { reader, file } = yield* source(sessionId)
+
+        if (at === undefined || reader === undefined || at.key !== file?.key) return yield* notFound
+        const stretch = yield* readStretch(file, reader, at.offset, () => true)
+        const message = stretch.messages[0]
+
+        if (message?.id !== messageId) return yield* notFound
+
+        return message.anchor
       }),
       userMessageCount: Effect.fn("Transcript.userMessageCount")(function* (sessionId) {
         const { reader, file } = yield* source(sessionId)

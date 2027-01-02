@@ -48,6 +48,7 @@
 {"status":409,"body":{"_tag":"EnvironmentUpgradeFailed","message":"<message>","action":"","actionBy":"caller"}}
 {"status":409,"body":{"_tag":"HeapSnapshotExists","message":"<message>","action":"Give a path that does not exist yet; the existing file was kept.","actionBy":"caller","path":"<path>"}}
 {"status":409,"body":{"_tag":"InboxItemNotWaiting","message":"message 1 does not wait for <sessionId>","action":"List the session's inbox again; nothing was changed.","actionBy":"user","sessionId":"<sessionId>","inboxId":1}}
+{"status":409,"body":{"_tag":"MessageNotEdited","message":"<message>","action":"Nothing was changed. Send the words as a new message instead.","actionBy":"user","sessionId":"<sessionId>"}}
 {"status":409,"body":{"_tag":"ModelNotSwitched","message":"<message>","action":"Read the session's model again: it says what is in use now.","actionBy":"user","sessionId":"<sessionId>"}}
 {"status":409,"body":{"_tag":"NoOpenWorkflowStep","message":"No step of a workflow is open in this session","action":"An output that was accepted is stored and cannot be changed; end your turn.","actionBy":"caller"}}
 {"status":409,"body":{"_tag":"ProjectArchiveRefused","message":"<message>","action":"Stop or archive the sessions the message lists, then archive the project again; the project was not archived.","actionBy":"caller"}}

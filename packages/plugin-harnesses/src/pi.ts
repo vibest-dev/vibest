@@ -110,6 +110,7 @@ export const pi: Harness.HarnessDefinition = {
   request: (event) => Effect.succeed(piRequest(event)),
   switchModel: "session",
   switchWithoutModel: true,
+  editMessages: true,
 }
 
 export const omp: Harness.HarnessDefinition = {

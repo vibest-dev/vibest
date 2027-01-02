@@ -9556,6 +9556,242 @@
         ]
       }
     },
+    "/api/experimental/session/{sessionId}/message/{messageId}/resend": {
+      "post": {
+        "tags": [
+          "session"
+        ],
+        "operationId": "experimental.session.message.resend",
+        "parameters": [
+          {
+            "name": "sessionId",
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^ses_[0-9A-Za-z]{1,26}$"
+            },
+            "required": true
+          },
+          {
+            "name": "messageId",
+            "in": "path",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "vibest-protocol",
+            "in": "header",
+            "required": false,
+            "description": "The PROTOCOL of the caller's vibest install; another is refused with ProtocolRejected. An environment sends vibest-generation and via instead",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-session-id",
+            "in": "header",
+            "required": false,
+            "description": "The calling session's id (optional parameter process); without it the caller is the user",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-harness",
+            "in": "header",
+            "required": false,
+            "description": "The calling harness (optional parameter session: its harness session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-app",
+            "in": "header",
+            "required": false,
+            "description": "The app the user acts through (optional parameter session)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-directory",
+            "in": "header",
+            "required": false,
+            "description": "The caller's folder, an absolute path as raw UTF-8 bytes, not percent-encoded; a user's call without vibest-project-id is about the project registered for it",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vibest-environment-id",
+            "in": "header",
+            "required": false,
+            "description": "The UUID of the destination environment; omit for a local call",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "name": "vibest-generation",
+            "in": "header",
+            "required": false,
+            "description": "The GENERATION of the calling environment's vibestd, sent with via; another is refused with ProtocolRejected",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "via",
+            "in": "header",
+            "required": false,
+            "description": "1.1 <environmentId>: the environment a call between environments comes from",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {},
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "<No Content>"
+          },
+          "400": {
+            "description": "InvalidRequest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | InvalidCaller",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidCallerEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SessionNotFound | MessageNotFound | EnvironmentNotFound | EndpointNotFound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SessionNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MessageNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EnvironmentNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EndpointNotFoundEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "MessageNotEdited | EnvironmentIncompatible | ProtocolRejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MessageNotEditedEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EnvironmentIncompatibleEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UnsupportedMediaType",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsupportedMediaTypeEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unknown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "EnvironmentUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentUnavailableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "The agent forgets this message and everything after it and is sent the new text; files stay as they are. Only while it runs and rests, and with a harness whose harness.get says editMessages.",
+        "summary": "Change an earlier message of yours and go on from there",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionMessageEditInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "x-vibest-access": "user",
+        "x-vibest-header-sets": [
+          [
+            "vibest-protocol"
+          ],
+          [
+            "vibest-generation",
+            "via"
+          ]
+        ]
+      }
+    },
     "/api/experimental/session/{sessionId}/model": {
       "post": {
         "tags": [
@@ -10727,6 +10963,9 @@
                     },
                     "switchModel": {
                       "$ref": "#/components/schemas/InboxSwitchModel"
+                    },
+                    "rewind": {
+                      "$ref": "#/components/schemas/InboxRewind"
                     }
                   },
                   "required": [
@@ -40955,6 +41194,10 @@
               }
             ],
             "description": "What experimental.session.switchModel changes: the session, or also the harness's default for new sessions; null when only its terminal can switch"
+          },
+          "editMessages": {
+            "type": "boolean",
+            "description": "Whether experimental.session.message.resend works with it"
           }
         },
         "required": [
@@ -49915,6 +50158,35 @@
                 "description": "What became of a switchModel that inbox.wait or inbox.subscribe handed over"
               }
             ]
+          },
+          "rewound": {
+            "type": "object",
+            "properties": {
+              "rewindId": {
+                "type": "string"
+              },
+              "failure": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Why the harness did not go back"
+              }
+            },
+            "required": [
+              "rewindId",
+              "failure"
+            ],
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "description": "What became of a rewind that inbox.wait or inbox.subscribe handed over"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -50017,6 +50289,16 @@
                     "description": "To do before the next take"
                   }
                 ]
+              },
+              "rewind": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/InboxRewind"
+                  },
+                  {
+                    "description": "To do before the next take"
+                  }
+                ]
               }
             },
             "required": [
@@ -50056,6 +50338,24 @@
             "additionalProperties": false
           }
         ]
+      },
+      "InboxRewind": {
+        "type": "object",
+        "properties": {
+          "rewindId": {
+            "type": "string"
+          },
+          "anchor": {
+            "type": "string",
+            "description": "The harness's own id of the person's message to go back before"
+          }
+        },
+        "required": [
+          "rewindId",
+          "anchor"
+        ],
+        "additionalProperties": false,
+        "description": "Leave this message and everything after it out of the conversation, files as they are, then tell hook.state that it is rewound"
       },
       "InboxSwitchModel": {
         "type": "object",
@@ -50374,6 +50674,80 @@
         "required": [
           "providerId",
           "id"
+        ],
+        "additionalProperties": false
+      },
+      "MessageNotEditedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "MessageNotEdited"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "sessionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "message",
+          "sessionId"
+        ],
+        "additionalProperties": false
+      },
+      "MessageNotFoundEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "MessageNotFound"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actionBy": {
+            "$ref": "#/components/schemas/Error.ActionBy"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "messageId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "sessionId",
+          "messageId"
+        ],
+        "additionalProperties": false
+      },
+      "SessionMessageEditInput": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "text"
         ],
         "additionalProperties": false
       },
@@ -51080,38 +51454,6 @@
           "delivery",
           "sender",
           "time"
-        ],
-        "additionalProperties": false
-      },
-      "MessageNotFoundEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "MessageNotFound"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "action": {
-            "type": "string"
-          },
-          "actionBy": {
-            "$ref": "#/components/schemas/Error.ActionBy"
-          },
-          "sessionId": {
-            "type": "string"
-          },
-          "messageId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag",
-          "sessionId",
-          "messageId"
         ],
         "additionalProperties": false
       },

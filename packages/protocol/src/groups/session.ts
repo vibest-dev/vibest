@@ -555,6 +555,21 @@ export const SessionGroup = callerGroup(
     success: HttpApiSchema.NoContent,
     error: [Forbidden, SessionNotFound, Form.FormNotFound, Form.InvalidFormAnswer, ...LINE_ERRORS],
   }).pipe(described("Decline a form of a session", "user")),
+  HttpApiEndpoint.post(
+    "experimental.session.message.resend",
+    "/api/experimental/session/:sessionId/message/:messageId/resend",
+    {
+      params: Schema.Struct({ sessionId: sessionParam, messageId: Schema.String }),
+      payload: Transcript.EditInput,
+      success: HttpApiSchema.NoContent,
+      error: [Forbidden, SessionNotFound, Transcript.MessageNotFound, Transcript.MessageNotEdited, ...LINE_ERRORS],
+    },
+  ).pipe(
+    described("Change an earlier message of yours and go on from there", "user", {
+      description:
+        "The agent forgets this message and everything after it and is sent the new text; files stay as they are. Only while it runs and rests, and with a harness whose harness.get says editMessages.",
+    }),
+  ),
   HttpApiEndpoint.post("experimental.session.switchModel", "/api/experimental/session/:sessionId/model", {
     params: Schema.Struct({ sessionId: sessionParam }),
     payload: SessionModel.SwitchInput,

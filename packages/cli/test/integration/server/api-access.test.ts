@@ -225,6 +225,13 @@ describe("vibest.sock access and endpoint coverage", () => {
           }),
         ],
         [
+          "experimental.session.message.resend",
+          c["server.session"]["experimental.session.message.resend"]({
+            params: { sessionId: id, messageId: "a:0" },
+            payload: { text: "other words" },
+          }),
+        ],
+        [
           "experimental.session.switchModel",
           c["server.session"]["experimental.session.switchModel"]({
             params: { sessionId: id },

@@ -1,5 +1,5 @@
 import { sessionLabel, type SessionId } from "@vibest/schema/id"
-import type { InboxRow, InboxSignal, Taken } from "@vibest/schema/session"
+import type { InboxRow, InboxSignal, Rewind, Taken } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { SessionModel } from "@vibest/schema/session-model"
 import type { TerminalTarget } from "@vibest/schema/terminal"
@@ -24,11 +24,9 @@ export const INBOX_WAIT = Duration.seconds(25)
 
 export const HAND_WAIT = Duration.seconds(10)
 
-export type Waited =
-  | "ready"
-  | { readonly interrupt: number }
-  | { readonly switchModel: SessionModel.Switch }
-  | undefined
+export type Order = { readonly switchModel: SessionModel.Switch } | { readonly rewind: Rewind }
+
+export type Waited = "ready" | { readonly interrupt: number } | Order | undefined
 
 interface Subscriber {
   readonly process: number | undefined
@@ -43,7 +41,7 @@ interface Interrupting {
 
 interface Handing {
   readonly process: number
-  readonly switchModel: SessionModel.Switch
+  readonly order: Order
   readonly taken: Deferred.Deferred<void>
 }
 
@@ -79,7 +77,7 @@ export interface Interface {
   readonly render: (session: SessionRow, batch: Batch, arrival?: Arrival) => Effect.Effect<string>
   readonly stream: (sessionId: string, process: number | undefined) => Stream.Stream<InboxSignal>
   readonly interrupt: (sessionId: string, execution: number) => Effect.Effect<void, never, Scope.Scope>
-  readonly hand: (sessionId: string, process: number, switchModel: SessionModel.Switch) => Effect.Effect<boolean>
+  readonly hand: (sessionId: string, process: number, order: Order) => Effect.Effect<boolean>
   readonly undelivered: (session: SessionRow, rows: Undelivered, reason: string) => Effect.Effect<void>
   readonly lost: (session: SessionRow, rows: Undelivered, reason: string) => Effect.Effect<string>
   readonly dropQueue: (session: SessionRow, reason: string) => Effect.Effect<void>
@@ -111,13 +109,9 @@ export const layer = Layer.effect(
           Queue.offerUnsafe(subscriber.wakes, WAKE)
       })
 
-    const hand = Effect.fn("Inbox.hand")(function* (
-      sessionId: string,
-      process: number,
-      switchModel: SessionModel.Switch,
-    ) {
+    const hand = Effect.fn("Inbox.hand")(function* (sessionId: string, process: number, order: Order) {
       const taken = yield* Deferred.make<void>()
-      handing.set(sessionId, { process, switchModel, taken })
+      handing.set(sessionId, { process, order, taken })
       yield* wake(sessionId)
 
       return yield* Deferred.await(taken).pipe(
@@ -134,7 +128,7 @@ export const layer = Layer.effect(
         if (entry === undefined || entry.process !== process) return Effect.succeed(undefined)
         handing.delete(sessionId)
 
-        return Effect.as(Deferred.succeed(entry.taken, undefined), entry.switchModel)
+        return Effect.as(Deferred.succeed(entry.taken, undefined), entry.order)
       })
 
     const tell = (subscriber: Subscriber, entry: Interrupting) => {
@@ -201,8 +195,8 @@ export const layer = Layer.effect(
         Stream.mapEffect((signal): Effect.Effect<InboxSignal> =>
           signal.type === "interrupt"
             ? Effect.succeed(signal)
-            : Effect.map(handed(sessionId, process), (switchModel) =>
-                switchModel === undefined ? signal : { type: "wake", switchModel },
+            : Effect.map(handed(sessionId, process), (order) =>
+                order === undefined ? signal : { type: "wake", ...order },
               ),
         ),
       )
@@ -295,9 +289,9 @@ export const layer = Layer.effect(
         Stream.mapEffect((signal) =>
           Effect.gen(function* (): Effect.fn.Return<Waited> {
             if (signal.type === "interrupt") return { interrupt: signal.executionId }
-            const switchModel = yield* handed(sessionId, process)
+            const order = yield* handed(sessionId, process)
 
-            if (switchModel !== undefined) return { switchModel }
+            if (order !== undefined) return order
 
             return (yield* takeableEither(sessionId, process)) ? "ready" : undefined
           }),

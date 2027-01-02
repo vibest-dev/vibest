@@ -10,7 +10,7 @@ import { answerable, type Asked, isDecision, judged, type SubagentCall, subagent
 import { type Queued, takeQueued, withDeliveryContext } from "./delivery.ts"
 import { errorFailure, refusalFailure } from "./failure.ts"
 import { errorOf, type Json, member, parse } from "./json.ts"
-import { type Host, nativeHost } from "./native-host.ts"
+import { type Host, nativeHost, timeout, toolInput } from "./native-host.ts"
 import { EFFORT_SET, effortAfter, MODEL_SET, plain, PRINTED, PRINTED_MS } from "./printed.ts"
 
 declare const VIBEST_VERSION: string
@@ -32,6 +32,8 @@ const WAKE = /vibest: you have new messages \[([a-z0-9]{6})\]$/
 
 type Reply = { readonly status: number; readonly body: Json | undefined }
 
+type Answered = Record<string, Record<string, Json | string | null>>
+
 interface Change {
   readonly kind: string
   readonly to: string
@@ -42,17 +44,6 @@ interface Change {
 }
 
 const byPerson = (kind: string) => kind === "composer" || kind === "bridge"
-
-const TOOL_CALL_RESERVED_KEYS = new Set(["tool", "tool_use_id", "consent", "agentId"])
-
-const toolInput = (event: ToolCallInput) =>
-  Object.fromEntries(Object.entries(event).filter(([key]) => !TOOL_CALL_RESERVED_KEYS.has(key)))
-
-const timeout = <T>(promise: Promise<T>, ms: number, after: Host["after"]) =>
-  new Promise<T>((resolve, reject) => {
-    const timer = after(ms, () => reject(new Error(`no answer in ${ms} ms`)))
-    promise.finally(() => timer.cancel()).then(resolve, reject)
-  })
 
 const LAUNCH_TURN = "launch"
 
@@ -233,22 +224,17 @@ export function register(on: On) {
     }
   }
 
-  const tellState = async (host: Host, switched?: { readonly switchId: Json; readonly failure: string | null }) => {
+  const tellState = async (host: Host, answered?: Answered) => {
     if (!(await identity(host).catch(() => undefined))) return
     const now = await host.facts(effort).catch((): Facts => ({}))
     const changed = changedFacts(told, now)
 
-    if (switched !== undefined || Object.keys(changed).length > 0)
-      await report(
-        host,
-        hookRoute("claude", "state"),
-        { ...changed, ...(switched !== undefined && { switched }) },
-        () => (told = { ...told, ...now }),
-      )
+    if (answered !== undefined || Object.keys(changed).length > 0)
+      await report(host, hookRoute("claude", "state"), { ...changed, ...answered }, () => (told = { ...told, ...now }))
   }
 
-  const reportState = (host: Host, switched?: Parameters<typeof tellState>[1]) => {
-    const sent = states.then(() => tellState(host, switched))
+  const reportState = (host: Host, answered?: Answered) => {
+    const sent = states.then(() => tellState(host, answered))
     states = sent.catch(() => undefined)
 
     return sent
@@ -291,7 +277,12 @@ export function register(on: On) {
     })().catch(messageOf)
 
     switching = false
-    await reportState(host, { switchId: member(order, "switchId") ?? null, failure })
+    await reportState(host, { switched: { switchId: member(order, "switchId") ?? null, failure } })
+  }
+
+  const rewind = async (host: Host, order: Json) => {
+    const failure = await host.rewind(String(member(order, "anchor"))).then(() => null, messageOf)
+    await reportState(host, { rewound: { rewindId: member(order, "rewindId") ?? null, failure } })
   }
 
   const runCommand = async (host: Host, taken: Taken, { name, text }: NonNullable<Taken["command"]>) => {
@@ -378,6 +369,14 @@ export function register(on: On) {
     if (Predicate.isNumber(interrupt)) {
       interruptFor = interrupt
       await abortInterrupted(host)
+
+      return true
+    }
+
+    const back = member(waited.body, "rewind")
+
+    if (back !== undefined) {
+      host.after(0, () => void rewind(host, back))
 
       return true
     }
@@ -722,7 +721,8 @@ export function register(on: On) {
 
       if (!steer) submitted.length = 0
       submitted.push(batch)
-      await host.submit(formatDelivery(batch.detail), steer ? false : undefined).then(
+      const asUser = batch.detail.every((entry) => entry.sender.type === "user")
+      await host.submit(formatDelivery(batch.detail), asUser, steer ? false : undefined).then(
         async (r) => {
           draining = false
 
@@ -814,8 +814,8 @@ export function register(on: On) {
     const handle = async () => {
       const host = nativeHost($)
 
-      const own = event.origin.kind === "plugin" && event.origin.name === host.plugin()
-      const at = own ? submitted.findIndex((item) => formatDelivery(item.detail) === event.text) : -1
+      const at = submitted.findIndex((item) => formatDelivery(item.detail) === event.text)
+      const own = at !== -1 || (event.origin.kind === "plugin" && event.origin.name === host.plugin())
       const taken = !own || submitted.length === 0 ? undefined : submitted.splice(at === -1 ? 0 : at, 1)[0]
 
       if (own && taken === undefined) {
@@ -882,7 +882,9 @@ export function register(on: On) {
       return next(event)
     }
 
-    const person = event.origin.kind === "composer" || event.origin.kind === "bridge"
+    const person =
+      (event.origin.kind === "composer" || event.origin.kind === "bridge") &&
+      !submitted.some((item) => formatDelivery(item.detail) === event.text)
 
     if (person) lastSent = event.text
 

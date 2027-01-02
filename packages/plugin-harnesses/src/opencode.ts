@@ -59,4 +59,5 @@ export const opencode: Harness.HarnessDefinition = {
   executionEnd: limitedEnd(opencodeLimit),
   request: (event) => Effect.succeed(opencodeRequest(event)),
   switchModel: "session",
+  editMessages: true,
 }

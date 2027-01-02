@@ -16,7 +16,7 @@ import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { messageOf } from "@vibest/schema/error"
 import type { Facts, Report as StateReport } from "@vibest/schema/harness-state"
 import { Layout } from "@vibest/schema/layout"
-import { formatDelivery, senderHead, type Taken } from "@vibest/schema/session"
+import { formatDelivery, type Rewind, senderHead, type Taken } from "@vibest/schema/session"
 import type { SessionModel } from "@vibest/schema/session-model"
 import {
   Clock,
@@ -48,6 +48,7 @@ import type {
   ModelEvent,
   ModelRef,
   PromptEvent,
+  RewindOrder,
   Shown,
   ToolEvent,
   WritingEvent,
@@ -423,13 +424,15 @@ export const integration = (ctx: Context, sessionId: string) =>
         return shown?.session === undefined ? shown : { session: yield* conversationAt(shown.session) }
       })
 
-      const reportState = (switched?: StateReport["switched"], read?: Conversation) =>
+      let emit: ((order: RewindOrder) => Promise<void>) | undefined
+
+      const reportState = (answered?: Pick<StateReport, "switched" | "rewound">, read?: Conversation) =>
         state.report(
           Effect.flatMap(addressed, (shown) =>
             shown === undefined ? Effect.succeed({}) : Effect.tryPromise(() => factsOf(ctx, shown, read)),
           ).pipe(Effect.orElseSucceed((): Facts => ({}))),
           headers,
-          switched,
+          answered,
         )
 
       const switched = ({ switchId, ...choice }: SessionModel.Switch) =>
@@ -444,8 +447,18 @@ export const integration = (ctx: Context, sessionId: string) =>
         }).pipe(
           taking.withPermit,
           Effect.match({ onSuccess: () => null, onFailure: messageOf }),
-          Effect.flatMap((failure) => reportState({ switchId, failure })),
+          Effect.flatMap((failure) => reportState({ switched: { switchId, failure } })),
         )
+
+      const rewind = ({ rewindId, anchor }: Rewind) =>
+        Effect.gen(function* () {
+          const sessionID = yield* Ref.get(current)
+
+          if (sessionID !== undefined && emit !== undefined) {
+            const send = emit
+            yield* Effect.tryPromise(() => send({ sessionID, messageID: anchor, rewindId }))
+          }
+        }).pipe(Effect.ignore)
 
       const compacted = ({ data: { sessionID, reason, error } }: CompactionEvent) =>
         Effect.gen(function* () {
@@ -575,16 +588,25 @@ export const integration = (ctx: Context, sessionId: string) =>
           Effect.promise(() => registration.dispose()).pipe(Effect.ignore),
         )
 
-      yield* registered(() =>
-        ctx.rpc.register(SCREEN, {
+      yield* registered(async () => {
+        const registration = await ctx.rpc.register(SCREEN, {
           shown: async (shown) => {
             await run(Ref.set(screen, shown))
             void run(Deferred.await(launched).pipe(Effect.andThen(takeNext), Effect.andThen(reportState())))
 
             return {}
           },
-        }),
-      )
+          rewound: async (answer) => {
+            await run(reportState({ rewound: answer }))
+
+            return {}
+          },
+        })
+
+        emit = (order) => registration.events.emit("rewind", order)
+
+        return registration
+      })
       yield* registered(() =>
         ctx.tool.hook("execute.before", async (event) => {
           const refused = await run(guarded(event))
@@ -634,8 +656,11 @@ export const integration = (ctx: Context, sessionId: string) =>
       const subscription = subscribeInbox(Effect.succeed(yield* claim), {
         onConnected: Effect.andThen(state.renew, reportState()),
         onInterrupt: (executionId) => Effect.andThen(Ref.set(asked, executionId), settle),
-        onWake: (switchModel) =>
-          Effect.andThen(switchModel === undefined ? Effect.void : switched(switchModel), takeNext),
+        onWake: ({ switchModel, rewind: back }) =>
+          Effect.andThen(
+            back !== undefined ? rewind(back) : switchModel === undefined ? Effect.void : switched(switchModel),
+            takeNext,
+          ),
       }).pipe(
         Effect.retry({
           while: (e) => Predicate.isTagged(e, "HttpClientError") || Predicate.isTagged(e, "ServerUnavailable"),

@@ -777,6 +777,7 @@ const infoOf = Effect.fn("Harness.infoOf")(function* (definition: HarnessDefinit
     listing: yield* harness.listing(definition.id),
     ...(upgrade !== undefined && { upgrade }),
     switchModel: definition.switchModel ?? null,
+    editMessages: definition.editMessages === true,
   }
 
   return info

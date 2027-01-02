@@ -221,6 +221,12 @@ export const transcriptBuilder = (dialect: Dialect) => {
     })
   }
 
+  const anchored = (ref: string, anchor: string) => {
+    const last = messages.at(-1)
+
+    if (last?.role === "user" && last.id === ref) messages.splice(-1, 1, { ...last, anchor })
+  }
+
   const add = (ref: string, at: At, part: T.Part) => {
     if (assistant === undefined) {
       assistant = { id: ref, role: "assistant", metadata: metadataOf(at), parts: [] }
@@ -306,5 +312,5 @@ export const transcriptBuilder = (dialect: Dialect) => {
     add(ref, at, T.toolResult(step, { failed: false }))
   }
 
-  return { user, given, add, call, resolve, ran, reported, messages }
+  return { user, given, anchored, add, call, resolve, ran, reported, messages }
 }
