@@ -3,7 +3,7 @@
 //! issue without an agent gets one.
 
 use rune::{El, Key, KeyEvent, PointerPress, Span, Tx, col, el, icon, rich, row, spacer, text};
-use rune_kit::{IconButton, IconButtonVariant, Kit, TextInput};
+use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit, TextInput};
 use vibest_api::types::{IssueInfo, IssueStatus};
 use vibest_client::live::now;
 use vibest_client::store::STORE;
@@ -18,8 +18,9 @@ use vibest_state::pulls::PullState;
 use vibest_ui::beside::open_list_item;
 use vibest_ui::parts::{pill, pull_tile, raised, status_icon, status_mark_tone, tone, working_mark};
 use vibest_ui::style::{
-    BUTTON_SM_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, PANEL_CARD_PADDING, RADIUS_SM,
-    SIZE_DOT, SIZE_ICON, SIZE_ICON_SM, SPACING_0_5, SPACING_1, SPACING_3, TEXT_SM, TEXT_XS,
+    BUTTON_SM_ROUNDED, BUTTON_XS_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
+    PANEL_CARD_PADDING, RADIUS_SM, SIZE_DOT, SIZE_ICON, SIZE_ICON_SM, SPACING_0_5, SPACING_1, SPACING_3, TEXT_SM,
+    TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion, prose};
@@ -71,12 +72,6 @@ impl Cards<'_> {
                 .w_full(),
         };
         let age = relative_time(Some(millis(&issue.updated_at) as i64), now());
-        let about = format!(
-            "I-{} · {} · changed {}",
-            issue.number,
-            issue.title.as_str(),
-            changed(issue)
-        );
         let number = highlighted(&row_of.number, is_current, p)
             .font(TEXT_XS)
             .color(p.muted_foreground);
@@ -144,7 +139,6 @@ impl Cards<'_> {
             .hover(p.accent)
             .transition(motion::fade())
             .hover_group()
-            .help(about)
             .on_secondary_press(move |app: &mut App, press: PointerPress, _: &mut Tx| {
                 app[&ISSUES].open_menu(MenuOf::Card(secondary.clone(), press.x, press.y));
             })
@@ -359,11 +353,15 @@ fn highlighted(words: &IssueText, is_current: bool, p: &Palette) -> El {
 }
 
 /// Opens the start page for an agent on the issue. It lies over the corner of the card while the pointer is over that or the
-/// keyboard is in it.
+/// keyboard is in it. In a list it is the small one, which a row of one line holds.
 fn start_button(at: &IssueRef, is_board: bool, k: &Kit, p: &Palette) -> El {
     let started = at.clone();
-    let inset = if is_board { SPACING_1 } else { SPACING_0_5 };
+    let (inset, size, radius) = match is_board {
+        true => (SPACING_1, ControlSize::Regular, BUTTON_SM_ROUNDED),
+        false => (SPACING_0_5, ControlSize::Small, BUTTON_XS_ROUNDED),
+    };
     let button = pill("Start an agent", false)
+        .control_size(size)
         .icon(&icons::PLUS)
         .on_press(move |app: &mut App| start_agent(app, &started))
         .build(k)
@@ -372,5 +370,5 @@ fn start_button(at: &IssueRef, is_board: bool, k: &Kit, p: &Palette) -> El {
     row()
         .pin(None, Some(inset), Some(inset), None)
         .group_opacity(0.0, 1.0)
-        .child(el().radius(BUTTON_SM_ROUNDED).fill(p.card).child(button))
+        .child(el().radius(radius).fill(p.card).child(button))
 }

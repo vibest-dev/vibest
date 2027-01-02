@@ -24,6 +24,7 @@ const numbers = (files: number): WorkContext => ({
   del: 0,
   base: null,
   commits: 0,
+  remote: false,
 })
 
 it("shows a folder's last numbers at once when it is shown again, also after a read that failed", async () => {

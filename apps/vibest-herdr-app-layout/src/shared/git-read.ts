@@ -49,10 +49,11 @@ export const readChanged = async (
 }
 
 export const readWorkContext = async (cwd: string, on: string | null): Promise<WorkContext> => {
-  const [status, changed, refs] = await Promise.all([
+  const [status, changed, refs, remotes] = await Promise.all([
     git(cwd, on, ["status", "--porcelain=v2", "--branch"]),
     readChanged(cwd, on, ["HEAD"], true).catch((): ChangedFile[] => []),
     git(cwd, on, ["for-each-ref", "--format=%(refname)%09%(symref)", ...BASE_REFS]),
+    git(cwd, on, ["remote"]),
   ])
 
   const base = compareBase(refs)
@@ -60,7 +61,13 @@ export const readWorkContext = async (cwd: string, on: string | null): Promise<W
   const commits =
     base === null ? 0 : Number(await git(cwd, on, ["rev-list", "--count", `${base}..HEAD`, "--"]).catch(() => "0"))
 
-  return { ...parseStatus(status), ...changeTotals(changed), base, commits: commits || 0 }
+  return {
+    ...parseStatus(status),
+    ...changeTotals(changed),
+    base,
+    commits: commits || 0,
+    remote: remotes.trim() !== "",
+  }
 }
 
 export interface CommitRange {

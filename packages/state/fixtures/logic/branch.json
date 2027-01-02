@@ -41,7 +41,8 @@
         "add": 0,
         "del": 0,
         "base": "main",
-        "commits": 3
+        "commits": 3,
+        "remote": true
       }
     },
     "answer": {
@@ -64,7 +65,8 @@
         "add": 0,
         "del": 0,
         "base": "main",
-        "commits": 0
+        "commits": 0,
+        "remote": true
       }
     },
     "answer": {
@@ -87,12 +89,61 @@
         "add": 0,
         "del": 0,
         "base": "main",
-        "commits": 2
+        "commits": 2,
+        "remote": true
       }
     },
     "answer": {
       "branch": "feat/x",
       "sync": "no upstream · 2 ahead of main",
+      "changes": "No changes"
+    }
+  },
+  {
+    "rule": "a branch without commits of its own has nothing to push",
+    "call": "labels",
+    "input": {
+      "work": {
+        "branch": "feat/x",
+        "head": "abcdef1",
+        "upstream": null,
+        "ahead": 0,
+        "behind": 0,
+        "files": 0,
+        "add": 0,
+        "del": 0,
+        "base": "main",
+        "commits": 0,
+        "remote": true
+      }
+    },
+    "answer": {
+      "branch": "feat/x",
+      "sync": "",
+      "changes": "No changes"
+    }
+  },
+  {
+    "rule": "without a remote there is nowhere to push",
+    "call": "labels",
+    "input": {
+      "work": {
+        "branch": "feat/x",
+        "head": "abcdef1",
+        "upstream": null,
+        "ahead": 0,
+        "behind": 0,
+        "files": 0,
+        "add": 0,
+        "del": 0,
+        "base": "main",
+        "commits": 2,
+        "remote": false
+      }
+    },
+    "answer": {
+      "branch": "feat/x",
+      "sync": "2 ahead of main",
       "changes": "No changes"
     }
   },
@@ -110,7 +161,8 @@
         "add": 0,
         "del": 0,
         "base": "main",
-        "commits": 0
+        "commits": 0,
+        "remote": true
       }
     },
     "answer": {

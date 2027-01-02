@@ -14,6 +14,7 @@ export interface WorkContext extends WorkStatus {
   readonly del: number
   readonly base: string | null
   readonly commits: number
+  readonly remote: boolean
 }
 
 export const parseStatus = (porcelain: string): WorkStatus => {
@@ -61,7 +62,8 @@ export const branchLabel = (c: WorkStatus): string => c.branch ?? `detached at $
 
 export const syncLabel = (c: WorkContext): string => {
   const arrows = [c.ahead > 0 && `↑${c.ahead}`, c.behind > 0 && `↓${c.behind}`].filter(Boolean).join(" ")
-  const upstream = c.upstream !== null ? arrows || "synced" : c.branch !== null ? "no upstream" : ""
+  const unpushed = c.branch !== null && c.remote && c.commits > 0
+  const upstream = c.upstream !== null ? arrows || "synced" : unpushed ? "no upstream" : ""
   const base = c.base === null || c.commits === 0 ? "" : `${c.commits} ahead of ${c.base}`
 
   return [upstream, base].filter(Boolean).join(" · ")

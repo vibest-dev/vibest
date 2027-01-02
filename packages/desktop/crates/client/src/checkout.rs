@@ -85,10 +85,11 @@ async fn read(exec: &Exec, (folder, on): &Folder) -> Answer {
         on: on.as_deref(),
         folder,
     };
-    let (status, files, base) = tokio::join!(
+    let (status, files, base, remotes) = tokio::join!(
         git.ask(&["status", "--porcelain=v2", "--branch"]),
         git.changed(&["HEAD"], true),
         git.base(),
+        git.ask(&["remote"]),
     );
     let base = base.map_err(refused)?;
     let commits = match &base {
@@ -101,5 +102,6 @@ async fn read(exec: &Exec, (folder, on): &Folder) -> Answer {
         totals: change_totals(&files.unwrap_or_default()),
         base,
         commits: commits.map_or(0, |(_, count)| count),
+        remote: !remotes?.trim().is_empty(),
     })
 }
