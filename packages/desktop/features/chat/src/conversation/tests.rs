@@ -119,7 +119,6 @@ fn file(at: usize) -> File {
 fn a_page_reads_the_small_pictures_it_has_room_for() {
     let row = |line: Line| Row {
         key: String::new(),
-        is_inside: false,
         line,
     };
     let pictures = Line::Pictures {
@@ -144,7 +143,6 @@ fn a_page_reads_the_pictures_in_sight_and_keeps_those_about_them() {
         let (id, files) = (format!("a/{at}"), vec![file(at)]);
         Row {
             key: id.clone(),
-            is_inside: false,
             line: Line::Item(Item::Files { id, files }),
         }
     };

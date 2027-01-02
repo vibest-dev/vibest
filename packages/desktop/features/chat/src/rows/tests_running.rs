@@ -71,7 +71,6 @@ fn an_opened_running_group_stays_open_as_more_steps_arrive() {
     ]);
     let opened = turn_rows(&two, None, |key| key == "s1/group");
     assert_eq!(keys(&opened), ["m", "s1/group", "s1", "s2"]);
-    assert!(opened[2].is_inside && opened[3].is_inside);
 
     let three = running_turn(&[
         tool("s1", "read", "a.rs", done),
@@ -88,7 +87,6 @@ fn an_opened_running_group_stays_open_as_more_steps_arrive() {
             is_looks: false,
         }
     );
-    assert!(still_open[4].is_inside);
 }
 
 #[test]
@@ -181,7 +179,6 @@ fn open_questions_waiting_plans_own_commands_notices_and_pictures_stay_outside_r
             "a/5"
         ]
     );
-    assert!(!rows[1].is_inside && !rows[4].is_inside && !rows[5].is_inside);
 
     // Once answered or approved, questions and plans fold with surrounding steps.
     let mut answered = tool("q1", "other", "AskUserQuestion", done);

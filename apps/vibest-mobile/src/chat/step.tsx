@@ -34,7 +34,6 @@ type StepLine = StepLead & {
   readonly label: string
   readonly children: ReactNode
   readonly trailing?: ReactNode
-  readonly inside?: boolean
 }
 
 function Words(props: StepLine) {
@@ -57,7 +56,7 @@ function Words(props: StepLine) {
 
 export function Still(props: StepLine) {
   return (
-    <View accessibilityLabel={props.label} accessible style={[styles.fold, props.inside ? styles.inside : null]}>
+    <View accessibilityLabel={props.label} accessible style={styles.fold}>
       <Words {...props} />
     </View>
   )
@@ -65,7 +64,7 @@ export function Still(props: StepLine) {
 
 export function Fold(props: StepLine & { open: boolean | null; onPress: () => void }) {
   const theme = useTheme()
-  const { label, open, onPress, inside = false } = props
+  const { label, open, onPress } = props
 
   return (
     <Pressable
@@ -78,7 +77,7 @@ export function Fold(props: StepLine & { open: boolean | null; onPress: () => vo
         tap()
         onPress()
       }}
-      style={({ pressed }) => [styles.fold, inside ? styles.inside : null, pressed && IOS ? styles.pressed : null]}
+      style={({ pressed }) => [styles.fold, pressed && IOS ? styles.pressed : null]}
     >
       <Words {...props} />
       <View style={open === true ? styles.turned : null}>
@@ -212,7 +211,7 @@ function KeptStep({ step, line }: { step: Step; line: StepLine }) {
   )
 }
 
-export function StepRow({ step, inside }: { step: Step; inside: boolean }) {
+export function StepRow({ step }: { step: Step }) {
   const theme = useTheme()
   const openAgent = useOpenAgent()
   const { environmentId } = useChatPlace()
@@ -221,7 +220,6 @@ export function StepRow({ step, inside }: { step: Step; inside: boolean }) {
 
   const line: StepLine = {
     icon: STEP_ICONS[step.kind],
-    inside,
     label: stepLabel(step),
     trailing: <StepEnd step={step} />,
     children: (
@@ -251,7 +249,6 @@ export function StepRow({ step, inside }: { step: Step; inside: boolean }) {
 const styles = StyleSheet.create({
   fold: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: 40 },
   leading: { width: 16, alignItems: "center", justifyContent: "center" },
-  inside: { paddingLeft: space.xl },
   pressed: { opacity: 0.55 },
   words: { flex: 1 },
   turned: { transform: [{ rotate: "180deg" }] },

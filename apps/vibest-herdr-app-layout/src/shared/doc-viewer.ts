@@ -791,17 +791,17 @@ export class DocViewer {
         ),
       )
 
+    const page = div()
+      .flex_1()
+      .min_h(0)
+      .size_full()
+      .child(this.view(t, "library-doc", { onPress, comments }))
+
     return v_flex()
       .id(`library-doc-page-${shown.path}`)
       .size_full()
       .min_h(0)
       .child(header)
-      .child(
-        div()
-          .flex_1()
-          .min_h(0)
-          .size_full()
-          .child(this.view(t, "library-doc", { onPress, comments })),
-      )
+      .child(edge?.kind === "toggle" && edge.under ? edge.under(page) : page)
   }
 }

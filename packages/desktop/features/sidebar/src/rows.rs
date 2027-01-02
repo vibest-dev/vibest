@@ -20,7 +20,7 @@ use vibest_ui::split::{Moved, mark, movable};
 use vibest_ui::style::{
     BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, OPACITY_TINT_LIGHT, RADIUS_LG, RADIUS_MD, SIDEBAR_MENU_BUTTON_PADDING,
     SIDEBAR_MENU_SUB_BUTTON_HEIGHT as SUB_ROW, SIDEBAR_MENU_SUB_BUTTON_PADDING, SIZE_ICON_SM, SIZE_TILE_SM,
-    SPACING_0_5, SPACING_1_5, SPACING_4, TEXT_SM, TEXT_XS,
+    SPACING_0_5, SPACING_1_5, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, hover, icons};
@@ -206,7 +206,7 @@ fn draw(app: &App, line: &Line, k: &Kit) -> Option<El> {
                 edge,
             );
         if !first {
-            frame = frame.pl(SPACING_4).pr(INSET);
+            frame = frame.px(INSET);
         }
         frame = frame.pb(if last { INSET } else { ROW_GAP });
     }
@@ -424,8 +424,8 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
     .key(kind.id())
     .child(icons);
     if matches!(kind, Line::Member(..)) {
-        // The frame around it ends before those of the other rows; what ends the rows is on one line.
-        line = line.pr(SIDEBAR_MENU_SUB_BUTTON_PADDING - INSET);
+        // The frame around it keeps it from its sides; what begins and ends it is on one line with the other rows.
+        line = line.px(SIDEBAR_MENU_SUB_BUTTON_PADDING - INSET);
     }
     if !preview
         && !member

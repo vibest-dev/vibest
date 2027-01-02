@@ -1,10 +1,9 @@
 name: Desktop app
 
 # Vibest.app for Apple silicon (packages/desktop), from every push that changes it; the run keeps it as "Vibest.app". It has
-# no developer's signature and is in no release. The runner that builds it has an Intel processor: GitHub often has no other
-# macOS runner to give. ci.yml checks the code, on Linux, and does not wait for this. Beside the build, `test` runs the
-# app's tests on an Apple silicon Mac, so that one that fails there is seen before a release is tagged:
-# desktop-release.yml runs none.
+# no developer's signature and is in no release. Its runners have an Intel processor: GitHub often has no other macOS
+# runner to give. ci.yml checks the code, on Linux, and does not wait for this. Beside the build, `test` runs the app's
+# tests on macOS, so that one that fails only there is seen before a release is tagged: desktop-release.yml runs none.
 on:
   push:
     branches: [main, desktop/rune]
@@ -82,8 +81,8 @@ jobs:
 
   # As the published app is built: without developer tools.
   test:
-    runs-on: macos-26
-    timeout-minutes: 60
+    runs-on: macos-26-intel
+    timeout-minutes: 120
     defaults:
       run:
         working-directory: packages/desktop

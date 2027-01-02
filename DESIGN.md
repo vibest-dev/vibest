@@ -562,8 +562,8 @@ the 50 % that Rune's kit fixes.
 - **Segmented control.** Two to four short words that exclude each other. Track `accent`, item `background` with a small shadow in
   light and `selected` in dark, no line.
 - **Row of the sidebar.** 4 points apart, 6 around open groups. Tile, or an icon in the place of one, then the name. State words
-  end on one line at the right, also inside an open group. Every name is `sm`: the arrow and the indented rows say what is a
-  group. Inside an open group, indent rows 16 points and leave 3 at the right and bottom. In light the current row is
+  end on one line at the right, also inside an open group. Every name is `sm`: the arrow and the frame say what is a
+  group. Inside an open group, rows are not indented: tile and name begin on one line with the other rows, and the fill of a row leaves 3 at the sides and bottom. In light the current row is
   `background` with the `row` shadow and a black name; a list leaves it room for that shadow. The row under the pointer is
   `background` at `sidebar_hover_light`, without shadow. Other names are `foreground`, those of ended or unreachable
   sessions `muted_foreground`; an open group is a `border` line filled with black at `sidebar_group_light`. In dark the current row is 12% white.

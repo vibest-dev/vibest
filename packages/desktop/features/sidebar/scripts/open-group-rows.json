@@ -1,0 +1,14 @@
+{
+  "fixture": "../state/fixtures/focus.json",
+  "events": [
+    {
+      "t": 0.1,
+      "type": "move",
+      "key": "session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture"
+    }
+  ],
+  "expect": [
+    "(first(.elements[] | select(.key == \"project-h/cards\") | .rect) as $r | first(.elements[] | select(.text == \"cards\" and .rect[0] >= $r[0] and .rect[0] < $r[0] + $r[2] and .rect[1] >= $r[1] and .rect[1] < $r[1] + $r[3]) | .rect[0])) as $p | (first(.elements[] | select(.key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000015FixtureFixture\") | .rect) as $r | first(.elements[] | select(.text == \"Helper A\" and .rect[0] >= $r[0] and .rect[0] < $r[0] + $r[2] and .rect[1] >= $r[1] and .rect[1] < $r[1] + $r[3]) | .rect[0])) == $p and (first(.elements[] | select(.key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\") | .rect) as $r | first(.elements[] | select(.text == \"Helper B\" and .rect[0] >= $r[0] and .rect[0] < $r[0] + $r[2] and .rect[1] >= $r[1] and .rect[1] < $r[1] + $r[3]) | .rect[0])) == $p",
+    "first(.elements[] | select(.key == \"project-h/cards\") | .rect) as $p | first(.elements[] | select(.key == \"session-row-session:00000000-0000-4000-8000-000000000001:ses_000000000016FixtureFixture\") | .rect) as $m | $m[0] - $p[0] == 3 and $p[2] - $m[2] == 6"
+  ]
+}
