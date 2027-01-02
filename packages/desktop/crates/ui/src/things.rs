@@ -70,6 +70,7 @@ things! {
     GOOSE ("goose", "Goose", &[], mark!("goose"), "#000000", "#ffffff", false)
     KIMI ("kimi", "Kimi Code", &["kimi-code", "kimicodecli"], mark!("kimi"), "#1783ff", "#ffffff", false)
     COPILOT ("copilot", "Copilot", &["github-copilot"], mark!("copilot"), "#000000", "#ffffff", false)
+    VIBE ("vibe", "Mistral Vibe", &[], mark!("vibe"), "#fa500f", "#ffffff", false)
     CURSOR ("cursor", "Cursor", &["agent", "cursor-agent"], mark!("cursor"), "#000000", "#ffffff", false)
     KIRO ("kiro", "Kiro", &["kiro-cli"], mark!("kiro"), "#9046ff", "#ffffff", false)
     QODER ("qoder", "Qoder", &["qodercli"], mark!("qoder"), "#000000", "#ffffff", false)
@@ -114,7 +115,7 @@ things! {
 }
 
 /// The harnesses and the shell.
-pub static HARNESSES: [&Row; 19] = [
+pub static HARNESSES: [&Row; 20] = [
     &CLAUDE,
     &CODEX,
     &GROK,
@@ -129,6 +130,7 @@ pub static HARNESSES: [&Row; 19] = [
     &GOOSE,
     &KIMI,
     &COPILOT,
+    &VIBE,
     &CURSOR,
     &KIRO,
     &QODER,

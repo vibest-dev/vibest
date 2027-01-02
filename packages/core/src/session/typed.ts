@@ -112,6 +112,8 @@ export const make = Effect.gen(function* () {
     }
   })
 
+  const pasted = (text: string) => (/(?:^|\s)[@/]\S*$/.test(text) ? `${text} ` : text)
+
   const type = Effect.fn("Typed.type")(function* (
     h: Runtime,
     id: string,
@@ -122,7 +124,7 @@ export const make = Effect.gen(function* () {
     const { typing } = yield* track(id)
 
     yield* Ref.set(typing, text).pipe(
-      Effect.andThen(h.send(terminal, { text, ...(force && { force: true }) })),
+      Effect.andThen(h.send(terminal, { text: pasted(text), ...(force && { force: true }) })),
       Effect.ensuring(Ref.set(typing, undefined)),
     )
   })

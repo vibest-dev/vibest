@@ -53,6 +53,7 @@ const allowed = {
   "harness-kilo": ["@vibest/schema", "@vibest/client"],
   "harness-kimi": ["@vibest/schema"],
   "harness-qwen": ["@vibest/schema"],
+  "harness-vibe": ["@vibest/schema"],
   "harness-opencode": ["@vibest/schema", "@vibest/client"],
   "herdr-sdk": [],
   "herdr-core-sdk": [],
