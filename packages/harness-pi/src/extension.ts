@@ -343,6 +343,7 @@ const session = (interrupts: Interruption, turns: TurnReports): Role =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const pi = yield* Pi
+      const { terminalCommands } = yield* Host
       const root = yield* Ref.make(false)
       const reply = yield* Ref.make({ text: "", error: "" })
 
@@ -383,7 +384,7 @@ const session = (interrupts: Interruption, turns: TurnReports): Role =>
         Effect.gen(function* () {
           if (e.text.trim() === "" || e.source === "extension") return
 
-          if (e.text.startsWith("/") && host.terminalCommands.includes(e.text.slice(1).split(" ", 1)[0] ?? "")) return
+          if (e.text.startsWith("/") && terminalCommands.includes(e.text.slice(1).split(" ", 1)[0] ?? "")) return
           yield* Ref.set(turns.ordered, [])
           const initial = yield* interrupts.initial
 

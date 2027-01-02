@@ -11,6 +11,7 @@ import { agyReader } from "../src/agy-transcript.ts"
 import { claudeLine } from "../src/claude-transcript.ts"
 import { grokReader } from "../src/grok-transcript.ts"
 import { opencodeReader } from "../src/opencode-transcript.ts"
+import { ompReader } from "../src/pi-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
 import { agyMessages, claudeMessages, countsOf, piMessages, readFrom } from "./shown.ts"
 
@@ -105,6 +106,46 @@ describe("conversations recorded from the real programs", () => {
       ["assistant", "Four plants: Boston fern, Snake plant, Peace lily and String of pearls"],
     ])
   })
+
+  it.effect("oh-my-pi 19.9.2", () =>
+    Effect.gen(function* () {
+      const reader = ompReader(
+        FileSystem.makeNoop({
+          stream: () => Stream.make(new Uint8Array(recording("omp-session.jsonl"))),
+          stat: () => Effect.succeed(fileInfo(0)),
+          readFile: () => Effect.succeed(new Uint8Array([1])),
+        }),
+      )
+
+      assert.deepStrictEqual(outline(yield* readFrom(reader, "", "key", 0)), [
+        ["user", "WALK_TOOLS look at the stock"],
+        [
+          "assistant",
+          "reasoning",
+          "read stock.js ended",
+          "reasoning",
+          "edit stock.js ended",
+          "stock.js +1-1",
+          "reasoning",
+          "command echo hello-from-omp; ls; false failed 1",
+          "reasoning",
+          "edit notes.md ended",
+          "notes.md",
+          "reasoning",
+          "search stock ended",
+          "reasoning",
+          "search *.js ended",
+          "reasoning",
+          "read noise.png ended",
+          "noise.png image/webp",
+          "reasoning",
+          "The tools are done.",
+        ],
+        ["user", "Message from User WALK second message"],
+        ["assistant", "Answer to: WALK second message"],
+      ])
+    }),
+  )
 
   it("a list keeps less of each line and says the same", () => {
     const summaries = (messages: ReadonlyArray<T.Message>) =>
