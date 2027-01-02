@@ -44,8 +44,8 @@
   ],
   "expect": [
     "any(.elements[]; .text == \"AGENTS.md\")",
-    "any(.elements[]; .text == \"icon-192.png\")",
-    "any(.elements[]; .text == \"picture-3.png\")",
+    "any(.elements[]; .label == \"Open icon-192.png\")",
+    "any(.elements[]; .label == \"Open picture-3.png\")",
     "any(.elements[]; .key == \"chat-remove-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd-2\")",
     "any(.elements[]; .focused and (.path | tostring | contains(\"chat-field-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\")))",
     "any(.elements[]; .key == \"chat-button-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\" and .label == \"Send\" and (.disabled | not))"

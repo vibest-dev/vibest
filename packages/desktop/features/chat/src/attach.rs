@@ -4,23 +4,30 @@
 use std::path::PathBuf;
 use vibest_state::identity::Field;
 
-use rune::{ClipboardContent, El, FileDialogOptions, PointerEvent, Tx, row};
+use rune::{ClipboardContent, El, FileDialogOptions, PointerEvent, SurfaceFit, Tx, col, el, icon, row};
 use rune_kit::Kit;
 use vibest_client::store::STORE;
 use vibest_kernel::App;
 use vibest_state::composer::Attached;
 use vibest_state::panel_tabs::PanelFile;
 use vibest_ui::parts::{file_tile, icon_button, inline_icon_button};
-use vibest_ui::style::{BORDER_LINE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_TILE_SM, TEXT_SM};
+use vibest_ui::style::{
+    BORDER_LINE, INLINE_GAP_TIGHT, RADIUS_MD, SIZE_ICON, SIZE_TILE_SM, SPACING_0_5, SPACING_1_5, TEXT_SM,
+};
 use vibest_ui::theme::Palette;
-use vibest_ui::{icons, messages, tile};
+use vibest_ui::{icons, messages, picture, tile};
 
 use crate::field::{DRAFTS, choose, editor, mark_dirty, name};
-use crate::file::thumbnail;
+use crate::file::{frame, frame_size};
 use crate::line::single_line;
 
 const CHIP: f32 = 32.0;
 const NAME_MAX: f32 = 180.0;
+/// The room of a picture in the field.
+const PICTURE: [f32; 2] = [96.0, 48.0];
+/// No side of one is shorter; only a very narrow picture is cut for it.
+const PICTURE_MIN: f32 = 24.0;
+const CROSS: f32 = 18.0;
 
 /// Asks for files on this computer.
 pub fn button(pane: &Field, k: &Kit) -> El {
@@ -109,34 +116,75 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
 
 /// The files over the words of a message, each with a way to leave it out. A click on a picture shows it over the window.
 pub fn files(app: &App, pane: &Field, files: &[Attached], k: &Kit, p: &Palette) -> Option<El> {
-    let chips = files
-        .iter()
-        .enumerate()
-        .map(|(at, file)| chip(app, pane, at, file, k, p));
-    let row = row().w_full().flex_wrap().gap(INLINE_GAP).key(name("files", pane));
+    let chips = files.iter().enumerate().map(|(at, file)| match file.picture() {
+        Some(_) => small(app, pane, at, file, k, p),
+        None => chip(pane, at, file, k, p),
+    });
+    let row = row()
+        .w_full()
+        .flex_wrap()
+        .items_start()
+        .gap(SPACING_1_5)
+        .key(name("files", pane));
     (!files.is_empty()).then(|| row.children(chips))
 }
 
-fn chip(app: &App, pane: &Field, at: usize, file: &Attached, k: &Kit, p: &Palette) -> El {
-    let picture = file.picture().and_then(|_| tile::picture(app, file.bytes.clone()));
-    let mark = match picture {
-        Some(picture) => {
-            let key = format!("chat-attached-{pane}-{at}");
-            thumbnail(key, &file.name, Some(&picture), p)
+/// A picture is only itself, in its own proportions, with its cross on it while it has the pointer or the keyboard.
+fn small(app: &App, pane: &Field, at: usize, file: &Attached, k: &Kit, p: &Palette) -> El {
+    let key = format!("chat-attached-{pane}-{at}");
+    let image = tile::picture(app, file.bytes.clone());
+    let failed = image.as_ref().is_some_and(|image| image.error().is_some());
+    let read = image
+        .filter(|_| !failed)
+        .and_then(|image| image.intrinsic_size().map(|size| (image, size)));
+    let (size, picture) = match read {
+        Some((image, intrinsic)) => {
+            let size = frame_size(Some(intrinsic), PICTURE).map(|side| side.max(PICTURE_MIN));
+            let large = image.clone();
+            let shown = col()
+                .key(key)
+                .size(size[0], size[1])
+                .radius(RADIUS_MD)
+                .clip_rounded(RADIUS_MD)
+                .label(format!("Open {}", file.name))
+                .role("button")
+                .focusable(true)
+                .on_press(move |app: &mut App| picture::open(app, large.clone()))
+                .child(el().w_full().h_full().pixels_fit(image.pixels(), SurfaceFit::Fill));
+            (size, shown)
         }
-        None => file_tile(&file.name, SIZE_TILE_SM, k),
+        None => {
+            let ink = if failed {
+                p.destructive_foreground
+            } else {
+                p.muted_foreground
+            };
+            let size = [PICTURE[1]; 2];
+            let waits = frame(key, size, p)
+                .label(file.name.as_str())
+                .child(icon(&icons::IMAGE, SIZE_ICON).color(ink));
+            (size, waits)
+        }
     };
-    let from = pane.clone();
-    let remove = inline_icon_button(&icons::X, &format!("Remove {}", file.name), false).on_press(
-        move |app: &mut App, tx: &mut Tx| {
-            let files = &mut editor(app, &from).files;
-            if at < files.len() {
-                files.remove(at);
-                mark_dirty(app, &from);
-            }
-            choose(&from, tx);
-        },
-    );
+    let cross = remove(pane, at, file, k)
+        .size(CROSS, CROSS)
+        .radius(CROSS / 2.0)
+        .fill(p.raised);
+    col()
+        .key(format!("chat-chip-{pane}-{at}"))
+        .size(size[0], size[1])
+        .hover_group()
+        .child(picture.help(file.name.as_str()))
+        .child(
+            row()
+                .pin(None, Some(SPACING_0_5), Some(SPACING_0_5), None)
+                .group_opacity(0.0, 1.0)
+                .child(cross),
+        )
+}
+
+/// Any other file by its name, since that is all one has of it.
+fn chip(pane: &Field, at: usize, file: &Attached, k: &Kit, p: &Palette) -> El {
     let name = single_line(file.name.as_str()).font(TEXT_SM).color(p.foreground);
     row()
         .key(format!("chat-chip-{pane}-{at}"))
@@ -147,7 +195,24 @@ fn chip(app: &App, pane: &Field, at: usize, file: &Attached, k: &Kit, p: &Palett
         .center_y()
         .radius(RADIUS_MD)
         .border(BORDER_LINE, p.border)
-        .child(mark)
+        .child(file_tile(&file.name, SIZE_TILE_SM, k))
         .child(name.max_w(NAME_MAX).shrink().min_w(0.0))
-        .child(remove.build(k).key(format!("chat-remove-{pane}-{at}")))
+        .child(remove(pane, at, file, k))
+}
+
+/// The cross that takes a file out of the field.
+fn remove(pane: &Field, at: usize, file: &Attached, k: &Kit) -> El {
+    let from = pane.clone();
+    let press = move |app: &mut App, tx: &mut Tx| {
+        let files = &mut editor(app, &from).files;
+        if at < files.len() {
+            files.remove(at);
+            mark_dirty(app, &from);
+        }
+        choose(&from, tx);
+    };
+    inline_icon_button(&icons::X, &format!("Remove {}", file.name), false)
+        .on_press(press)
+        .build(k)
+        .key(format!("chat-remove-{pane}-{at}"))
 }

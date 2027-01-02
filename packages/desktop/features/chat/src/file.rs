@@ -16,7 +16,7 @@ use crate::turns::File;
 
 /// The room of a picture.
 const PICTURE: [f32; 2] = [240.0, 160.0];
-/// The room of one that is folded into a line, under that line, and of one in the field.
+/// The room of one that is folded into a line, under that line.
 const SMALL: [f32; 2] = [72.0, 48.0];
 
 /// So many of the small pictures under a line are shown in a column of this width. Where there is no room for all, the
@@ -91,7 +91,7 @@ impl Drawing<'_> {
     }
 }
 
-fn frame(key: String, [wide, high]: [f32; 2], p: &Palette) -> El {
+pub(crate) fn frame(key: String, [wide, high]: [f32; 2], p: &Palette) -> El {
     col()
         .key(key)
         .size(wide, high)
@@ -103,7 +103,7 @@ fn frame(key: String, [wide, high]: [f32; 2], p: &Palette) -> El {
 }
 
 /// Fits a picture's intrinsic dimensions within `room` without upscaling; keeps `room` until dimensions are known.
-fn frame_size(intrinsic: Option<[f32; 2]>, room: [f32; 2]) -> [f32; 2] {
+pub(crate) fn frame_size(intrinsic: Option<[f32; 2]>, room: [f32; 2]) -> [f32; 2] {
     let Some(intrinsic) = intrinsic else {
         return room;
     };
@@ -115,9 +115,8 @@ fn frame_size(intrinsic: Option<[f32; 2]>, room: [f32; 2]) -> [f32; 2] {
     }
 }
 
-/// A fixed `72×48` thumbnail for attached pictures in the composer and folded-turn strips, keeping chips and `+N`
-/// overflow tiles uniform.
-pub fn thumbnail(key: String, name: &str, image: Option<&Image>, p: &Palette) -> El {
+/// A fixed `72×48` thumbnail for folded-turn strips, which keeps them and their `+N` tile uniform.
+fn thumbnail(key: String, name: &str, image: Option<&Image>, p: &Palette) -> El {
     place(key, name, image, SMALL, false, p)
 }
 
