@@ -19,6 +19,8 @@ const answer = async (req, messages) => {
 
   log({ said: said.slice(0, 600), results: results.map((r) => textOf(r.content).slice(0, 300)) })
 
+  if (said.includes("WALK_LOOK")) return results.length ? { content: "Looked." } : call("view", { path: process.env.SHOP + "/pic.png" })
+  if (said.includes("WALK_PLAN")) return results.length ? { content: "Plan done." } : call("exit_plan_mode", { summary: "PLAN-LINE one\nPLAN-LINE two" })
   if (said.includes("WALK_PARTIAL")) return { partial: true, content: "Partial words of " + word }
   if (said.includes("WALK_SLEEP")) return results.length ? { content: "Slept." } : call("bash", { command: "sleep 30", description: "Sleep" })
   if (said.includes("WALK_LIMIT")) return { status: 429 }
@@ -57,7 +59,9 @@ http
     if (req.method === "GET") return res.end(JSON.stringify({ data: [{ id: "m", object: "model" }] }))
     let body = ""
     for await (const c of req) body += c
-    const a = await answer(req, JSON.parse(body).messages ?? [])
+    const parsed = JSON.parse(body)
+    log({ tools: (parsed.tools ?? []).map((t) => t.function?.name ?? t.name) })
+    const a = await answer(req, parsed.messages ?? [])
     if (a.gone) return
     if (a.status) {
       res.writeHead(a.status, { "content-type": "application/json", "retry-after": "1" })
