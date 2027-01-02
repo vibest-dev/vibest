@@ -3,11 +3,15 @@
 //!
 //! A picture over the window, such as the open file or one of a conversation.
 
-use rune::{Cx, El, Image, Tx, el};
+use rune::{Cx, El, Image, Spring, SpringPair, Transition, Tx, el};
 use rune_kit::{ImageZoom, KitCx as _, Preview};
 use vibest_kernel::{App, Slot};
 
+use crate::motion::BASE;
 use crate::theme::Palette;
+
+/// So far that no word behind the picture can be read.
+const BLUR: f32 = 28.0;
 
 pub(crate) static OPEN: Slot<Zoomed> = Slot::new();
 
@@ -46,11 +50,18 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
         .label("Picture")
         .on_close(|app: &mut App, _: &mut Tx| app[&OPEN].image = None);
     let k = cx.kit();
-    // Thicker than the scrim of a dialog: what is below would be read as part of the picture.
+    // Without the blur, which the system's "Reduce transparency" takes away, only a thick ground hides the words.
+    let ground = if cx.system_reduced_transparency() { 0.9 } else { 0.68 };
+    let spring = Spring::new(BASE, 0.0);
+    let fade = Transition::opacity().springs(SpringPair::new(spring, spring));
+    // The one float that blurs: what is below would be read as part of the picture.
     over.push(
-        el().absolute(0.0, 0.0)
+        el().key("picture-veil")
+            .absolute(0.0, 0.0)
             .size(wide, high)
-            .fill(k.ext::<Palette>().background.alpha(0.9)),
+            .backdrop_blur(BLUR)
+            .fill(k.ext::<Palette>().background.alpha(ground))
+            .transition(fade.clone()),
     );
-    over.push(picture.build(&open.zoom, &k, [wide, high], still));
+    over.push(picture.build(&open.zoom, &k, [wide, high], still).transition(fade));
 }
