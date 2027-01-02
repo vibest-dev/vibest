@@ -32,11 +32,10 @@ import { Base64 } from "effect/encoding"
 
 import type { Event, Message, Options, Part, PluginInput } from "./kilo.ts"
 import { modelOf } from "./model.ts"
+import { type Failed, failedBy, outcomeOf } from "./outcome.ts"
 import { VERSION } from "./version.ts"
 
 const HARNESS = "kilo"
-
-const ABORTED = "MessageAbortedError"
 
 const decodeReply = Schema.decodeUnknownOption(
   Schema.Union([
@@ -44,17 +43,6 @@ const decodeReply = Schema.decodeUnknownOption(
     Schema.Struct({ rejected: Schema.Literal(true) }),
   ]),
 )
-
-interface Failed {
-  readonly failure?: string
-  readonly status?: number
-  readonly interrupted?: true
-}
-
-const failedBy = ({ name, data }: NonNullable<Message["info"]["error"]>): Failed =>
-  name === ABORTED
-    ? { interrupted: true }
-    : { failure: data?.message ?? name, ...(data?.statusCode !== undefined && { status: data.statusCode }) }
 
 const services = clientLayer((endpoint) => NodeSocket.makeNet({ path: endpoint }), nodeUnixHttpClient).pipe(
   Layer.provideMerge(NodePath.layer),
@@ -76,15 +64,6 @@ const replyIn = (messages: ReadonlyArray<Message>) => {
   const answer = turn.findLast(({ parts }) => textOf(parts) !== "")
 
   return answer === undefined ? "" : textOf(answer.parts)
-}
-
-const outcomeOf = (messages: ReadonlyArray<Message>, first: string | undefined, errored: Failed | undefined) => {
-  const from = messages.findIndex(({ info }) => info.id === first)
-  const last = from < 0 ? undefined : messages.slice(from).findLast(({ info }) => info.role === "assistant")
-
-  if (errored?.interrupted === true || last === undefined) return errored
-
-  return last.info.error === undefined ? undefined : failedBy(last.info.error)
 }
 
 const integration = (

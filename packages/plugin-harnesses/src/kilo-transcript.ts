@@ -272,11 +272,14 @@ const version = Effect.fnUntraced(function* (conversation: string) {
   const sql = yield* SqlClient.SqlClient
 
   const [row] = yield* sql<{ readonly version: string | null }>`
-    SELECT count(*) || ':' || max(time_updated) || ':' ||
-      coalesce((SELECT revert FROM session WHERE id = ${conversation}), '') AS version
-    FROM part WHERE session_id = ${conversation}`
+    SELECT count(*) || ':' || max(time_updated) AS version FROM part WHERE session_id = ${conversation}`
 
-  return row?.version ?? undefined
+  const [session] = yield* sql<{
+    readonly revert: string | null
+  }>`SELECT revert FROM session WHERE id = ${conversation}`
+  const undone = Option.getOrUndefined(decodeRevert(session?.revert))
+
+  return row?.version ? `${row.version}:${undone?.messageID ?? ""}` : undefined
 })
 
 export const kiloReader = (sqlite: SqliteFile.Interface): Harness.TranscriptReader => ({
