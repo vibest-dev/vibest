@@ -24,8 +24,7 @@ export const tileRadius = (size: number): number => Math.round(size * RADIUS_RAT
 
 export const tileHeight = (size: number): number => Math.round(size * HEIGHT_RATIO)
 
-const turnsLight = (fill: Color): boolean =>
-  (fill === "#000000" || fill === "#1c1d21") && !isLight(themeColors().background)
+const turnsLight = (fill: Color): boolean => (fill === "#000000" || fill === "#1c1d21") && !isLight(themeColors())
 
 export const tile = (size: number, fill: Color, content: Element): Element => {
   const radius = tileRadius(size)
