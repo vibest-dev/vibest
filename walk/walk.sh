@@ -20,8 +20,6 @@ wire_api = "responses"
 request_max_retries = 0
 stream_max_retries = 0
 
-[projects."$HOME/shop"]
-trust_level = "trusted"
 END
 cp ~/.codex/config.toml "$OUT/config.toml"
 echo '{"plugins":["-vibest.runtime-herdr","-vibest.runtime-rex"]}' > ~/.vibest/vibest.json
