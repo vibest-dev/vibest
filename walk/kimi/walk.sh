@@ -109,7 +109,7 @@ await_end 1; screen child; chat child; head stock.js notes.md; ls
 say "what was kept"
 cat "$OUT/kimi-run.log"; tail -c 3000 "$OUT/kimi-stderr.log"; cat "$OUT/launch-first.sh"
 python3 -c "import PIL" 2>/dev/null || pip install -q --break-system-packages pillow
-python3 "$kit/shot.py" "$OUT"/screen-start.txt "$OUT"/screen-queued.txt "$OUT"/screen-error.txt
+python3 "$kit/shot.py" "$OUT"/screen-child.txt "$OUT"/screen-resume.txt "$OUT"/screen-error.txt
 log > "$OUT/session-log.json"
 jq -c '.. | objects | select((.type? // "") | test("^session.execution.(completed|failed|interrupted|unresolved)")) | [.type, .data]' "$OUT/session-log.json" | cut -c1-300
 cp -R ~/.kimi-code/logs "$OUT/kimi-logs"; cp -R ~/.kimi-code/sessions "$OUT/sessions"; cp "$file" "$OUT/installed-end.json"
