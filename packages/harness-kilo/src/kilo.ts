@@ -48,6 +48,7 @@ export interface Message {
   readonly info: {
     readonly id: string
     readonly role: string
+    readonly finish?: string
     readonly error?: {
       readonly name: string
       readonly data?: { readonly message?: string; readonly statusCode?: number }

@@ -467,8 +467,10 @@ describe("conversations recorded from the real programs", () => {
       assert.include(planned.flat().join(), "1. Do it.")
 
       const before = yield* reader.version("", "ses_d29f0165dffeTm2Fhz8epnysIA")
-      yield* sql`UPDATE session SET revert = '{"messageID":"msg_1"}' WHERE id = 'ses_d29f0165dffeTm2Fhz8epnysIA'`
-      assert.notStrictEqual(yield* reader.version("", "ses_d29f0165dffeTm2Fhz8epnysIA"), before)
+      yield* sql`UPDATE session SET revert = '{"messageID":"msg_1","diff":"diff --git a/x b/x"}' WHERE id = 'ses_d29f0165dffeTm2Fhz8epnysIA'`
+      const undone = yield* reader.version("", "ses_d29f0165dffeTm2Fhz8epnysIA")
+      assert.notStrictEqual(undone, before)
+      assert.notInclude(String(undone), "diff --git")
     }).pipe(Effect.provide(memorySqlOnly)),
   )
 
