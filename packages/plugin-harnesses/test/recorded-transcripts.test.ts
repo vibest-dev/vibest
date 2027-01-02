@@ -84,7 +84,7 @@ describe("conversations recorded from the real programs", () => {
         "command exit 3 failed",
         "command echo DENYME failed",
         "other To-dos ended",
-        "other AskUserQuestion failed",
+        "other Question failed",
         "reasoning",
         "tools-done",
       ],
@@ -114,7 +114,7 @@ describe("conversations recorded from the real programs", () => {
       const session = "/k/sessions/wd_shop/session_1"
       const id = "f_13df935953777dcaee9b6466261417840981db1816cb0174200311ca2ee89601"
 
-      const files = {
+      const files: Record<string, string> = {
         [`${session}/agents/main/wire.jsonl`]: recording("kimi-wire.jsonl").toString(),
         [`${session}/media/meta/${id}.json`]: JSON.stringify({
           key: `${id}.png`,
@@ -124,7 +124,10 @@ describe("conversations recorded from the real programs", () => {
         [`${session}/media/${id}.png`]: "1234",
       }
 
-      const reader = kimiReader(textFiles((file) => files[file], []))
+      const reader = kimiReader({
+        ...textFiles((file) => files[file]),
+        readFileString: (file) => Effect.succeed(files[file]!),
+      })
       const { messages } = yield* reader.open(`${session}/agents/main/wire.jsonl`, "key")
       const pictures = messages.flatMap((m) => m.parts).filter((part) => part.type === "file")
 
