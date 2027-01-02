@@ -1058,9 +1058,6 @@ importers:
         specifier: 4.1.7
         version: 4.1.7
     devDependencies:
-      '@effect/vitest':
-        specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1)))
       '@types/bun':
         specifier: 'catalog:'
         version: 1.5.0
@@ -1070,12 +1067,6 @@ importers:
       '@vibest/typescript':
         specifier: workspace:*
         version: link:../../tools/typescript
-      '@vibest/vitest':
-        specifier: workspace:*
-        version: link:../../tools/vitest
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(terser@5.51.4)(yaml@2.9.1))
 
   packages/harness-opencode:
     dependencies:
