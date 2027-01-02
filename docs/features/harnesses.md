@@ -1,11 +1,12 @@
 # Harnesses and models
 
-Vibest ships integrations for Claude Code, Codex (`codex`), Pi, Antigravity (`agy`), Grok Build (`grok`), OpenCode (`opencode`) and Kilo (`kilo`).
+Vibest ships integrations for Claude Code, Codex (`codex`), Pi, Antigravity (`agy`), Grok Build (`grok`), OpenCode (`opencode`),
+GitHub Copilot CLI (`copilot`) and Kilo (`kilo`).
 Install the coding CLIs you want to use separately.
 
 ## H1. Listing harnesses
 
-`vibest harness ls` shows one entry per loaded harness (Claude, Codex, Pi, agy, grok, opencode and kilo): its id, binary, version, a
+`vibest harness ls` shows one entry per loaded harness (Claude, Codex, Pi, agy, grok, opencode, copilot and kilo): its id, binary, version, a
 `status` (`available`, or `missing`, `outdated`, `setup` or `plugin` with the message saying why it cannot start) and a
 `listing` (`pending` until its first model listing ends, then `listed` with `listedAt` or `failed` with `listedAt` and the
 reason). A harness whose CLI is missing says so. `status` is worked out again on every read; nothing watches the binary, the plugin files or the harness's config. The event stream sends a `harness.updated` row when a listing ends (start-up, a background listing after the 5 minutes, or a replaced or removed binary), after `vibest harness setup` applies a change, when a read sees that the binary changed (the row then shows `pending`), and when a read sees `status` change kind (for example a plugin folder that disappeared or a config edited outside vibest), so the stream and the list differ for at most one read. A client reads the list after the stream's `server.connected` and applies the rows that arrive after it. A peer's rows arrive on the same stream with its `environmentId`. On its relayed `server.connected`, refresh
@@ -279,6 +280,26 @@ call, once for each file of a patch, and a refusal stops the whole call.
 Limits: no vibest skills are loaded (`vibest skill get <name>` prints one), Codex asks no permission without approvals,
 a question it asks in plan mode (`/plan`) is answered only in its terminal, and its subagents are left out. A step shows
 in the chat once Codex finished it; a refused call is no step.
+
+## H29. GitHub Copilot CLI (copilot)
+
+`vibest run --harness copilot` starts `copilot` with vibest's session id, `--allow-all` and vibest's plugin
+(`--plugin-dir`); your own home, sign-in, servers and update setting stay as they are. The task is its first prompt,
+which also carries vibest's system prompt. When Copilot asks whether to trust the folder, vibest answers yes for an
+agent's session; in one you open yourself, you answer. A message sent while it works waits for the turn to end; `--steer` and
+`vibest interrupt` press Escape twice first. The chat shows the messages, tool steps with counts of changed lines,
+that it thought, attached and viewed pictures, your own `!` commands and its plan, read from `session-state/<id>/events.jsonl` under `COPILOT_HOME` or
+`~/.copilot`. A question it asks (`ask_user`) can be answered from vibest. See the
+[plugin](../../packages/harness-copilot/README.md).
+
+Limits (Copilot CLI 1.0.129):
+
+- A guard hook that does not answer within 30 seconds lets the tool run.
+- No command lists models without a turn: `vibest harness models copilot` names only `auto`, and `--model` takes any
+  name, which Copilot judges.
+- A failed turn ends after Copilot gave up its own retries; a usage limit's reset time is the provider's `resets_at`.
+- A plan it asks you to review is answered only in its terminal.
+- No usage or subscription reading.
 
 ## H33. A Kilo session runs on vibest's plugin
 

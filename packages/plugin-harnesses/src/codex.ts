@@ -3,6 +3,7 @@ import { Clock, Effect, type FileSystem, Option, Predicate, Schedule, Schema, St
 
 import { codexLimit } from "./limit.ts"
 import { noProvider, opt } from "./models.ts"
+import { patchFiles } from "./patch.ts"
 import { parseJson, record, text } from "./subscriptions/index.ts"
 import { claudeToolCall } from "./tool-call.ts"
 
@@ -112,8 +113,6 @@ export const codexExecutionEnd = (fs: FileSystem.FileSystem) => (event: Schema.J
     return { reply: end?.last_agent_message ?? text(event.last_assistant_message) ?? "", ...at }
   })
 
-export const PATCH_FILE = /^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$/gm
-
 const codexToolCall = claudeToolCall({
   shell: new Set(["Bash"]),
   command: "command",
@@ -128,7 +127,7 @@ const codexToolCall = claudeToolCall({
 export const codexGuardCall = (event: Schema.JsonObject) => {
   if (event.tool_name !== "apply_patch") return codexToolCall(event.cwd, event.tool_name, event.tool_input) ?? event
   const patch = text(record(event.tool_input)?.command) ?? ""
-  const paths = [...patch.matchAll(PATCH_FILE)].map(([, path]) => ({ path: path! }))
+  const paths = patchFiles(patch).map((path) => ({ path }))
 
   return (paths.length > 0 ? paths : [{}]).flatMap((input) => codexToolCall(event.cwd, event.tool_name, input) ?? [])
 }

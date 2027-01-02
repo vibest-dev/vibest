@@ -2,10 +2,10 @@ import { Harness } from "@vibest/plugin/builtin"
 import { Effect, Option, Predicate, Schema } from "effect"
 import { Base64 } from "effect/encoding"
 
-import { PATCH_FILE } from "./codex.ts"
 import { kiloLimit, limitedEnd } from "./limit.ts"
 import { opt } from "./models.ts"
 import { opencodeModels } from "./opencode.ts"
+import { patchFiles } from "./patch.ts"
 import { record, text } from "./subscriptions/index.ts"
 import { claudeToolCall } from "./tool-call.ts"
 
@@ -74,7 +74,7 @@ const kiloToolCall = claudeToolCall({
 export const kiloGuardCall = (event: Harness.HarnessEvent) => {
   if (event.tool_name !== "apply_patch") return kiloToolCall(event.cwd, event.tool_name, event.tool_input) ?? event
   const patch = text(record(event.tool_input)?.patchText) ?? ""
-  const paths = [...patch.matchAll(PATCH_FILE)].map(([, path]) => ({ filePath: path! }))
+  const paths = patchFiles(patch).map((filePath) => ({ filePath }))
 
   return (paths.length > 0 ? paths : [{}]).flatMap((input) => kiloToolCall(event.cwd, event.tool_name, input) ?? [])
 }

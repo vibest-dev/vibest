@@ -12,8 +12,8 @@ import { Effect, type Schema } from "effect"
 import { agy as agyWith, agyModels, agyPlanWaits, agyStopped } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
 import { codex as codexWith } from "../src/codex.ts"
+import { copilot as copilotWith } from "../src/copilot.ts"
 import { grok, grokBoxIsEmpty, grokModels } from "../src/grok.ts"
-import { kilo as kiloDefinition, kiloRequest } from "../src/kilo.ts"
 import { codexLimit } from "../src/limit.ts"
 import { opencode } from "../src/opencode.ts"
 import { pi, piModels } from "../src/pi.ts"
@@ -24,6 +24,14 @@ const reads: Array<ReadRange> = []
 const agy = agyWith(textFiles((file) => transcripts.get(file), reads))
 
 const codex = codexWith(textFiles((file) => transcripts.get(file), reads))
+
+const copilot = copilotWith(
+  textFiles(
+    () =>
+      `${JSON.stringify({ type: "user.message", data: { content: "hi" } })}\n${JSON.stringify({ type: "assistant.message", data: { content: "hello-start" } })}\n`,
+    [],
+  ),
+)
 
 const run = (end: NonNullable<Harness.HarnessDefinition["executionEnd"]>) => (event: Schema.JsonObject) =>
   Effect.runSync(end(event))
@@ -329,49 +337,41 @@ describe("HarnessAdapter", () => {
     assert.notProperty(config, "instructions")
   })
 
-  it("kilo gets vibest's plugin for this start only, and resumes its own conversation", () => {
-    const at = { ...input, harnessSessionId: null, provider: "p", model: "m", pluginDir: "/opt/vibest/harnesses/kilo" }
+  it("copilot's tool guard sees every tool, and every file of a patch", () => {
+    const call = (toolName: string, toolArgs: Schema.Json) => copilot.guardCall!({ cwd: "/w", toolName, toolArgs })
 
-    assert.deepStrictEqual(kiloDefinition.launchArgs(at), ["--auto", "--model", "p/m", "/w/tree"])
-    assert.deepStrictEqual(kiloDefinition.launchArgs({ ...at, model: null, harnessSessionId: "ses_1", resume: true }), [
-      "--auto",
-      "--session",
-      "ses_1",
-      "/w/tree",
-    ])
-
-    const env = kiloDefinition.launchEnv!({ ...at, harnessSessionId: "ses_1", resume: true })
-    assert.strictEqual(env.KILO_TUI_CONFIG, "/opt/vibest/harnesses/kilo/tui.json")
-    const content = env.KILO_CONFIG_CONTENT!
-    const [[plugin, options]] = JSON.parse(content).plugin
-    assert.strictEqual(plugin, "file:///opt/vibest/harnesses/kilo/server.mjs")
-    assert.strictEqual(options.session, "ses_1")
-    assert.strictEqual(Buffer.from(options.systemBase64, "base64").toString("utf8"), at.systemPrompt)
+    assert.deepStrictEqual(call("mcp__memory__create_entities", { entities: [] }), {
+      cwd: "/w",
+      tool_name: "mcp__memory__create_entities",
+      tool_input: { entities: [] },
+    })
+    assert.deepStrictEqual(
+      call("apply_patch", "*** Begin Patch\n*** Update File: a.js\n*** Add File: c.md\n*** End Patch\n"),
+      ["a.js", "c.md"].map((path) => ({ cwd: "/w", tool_name: "Edit", tool_input: { path } })),
+    )
   })
 
-  it("kilo's tool guard sees every file of a patch and every other tool, and a question it asks is a form", () => {
-    const call = (tool_name: string, tool_input: Schema.JsonObject) =>
-      kiloDefinition.guardCall!({ cwd: "/w", tool_name, tool_input })
+  it("copilot's turn ends at agentStop with the reply from its events, and at an abort or a session.error line", async () => {
+    const end = (event: Schema.JsonObject) => Effect.runPromise(copilot.executionEnd!(event))
+    const stop = { sessionId: "s1", transcriptPath: "/events.jsonl", stopReason: "end_turn" }
 
-    assert.deepStrictEqual(call("bash", { command: "ls", workdir: "/w/a" }), {
-      tool_name: "Bash",
-      tool_input: { command: "ls", cwd: "/w/a" },
-      cwd: "/w",
+    assert.deepStrictEqual(await end(stop), { reply: "hello-start", harnessSessionId: "s1" })
+    assert.deepStrictEqual(await end({ sessionId: "s1", line: { type: "abort", data: { reason: "user_abort" } } }), {
+      reply: "",
+      interrupted: true,
+      harnessSessionId: "s1",
     })
-    assert.lengthOf(call("apply_patch", { patchText: "*** Add File: a\n*** Update File: b\n" }) as Array<unknown>, 2)
-    assert.deepInclude(call("linear_create_issue", {}), { tool_name: "linear_create_issue" })
 
-    const asks = kiloRequest({
-      id: "que_1",
-      questions: [{ question: "Which colour?", header: "Colour", options: [{ label: "Blue" }] }],
-    })!.asks!
+    const message = "Failed to get response from the AI model; retried 5 times Last error: 429 rate limit."
 
-    assert.strictEqual(asks.type, "form")
-
-    if (asks.type === "form") {
-      assert.deepStrictEqual(asks.answer({ q0: "Blue" }), { answers: [["Blue"]] })
-      assert.deepStrictEqual(asks.cancelled(""), { rejected: true })
-    }
+    assert.deepStrictEqual(
+      await end({
+        sessionId: "s1",
+        line: { type: "session.error", data: { errorType: "rate_limit", message } },
+        lastError: { error: { message: JSON.stringify({ resets_at: "2027-06-01T00:00:00Z" }) } },
+      }),
+      { reply: "", failure: message, limit: { resetAt: Date.UTC(2027, 5, 1) }, harnessSessionId: "s1" },
+    )
   })
 
   it("codex loads vibest's hooks for this start only, outside its daemon, and resumes its own conversation", () => {
