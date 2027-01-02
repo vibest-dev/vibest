@@ -46,12 +46,12 @@ look() { echo "{\"updates\":\"off\",\"appearance\":\"$1\",\"theme\":{\"light\":\
 look light
 open -n --env HERDR_RELEASES_URL=http://127.0.0.1:9 "$HOME/Applications/Herdr.app"; sleep 10; place
 herdr-app do layout.switch --name vibest > /dev/null; sleep 4
-herdr-app do layout.resize --id right-panel --px 900 > /dev/null
+herdr-app do layout.resize --id right-panel --px 800 > /dev/null
 press 1204 $((H - 33))
 
 
 W=1420 H=800; place; sleep 1.5
-herdr-app do layout.resize --id right-panel --px 900 > /dev/null; sleep 2
+herdr-app do layout.resize --id right-panel --px 800 > /dev/null; sleep 2
 on "Fast checkout" 100 225; sleep 3
 picture 00-open
 
