@@ -124,6 +124,7 @@ Most of this package is copied from OpenCode's desktop app, herdr-app and the pr
 ## Drawing
 
 - `.backdrop_blur()` only on what floats for a moment, such as a menu: a lasting one costs the window's memory and power.
+- The one blur over the whole window is the veil behind an opened picture (`crates/ui/src/picture.rs`), gone with it.
 - A `RetainedRegion` goes around a small part that changes often, never around something that scrolls, sticks or takes
   text.
 - A view that is new or changed has a story, which shows it with made-up state. There are no tests of drawing.
