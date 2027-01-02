@@ -5,6 +5,7 @@ import {
   copilotPlugin,
   grokPlugin,
   kiloPlugin,
+  ompPlugin,
   opencodePlugin,
   piPlugin,
   qwenPlugin,
@@ -45,6 +46,7 @@ const builtin = (plugin: Plugin.Plugin): Builtin => ({
 export const pre = (home: string) =>
   Effect.gen(function* () {
     const pi = yield* piPlugin
+    const omp = yield* ompPlugin
     const claude = yield* claudePlugin
     const codex = yield* codexPlugin
     const agy = yield* agyPlugin
@@ -62,6 +64,7 @@ export const pre = (home: string) =>
       builtin(agentPlugin),
       builtin(guardPlugin),
       builtin(pi),
+      builtin(omp),
       builtin(claude),
       builtin(codex),
       builtin(agy),

@@ -18,9 +18,18 @@ stopped_at() {
 written_stop() {
   grep -q "\\"hookType\\":\\"agentStop\\".*\\"timestamp\\":$1" "$2" 2>/dev/null
 }
+# The watcher and the next prompt can both find one stop: one posts it, the other waits until it is posted.
 post_stop() {
-  post /api/hook/copilot/execution-end "$(cat "$seen.stop")" >/dev/null
-  rm -f "$seen.stop"
+  until mkdir "$seen.posting" 2>/dev/null; do sleep 0.1; done
+  if [ -f "$seen.stop" ]; then
+    post /api/hook/copilot/execution-end "$(cat "$seen.stop")" >/dev/null
+    rm -f "$seen.stop"
+  fi
+  rmdir "$seen.posting"
+}
+# Read while it is written, so it appears whole.
+keep() {
+  printf '%s' "$2" >"$1.tmp" && mv "$1.tmp" "$1"
 }
 # Copilot starts a message queued with Ctrl+Q as soon as a turn stops, maybe before the watcher has reported that
 # end: the next prompt reports it first, so each answer stays with its own message.
@@ -94,13 +103,13 @@ case "\${1:-}" in
     ;;
   error)
     mkdir -p -m 700 "\${seen%/*}"
-    printf '%s' "$input" >"$seen.error"
+    keep "$seen.error" "$input"
     ;;
   request)
     post /api/hook/copilot/request "$input" >/dev/null
     ;;
   stop)
-    printf '%s' "$input" >"$seen.stop"
+    keep "$seen.stop" "$input"
     ;;
 esac
 exit 0
