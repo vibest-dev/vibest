@@ -128,7 +128,8 @@ describe("conversations recorded from the real programs", () => {
         readFileString: (file) => Effect.succeed(files.get(file)!),
       })
 
-      const { messages } = yield* reader.open(`${session}/agents/main/wire.jsonl`, "key")
+      const opened = yield* reader.open(`${session}/agents/main/wire.jsonl`, "key")
+      const { messages } = yield* opened.earlier(0)
       const pictures = messages.flatMap((m) => m.parts).filter((part) => part.type === "file")
 
       assert.deepStrictEqual(
