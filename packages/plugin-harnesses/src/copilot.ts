@@ -4,6 +4,7 @@ import { Effect, type FileSystem, Predicate, type Schema, Stream } from "effect"
 import { copilotReader } from "./copilot-transcript.ts"
 import { NEVER_RESETS, paid } from "./limit.ts"
 import { noProvider, opt } from "./models.ts"
+import { patchFiles } from "./patch.ts"
 import { parseJson, record, text } from "./subscriptions/index.ts"
 import { claudeToolCall } from "./tool-call.ts"
 import { copilotRequest } from "./typed-request.ts"
@@ -18,7 +19,7 @@ export const copilotReply = (events: string): string => {
 
     if (event === undefined || event.agentId !== undefined) continue
 
-    if (event.type === "user.message") reply = ""
+    if (event.type === "user.message" && !record(event.data)?.isAutopilotContinuation) reply = ""
 
     if (event.type === "assistant.message") reply = text(record(event.data)?.content) ?? reply
   }
@@ -78,13 +79,30 @@ const copilotToolCall = claudeToolCall({
     ["view", "Read"],
     ["edit", "Edit"],
     ["create", "Write"],
+    ["apply_patch", "Edit"],
     ["grep", "Grep"],
     ["glob", "Find"],
   ]),
   paths: ["path"],
 })
 
-export const copilotGuardCall = (event: Schema.JsonObject) => copilotToolCall(event.cwd, event.toolName, event.toolArgs)
+export const copilotGuardCall = (event: Schema.JsonObject) => {
+  const { cwd, toolName, toolArgs } = event
+
+  if (toolName !== "apply_patch")
+    return (
+      copilotToolCall(cwd, toolName, toolArgs) ?? {
+        ...(cwd !== undefined && { cwd }),
+        tool_name: toolName ?? "",
+        tool_input: toolArgs ?? {},
+      }
+    )
+
+  const patch = text(toolArgs) ?? text(record(toolArgs)?.input) ?? ""
+  const files = patchFiles(patch).map((path) => ({ path }))
+
+  return (files.length > 0 ? files : [{}]).flatMap((input) => copilotToolCall(cwd, toolName, input) ?? [])
+}
 
 const copilotStartup: NonNullable<Harness.HarnessDefinition["startup"]> = Effect.succeed((pane) =>
   Effect.gen(function* () {

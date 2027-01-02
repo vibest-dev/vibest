@@ -337,6 +337,20 @@ describe("HarnessAdapter", () => {
     assert.notProperty(config, "instructions")
   })
 
+  it("copilot's tool guard sees every tool, and every file of a patch", () => {
+    const call = (toolName: string, toolArgs: Schema.Json) => copilot.guardCall!({ cwd: "/w", toolName, toolArgs })
+
+    assert.deepStrictEqual(call("mcp__memory__create_entities", { entities: [] }), {
+      cwd: "/w",
+      tool_name: "mcp__memory__create_entities",
+      tool_input: { entities: [] },
+    })
+    assert.deepStrictEqual(
+      call("apply_patch", "*** Begin Patch\n*** Update File: a.js\n*** Add File: c.md\n*** End Patch\n"),
+      ["a.js", "c.md"].map((path) => ({ cwd: "/w", tool_name: "Edit", tool_input: { path } })),
+    )
+  })
+
   it("copilot's turn ends at agentStop with the reply from its events, and at an abort or a session.error line", async () => {
     const end = (event: Schema.JsonObject) => Effect.runPromise(copilot.executionEnd!(event))
     const stop = { sessionId: "s1", transcriptPath: "/events.jsonl", stopReason: "end_turn" }

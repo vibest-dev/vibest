@@ -288,7 +288,7 @@ in the chat once Codex finished it; a refused call is no step.
 which also carries vibest's system prompt. When Copilot asks whether to trust the folder, vibest answers yes for an
 agent's session; in one you open yourself, you answer. A message sent while it works waits for the turn to end; `--steer` and
 `vibest interrupt` press Escape twice first. The chat shows the messages, tool steps with counts of changed lines,
-that it thought and attached pictures, read from `session-state/<id>/events.jsonl` under `COPILOT_HOME` or
+that it thought, attached and viewed pictures, your own `!` commands and its plan, read from `session-state/<id>/events.jsonl` under `COPILOT_HOME` or
 `~/.copilot`. A question it asks (`ask_user`) can be answered from vibest. See the
 [plugin](../../packages/harness-copilot/README.md).
 
@@ -298,4 +298,5 @@ Limits (Copilot CLI 1.0.129):
 - No command lists models without a turn: `vibest harness models copilot` names only `auto`, and `--model` takes any
   name, which Copilot judges.
 - A failed turn ends after Copilot gave up its own retries; a usage limit's reset time is the provider's `resets_at`.
+- A plan it asks you to review is answered only in its terminal.
 - No usage or subscription reading.

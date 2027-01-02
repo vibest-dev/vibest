@@ -398,6 +398,16 @@ describe("conversations recorded from the real programs", () => {
       ["assistant", "command echo MARKER-DENY denied", "blocked-ack"],
       ["user", "CASE think. Look at @pic.png and reply with exactly think-ack.", "pic.png image/png"],
       ["assistant", "reasoning", "think-ack"],
+      ["user", "!echo BANG-LINE", "command echo BANG-LINE ended"],
+      ["user", "WALK_LOOK at it"],
+      ["assistant", "read /home/runner/shop/pic.png ended", "pic.png image/png", "PLAN-LINE one PLAN-LINE two"],
     ])
+
+    const step = messages.flatMap(({ parts }) => parts).find((part) => part.type === "dynamic-tool")
+
+    assert.deepStrictEqual(
+      [step?.callProviderMetadata?.vibest.startedAt, step?.callProviderMetadata?.vibest.endedAt],
+      [Date.parse("2027-01-02T07:44:37.654Z"), Date.parse("2027-01-02T07:44:37.903Z")],
+    )
   })
 })
