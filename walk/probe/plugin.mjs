@@ -1,6 +1,7 @@
 import fs from "node:fs"
 
-const log = (entry) => fs.appendFileSync("/tmp/probe/hooks.jsonl", JSON.stringify({ t: Date.now(), ...entry }).slice(0, 1500) + "\n")
+const log = (entry) =>
+  fs.appendFileSync("/tmp/probe/hooks.jsonl", JSON.stringify({ t: Date.now(), ...entry }).slice(0, 1500) + "\n")
 
 export default async ({ client, directory }, options) => {
   let session = options?.session
@@ -21,7 +22,9 @@ export default async ({ client, directory }, options) => {
             path,
             body: {
               parts: [
-                ...(order.picture ? [{ type: "file", mime: "image/png", filename: "dot.png", url: order.picture }] : []),
+                ...(order.picture
+                  ? [{ type: "file", mime: "image/png", filename: "dot.png", url: order.picture }]
+                  : []),
                 { type: "text", text: order.text, metadata: { vibest: { ids: [7] } } },
               ],
             },
@@ -45,7 +48,16 @@ export default async ({ client, directory }, options) => {
     },
     "chat.message": async (input, output) => {
       session ??= input.sessionID
-      log({ hook: "chat.message", sessionID: input.sessionID, parts: output.parts.map((p) => ({ type: p.type, text: p.text?.slice(0, 80), synthetic: p.synthetic, metadata: p.metadata })) })
+      log({
+        hook: "chat.message",
+        sessionID: input.sessionID,
+        parts: output.parts.map((p) => ({
+          type: p.type,
+          text: p.text?.slice(0, 80),
+          synthetic: p.synthetic,
+          metadata: p.metadata,
+        })),
+      })
     },
     "experimental.chat.system.transform": async (_input, output) => {
       output.system.push("VIBEST-SYSTEM")
