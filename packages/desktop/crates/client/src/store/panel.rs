@@ -297,12 +297,6 @@ impl Store {
         self.show_tab(PanelTab::Changes);
     }
 
-    /// The folder and machine git can read for a session; None without a repository or while away.
-    pub(crate) fn session_folder(&self, session: &Session) -> Option<(String, Option<String>)> {
-        let (_, _, place) = self.works_in(session)?;
-        (!self.is_away(place.on.as_deref())).then_some((place.wanted, place.on))
-    }
-
     /// The project of a session, its part of it, and the folder it works in, where there is a repository.
     fn works_in(&self, session: &Session) -> Option<(ProjectKey, StartPlace, Place)> {
         let mut groups = self.groups.iter();

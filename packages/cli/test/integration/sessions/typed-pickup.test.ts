@@ -100,6 +100,24 @@ describe.concurrent("a message typed into a harness", () => {
   )
 
   test(
+    "a message that ends in a name the program would complete is pasted with a space after it, and stands as written",
+    Effect.gen(function* () {
+      const rt = yield* FakeRuntime
+      const grok = yield* idleGrok
+
+      for (const text of ["look at @dot.png", "then /compact"]) {
+        yield* grok.take(text)
+        assert.strictEqual((yield* rt.callsTo("send")).at(-1)?.text, `${text} `)
+        yield* grok.reports(text)
+        yield* grok.ends("seen")
+        assert.strictEqual(yield* grok.state, "completed")
+        assert.deepStrictEqual(yield* grok.handed, [[text, "delivered"]])
+      }
+    }),
+    { hooked: ["grok"] },
+  )
+
+  test(
     "Grok gets three at a time and the waiting count includes a message sent during the ready wait",
     Effect.gen(function* () {
       const rt = yield* FakeRuntime

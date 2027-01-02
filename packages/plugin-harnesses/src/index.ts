@@ -12,6 +12,8 @@ import { grok } from "./grok.ts"
 import { harnessPlugin } from "./harness-plugin.ts"
 import { kiloReader } from "./kilo-transcript.ts"
 import { kilo } from "./kilo.ts"
+import { kimiReader } from "./kimi-transcript.ts"
+import { kimi } from "./kimi.ts"
 import { opencodeReader } from "./opencode-transcript.ts"
 import { opencode } from "./opencode.ts"
 import { ompReader, piReader } from "./pi-transcript.ts"
@@ -20,6 +22,8 @@ import { qwen } from "./qwen.ts"
 import { SqliteFile } from "./sqlite-file.ts"
 import { claudeSubscription } from "./subscriptions/claude.ts"
 import { piSubscription } from "./subscriptions/pi.ts"
+import { vibeReader } from "./vibe-transcript.ts"
+import { vibe } from "./vibe.ts"
 
 const files = Effect.service(FileSystem.FileSystem)
 const stores = Effect.service(SqliteFile.Service)
@@ -36,6 +40,8 @@ export const claudePlugin = Effect.flatMap(files, (fs) =>
 
 export const codexPlugin = Effect.flatMap(files, (fs) => harnessPlugin({ ...codex(fs), transcript: codexReader(fs) }))
 
+export const kimiPlugin = Effect.flatMap(files, (fs) => harnessPlugin({ ...kimi, transcript: kimiReader(fs) }))
+
 export const agyPlugin = Effect.flatMap(files, (fs) => harnessPlugin(agy(fs)))
 
 export const grokPlugin = Effect.flatMap(stores, (sqlite) => harnessPlugin({ ...grok, transcript: grokReader(sqlite) }))
@@ -50,4 +56,6 @@ export const kiloPlugin = Effect.flatMap(stores, (sqlite) => harnessPlugin({ ...
 
 export const qwenPlugin = Effect.flatMap(files, (fs) => harnessPlugin(qwen(fs)))
 
-export { agy, claude, codex, copilot, grok, kilo, omp, opencode, pi, qwen }
+export const vibePlugin = Effect.flatMap(files, (fs) => harnessPlugin({ ...vibe, transcript: vibeReader(fs) }))
+
+export { agy, claude, codex, copilot, grok, kilo, kimi, omp, opencode, pi, qwen, vibe }

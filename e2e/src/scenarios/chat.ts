@@ -647,13 +647,27 @@ const edited = (harness: StatusHarness): Check => ({
         "the chat does not show the new message as delivered",
       )
       expect(!shown.includes("word-two-old") && !shown.includes("word-three"), "the chat still shows the old turns")
+      const screen = await w.ok(["read", agent], at)
+      await w.writeEvidence(path.join(evidence, `S101-${harness}-screen.txt`), screen)
+      expect(harness !== "pi" || !screen.includes("word-two-old"), "the old words are back in Pi's input box")
       expect((await inboxOf(w, agent, at)).length === 0, "a message still waits")
       const turnsSeen = row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ?", agent)
       expect(turnsSeen?.n === turns + 1, `${turnsSeen?.n} turns for ${turns + 1} messages`)
 
       await w.ok(["send", agent, "--", "word-fails"], at)
-      await model.next({ error: "REFUSED-BY-MODEL" })
-      await ended(turns + 2)
+
+      let isOver = false
+
+      const over = ended(turns + 2).finally(() => {
+        isOver = true
+      })
+
+      while (!isOver) {
+        if (model.waiting.length > 0) await model.next({ error: "REFUSED-BY-MODEL", status: 400 })
+        else await Bun.sleep(200)
+      }
+
+      await over
       const failed = await messages()
       await w.writeEvidence(path.join(evidence, `S101-${harness}-failed.json`), JSON.stringify(failed, null, 2))
       expect(JSON.stringify(failed).includes("REFUSED-BY-MODEL"), "the failed turn does not show its error")

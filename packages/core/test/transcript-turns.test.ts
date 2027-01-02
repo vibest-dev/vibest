@@ -13,6 +13,7 @@ import { detailOf, noticeEnvelope, withAttachments } from "@vibest/core/session/
 import { SessionStore } from "@vibest/core/session/store"
 import { withTask } from "@vibest/core/session/system-prompt"
 import { Transcript } from "@vibest/core/session/transcript"
+import { withIdles } from "@vibest/core/session/transcript-turns"
 import { Attention } from "@vibest/schema/attention"
 import { Environment } from "@vibest/schema/environment"
 import { Harness } from "@vibest/schema/harness"
@@ -207,6 +208,39 @@ describe("Transcript turns", () => {
         assert.isUndefined(stopped.messages.at(-1)?.metadata.executionId)
       }).pipe(Effect.provide(layer)),
   )
+
+  it("a resend leaves out failed turns only from the turn it replaced", () => {
+    const said = (executionId: number): T.Read => ({
+      id: T.refAt("key", executionId),
+      role: "user",
+      metadata: { harness: "pi", executionId },
+      parts: [],
+    })
+
+    const turn = (executionId: number, outcome: "completed" | "failed", resent: number | null = null) => ({
+      executionId,
+      allocatedAt: 0,
+      endedAt: 0,
+      outcome,
+      failure: null,
+      resent,
+    })
+
+    const messages = [said(1), said(4)]
+
+    const idles = (replaced: number) =>
+      withIdles(messages, messages, [
+        turn(1, "completed"),
+        turn(2, "failed"),
+        turn(3, "completed"),
+        turn(4, "completed", replaced),
+      ])
+        .filter((message) => message.role === "system")
+        .map((message) => message.metadata.executionId)
+
+    assert.deepStrictEqual(idles(3), [1, 2, 4])
+    assert.deepStrictEqual(idles(2), [1, 4])
+  })
 
   it.effect("a command that failed, which leaves no message, ends with its reason, after the turn before it", () =>
     Effect.gen(function* () {

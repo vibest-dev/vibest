@@ -326,6 +326,8 @@ const AUTOMATION_REQUEST = "aut:*"
 
 const ANSWER_REQUEST = "att:*"
 
+export const RESEND_REQUEST = "resend:"
+
 export const withoutItemId = (text: string) => text.replace(/^Re: att_\w+ (?=")/, "Re: ")
 
 export const typedByPerson = (sql: SqlClient.SqlClient) => sql`e.typed IS NOT NULL
@@ -368,12 +370,10 @@ export const limitWait = (sql: SqlClient.SqlClient, bus: Bus.Interface, sessionI
     return yield* limitGoesOnAt(bus, sessionId, latest.id)
   })
 
-export const writtenByPerson = (sql: SqlClient.SqlClient) =>
-  sql`m.sender_type = 'user' AND (m.request_id IS NULL
-    OR m.request_id NOT GLOB ${AUTOMATION_REQUEST} AND m.request_id NOT GLOB ${ANSWER_REQUEST})`
-
-export const writtenIds = (sql: SqlClient.SqlClient, ids: ReadonlyArray<number>) =>
-  sql<{ id: number }>`SELECT m.id FROM inbox m WHERE ${sql.in("m.id", ids)} AND ${writtenByPerson(sql)}`.pipe(
+export const writtenIds = (sql: SqlClient.SqlClient, recipient: string, ids: ReadonlyArray<number>) =>
+  sql<{ id: number }>`SELECT m.id FROM inbox m WHERE m.recipient_session_id = ${recipient} AND ${sql.in("m.id", ids)}
+    AND m.sender_type = 'user' AND m.request_id IS NOT NULL
+    AND m.request_id NOT GLOB ${AUTOMATION_REQUEST} AND m.request_id NOT GLOB ${ANSWER_REQUEST}`.pipe(
     Effect.map((rows) => new Set(rows.map((row) => row.id))),
   )
 
@@ -385,7 +385,8 @@ export const lastTalk = (sql: SqlClient.SqlClient, sessionId: string, silentProm
       AND running.placed_at IS NOT NULL AND running.ended_at IS NULL
     WHERE e.session_id = ${sessionId} AND (
       EXISTS (SELECT 1 FROM inbox m WHERE m.recipient_session_id = e.session_id AND m.recipient_execution_id = e.id
-        AND ${writtenByPerson(sql)} AND m.text NOT GLOB ${ANSWER} AND m.text != ${ROOT_FIRST_INPUT})
+        AND m.sender_type = 'user' AND m.text NOT GLOB ${ANSWER} AND m.text != ${ROOT_FIRST_INPUT}
+        AND (m.request_id IS NULL OR m.request_id NOT GLOB ${AUTOMATION_REQUEST}))
       OR (${typedByPerson(sql)} AND instr(e.typed, ${SPILLED}) = 0)
       OR (e.typed IS NULL AND e.started_at IS NOT NULL
         AND EXISTS (SELECT 1 FROM process p WHERE p.session_id = e.session_id AND p.id = e.process_id

@@ -4,7 +4,7 @@
 use rune::{Cx, El, Tx, col};
 use rune_kit::KitCx as _;
 use vibest_client::github::GitHub;
-use vibest_client::pulls_page::{Pull, PullsWatch};
+use vibest_client::pulls_page::Pull;
 use vibest_client::store::STORE;
 use vibest_kernel::{App, Slot};
 use vibest_state::identity::ProjectKey;
@@ -74,16 +74,15 @@ fn poll_slot(app: &mut App, tx: Option<&mut Tx>) -> bool {
         (env_id, proj_id, github, pull)
     };
     let (env_id, proj_id, github, pull) = target;
-    let has_news = app[&SLOT].pulls.page.has_news_for(
-        &app[&STORE],
-        Some((&env_id, &proj_id, &github, &pull)),
-        PullsWatch::Live,
-    );
+    let has_news = app[&SLOT]
+        .pulls
+        .page
+        .has_news_for(&app[&STORE], Some((&env_id, &proj_id, &github, &pull)));
     if !has_news {
         return false;
     }
     let update = with_target(app, Target::Slot, |page, store| {
-        page.poll_for(store, Some((&env_id, &proj_id, &github, &pull)), PullsWatch::Live)
+        page.poll_for(store, Some((&env_id, &proj_id, &github, &pull)))
     });
     if let Some(tx) = tx {
         for (title, why) in update.refused {

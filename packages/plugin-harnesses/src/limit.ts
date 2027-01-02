@@ -27,6 +27,12 @@ export const agyLimit = (failure: string): Limit | undefined => {
   return paid(failure) ? NEVER_RESETS : {}
 }
 
+export const vibeLimit = (failure: string): Limit | undefined => {
+  if (!/'429 Too Many Requests'/.test(failure)) return undefined
+
+  return paid(failure) ? NEVER_RESETS : {}
+}
+
 const CODEX_RESET =
   /[Tt]ry again at (?:([A-Z][a-z]{2} \d{1,2})[a-z]{2}, (\d{4}) )?(\d{1,2}:\d{2} [AP]M|\d{4}-\d\d-\d\d \d\d:\d\d:\d\d UTC)/
 
@@ -51,6 +57,12 @@ export const codexLimit = (failure: string, now: number): Limit | undefined => {
   const resetAt = codexResetAt(failure, now)
 
   return resetAt === undefined ? {} : { resetAt }
+}
+
+export const kimiLimit = (failure: string, kind: Schema.Json | undefined): Limit | undefined => {
+  if (kind !== "APIProviderRateLimitError") return undefined
+
+  return paid(failure) ? NEVER_RESETS : {}
 }
 
 export const opencodeLimit = (failure: string, event: Schema.JsonObject): Limit | undefined => {

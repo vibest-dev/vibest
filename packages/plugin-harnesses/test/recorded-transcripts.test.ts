@@ -1,7 +1,7 @@
 import fs from "node:fs"
 
 import { assert, describe, it } from "@effect/vitest"
-import { fileInfo } from "@vibest/core/fakes/files"
+import { fileInfo, textFiles } from "@vibest/core/fakes/files"
 import { memorySqlOnly } from "@vibest/core/fakes/sqlite"
 import { Transcript as T } from "@vibest/schema/transcript"
 import { Effect, FileSystem, Layer, type Schema, Stream } from "effect"
@@ -13,10 +13,12 @@ import { codexLine, codexTranscript } from "../src/codex-transcript.ts"
 import { copilotLine, copilotTranscript } from "../src/copilot-transcript.ts"
 import { grokReader } from "../src/grok-transcript.ts"
 import { kiloReader } from "../src/kilo-transcript.ts"
+import { kimiLine, kimiReader, kimiTranscript } from "../src/kimi-transcript.ts"
 import { opencodeReader } from "../src/opencode-transcript.ts"
 import { ompReader } from "../src/pi-transcript.ts"
 import { qwenLine, qwenTranscript } from "../src/qwen-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
+import { vibeReader } from "../src/vibe-transcript.ts"
 import { agyMessages, claudeMessages, countsOf, piMessages, readFrom } from "./shown.ts"
 
 const recording = (name: string) => fs.readFileSync(new URL(`fixtures/${name}`, import.meta.url))
@@ -64,6 +66,83 @@ const outline = (messages: ReadonlyArray<T.Message>) =>
   ])
 
 describe("conversations recorded from the real programs", () => {
+  it("Kimi Code 2.12.0: tool calls with their own times, and a picture it read", () => {
+    const [user, assistant] = kimiTranscript(linesIn("kimi-wire.jsonl").map(kimiLine))
+
+    assert.deepStrictEqual(outline([user!]), [["user", "CASE-TOOLS"]])
+
+    assert.deepStrictEqual(
+      outline([assistant!])[0]!.map((line) => line.replaceAll("/home/runner/walk/work/", "")),
+      [
+        "assistant",
+        "command printf shell-ok; sleep 1 ended",
+        "read note.txt ended",
+        "edit note.txt ended",
+        "note.txt +2-1",
+        "edit made.txt ended",
+        "made.txt",
+        "search two ended",
+        "search *.txt ended",
+        "read dot.png ended",
+        "dot.png image/png",
+        "command exit 3 failed 3",
+        "command echo DENYME failed",
+        "other To-dos ended",
+        "other Question failed",
+        "reasoning",
+        "tools-done",
+      ],
+    )
+    const first = assistant!.parts.find((part) => part.type === "dynamic-tool")!.callProviderMetadata.vibest
+
+    assert.strictEqual(first.endedAt! - first.startedAt!, 1047)
+  })
+
+  it("Kimi Code 2.12.0: commands the person typed, a compaction, and a plan under review", () => {
+    const typed = outline(kimiTranscript(linesIn("kimi-wire-typed.jsonl").map(kimiLine)))
+
+    assert.deepStrictEqual(typed[0], [
+      "user",
+      "!printf typed-by-the-person",
+      "command printf typed-by-the-person ended",
+    ])
+    assert.deepStrictEqual(typed[1], ["user", "!echo DENYME", "command echo DENYME failed"])
+    assert.include(typed.flat(), "The conversation was compacted")
+    const plan = outline(kimiTranscript(linesIn("kimi-wire-plan.jsonl").map(kimiLine)))
+
+    assert.include(plan.flat(), "# The plan Do one thing. ")
+  })
+
+  it.effect("Kimi Code's picture is the file its session keeps, with its name and size", () =>
+    Effect.gen(function* () {
+      const session = "/k/sessions/wd_shop/session_1"
+      const id = "f_13df935953777dcaee9b6466261417840981db1816cb0174200311ca2ee89601"
+
+      const files = new Map([
+        [`${session}/agents/main/wire.jsonl`, recording("kimi-wire.jsonl").toString()],
+        [
+          `${session}/media/meta/${id}.json`,
+          JSON.stringify({ key: `${id}.png`, name: "dot.png", mediaType: "image/png" }),
+        ],
+        [`${session}/media/${id}.png`, "1234"],
+      ])
+
+      const reader = kimiReader({
+        ...textFiles((file) => files.get(file)),
+        readFileString: (file) => Effect.succeed(files.get(file)!),
+      })
+
+      const opened = yield* reader.open(`${session}/agents/main/wire.jsonl`, "key")
+      const { messages } = yield* opened.earlier(0)
+      const pictures = messages.flatMap((m) => m.parts).filter((part) => part.type === "file")
+
+      assert.deepStrictEqual(
+        pictures.map((part) => [part.filename, part.url, part.providerMetadata?.vibest?.size]),
+        [["dot.png", `${session}/media/${id}.png`, 4]],
+      )
+    }),
+  )
+
   it("Qwen Code 0.36.0", () => {
     const messages = qwenTranscript(linesIn("qwen-session.jsonl").map((line) => qwenLine(line, true)))
 
@@ -648,4 +727,109 @@ describe("conversations recorded from the real programs", () => {
       [Date.parse("2027-01-02T07:44:37.654Z"), Date.parse("2027-01-02T07:44:37.903Z")],
     )
   })
+
+  it.effect("a Mistral Vibe step is read once, with its own time, across a new generation of its store", () =>
+    Effect.gen(function* () {
+      const step = {
+        id: "e1",
+        type: "effect",
+        createdAt: 1000,
+        updatedAt: 1000,
+        generationStatus: "in_progress",
+        toolCallId: "c1",
+        detail: { kind: "tool", toolName: "file_system.bash", input: { command: "sleep 5" } },
+        state: {},
+      }
+
+      const done = { ...step, updatedAt: 6000, generationStatus: "completed", state: { status: "completed" } }
+
+      const generation = (name: string, sequence: number, entries: ReadonlyArray<unknown>) => ({
+        CURRENT: JSON.stringify({ generation: name, snapshot_sequence: sequence }),
+        [`generations/${name}/manifest.json`]: JSON.stringify({ projection_state: { chunks: [] } }),
+        [`generations/${name}/projection-state.json`]: JSON.stringify({ snapshot: { history: { entries } } }),
+      })
+
+      const store = new Map<string, string>(
+        Object.entries({
+          ...generation("a", 1, []),
+          "journal/0000000000000002.jsonl": JSON.stringify({
+            payload: { delta: [{ op: "append_entry", entry: step }] },
+          }),
+        }),
+      )
+
+      const path = (file: string) => file.slice("/store/".length)
+
+      const files = FileSystem.layerNoop({
+        readFileString: (file) => Effect.succeed(store.get(path(file)) ?? ""),
+        stat: (file) => Effect.succeed(fileInfo(store.get(path(file))?.length ?? 0)),
+      })
+
+      const reader = vibeReader(yield* Effect.provide(Effect.service(FileSystem.FileSystem), files))
+
+      const read = Effect.gen(function* () {
+        const { messages } = yield* (yield* reader.open("/store/CURRENT", "key")).earlier(0)
+
+        return messages.flatMap(({ parts }) =>
+          parts.flatMap((part) =>
+            part.type === "dynamic-tool"
+              ? [[part.state, part.callProviderMetadata.vibest.startedAt, part.callProviderMetadata.vibest.endedAt]]
+              : [],
+          ),
+        )
+      })
+
+      assert.deepStrictEqual(yield* read, [["input-available", 1000, undefined]])
+      const before = yield* reader.version("/store/CURRENT", "key")
+
+      for (const [file, text] of Object.entries(generation("b", 5, [done]))) store.set(file, text)
+
+      assert.notStrictEqual(yield* reader.version("/store/CURRENT", "key"), before)
+      assert.deepStrictEqual(yield* read, [["output-available", 1000, 6000]])
+    }),
+  )
+
+  it.effect("Mistral Vibe 3.2.10, read while it works", () =>
+    Effect.gen(function* () {
+      const store = JSON.parse(recording("vibe-store.json").toString()) as Record<string, string>
+      const path = (file: string) => file.slice("/store/".length)
+
+      const files = FileSystem.layerNoop({
+        readFileString: (file) => Effect.succeed(store[path(file)]!),
+        stat: (file) => Effect.succeed(fileInfo(store[path(file)]!.length)),
+      })
+
+      const reader = vibeReader(yield* Effect.provide(Effect.service(FileSystem.FileSystem), files))
+      const opened = yield* reader.open("/store/CURRENT", "key")
+      const { messages } = yield* opened.earlier(0)
+
+      assert.deepStrictEqual(outline(messages), [
+        ["user", "[[PING]]"],
+        ["assistant", "reasoning", "pong"],
+        ["user", "[[TOOLS]]"],
+        [
+          "assistant",
+          "command printf RAN_SHELL ended",
+          "read /home/runner/shop/hello.txt ended",
+          "edit /home/runner/shop/hello.txt ended",
+          "/home/runner/shop/hello.txt +1-1",
+          "tools-done",
+        ],
+        ["user", "[[WRITE]]"],
+        ["assistant", "edit /home/runner/shop/new.txt ended", "/home/runner/shop/new.txt +2-0", "write-done"],
+        ["user", "[[PICTURE]]"],
+        ["assistant", "read /home/runner/shop/dot.png ended", "dot.png image/png", "picture-done"],
+        ["user", "!echo typed-by-person", "command echo typed-by-person ended"],
+        ["user", "[[ASK]]"],
+        ["assistant", "other Question ended", "ask-done"],
+        ["user", "[[MULTI]] a b"],
+        ["assistant", "multi-answer"],
+        ["user", "[[SLOW]]"],
+      ])
+
+      const step = messages.flatMap(({ parts }) => parts).find((part) => part.type === "dynamic-tool")!
+
+      assert.isAbove(step.callProviderMetadata.vibest.endedAt!, step.callProviderMetadata.vibest.startedAt!)
+    }),
+  )
 })

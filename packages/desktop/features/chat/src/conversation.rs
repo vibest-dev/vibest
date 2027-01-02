@@ -117,7 +117,6 @@ pub struct Page {
     is_away: bool,
     /// Something arrived there since.
     has_new: bool,
-    pub(crate) to_last_reply: Option<u64>,
 }
 
 pub fn register(app: &mut Builder) {
@@ -140,7 +139,6 @@ fn poll(app: &mut App, now: f64, tx: &mut Tx) -> bool {
         for pane in &shown {
             is_new |= follow(app, pane)
                 | show_opened(app, pane, tx)
-                | crate::show_pending_reply(app, pane, tx)
                 | request::follow(app, &Field::Message { row: pane.clone() }, tx).0;
         }
         is_new |= waiting::follow(app, &shown);

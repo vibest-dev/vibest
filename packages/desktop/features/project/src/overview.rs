@@ -11,23 +11,20 @@ use vibest_client::checkout::Checkout;
 use vibest_client::store::{ProjectData, STORE};
 use vibest_kernel::{App, Slot};
 use vibest_state::branch::{WorkContext, branch_label, changes_label, short_folder, sync_label};
-use vibest_state::focus::working_among;
 use vibest_state::groups::{ProjectGroup, ProjectMember};
 use vibest_state::model::{HERE, is_disconnected};
 use vibest_state::panel_data::{LOADING, folder_unavailable};
-use vibest_state::panel_tabs::PanelTab;
 use vibest_ui::changed::line_counts;
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
 use vibest_ui::parts::{icon_place, machine_icon, pane_text, raised};
 use vibest_ui::style::{
-    EDGE, INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_PADDING, RADIUS_SM, SIZE_ICON, SIZE_TILE_SM, SPACING_1, SPACING_2,
-    TEXT_SM, TEXT_XS,
+    EDGE, INLINE_GAP, LIST_ROW_HEIGHT, RADIUS_SM, SIZE_ICON, SIZE_TILE_SM, SPACING_1, SPACING_2, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::tile::project_tile;
 
-use crate::{ready, scrolls, unread_tone, waiting};
+use crate::{scrolls, unread_tone, waiting};
 
 pub(crate) static CHECKOUT: Slot<Checkout> = Slot::new();
 
@@ -42,8 +39,7 @@ pub(crate) fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
         checkout.poll(&app[&STORE]);
         app[&CHECKOUT] = checkout;
     }
-    let ready_news = ready::poll(app, tx);
-    checkout_news || ready_news
+    checkout_news
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
@@ -55,7 +51,6 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     let environment_id = data.member.place.environment_id.as_str();
     let disconnected = is_disconnected(&store.snapshot().state, environment_id);
-    let focus = &data.focus;
     let problem = data.problem.as_ref();
     let page = col()
         .label("Overview")
@@ -70,8 +65,6 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .color(unread_tone(app, environment_id, &p));
             problem.wrap().w_full().key("overview-problem")
         }))
-        .children(ready::section(app, &k, &p))
-        .child(elsewhere(working_among(focus, &data.agents), data.open_issues, &p))
         .children(waiting(app, cx));
     at_once(scrolls(app, "overview", page.scroll_anchor(), &k))
 }
@@ -165,39 +158,4 @@ fn detail_row(name: &str, glyph: El, value: &str, details: Vec<El>, p: &Palette)
         .child(glyph)
         .child(text(value).font(TEXT_SM).color(p.foreground).grow(1.0).truncate())
         .children(details)
-}
-
-fn elsewhere(working: usize, open_issues: usize, p: &Palette) -> El {
-    let jump = |name: &str, label: String, tab: PanelTab| {
-        row()
-            .key(name)
-            .h(LIST_ROW_HEIGHT)
-            .center_y()
-            .hover_group()
-            .child(
-                text(label)
-                    .font(TEXT_SM)
-                    .color(p.muted_foreground)
-                    .group_color(p.foreground),
-            )
-            .focusable(true)
-            .on_press(move |app: &mut App| app[&STORE].show_tab(tab))
-    };
-    let agents = (working > 0).then(|| jump("overview-agents", format!("{working} working"), PanelTab::Agents));
-    let issues = (open_issues > 0).then(|| {
-        let label = match open_issues {
-            1 => "1 open issue".into(),
-            n => format!("{n} open issues"),
-        };
-        jump("overview-issues", label, PanelTab::Issues)
-    });
-    let dot = (agents.is_some() && issues.is_some()).then(|| text("·").font(TEXT_SM).color(p.muted_foreground));
-    row()
-        .key("overview-elsewhere")
-        .px(LIST_ROW_PADDING)
-        .gap(INLINE_GAP)
-        .center_y()
-        .children(agents)
-        .children(dot)
-        .children(issues)
 }

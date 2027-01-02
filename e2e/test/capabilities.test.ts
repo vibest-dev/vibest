@@ -95,6 +95,10 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["H22", "needs opencode installed"],
   ["H21", "agent tier"],
   [
+    "H31",
+    "packages/harness-kimi/test/plugin.test.ts, packages/plugin-harnesses/test/kimi.test.ts and recorded-transcripts.test.ts",
+  ],
+  [
     "H28",
     "packages/harness-codex/test/plugin.test.ts, packages/plugin-harnesses/test/adapters.test.ts and recorded-transcripts.test.ts",
   ],
@@ -160,6 +164,10 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   [
     "WF10",
     "packages/cli/test/integration/sessions/workflow.test.ts and the workflow cases of go/cli/testdata/argv_parity.jsonl",
+  ],
+  [
+    "H32",
+    "packages/plugin-harnesses/test/vibe.test.ts and recorded-transcripts.test.ts, over files recorded from Mistral Vibe",
   ],
   [
     "H29",

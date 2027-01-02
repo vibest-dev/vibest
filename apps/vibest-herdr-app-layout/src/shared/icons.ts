@@ -149,7 +149,7 @@ export const THINGS = {
   amp: { label: "Amp", mark: "marks/amp.svg", tile: "#f34e3f", ink: "#ffffff" },
   goose: { label: "Goose", mark: "marks/goose.svg", tile: "#000000", ink: "#ffffff" },
   kimi: {
-    label: "Kimi",
+    label: "Kimi Code",
     mark: "marks/kimi.svg",
     tile: "#1783ff",
     ink: "#ffffff",
@@ -162,6 +162,7 @@ export const THINGS = {
     ink: "#ffffff",
     commands: ["github-copilot"],
   },
+  vibe: { label: "Mistral Vibe", mark: "marks/vibe.svg", tile: "#fa500f", ink: "#ffffff" },
   cursor: {
     label: "Cursor",
     mark: "marks/cursor.svg",
@@ -270,6 +271,7 @@ export const HARNESSES: readonly ThingId[] = [
   "goose",
   "kimi",
   "copilot",
+  "vibe",
   "cursor",
   "kiro",
   "qoder",

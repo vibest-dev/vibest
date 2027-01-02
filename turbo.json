@@ -146,12 +146,22 @@
       "inputs": ["$TURBO_DEFAULT$", "!skills/.turbo/*.log"],
       "outputs": []
     },
+    "@vibest/harness-kimi#test": {
+      "dependsOn": ["^typecheck", "@vibest/cli#build"],
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputs": []
+    },
     "@vibest/harness-codex#test": {
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
       "inputs": ["$TURBO_DEFAULT$"],
       "outputs": []
     },
     "@vibest/harness-copilot#test": {
+      "dependsOn": ["^typecheck", "@vibest/cli#build"],
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputs": []
+    },
+    "@vibest/harness-vibe#test": {
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
       "inputs": ["$TURBO_DEFAULT$"],
       "outputs": []

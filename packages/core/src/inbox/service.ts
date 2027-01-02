@@ -244,7 +244,13 @@ export const layer = Layer.effect(
       return {
         messageIds: batch.rows.map((r) => r.id),
         content: yield* render(session, batch, arrival),
-        detail: detailOf(batch.rows, yield* inboxStore.writtenIds(batch.rows.map((r) => r.id))),
+        detail: detailOf(
+          batch.rows,
+          yield* inboxStore.writtenIds(
+            sessionId,
+            batch.rows.map((r) => r.id),
+          ),
+        ),
         ...(command !== undefined && { command }),
       } satisfies Taken
     })

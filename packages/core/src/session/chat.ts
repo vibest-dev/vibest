@@ -178,11 +178,13 @@ const make = Effect.gen(function* () {
         id,
         process,
         "rwd",
-        (rewindId) => ({ rewind: { rewindId, anchor } }),
+        (rewindId) => ({ rewind: { rewindId, anchor: anchor.at } }),
         stopped ? OPENING_WAIT : ASK_WAIT,
       )
 
       if (why !== null) return yield* refused(why)
+
+      return anchor.turn
     },
     (effect, id) => locks.withLock(id)(effect),
   )

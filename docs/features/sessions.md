@@ -459,7 +459,7 @@ reported it; what a new harness reports while it takes over in a handoff shows o
 `experimental.session.message.list` (the user only, as `fs.*`) reads a session's conversation as its harness recorded
 it, the newest message first, typed prompts and delivered messages alike, as AI SDK `UIMessage`s (`VibestUIMessage`).
 vibestd reads the harness's record on the machine that runs the session; a call for a session on another environment is
-forwarded there. Claude, Codex, Pi, OpenCode, Kilo, Grok, agy and Qwen Code are read; another harness answers one `unsupported` notice. A record
+forwarded there. Claude, Codex, Kimi Code, Pi, OpenCode, Kilo, Grok, agy and Qwen Code are read; another harness answers one `unsupported` notice. A record
 whose form vibest does not know answers one `unsupported` notice too, and the terminal goes on working. So does a record
 that is not found, once a turn of that conversation has ended; before that the list is empty.
 
@@ -564,7 +564,7 @@ its `attachment` reads a picture that the record keeps elsewhere, which only the
 agent leaves that message and everything after it out of the same conversation and is sent the new words. Files stay as
 they are. It works while the agent rests, with a harness whose `harness.get` says `editMessages` (Claude Code, Pi but not
 oh-my-pi, OpenCode); a stopped session is started first. `metadata.editable` of a message says that it can be changed:
-the person wrote it (sent from a client, or typed in the terminal), it is not the first message of the conversation and it
+the person wrote it (sent from a client or the CLI with a request id, or typed in the terminal), it is not the first message of the conversation and it
 does not stand before the last compaction. An agent's message, vibest's, an automation's and an answer to an attention item
 are never editable. Claude Code goes back only to before a message typed in its terminal or sent by the person since this
 came. What cannot be done, a way back the agent refuses included, answers `MessageNotEdited`, nothing is sent and the

@@ -428,7 +428,7 @@ on never changes the answer, and the name of a thing is the strongest word of it
 
 - The name of an agent is `sm` on a row of its own, and `xs` where it only says whose something is.
 - Code beside `xs` is `xs` in JetBrains Mono, such as the short name of a commit.
-- A heading that says a state has its colour: "1 waiting for you" is `blocked`, "Ready to review" is `done`.
+- A heading that says a state has its colour: "1 waiting for you" is `blocked`.
 - Words that find no room get fewer, or an icon with a tooltip; they do not get smaller.
 - A weight does not mark what is chosen: a name would change its width. Two weights in a line at most.
 

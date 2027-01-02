@@ -35,7 +35,7 @@ Vibest's own interface for [herdr-app](https://herdr.dev) 0.1.21. Not published 
   role. The role button shows the default role, which a plugin can still change, or the one you picked, and lists every
   role with its description; a pick holds for that session only. "Start with a task…"
   in the new session menu opens that page.
-- **The right panel**: Overview, Agents and Issues. Overview carries the number of what waits in this project and shows finished work under Ready to review plus its Attention items below the project's facts. Use **+** to open Notes, Library, Files, Changes (projects with a repository only) or a closed tab. A project with a repository has PRs from the start.
+- **The right panel**: Overview, Agents and Issues. Overview carries the number of what waits in this project and shows its Attention items below the project's facts. Use **+** to open Notes, Library, Files, Changes (projects with a repository only) or a closed tab. A project with a repository has PRs from the start.
   A tab is as wide as its name, up to a limit where the name is cut. Hover to close a tab or see its full name or file path.
   The strip scrolls to keep the selected tab in view. Opening an issue, pull request or Library document keeps its list beside it when wide (or shows a back button when narrow); double-click keeps it in a tab of its own. Clicking a repository file opens a preview tab, named in italics; double-click keeps it. Each project
   remembers its tabs, selection, issue view and folds. In full screen, the first tab returns to the project chat.
@@ -301,7 +301,7 @@ shown project changes, one of the panel's own tabs is opened, the project itself
 comes back. A session that starts, changes or ends reads nothing. `issue.updated` rows from the stream are applied to
 the issues read, and Overview takes the open attention items from `vibest.attention`. Notes edited while the Notes tab is
 open appear when the tab is opened again. The Issues tab lists only issues and its badge counts open issues. Use
-**New issue** to create one from a title; right-click an issue to start an agent on it, or press an issue that has no agent yet, and the branch menu in Changes starts one on the shown branch. Issue links in Attention, Overview and Agents reveal the card, and a pull
+**New issue** to create one from a title; right-click an issue to start an agent on it, or press an issue that has no agent yet, and the branch menu in Changes starts one on the shown branch. Issue links in Attention and Agents reveal the card, and a pull
 request on an issue opens in the panel for a GitHub project or in the browser otherwise.
 
 Library lists the project folder returned by `project.current` on its own machine: notes, preferences, artifacts and

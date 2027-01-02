@@ -383,7 +383,10 @@ const chatting = Effect.fn("chatting")(function* (turns: TurnReports) {
 
         if (!before) return yield* rewound(ctx, rewindId, "Pi cannot go back to before this message")
 
+        const typed = ctx.ui.getEditorText()
+
         const failure = yield* Effect.tryPromise(() => ctx.navigateTree(anchor)).pipe(
+          Effect.tap(() => Effect.sync(() => ctx.ui.setEditorText(typed))),
           Effect.match({
             onSuccess: ({ cancelled }) =>
               cancelled || ctx.sessionManager.getLeafId() !== before

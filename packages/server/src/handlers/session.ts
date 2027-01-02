@@ -7,6 +7,7 @@ import { Environments } from "@vibest/core/environment/environments"
 import { Remote } from "@vibest/core/environment/remote"
 import { Harnesses, pulls } from "@vibest/core/harness/registry"
 import { Identity } from "@vibest/core/identity"
+import { RESEND_REQUEST } from "@vibest/core/inbox/sql"
 import { RemoteStore, type RemoteScope } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { Secret } from "@vibest/core/secret/secret"
@@ -35,7 +36,7 @@ import {
   NoRuntime,
   RuntimeUnreachable,
 } from "@vibest/schema/session"
-import { Effect, Option, Predicate } from "effect"
+import { Clock, Effect, Option, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
 import * as Listing from "../listing.ts"
@@ -655,8 +656,9 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       .handle("experimental.session.message.resend", ({ params: { sessionId: id, messageId }, payload: { text } }) =>
         Effect.gen(function* () {
           const resolved = yield* personSession("experimental.session.message.resend", id, PERSONS_CHAT)
-          yield* chat.rewind(resolved, messageId)
-          yield* sends.send(resolved, text).pipe(Effect.catchTag("RequestConflict", Effect.die))
+          const turn = yield* chat.rewind(resolved, messageId)
+          const request = `${RESEND_REQUEST}${turn ?? ""}:${yield* Clock.currentTimeMillis}`
+          yield* sends.send(resolved, text, undefined, request).pipe(Effect.catchTag("RequestConflict", Effect.die))
         }),
       )
       .handle("experimental.session.switchModel", ({ params: { sessionId: id }, payload }) =>
