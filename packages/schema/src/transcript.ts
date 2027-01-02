@@ -155,6 +155,9 @@ export type Delivered = typeof Delivered.Type
 
 export const Metadata = Schema.Struct({
   harness: Schema.String,
+  editable: Schema.optionalKey(Schema.Boolean).annotate({
+    description: "The harness can go back to before this message, for experimental.session.message.resend",
+  }),
   time: Schema.optionalKey(Schema.Number),
   executionId: Schema.optionalKey(Schema.Int).annotate({
     description: "The turn the message belongs to; absent when vibest did not see it",
@@ -231,6 +234,17 @@ export class MessageNotFound extends GuidedError<MessageNotFound>()(
   }),
 ) {}
 
+export const EditInput = Schema.Struct({
+  text: Schema.String.check(Schema.isNonEmpty()),
+}).annotate({ identifier: "SessionMessageEditInput" })
+
+export class MessageNotEdited extends GuidedError<MessageNotEdited>()(
+  "MessageNotEdited",
+  { sessionId: Schema.String, message: Schema.String },
+  409,
+  () => ({ action: "Nothing was changed. Send the words as a new message instead.", actionBy: "user" }),
+) {}
+
 export interface Line {
   readonly ref: string
   readonly text: string
@@ -239,6 +253,7 @@ export interface Line {
 export interface Read extends Message {
   readonly given?: string
   readonly messageIds?: ReadonlyArray<number>
+  readonly anchor?: string
 }
 
 const SUMMARY_TEXT = 200

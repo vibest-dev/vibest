@@ -33,6 +33,7 @@ import {
   queuedFrom,
   queueSend,
   repliesTo,
+  writtenIds,
   type Said,
   sendOrder,
   sendWhere,
@@ -217,6 +218,9 @@ export const make = Effect.gen(function* () {
       ),
     ),
 
+    writtenIds: Effect.fn("InboxStore.writtenIds")((recipient: string, ids: ReadonlyArray<number>) =>
+      writtenIds(sql, recipient, ids).pipe(Effect.orDie),
+    ),
     queuedFrom: Effect.fn("InboxStore.queuedFrom")((sender: Actor, request: string) =>
       queuedFrom(sql, sender, request).pipe(
         Effect.map((row) => row !== undefined),

@@ -2,6 +2,7 @@ import type {
   AgentEndEvent,
   AgentSettledEvent,
   ExtensionAPI,
+  ExtensionCommandContext,
   ExtensionContext,
   InputEvent,
   InputEventResult,
@@ -163,7 +164,14 @@ const registrars = (api: Pick<ExtensionAPI, "on">, host: HostFacts): Registrars 
 
 export type PiApi = Pick<
   ExtensionAPI,
-  "on" | "appendEntry" | "sendMessage" | "sendUserMessage" | "setModel" | "getThinkingLevel" | "getCommands"
+  | "on"
+  | "appendEntry"
+  | "registerCommand"
+  | "sendMessage"
+  | "sendUserMessage"
+  | "setModel"
+  | "getThinkingLevel"
+  | "getCommands"
 > & { setThinkingLevel(level: string): void }
 
 export class Pi extends Context.Service<
@@ -174,6 +182,11 @@ export class Pi extends Context.Service<
       f: (event: Events[K]["event"], ctx: Ctx<K>) => Effect.Effect<Events[K]["result"], E, R>,
     ) => Effect.Effect<void, never, R | Scope.Scope>
     readonly appendEntry: (customType: string, data: Schema.JsonObject) => Effect.Effect<void>
+    readonly registerCommand: <E, R>(
+      name: string,
+      description: string,
+      run: (args: string, ctx: ExtensionCommandContext) => Effect.Effect<void, E, R>,
+    ) => Effect.Effect<void, never, R | Scope.Scope>
     readonly sendMessage: (...args: Parameters<ExtensionAPI["sendMessage"]>) => Effect.Effect<void>
     readonly sendUserMessage: (...args: Parameters<ExtensionAPI["sendUserMessage"]>) => Effect.Effect<void>
     readonly setModel: (...args: Parameters<ExtensionAPI["setModel"]>) => Effect.Effect<boolean>
@@ -202,6 +215,16 @@ export class Pi extends Context.Service<
               )
             }),
           appendEntry: (customType, data) => Effect.sync(() => api.appendEntry(customType, data)),
+          registerCommand: <E, R>(
+            name: string,
+            description: string,
+            f: (args: string, ctx: ExtensionCommandContext) => Effect.Effect<void, E, R>,
+          ) =>
+            Effect.gen(function* () {
+              const run = yield* FiberSet.makeRuntimePromise<R>()
+
+              api.registerCommand(name, { description, handler: (args, ctx) => run(f(args, ctx)) })
+            }),
           sendMessage: (...args) => Effect.sync(() => api.sendMessage(...args)),
           sendUserMessage: (...args) => Effect.sync(() => api.sendUserMessage(...args)),
           setModel: (...args) => Effect.promise(() => api.setModel(...args)),

@@ -275,6 +275,7 @@ const read: SqliteFile.Store["read"] = Effect.fnUntraced(function* (conversation
         ])
 
         if (data.metadata?.vibest !== undefined) transcript.given(data.text ?? "", data.metadata.vibest.ids)
+        transcript.anchored(ref, row.id)
         break
       case "synthetic":
         synthetic(ref, time, data)

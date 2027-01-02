@@ -1,5 +1,5 @@
 import type { Editor, Location, TuiContext } from "./opencode.ts"
-import { openFromHome, screenReport } from "./screen.ts"
+import { followRewinds, openFromHome, screenReport } from "./screen.ts"
 
 const POLL_MS = 200
 
@@ -92,10 +92,12 @@ const followScreen = (ctx: TuiContext) => {
   const report = screenReport(ctx)
   const timer = setInterval(() => void report(), POLL_MS)
   const off = ctx.data.on("session.created", openFromHome(ctx))
+  const unfollow = followRewinds(ctx)
 
   return () => {
     clearInterval(timer)
     off()
+    unfollow()
   }
 }
 

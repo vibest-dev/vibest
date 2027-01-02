@@ -122,6 +122,10 @@ via `--allowedTools`. An Edit rule covers Write. The models come from the stream
 `--safe-mode`, so no hooks or plugins run; `--bare` would skip OAuth and return a short list. A subagent is resumed with
 `--resume` once Claude has taken an input in that conversation; before that it starts with `--session-id`.
 
+**Editing an earlier message.** A `rewind` order loads the session with only the rows ahead of that message
+(`$.session.load`), from a clock callback: a rewind inside `ui.render` aborts the hook. Claude Code cuts only ahead of a
+message submitted as the person, so the person's own messages are submitted with `asUser`.
+
 **Why these hooks.** The module listens to `turn.complete` and `prompt.submit`, not `Stop` and `UserPromptSubmit`: Claude fires
 no `Stop` for an execution stopped with Esc, and `prompt.submit` names where the prompt came from. `turn.step` passes every
 chunk on unchanged and reports the text the main loop writes, and of its thinking only that it thinks. It is added in

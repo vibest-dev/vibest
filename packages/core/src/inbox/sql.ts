@@ -324,6 +324,10 @@ const ANSWER = 'Re: att_* "*'
 
 const AUTOMATION_REQUEST = "aut:*"
 
+const ANSWER_REQUEST = "att:*"
+
+export const RESEND_REQUEST = "resend:"
+
 export const withoutItemId = (text: string) => text.replace(/^Re: att_\w+ (?=")/, "Re: ")
 
 export const typedByPerson = (sql: SqlClient.SqlClient) => sql`e.typed IS NOT NULL
@@ -365,6 +369,13 @@ export const limitWait = (sql: SqlClient.SqlClient, bus: Bus.Interface, sessionI
 
     return yield* limitGoesOnAt(bus, sessionId, latest.id)
   })
+
+export const writtenIds = (sql: SqlClient.SqlClient, recipient: string, ids: ReadonlyArray<number>) =>
+  sql<{ id: number }>`SELECT m.id FROM inbox m WHERE m.recipient_session_id = ${recipient} AND ${sql.in("m.id", ids)}
+    AND m.sender_type = 'user' AND m.request_id IS NOT NULL
+    AND m.request_id NOT GLOB ${AUTOMATION_REQUEST} AND m.request_id NOT GLOB ${ANSWER_REQUEST}`.pipe(
+    Effect.map((rows) => new Set(rows.map((row) => row.id))),
+  )
 
 export const lastTalk = (sql: SqlClient.SqlClient, sessionId: string, silentPrompts: ReadonlyArray<string>) =>
   sql<Talk>`SELECT e.allocated_at AS started_at, e.ended_at FROM execution e
@@ -428,7 +439,7 @@ export const queueSend = (
       recipient,
       sender: session === undefined ? sender : yield* sessionActorOf(sql, session, local),
       text: envelopeOf(sender, answers === undefined ? text : answer(answers, text), local),
-      request,
+      request: request ?? (answers && `att:${answers.attentionId}`),
       delivery,
     })
 

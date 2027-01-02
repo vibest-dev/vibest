@@ -113,6 +113,7 @@ export const session = (env: Record<string, string>, host: HostFacts = PI_HOST) 
 
     const controlled: Omit<PiApi, "on" | "sendMessage"> = {
       appendEntry: (customType, data) => void entries.push({ customType, data }),
+      registerCommand: () => {},
       sendUserMessage: (content) => void controls.push(`say ${String(content)}`),
       setModel: async ({ provider, id }) => {
         if (id === "broken") throw new Error("the model list is broken")

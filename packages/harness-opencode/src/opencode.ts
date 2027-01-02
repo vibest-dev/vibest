@@ -55,8 +55,21 @@ export interface Shown {
 
 export interface ScreenDefinition {
   readonly id: string
-  readonly methods: { readonly shown: { readonly input: Schema.JsonObject; readonly output: Schema.JsonObject } }
-  readonly events: Readonly<Record<string, never>>
+  readonly methods: Readonly<
+    Record<"shown" | "rewound", { readonly input: Schema.JsonObject; readonly output: Schema.JsonObject }>
+  >
+  readonly events: Readonly<Record<string, { readonly schema: Schema.JsonObject }>>
+}
+
+export interface RewindOrder {
+  readonly sessionID: string
+  readonly messageID: string
+  readonly rewindId: string
+}
+
+export interface Rewound {
+  readonly rewindId: string
+  readonly failure: string | null
 }
 
 export interface ToolEvent {
@@ -199,8 +212,13 @@ export interface Context {
   readonly rpc: {
     readonly register: (
       definition: ScreenDefinition,
-      handlers: { readonly shown: (input: Shown) => Promise<Schema.JsonObject> },
-    ) => Promise<Registration>
+      handlers: {
+        readonly shown: (input: Shown) => Promise<Schema.JsonObject>
+        readonly rewound: (input: Rewound) => Promise<Schema.JsonObject>
+      },
+    ) => Promise<
+      Registration & { readonly events: { readonly emit: (name: "rewind", data: RewindOrder) => Promise<void> } }
+    >
   }
   readonly model: {
     readonly default: (input: Located) => Promise<{ readonly data?: ModelRef }>
@@ -253,7 +271,25 @@ export interface TuiContext {
   }
   readonly keymap: { readonly dispatch: (command: "prompt.submit") => void }
   readonly client: {
-    readonly rpc: (definition: ScreenDefinition) => { readonly shown: (input: Shown) => Promise<Schema.JsonObject> }
+    readonly rpc: (definition: ScreenDefinition) => {
+      readonly shown: (input: Shown) => Promise<Schema.JsonObject>
+      readonly rewound: (input: Rewound) => Promise<Schema.JsonObject>
+      readonly events: {
+        readonly on: (name: "rewind", handler: (event: { readonly data: RewindOrder }) => Promise<void>) => () => void
+      }
+    }
+    readonly session: {
+      readonly get: (input: { readonly sessionID: string }) => Promise<{
+        readonly revert?: { readonly files?: ReadonlyArray<object> }
+      }>
+      readonly revert: {
+        readonly stage: (input: {
+          readonly sessionID: string
+          readonly messageID: string
+          readonly files: boolean
+        }) => Promise<object>
+      }
+    }
   }
   readonly data: {
     readonly on: (type: "session.created", handler: (event: SessionCreated) => void) => () => void

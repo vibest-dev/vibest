@@ -12,6 +12,7 @@ interface Execution {
   readonly endedAt: number | null
   readonly outcome: ExecutionOutcome | null
   readonly failure: string | null
+  readonly resent?: number | null
 }
 
 type Messages = ReadonlyArray<T.Read>
@@ -127,6 +128,17 @@ export const withIdles = (
     const { executionId, outcome, failure, allocatedAt, endedAt } = execution
 
     if (outcome === null) return []
+
+    const replaced = executions.some(
+      (later) => later.executionId > executionId && (later.resent ?? Infinity) <= executionId,
+    )
+
+    const gone =
+      !messages.some(({ metadata }) => metadata.executionId === executionId) &&
+      messages.some(({ metadata }) => (metadata.executionId ?? 0) > executionId) &&
+      (outcome !== "failed" || replaced)
+
+    if (gone) return []
 
     const data: T.Idle = {
       outcome,

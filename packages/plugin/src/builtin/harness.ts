@@ -193,6 +193,7 @@ export interface HarnessDefinition {
   readonly transcript?: TranscriptReader
   readonly switchModel?: SwitchModel
   readonly switchWithoutModel?: boolean
+  readonly editMessages?: boolean
 }
 
 export interface HarnessEditor {

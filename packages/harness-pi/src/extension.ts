@@ -34,7 +34,7 @@ import { messageOf } from "@vibest/schema/error"
 import type { Facts, Report } from "@vibest/schema/harness-state"
 import type { Hook } from "@vibest/schema/hook"
 import { Layout } from "@vibest/schema/layout"
-import { Detail, Taken } from "@vibest/schema/session"
+import { Detail, type Rewind, Taken } from "@vibest/schema/session"
 import type { SessionModel } from "@vibest/schema/session-model"
 import {
   Cause,
@@ -66,7 +66,7 @@ const vibestMessageOf = (taken: Taken) => ({
   customType: "vibest",
   content: taken.content,
   display: true,
-  details: { ids: taken.messageIds, detail: taken.detail },
+  details: { ids: taken.messageIds, detail: taken.detail.map(({ sender, text }) => ({ sender, text })) },
 })
 
 const decodeDetail = Schema.decodeUnknownOption(Schema.Array(Detail))
@@ -229,6 +229,8 @@ const turnReports = Effect.fn("turnReports")(function* (
   return { ordered, steered, headersOf, prompt, opens, accept, returnSteers, end }
 })
 
+const REWIND = "vibest-rewind"
+
 type TurnReports = Effect.Success<ReturnType<typeof turnReports>>
 
 const isPlaceholderModel = (model: NonNullable<ExtensionContext["model"]>) =>
@@ -277,11 +279,13 @@ const chatting = Effect.fn("chatting")(function* (turns: TurnReports) {
             : { window: { measured, limit: usage.contextWindow }, ...(turn !== undefined && { turn }) },
         commands: [
           COMPACT,
-          ...commands.map(({ name, description, source }) => ({
-            name,
-            description: description ?? "",
-            terminal: source === "extension" || host.commandsRunInTerminal,
-          })),
+          ...commands
+            .filter(({ name }) => name !== REWIND)
+            .map(({ name, description, source }) => ({
+              name,
+              description: description ?? "",
+              terminal: source === "extension" || host.commandsRunInTerminal,
+            })),
           ...host.terminalCommands.map((name) => ({ name, description: "", terminal: true })),
         ],
       }
@@ -289,8 +293,8 @@ const chatting = Effect.fn("chatting")(function* (turns: TurnReports) {
       return facts
     }).pipe(Effect.catchCause(() => Effect.succeed<Facts>({})))
 
-  const report = (ctx: ExtensionContext, switched?: Report["switched"]) =>
-    ctx.mode === "tui" ? state.report(factsOf(ctx), turns.headersOf(ctx), switched) : Effect.void
+  const report = (ctx: ExtensionContext, answered?: Pick<Report, "switched" | "rewound">) =>
+    ctx.mode === "tui" ? state.report(factsOf(ctx), turns.headersOf(ctx), answered) : Effect.void
 
   const connected = (ctx: ExtensionContext) => Effect.andThen(state.renew, report(ctx))
 
@@ -325,7 +329,7 @@ const chatting = Effect.fn("chatting")(function* (turns: TurnReports) {
   const switchModel = (order: SessionModel.Switch, ctx: ExtensionContext) =>
     changeModel(order, ctx).pipe(
       Effect.matchCause({ onSuccess: () => null, onFailure: (cause) => messageOf(Cause.squash(cause)) }),
-      Effect.flatMap((failure) => report(ctx, { switchId: order.switchId, failure })),
+      Effect.flatMap((failure) => report(ctx, { switched: { switchId: order.switchId, failure } })),
     )
 
   const command = (
@@ -367,12 +371,44 @@ const chatting = Effect.fn("chatting")(function* (turns: TurnReports) {
       ran = []
     }),
   )
+
+  const rewound = (ctx: ExtensionContext, rewindId: string, failure: string | null) =>
+    report(ctx, { rewound: { rewindId, failure } })
+
+  if (host.id === "pi")
+    yield* pi.registerCommand(REWIND, "Go back to before a message, for vibest", (args, ctx) =>
+      Effect.gen(function* () {
+        const [rewindId = "", anchor = ""] = args.split(" ")
+        const before = ctx.sessionManager.getEntry(anchor)?.parentId
+
+        if (!before) return yield* rewound(ctx, rewindId, "Pi cannot go back to before this message")
+
+        const typed = ctx.ui.getEditorText()
+
+        const failure = yield* Effect.tryPromise(() => ctx.navigateTree(anchor)).pipe(
+          Effect.tap(() => Effect.sync(() => ctx.ui.setEditorText(typed))),
+          Effect.match({
+            onSuccess: ({ cancelled }) =>
+              cancelled || ctx.sessionManager.getLeafId() !== before
+                ? "Pi did not go back to before this message"
+                : null,
+            onFailure: (error) => messageOf(error.cause),
+          }),
+        )
+
+        yield* rewound(ctx, rewindId, failure)
+      }),
+    )
+
+  const rewind = ({ rewindId, anchor }: Rewind) =>
+    pi.sendUserMessage(`/${REWIND} ${rewindId} ${anchor}`, { expandPromptTemplates: true })
+
   yield* pi.handle("model_select", (_e, ctx) => report(ctx))
   yield* pi.handle("thinking_level_select", (_e, ctx) => report(ctx))
   yield* pi.handle("session_compact", (_e, ctx) => report(ctx))
   yield* pi.handle("agent_settled", (_e, ctx) => report(ctx))
 
-  return { connected, switchModel, command }
+  return { connected, switchModel, rewind, command }
 })
 
 type Chatting = Effect.Success<ReturnType<typeof chatting>>
@@ -738,8 +774,15 @@ const inbox = (
         subscribeInbox(identity(ctx), {
           onConnected: chat.connected(ctx),
           onInterrupt: (executionId) => interrupts.interrupt(executionId, ctx),
-          onWake: (switchModel) =>
-            Effect.andThen(switchModel === undefined ? Effect.void : chat.switchModel(switchModel, ctx), takeNext(ctx)),
+          onWake: ({ switchModel, rewind }) =>
+            Effect.andThen(
+              rewind !== undefined
+                ? chat.rewind(rewind)
+                : switchModel === undefined
+                  ? Effect.void
+                  : chat.switchModel(switchModel, ctx),
+              takeNext(ctx),
+            ),
         }).pipe(
           Effect.catchCause((cause) => (Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.failCause(cause))),
           Effect.retry({

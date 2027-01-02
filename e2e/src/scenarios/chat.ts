@@ -10,7 +10,7 @@ import type { Schema } from "effect"
 import type { Check } from "../check.ts"
 import { type Message, reply, sseHeaders, text } from "../fake-model.ts"
 import { sessionChat } from "../session-chat.ts"
-import { expect, needs, row, runId, until, type World } from "../world.ts"
+import { expect, needs, row, runId, SESSIONS, until, type World } from "../world.ts"
 import { piShadow } from "../world/shadow.ts"
 import { isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
@@ -527,7 +527,165 @@ const otherControls = (harness: "pi" | "opencode", title: string, tooShort: stri
 const FILES =
   "(fake model) gets a photo of several megabytes and a text file of the person while it works: sent now, they reach the model in the same turn with the paths of the files, which the agent reads, and the conversation names both"
 
+const edited = (harness: StatusHarness): Check => ({
+  id: `S101-${harness}`,
+  covers: ["S101"],
+  title: `a real ${harness} (fake model) goes back to an earlier message with other words: the model gets neither the old one nor what followed, a file changed since stays changed, the conversation is the same one and the chat shows what is left`,
+  run: (w, evidence) =>
+    statusCore(w, evidence, `S101-${harness}`, harness, async (core) => {
+      const { env, model } = core
+      const agent = await started[harness](w, core)
+      const at = { cwd: w.repository, env, timeoutMs: 60_000 }
+      const { directory } = (await w.json<typeof Session.Result.Encoded>(["result", agent], at)).session
+      const file = path.join(directory, "dropped.txt")
+      await fs.writeFile(file, "before")
+
+      const conversationId = () =>
+        row<{ c: string | null }>(w, `SELECT s.harness_session_id AS c FROM ${SESSIONS} s WHERE id = ?`, agent)?.c
+
+      const messages = async () =>
+        (
+          await w.json<typeof Transcript.MessagePage.Encoded>(
+            ["api", "experimental.session.message.list", "--session-id", agent],
+            at,
+          )
+        ).data
+
+      const said = (page: Awaited<ReturnType<typeof messages>>, words: string) =>
+        page.find(({ metadata }) => metadata.delivered?.some(({ text }) => text === words) === true)
+
+      const ended = (n: number) =>
+        until(
+          `execution ${n} ended`,
+          () =>
+            (row<{ n: number }>(
+              w,
+              "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome IS NOT NULL",
+              agent,
+            )?.n ?? 0) >= n,
+          60_000,
+        ).then(() => Bun.sleep(1500))
+
+      await model.next("ANSWER-ONE")
+      await ended(1)
+      await w.ok(["send", agent, "--", "word-two-old"], at)
+      await until("the second request", () => model.waiting.length > 0, 60_000)
+      await fs.writeFile(file, "changed")
+      await model.next("ANSWER-TWO")
+      await ended(2)
+      await w.ok(["send", agent, "--", "word-three"], at)
+      await model.next("ANSWER-THREE")
+      await ended(3)
+      let turns = 3
+
+      if (harness === "claude") {
+        for (const words of ["!touch bang.txt", "/clear"]) {
+          await w.ok(["send", agent, "--", words], at)
+          await model.next("ANSWER-AS-WRITTEN")
+          await ended(++turns)
+          const asked = model.requests.at(-1)!
+          await w.writeEvidence(path.join(evidence, `S101-${harness}-${turns}.json`), asked)
+          expect(asked.includes(words) && asked.includes("word-two-old"), `${words} did not reach the model as words`)
+        }
+
+        expect(!(await Bun.file(path.join(directory, "bang.txt")).exists()), "a message starting with ! ran")
+      }
+
+      const before = { id: conversationId(), messages: await messages() }
+      await w.writeEvidence(path.join(evidence, `S101-${harness}-before.json`), JSON.stringify(before, null, 2))
+      const target = said(before.messages, "word-two-old")
+      expect(target?.metadata.editable === true, "the chat does not offer to change the second message")
+
+      const resend = (messageId: string, text: string) => [
+        "api",
+        "experimental.session.message.resend",
+        "--session-id",
+        agent,
+        "--message-id",
+        messageId,
+        "--data",
+        JSON.stringify({ text }),
+      ]
+
+      const first = before.messages.findLast(({ role }) => role === "user")!
+      expect(first.metadata.editable !== true, "the chat offers to change the first message")
+      const asked = model.requests.length
+      const refused = await w.vibest(resend(first.id, "word-refused"), at)
+      expect(refused.code !== 0 && refused.stderr.includes("MessageNotEdited"), `refused: ${JSON.stringify(refused)}`)
+      expect(model.requests.length === asked, "a refused change reached the model")
+      expect((await inboxOf(w, agent, at)).length === 0, "the words of a refused change wait")
+      expect((await messages()).length === before.messages.length, "a refused change changed the chat")
+      await w.ok(["stop", agent], at)
+
+      await until(
+        "the session stopped",
+        async () => (await w.json<typeof Session.Result.Encoded>(["result", agent], at)).session.state === "stopped",
+        60_000,
+      )
+
+      await w.ok(resend(target!.id, "word-two-new"), at)
+      await model.next("ANSWER-NEW")
+      await ended(turns + 1)
+      const request = model.requests.at(-1)!
+      const after = { id: conversationId(), messages: await messages() }
+      await w.writeEvidence(
+        path.join(evidence, `S101-${harness}-after.json`),
+        JSON.stringify({ ...after, request: JSON.parse(request) }, null, 2),
+      )
+      const shown = JSON.stringify(after.messages)
+
+      expect(
+        request.includes("word-two-new") && !request.includes("word-two-old") && !request.includes("word-three"),
+        "the request still has the old turns, or not the new words",
+      )
+      expect((await fs.readFile(file, "utf8")) === "changed", "the file was restored")
+      expect(before.id === after.id, "the conversation has another id")
+      const turnEnds = after.messages.filter(({ role }) => role === "system").length
+      expect(turnEnds === 2, `${turnEnds} turns are shown as ended, not the first and the new one`)
+      expect(
+        said(after.messages, "word-two-new")?.metadata.editable === true,
+        "the chat does not show the new message as delivered",
+      )
+      expect(!shown.includes("word-two-old") && !shown.includes("word-three"), "the chat still shows the old turns")
+      const screen = await w.ok(["read", agent], at)
+      await w.writeEvidence(path.join(evidence, `S101-${harness}-screen.txt`), screen)
+      expect(harness !== "pi" || !screen.includes("word-two-old"), "the old words are back in Pi's input box")
+      expect((await inboxOf(w, agent, at)).length === 0, "a message still waits")
+      const turnsSeen = row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ?", agent)
+      expect(turnsSeen?.n === turns + 1, `${turnsSeen?.n} turns for ${turns + 1} messages`)
+
+      await w.ok(["send", agent, "--", "word-fails"], at)
+
+      let isOver = false
+
+      const over = ended(turns + 2).finally(() => {
+        isOver = true
+      })
+
+      while (!isOver) {
+        if (model.waiting.length > 0) await model.next({ error: "REFUSED-BY-MODEL", status: 400 })
+        else await Bun.sleep(200)
+      }
+
+      await over
+      const failed = await messages()
+      await w.writeEvidence(path.join(evidence, `S101-${harness}-failed.json`), JSON.stringify(failed, null, 2))
+      expect(JSON.stringify(failed).includes("REFUSED-BY-MODEL"), "the failed turn does not show its error")
+      await w.ok(resend(said(failed, "word-fails")!.id, "word-works"), at)
+      await model.next("ANSWER-WORKS")
+      await ended(turns + 3)
+      const fixed = await messages()
+      await w.writeEvidence(path.join(evidence, `S101-${harness}-fixed.json`), JSON.stringify(fixed, null, 2))
+      const left = JSON.stringify(fixed)
+      expect(!left.includes("word-fails") && !left.includes("REFUSED-BY-MODEL"), "the failed turn is still shown")
+      expect(left.includes("word-works"), "the new words are not shown")
+    }),
+})
+
 const checks: ReadonlyArray<Check> = [
+  edited("claude"),
+  edited("pi"),
+  edited("opencode"),
   sent("S95", "claude", `a real Claude ${FILES}`),
   sent("S95-pi", "pi", `a real Pi ${FILES}`),
   sent("S95-opencode", "opencode", `a real OpenCode ${FILES}`),
