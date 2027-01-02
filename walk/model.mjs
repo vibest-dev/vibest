@@ -7,6 +7,7 @@ const text = (c) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p) =>
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 const usage = { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 }
 let n = 0
+let overflowed = false
 
 const call = (name, args) => [
   {
@@ -89,6 +90,7 @@ http
         logFile,
         JSON.stringify({
           mode,
+          model: body.model,
           done,
           title,
           system: JSON.stringify(messages.filter((m) => m.role === "system")).includes("vibest"),
@@ -104,6 +106,13 @@ http
         res.writeHead(Number(mode), { "content-type": "application/json", "retry-after-ms": "500" })
         return res.end(
           JSON.stringify({ error: { message: mode === "400" ? "bad request from fake" : "rate limit reached" } }),
+        )
+      }
+      if (!title && mode === "OVERFLOW" && !overflowed) {
+        overflowed = true
+        res.writeHead(400, { "content-type": "application/json" })
+        return res.end(
+          JSON.stringify({ error: { message: "maximum context length exceeded", code: "context_length_exceeded" } }),
         )
       }
       const step = steps(mode, planFile)[done]

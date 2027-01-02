@@ -18,7 +18,7 @@ cat > ~/.config/kilo/kilo.json <<'END'
     "fake": {
       "npm": "@ai-sdk/openai-compatible",
       "options": { "baseURL": "http://127.0.0.1:8931/v1", "apiKey": "test" },
-      "models": { "m": { "name": "m", "tool_call": true, "reasoning": true, "attachment": true, "modalities": { "input": ["text", "image"], "output": ["text"] }, "interleaved": "reasoning_content", "limit": { "context": 100000, "output": 2000 } } }
+      "models": { "m2": { "name": "m2", "tool_call": true, "limit": { "context": 100000, "output": 2000 } }, "m": { "name": "m", "tool_call": true, "reasoning": true, "attachment": true, "modalities": { "input": ["text", "image"], "output": ["text"] }, "interleaved": "reasoning_content", "limit": { "context": 100000, "output": 2000 } } }
     }
   }
 }
@@ -41,6 +41,7 @@ vibest project add | tail -1
 say "harness ls, models"
 vibest harness ls | tee "$OUT/harness-ls.json" | jq -c '.data[] | select(.harnessId=="kilo")'
 vibest harness models kilo | tee "$OUT/models.json" | head -c 600
+sleep 5; cmp "$OUT/config.json" ~/.config/kilo/kilo.json && echo "kilo.json after start-up and listing: byte for byte the same"
 
 row() { vibest ls | jq -c --arg id "$ID" '.data[] | select(.sessionId==$id)'; }
 log() { vibest api experimental.session.log --session-id "$ID" --after 0 --limit 500 --full; }
@@ -86,15 +87,55 @@ say "after the errors"
 vibest send "$ID" -- "MODE-REPLY after the errors"; await_end
 say "close and resume"
 vibest stop "$ID"; sleep 3; vibest send "$ID" -- "MODE-REPLY after closing"; await_end; screen resume; chat resume
-say "a second session: no model request needed to list, and a plan"
-vibest api session.launch --harness kilo --runtime hc --title Plan --model fake/m --prompt "MODE-REPLY plain start" | tee "$OUT/run2.json"
-ID=$(jq -r .sessionId "$OUT/run2.json" | head -1); seen=0
-await_end; screen second-session
-say "a plan"
-vibest send "$ID" -- "MODE-PLAN plan it"; sleep 15; screen plan; chat plan
+launch() { # $1: title, rest: extra flags
+  t=$1; shift
+  vibest api session.launch --harness kilo --runtime hc --title "$t" "$@" | tee "$OUT/run-$t.json"
+  ID=$(jq -r .sessionId "$OUT/run-$t.json" | head -1); seen=0
+}
+term() { row | jq -r .terminal.address; }
+type_line() { hc send "$(term)" "$1"; sleep "${2:-6}"; }
+asked() { grep -c "$1" "$OUT/model.log"; }
+
+say "with a kilo daemon running, the tool is still refused"
+kilo daemon start; kilo daemon status
+launch Daemon --model fake/m --prompt "MODE-REFUSE under the daemon"
+await_end; screen daemon; chat daemon; ls; grep -c 'walk-guard asked write' ~/.vibest/vibestd.log
+kilo daemon stop
+
+say "opened empty with the second model, first written to from the chat"
+launch Empty --model fake/m2
+sleep 10; vibest send "$ID" -- "MODE-REPLY hello second model"; await_end; screen empty
+grep 'hello second model' "$OUT/model.log" | jq -c '{model, title}'
+
+say "undo with the chat open"
+vibest send "$ID" -- "MODE-REPLY to be undone"; await_end
+vibest api experimental.session.message.list --session-id "$ID" > "$OUT/undo-before.json"; chat before-undo
+type_line /undo; screen undone; chat undone
+CURSOR=$(jq -r '.cursor.previous // empty' "$OUT/undo-before.json")
+vibest api experimental.session.message.list --session-id "$ID" --cursor "$CURSOR" | head -c 1500; echo
+type_line /redo; chat redone
+
+say "/new after a resume runs nothing again"
+vibest stop "$ID"; sleep 3; vibest send "$ID" -- "MODE-REPLY the resumed task"; await_end; screen resumed-task
+before=$(asked 'the resumed task'); type_line /new 12; screen new-after-resume
+echo "requests with the task: $before before /new, $(asked 'the resumed task') after"
+
+say "a compaction that succeeds, on a resumed conversation"
+launch Compact --model fake/m --prompt "MODE-REPLY before the overflow"; await_end
+vibest send "$ID" -- "MODE-OVERFLOW too long"; await_end; sleep 5; screen compacted; chat compacted; row | jq -c '{state, outcome: .execution.outcome, error: .execution.error}'
+
+say "a plan in Plan mode"
+launch Planmode --model fake/m --prompt "MODE-REPLY plan start"; await_end
+for _ in 1 2 3 4 5; do
+  vibest read "$ID" | grep -q 'Plan ·' && break
+  hc send "$(term)" "$(printf '\t')"; sleep 2
+done
+screen plan-mode
+type_line "MODE-PLAN plan it" 20; screen plan; chat plan
 vibest api experimental.session.form.list --session-id "$ID"; echo
+
 say "what was kept"
 log > "$OUT/session-log.json"
 cp ~/.local/share/kilo/log/*.log "$OUT/" 2>/dev/null
-cmp "$OUT/config.json" ~/.config/kilo/kilo.json && echo "kilo.json: byte for byte the same" || diff "$OUT/config.json" ~/.config/kilo/kilo.json
+diff "$OUT/config.json" ~/.config/kilo/kilo.json
 cp ~/.vibest/vibestd.log "$OUT/" 2>/dev/null
