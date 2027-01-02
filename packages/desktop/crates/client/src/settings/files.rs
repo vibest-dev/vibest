@@ -266,13 +266,12 @@ fn palette(folder: Option<&Path>, name: &str, mode: &Palette, settings: &Setting
         LIGHT => theme::LIGHT.clone(),
         DARK => theme::DARK.clone(),
         name => {
-            let text = match BUNDLED.iter().find(|(bundled, _)| *bundled == name) {
-                Some((_, text)) => Ok(text.to_string()),
-                None => {
-                    let file = format!("{THEMES}/{name}.json");
-                    std::fs::read_to_string(folder.unwrap_or(Path::new("")).join(file))
-                }
-            };
+            // The person's file of a name stands before the theme that comes with the app.
+            let file = format!("{THEMES}/{name}.json");
+            let text = std::fs::read_to_string(folder.unwrap_or(Path::new("")).join(file)).or_else(|error| {
+                let bundled = BUNDLED.iter().find(|(bundled, _)| *bundled == name);
+                bundled.map(|(_, text)| text.to_string()).ok_or(error)
+            });
             let theme = text.map_err(|error| error.to_string()).and_then(|text| {
                 let theme: Value = serde_json::from_str(&text).map_err(|error| error.to_string())?;
                 mode.with(&theme)
