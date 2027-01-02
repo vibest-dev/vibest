@@ -63,8 +63,9 @@ chat() { vibest api experimental.session.message.list --session-id "$ID" > "$OUT
 next() { echo $(($(ends) + 1)); }
 
 say "start with a task"
-vibest run --harness omp --title Walk -- "WALK_TOOLS look at the stock" | tee "$OUT/run.json"
+vibest api session.launch --harness omp --runtime hc --title Walk --prompt "WALK_TOOLS look at the stock" | tee "$OUT/run.json"
 ID=$(jq -r .sessionId "$OUT/run.json" | head -1)
+[ -n "$ID" ] && [ "$ID" != null ] || exit 1
 await_end 1; screen start; chat start
 say "a second message"
 n=$(next); vibest send "$ID" -- "WALK second message"; await_end $n; chat second
