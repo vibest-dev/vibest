@@ -31,6 +31,8 @@ pub struct WorkContext {
     /// The branch the commits are compared with.
     pub base: Option<String>,
     pub commits: usize,
+    /// Whether the repository has a remote to push to.
+    pub remote: bool,
 }
 
 /// The branch lines of `git status --porcelain=v2 --branch`.
@@ -96,8 +98,8 @@ pub fn sync_label(work: &WorkContext) -> String {
     let upstream = match (&status.upstream, &status.branch) {
         (Some(_), _) if arrows.is_empty() => Some("synced".into()),
         (Some(_), _) => Some(arrows.join(" ")),
-        (None, Some(_)) => Some("not pushed yet".into()),
-        (None, None) => None,
+        (None, Some(_)) if work.remote && work.commits > 0 => Some("not pushed yet".into()),
+        (None, _) => None,
     };
     let base = work.base.as_ref().filter(|_| work.commits > 0);
     let base = base.map(|base| format!("{} ahead of {base}", work.commits));

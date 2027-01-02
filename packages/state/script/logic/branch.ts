@@ -39,7 +39,7 @@ const local = "# branch.oid abcdef1234\n# branch.head feat/x\n"
 const detached = "# branch.oid abcdef1234\n# branch.head (detached)\n"
 
 const work = (porcelain: string, over: Partial<WorkContext> = {}): Work => ({
-  work: { ...parseStatus(porcelain), files: 0, add: 0, del: 0, base: "main", commits: 0, ...over },
+  work: { ...parseStatus(porcelain), files: 0, add: 0, del: 0, base: "main", commits: 0, remote: true, ...over },
 })
 
 export const branch = () => [
@@ -48,6 +48,8 @@ export const branch = () => [
   labels("arrows count the commits to push and to pull", work(ahead, { files: 1, commits: 3 })),
   labels("nothing to push or pull is synced", work(synced, { files: 4 })),
   labels("a branch that was never pushed says so", work(local, { commits: 2 })),
+  labels("a branch without commits of its own has nothing to push", work(local)),
+  labels("without a remote there is nowhere to push", work(local, { commits: 2, remote: false })),
   labels("a commit without a branch is named by its number", work(detached)),
   totals("all changed files together", {
     files: changedFiles("M\0a.ts\0A\0b.ts\0", "3\t1\ta.ts\x0010\t0\tb.ts\0", []),

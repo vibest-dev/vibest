@@ -17,15 +17,19 @@ describe("work context", () => {
     )
 
     expect(s).toEqual({ branch: "feat/x", head: "1234567", upstream: "origin/feat/x", ahead: 2, behind: 1 })
-    expect(syncLabel({ ...s, files: 0, add: 0, del: 0, base: "main", commits: 3 })).toBe("↑2 ↓1 · 3 ahead of main")
+    expect(syncLabel({ ...s, files: 0, add: 0, del: 0, base: "main", commits: 3, remote: true })).toBe(
+      "↑2 ↓1 · 3 ahead of main",
+    )
   })
 
   it("a branch with no upstream, and a detached head", () => {
     const branch = parseStatus("# branch.oid abcdef1234\n# branch.head feat/x\n")
     const detached = parseStatus("# branch.oid abcdef1234\n# branch.head (detached)\n")
-    const rest = { files: 0, add: 0, del: 0, base: "main", commits: 0 }
+    const rest = { files: 0, add: 0, del: 0, base: "main", commits: 0, remote: true }
 
-    expect(syncLabel({ ...branch, ...rest })).toBe("no upstream")
+    expect(syncLabel({ ...branch, ...rest, remote: false })).toBe("")
+    expect(syncLabel({ ...branch, ...rest, remote: false, commits: 2 })).toBe("2 ahead of main")
+    expect(syncLabel({ ...branch, ...rest })).toBe("")
     expect(syncLabel({ ...branch, ...rest, commits: 2 })).toBe("no upstream · 2 ahead of main")
     expect(branchLabel(detached)).toBe("detached at abcdef1")
     expect(syncLabel({ ...detached, ...rest })).toBe("")
