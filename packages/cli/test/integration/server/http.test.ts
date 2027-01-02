@@ -326,7 +326,7 @@ describe("vibestd's unified HTTP API", () => {
   )
 
   test(
-    "/api/hook/<harness>/guard runs guardInputOf and answers allow/deny in each harness's own format, with agy's shipped adapter",
+    "/api/hook/<harness>/guard runs guardInputsOf and answers allow/deny in each harness's own format, with agy's shipped adapter",
     Effect.gen(function* () {
       const { call, key, repo, sessions, worker } = yield* project
 

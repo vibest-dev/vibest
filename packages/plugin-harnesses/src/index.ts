@@ -4,6 +4,8 @@ import { agy } from "./agy.ts"
 import { claudeRequests } from "./claude-request.ts"
 import { claudeReader } from "./claude-transcript.ts"
 import { claude } from "./claude.ts"
+import { codexReader } from "./codex-transcript.ts"
+import { codex } from "./codex.ts"
 import { grokReader } from "./grok-transcript.ts"
 import { grok } from "./grok.ts"
 import { harnessPlugin } from "./harness-plugin.ts"
@@ -28,6 +30,8 @@ export const claudePlugin = Effect.flatMap(files, (fs) =>
   harnessPlugin({ ...claude, request: claudeRequests(fs), transcript: claudeReader(fs) }, claudeSubscription),
 )
 
+export const codexPlugin = Effect.flatMap(files, (fs) => harnessPlugin({ ...codex(fs), transcript: codexReader(fs) }))
+
 export const agyPlugin = Effect.flatMap(files, (fs) => harnessPlugin(agy(fs)))
 
 export const grokPlugin = Effect.flatMap(stores, (sqlite) => harnessPlugin({ ...grok, transcript: grokReader(sqlite) }))
@@ -36,4 +40,4 @@ export const opencodePlugin = Effect.flatMap(stores, (sqlite) =>
   harnessPlugin({ ...opencode, transcript: opencodeReader(sqlite) }),
 )
 
-export { agy, claude, grok, omp, opencode, pi }
+export { agy, claude, codex, grok, omp, opencode, pi }

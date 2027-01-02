@@ -2,7 +2,7 @@ import { Bus, SessionReported } from "@vibest/core/bus"
 import { type HookCaller, Integration } from "@vibest/core/harness/integration"
 import { Harnesses, unprovided } from "@vibest/core/harness/registry"
 import { SessionChat } from "@vibest/core/session/chat"
-import { guardInputOf } from "@vibest/core/session/replies"
+import { guardInputsOf } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { SessionWriting } from "@vibest/core/session/writing"
 import { VibestApi } from "@vibest/protocol/api"
@@ -105,18 +105,21 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
 
           if (refused !== undefined) return HttpServerResponse.jsonUnsafe(formatGuard(refused))
 
-          const call = guardInputOf(adapter, body)
+          let reason: string | undefined
 
-          if (call === undefined) return HttpServerResponse.jsonUnsafe(formatGuard(undefined))
+          for (const call of guardInputsOf(adapter, body)) {
+            reason = yield* integration
+              .guard(row.id, call)
+              .pipe(
+                Effect.catch((e) =>
+                  Effect.succeed(`vibest could not check this tool call (${String(e)}); it is refused.`),
+                ),
+              )
 
-          const answer = yield* integration.guard(row.id, call).pipe(
-            Effect.map(formatGuard),
-            Effect.catch((e) =>
-              Effect.succeed(formatGuard(`vibest could not check this tool call (${String(e)}); it is refused.`)),
-            ),
-          )
+            if (reason !== undefined) break
+          }
 
-          return HttpServerResponse.jsonUnsafe(answer)
+          return HttpServerResponse.jsonUnsafe(formatGuard(reason))
         }),
       )
       .handle("hook.state", ({ params: { harness }, payload }) =>
