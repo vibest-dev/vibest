@@ -18,7 +18,7 @@ def say(content, reasoning=None):
 
 class Model(r.Model):
     def answer(self, body):
-        messages = body.get("messages") or []
+        messages = [m for m in body.get("messages") or [] if not r.text_of(m).startswith("Attached media")]
         user = r.cue(messages)
         n = len(r.tools_after(messages))
         if "WALK_ERROR" in user:

@@ -114,27 +114,22 @@ describe("conversations recorded from the real programs", () => {
       const session = "/k/sessions/wd_shop/session_1"
       const id = "f_13df935953777dcaee9b6466261417840981db1816cb0174200311ca2ee89601"
 
-      const files: Record<string, string> = {
-        [`${session}/agents/main/wire.jsonl`]: recording("kimi-wire.jsonl").toString(),
-        [`${session}/media/meta/${id}.json`]: JSON.stringify({
-          key: `${id}.png`,
-          name: "dot.png",
-          mediaType: "image/png",
-        }),
-        [`${session}/media/${id}.png`]: "1234",
-      }
+      const files = new Map([
+        [`${session}/agents/main/wire.jsonl`, recording("kimi-wire.jsonl").toString()],
+        [
+          `${session}/media/meta/${id}.json`,
+          JSON.stringify({ key: `${id}.png`, name: "dot.png", mediaType: "image/png" }),
+        ],
+        [`${session}/media/${id}.png`, "1234"],
+      ])
 
       const reader = kimiReader({
-        ...textFiles((file) => files[file]),
-        readFileString: (file) => Effect.succeed(files[file]!),
+        ...textFiles((file) => files.get(file)),
+        readFileString: (file) => Effect.succeed(files.get(file)!),
       })
-<<<<<<< HEAD
-      const { messages } = yield* reader.open(`${session}/agents/main/wire.jsonl`, "key")
-=======
 
       const opened = yield* reader.open(`${session}/agents/main/wire.jsonl`, "key")
       const { messages } = yield* opened.earlier(0)
->>>>>>> 249dcae35 (test(kimi): read a page before looking for the picture)
       const pictures = messages.flatMap((m) => m.parts).filter((part) => part.type === "file")
 
       assert.deepStrictEqual(
