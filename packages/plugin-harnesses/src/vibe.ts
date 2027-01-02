@@ -87,7 +87,7 @@ export const vibe = (vibeHome: string | undefined): Harness.HarnessDefinition =>
   promptStartsTurn: true,
   ownHarnessSessionId: true,
   systemPromptInPrompt: true,
-  interrupt: { keys: ["esc"] },
+  interrupt: { keys: ["esc"], questionKeys: () => ["esc", "esc"] },
   restoredPromptKeys: ["ctrl+c"],
   promptArgs: ["--"],
   setup: vibeSetup(vibeHome),
