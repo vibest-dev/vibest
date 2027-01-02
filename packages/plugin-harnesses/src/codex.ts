@@ -112,21 +112,25 @@ export const codexExecutionEnd = (fs: FileSystem.FileSystem) => (event: Schema.J
     return { reply: end?.last_agent_message ?? text(event.last_assistant_message) ?? "", ...at }
   })
 
-const PATCH_FILE = /^\*\*\* (?:Add|Update|Delete) File: (.+)$/m
+const PATCH_FILE = /^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$/gm
 
 const codexToolCall = claudeToolCall({
   shell: new Set(["Bash"]),
   command: "command",
   cwd: "workdir",
-  files: new Map([["apply_patch", "Edit"]]),
+  files: new Map([
+    ["apply_patch", "Edit"],
+    ["view_image", "Read"],
+  ]),
   paths: ["path"],
 })
 
 export const codexGuardCall = (event: Schema.JsonObject) => {
-  const patch = event.tool_name === "apply_patch" ? text(record(event.tool_input)?.command) : undefined
-  const path = patch === undefined ? undefined : PATCH_FILE.exec(patch)?.[1]
+  if (event.tool_name !== "apply_patch") return codexToolCall(event.cwd, event.tool_name, event.tool_input) ?? event
+  const patch = text(record(event.tool_input)?.command) ?? ""
+  const paths = [...patch.matchAll(PATCH_FILE)].map(([, path]) => ({ path: path! }))
 
-  return codexToolCall(event.cwd, event.tool_name, path === undefined ? event.tool_input : { path })
+  return (paths.length > 0 ? paths : [{}]).flatMap((input) => codexToolCall(event.cwd, event.tool_name, input) ?? [])
 }
 
 export const codex = (fs: FileSystem.FileSystem): Harness.HarnessDefinition => ({

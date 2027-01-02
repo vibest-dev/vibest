@@ -162,7 +162,7 @@ export interface HarnessDefinition {
   readonly selfUpdate?: SelfUpdate
   readonly subscription?: (userHome: string, binary: string) => Effect.Effect<ReadonlyArray<SubscriptionRead>>
   readonly guardAnswer?: (reason: string | undefined) => Schema.Json
-  readonly guardCall?: (event: HarnessEvent) => HarnessEvent | undefined
+  readonly guardCall?: (event: HarnessEvent) => HarnessEvent | ReadonlyArray<HarnessEvent> | undefined
   readonly executionEnd?: (event: HarnessEvent) => Effect.Effect<
     | {
         readonly reply: string

@@ -342,30 +342,62 @@ describe("HarnessAdapter", () => {
     ])
   })
 
-  it("codex's turn ends with what its conversation file says of that turn", async () => {
+  it("codex's turn ends with what its conversation file says of that turn, once it says it", async () => {
     const file = "/codex/rollout.jsonl"
     const recorded = fs.readFileSync(new URL("fixtures/codex-rollout.jsonl", import.meta.url), "utf8")
+    const completed = "01a2d57f-a90b-74f1-9e18-0f329608f04b"
+    const aborted = "01a2d57f-f7f9-7a30-8072-23c21ee0fdbe"
+    const failed = "01a2d580-3f7f-7701-afb9-49342eef6828"
     transcripts.set(file, recorded)
 
-    const end = (name: string, turn: string) =>
+    const end = (name: string, turn: string, more: Schema.JsonObject = {}) =>
       Effect.runPromise(
-        codex.executionEnd!({ hook_event_name: name, session_id: "s1", turn_id: turn, transcript_path: file }),
+        codex.executionEnd!({
+          hook_event_name: name,
+          session_id: "s1",
+          turn_id: turn,
+          transcript_path: file,
+          ...more,
+        }),
       )
 
-    assert.deepStrictEqual(await end("Stop", "01a2d57f-a90b-74f1-9e18-0f329608f04b"), {
-      reply: "The tools are done.",
-      harnessSessionId: "s1",
-    })
-    assert.deepStrictEqual(await end("Interrupt", "01a2d57f-f7f9-7a30-8072-23c21ee0fdbe"), {
-      reply: "",
-      interrupted: true,
-      harnessSessionId: "s1",
-    })
-    assert.deepStrictEqual(await end("PostModelRequest", "01a2d57f-a90b-74f1-9e18-0f329608f04b"), undefined)
-    assert.deepStrictEqual(await end("Stop", "01a2d580-3f7f-7701-afb9-49342eef6828"), {
+    assert.deepStrictEqual(await end("Stop", completed), { reply: "The tools are done.", harnessSessionId: "s1" })
+    assert.deepStrictEqual(await end("PostModelRequest", failed, { status: "failed" }), {
       reply: "",
       failure: '{"error":{"message":"the scripted model is broken","type":"invalid_request_error"}}',
       harnessSessionId: "s1",
+    })
+    assert.isUndefined(await end("PostModelRequest", completed, { status: "failed" }))
+
+    transcripts.set(file, "")
+    let ended: unknown
+    const waiting = end("Interrupt", aborted).then((value) => (ended = value))
+    await Effect.runPromise(Effect.sleep("300 millis"))
+    assert.isUndefined(ended)
+    transcripts.set(file, recorded)
+    assert.deepStrictEqual(await waiting, { reply: "", interrupted: true, harnessSessionId: "s1" })
+  })
+
+  it("codex's tool guard sees every file of a patch, and every other tool", () => {
+    const call = (tool_name: string, tool_input: Schema.JsonObject) =>
+      codex.guardCall!({ cwd: "/w", tool_name, tool_input })
+
+    const patch =
+      "*** Begin Patch\n*** Update File: a.js\n*** Move to: b.js\n@@\n-1\n+2\n*** Add File: c.md\n+3\n*** End Patch\n"
+
+    assert.deepStrictEqual(
+      call("apply_patch", { command: patch }),
+      ["a.js", "b.js", "c.md"].map((path) => ({ cwd: "/w", tool_name: "Edit", tool_input: { path } })),
+    )
+    assert.deepStrictEqual(call("view_image", { path: "dot.png" }), {
+      cwd: "/w",
+      tool_name: "Read",
+      tool_input: { path: "dot.png" },
+    })
+    assert.deepStrictEqual(call("mcp__memory__create_entities", { entities: [] }), {
+      cwd: "/w",
+      tool_name: "mcp__memory__create_entities",
+      tool_input: { entities: [] },
     })
   })
 
