@@ -3,7 +3,7 @@ import path from "node:path"
 import { assert, describe, it } from "@effect/vitest"
 import { runtimeNode, sessionLayer } from "@vibest/cli/fakes/session"
 import { runInput, runWorking, test } from "@vibest/cli/fakes/sessions-helpers"
-import { harnessIdOf, terminalOf } from "@vibest/core/database/rows"
+import { executionStateOf, harnessIdOf, terminalOf } from "@vibest/core/database/rows"
 import { database, session } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { pathsLayer } from "@vibest/core/fakes/files"
@@ -796,4 +796,59 @@ describe.concurrent("Launcher project near-terminal", () => {
       ),
     )
   })
+})
+
+const READY_BOX = Effect.succeed(() => Effect.succeed(true))
+const NEVER_READY = Effect.succeed(() => Effect.succeed(false))
+const KIMI_LIKE = { ...AGY, id: "kimi", binary: "kimi", promptArgs: [] }
+
+const rootStart = (harness: string) =>
+  Effect.gen(function* () {
+    const repo = yield* makeRepository
+
+    return yield* (yield* SessionLaunch.Service).launch({
+      projectId: yield* projectOf(repo),
+      root: repo,
+      sessionId: undefined,
+      harnessSession: "new",
+      harness,
+      provider: undefined,
+      model: undefined,
+      focus: false,
+      runtime: "herdr",
+      agent: "coordinator",
+      prompt: "THE TASK",
+    })
+  })
+
+describe.concurrent("a root start with a task, on a harness that takes its first message typed", () => {
+  for (const harness of [AGY, KIMI_LIKE]) {
+    test(
+      `${harness.id}: the task stays out of argv and is typed once the box is ready`,
+      Effect.gen(function* () {
+        const fake = yield* FakeRuntime
+        yield* rootStart(harness.id)
+
+        const [run] = yield* fake.callsTo("run")
+        assert.notInclude(run!.argv.join("\n"), "THE TASK")
+        const sends = yield* until(fake.callsTo("send"), (calls) => calls.length > 0)
+        assert.include(sends[0]!.text, "THE TASK")
+      }),
+      { harnesses: [{ ...harness, takesFirstMessage: READY_BOX }] },
+    )
+
+    test(
+      `${harness.id}: a box that never becomes ready ends the execution as not started`,
+      Effect.gen(function* () {
+        const store = yield* SessionStore.Service
+        const { sessionId } = yield* rootStart(harness.id)
+
+        yield* untilVirtual(
+          Effect.map(store.getSession(sessionId), (session) => executionStateOf(session!)),
+          (state) => state === "not_started",
+        )
+      }),
+      { harnesses: [{ ...harness, takesFirstMessage: NEVER_READY }] },
+    )
+  }
 })
