@@ -121,6 +121,8 @@ const OMP_KINDS = {
   eval: "command",
 } as const
 
+const PLAN_FILE = /^local:\/\/.*-plan\.md$/
+
 const OPENED = /^@@:open (.+)$/m
 
 const OmpFile = Schema.Struct({ path: Schema.String, diff: Schema.String })
@@ -158,7 +160,7 @@ const exitCodeOf = (details: Schema.Json | undefined) =>
   isJsonObject(details) && Predicate.isNumber(details.exitCode) ? details.exitCode : undefined
 
 const attachedOf = ({ type, data, mimeType, size }: Block): T.Attached | undefined =>
-  type === "image" && data !== undefined && mimeType !== undefined
+  type === "image" && data !== undefined && !isBlob(data) && mimeType !== undefined
     ? { mediaType: mimeType, url: `data:${mimeType};base64,${data}`, size }
     : undefined
 
@@ -215,6 +217,10 @@ export const piTranscript = (
       if (block.type === "thinking") return block.thinking ? transcript.add(ref, at, T.reasoning(part)) : undefined
 
       if (block.type === "toolCall" && block.id !== undefined && block.name !== undefined) {
+        const plan = block.name === "write" && PLAN_FILE.test(T.field(block.arguments, ["path"]) ?? "")
+
+        if (plan) transcript.add(ref, at, { type: "text", text: T.field(block.arguments, ["content"]) ?? "" })
+
         const opened = OPENED.exec(T.field(block.arguments, ["input"]) ?? "")?.[1]
 
         return transcript.call(ref, at, {
