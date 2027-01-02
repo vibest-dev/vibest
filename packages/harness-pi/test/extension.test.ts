@@ -293,6 +293,7 @@ describe("@vibest/harness-pi extension", () => {
   it.effect("a navigation Pi cancels is reported as a failure, not as gone back", () =>
     Effect.gen(function* () {
       const reports: Array<string> = []
+      const box: Array<string> = []
       let command: ((args: string, ctx: never) => Promise<void>) | undefined
 
       const api: PiApi = {
@@ -350,7 +351,7 @@ describe("@vibest/harness-pi extension", () => {
           getLeafId: () => "entry-3",
         },
         navigateTree: async () => ({ cancelled: true }),
-        ui: { notify: () => {} },
+        ui: { notify: () => {}, getEditorText: () => "a draft", setEditorText: (text: string) => void box.push(text) },
         getContextUsage: () => undefined,
         model: undefined,
       }
@@ -359,6 +360,7 @@ describe("@vibest/harness-pi extension", () => {
 
       assert.strictEqual(reports.length, 1)
       assert.include(reports[0], "Pi did not go back to before this message")
+      assert.deepStrictEqual(box, ["a draft"])
     }),
   )
 })

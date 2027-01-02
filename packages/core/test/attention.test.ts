@@ -188,16 +188,30 @@ describe("AttentionStore", () => {
       )
 
       yield* inbox.sendOnce(ASKER, "from an agent", agent(ASKER))
-      yield* inbox.sendOnce(ASKER, "typed by the person")
+      yield* inbox.sendOnce(ASKER, "typed by the person", { type: "user" }, "sent-1")
+      yield* inbox.sendOnce(ASKER, "sent without a request id")
       const ids = (yield* inbox.pendingInbox(ASKER)).map((row) => row.id)
 
-      assert.deepStrictEqual([...(yield* inbox.writtenIds(ids))], [ids.at(-1)])
+      assert.deepStrictEqual([...(yield* inbox.writtenIds(ASKER, ids))], [ids.at(-2)])
+
+      yield* sessions.insertSession(session(BUILDER), project)
+
+      for (const n of ids) yield* inbox.sendOnce(BUILDER, `from an agent ${n}`, agent(ASKER), `agent-${n}`)
+      assert.deepStrictEqual([...(yield* inbox.writtenIds(BUILDER, ids))], [])
 
       const answered = (yield* inbox.pendingInbox(ASKER)).find((row) => row.text.startsWith("Re: "))!
-      yield* inbox.sendOnce(ASKER, answered.text)
+      yield* inbox.sendOnce(ASKER, answered.text, { type: "user" }, "sent-2")
       const same = (yield* inbox.pendingInbox(ASKER)).filter((row) => row.text === answered.text)
 
-      assert.deepStrictEqual([...(yield* inbox.writtenIds(same.map((row) => row.id)))], [same.at(-1)!.id])
+      assert.deepStrictEqual(
+        [
+          ...(yield* inbox.writtenIds(
+            ASKER,
+            same.map((row) => row.id),
+          )),
+        ],
+        [same.at(-1)!.id],
+      )
     }).pipe(Effect.provide(memory())),
   )
 

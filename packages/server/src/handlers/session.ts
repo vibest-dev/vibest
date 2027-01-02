@@ -35,7 +35,7 @@ import {
   NoRuntime,
   RuntimeUnreachable,
 } from "@vibest/schema/session"
-import { Effect, Option, Predicate } from "effect"
+import { Clock, Effect, Option, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
 import * as Listing from "../listing.ts"
@@ -656,7 +656,8 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
         Effect.gen(function* () {
           const resolved = yield* personSession("experimental.session.message.resend", id, PERSONS_CHAT)
           yield* chat.rewind(resolved, messageId)
-          yield* sends.send(resolved, text).pipe(Effect.catchTag("RequestConflict", Effect.die))
+          const request = `resend:${messageId}:${yield* Clock.currentTimeMillis}`
+          yield* sends.send(resolved, text, undefined, request).pipe(Effect.catchTag("RequestConflict", Effect.die))
         }),
       )
       .handle("experimental.session.switchModel", ({ params: { sessionId: id }, payload }) =>
