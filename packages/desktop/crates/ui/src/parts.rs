@@ -309,6 +309,12 @@ pub fn icon_place(sign: El) -> El {
     row().w(SIZE_ICON).shrink_by(0.0).center().child(sign)
 }
 
+/// The place of a card where an icon stands: a point narrower than the card on each side, so the card keeps its
+/// distance from the name.
+pub fn card_place(card: El) -> El {
+    row().w(SIZE_TILE_SM).mx(-1.0).shrink_by(0.0).center().child(card)
+}
+
 /// The chevron of a fold, which turns as the fold opens.
 pub fn chevron(open: bool, p: &Palette) -> El {
     icon(&icons::CHEVRON_RIGHT, SIZE_ICON_SM)
@@ -662,7 +668,7 @@ pub fn pull_tile(state: PullState, size: f32, k: &Kit) -> El {
 
 /// A thing's tile in the width of an icon, so words beside it begin on the same line as beside a line icon.
 pub fn thing_in_icon_place(thing: &'static apps::Row, k: &Kit) -> El {
-    icon_place(apps::mark(thing, SIZE_TILE_SM, k))
+    card_place(apps::mark(thing, SIZE_TILE_SM, k))
 }
 
 /// A file's tile in the width of an icon, so words beside it begin on the same line as beside a line icon.

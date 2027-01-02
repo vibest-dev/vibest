@@ -17,7 +17,7 @@ use vibest_state::panel_data::{LOADING, folder_unavailable};
 use vibest_ui::changed::line_counts;
 use vibest_ui::icons;
 use vibest_ui::motion::at_once;
-use vibest_ui::parts::{icon_place, machine_icon, pane_text, raised};
+use vibest_ui::parts::{card_place, machine_icon, pane_text, raised};
 use vibest_ui::style::{
     EDGE, INLINE_GAP, LIST_ROW_HEIGHT, RADIUS_SM, SIZE_ICON, SIZE_TILE_SM, SPACING_1, SPACING_2, TEXT_SM, TEXT_XS,
 };
@@ -102,7 +102,7 @@ fn context_section(
     // A session outside the project's folder has a worktree of its own; a terminal may be anywhere.
     let own = store.has_repositories() && *directory == data.directory && directory != root;
     let folder = short_folder(directory, root);
-    let tile = icon_place(project_tile(
+    let tile = card_place(project_tile(
         app,
         &group.name,
         store.project_color(group),
