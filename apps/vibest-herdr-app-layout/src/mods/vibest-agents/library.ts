@@ -23,13 +23,14 @@ import { controlName } from "../../shared/control-name.ts"
 import { button } from "../../shared/controls.ts"
 import { type DocCommentContext, DocViewer } from "../../shared/doc-viewer.ts"
 import { isMarkdown } from "../../shared/file-editor.ts"
-import { iconButton } from "../../shared/icon-button.ts"
+import { CHROME_ICON, iconButton } from "../../shared/icon-button.ts"
 import { listBackPanel, panelOpen, toggleListPanel, updatePanel } from "../../shared/panel-tabs.ts"
 import { RowList } from "../../shared/row-list.ts"
 import { BODY, META } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, RADIUS, raisedSurface } from "../../shared/tokens.ts"
+import { CARD_INSET_X, CONTROL_INSET_X, INLINE_GAP, panelDivider, RADIUS, raisedSurface } from "../../shared/tokens.ts"
 import { fileTile, TILE_LG, TILE_SM } from "../../shared/tool-tile.ts"
+import { libraryColumns, SIZE_COLUMN } from "./library-columns.ts"
 import { LibraryFiles, type Location } from "./library-files.ts"
 import { noProject, paneText } from "./panel-parts.ts"
 
@@ -54,13 +55,17 @@ const thumbnails = async (where: Location, recent: readonly LibraryEntry[]) => {
   return previews
 }
 
-const metadata = (t: Theme, size: string | Element | null, date: string | Element): Element =>
+const ROW_FIXED = 2 * CARD_INSET_X + 2 * CONTROL_INSET_X + CHROME_ICON + 2 * INLINE_GAP
+
+type Columns = ReturnType<typeof libraryColumns>
+
+const metadata = (t: Theme, size: string | Element | null, date: string | Element, dateWidth: number): Element =>
   h_flex()
     .flex_none()
     .text_size(META)
     .text_color(t.muted)
-    .when(size !== null, (el) => el.child(div().w(76).child(size!)))
-    .child(div().w(80).text_right().child(date))
+    .when(size !== null, (el) => el.child(div().w(SIZE_COLUMN).child(size!)))
+    .child(div().w(dateWidth).text_right().child(date))
 
 export class Library {
   files?: LibraryFiles
@@ -232,7 +237,7 @@ export class Library {
       )
   }
 
-  row(t: Theme, entry: LibraryEntry, expanded: boolean, withSize: boolean): Element {
+  row(t: Theme, entry: LibraryEntry, expanded: boolean, columns: Columns): Element {
     const depth = entry.path.split("/").length - 1
 
     return h_flex()
@@ -251,7 +256,16 @@ export class Library {
       .when(entry.dir, (row) => row.child(iconPlace(chevron(expanded).text_color(t.muted))))
       .when(!entry.dir, (row) => row.child(iconPlace(fileTile(entry.path, TILE_SM))))
       .child(div().flex_1().min_w(0).truncate().child(fileName(entry.path)))
-      .child(metadata(t, withSize ? (entry.dir ? "" : fileSize(entry.size)) : null, modifiedDate(entry.modified)))
+      .when(columns.date !== null, (row) =>
+        row.child(
+          metadata(
+            t,
+            columns.size ? (entry.dir ? "" : fileSize(entry.size)) : null,
+            modifiedDate(entry.modified),
+            columns.date!,
+          ),
+        ),
+      )
   }
 
   private listPane(
@@ -261,7 +275,7 @@ export class Library {
     flipped: ReadonlySet<string>,
     toggle: (key: string, cx: Context) => void,
     small: boolean,
-    withSize: boolean,
+    room: number,
     openDoc: PanelFile | null,
     openFile: (file: PanelFile, keep: boolean) => void,
   ): Element {
@@ -273,6 +287,12 @@ export class Library {
 
     const { rows, recent, message } = files
     const openRel = openDoc ? relativeFilePath(openDoc, null) : null
+
+    const columns = libraryColumns(rows, room, !small || room >= WIDE_LIST_ROWS, {
+      body: BODY,
+      meta: META,
+      fixed: ROW_FIXED,
+    })
 
     return v_flex()
       .id("library")
@@ -336,8 +356,15 @@ export class Library {
                 .text_color(t.muted)
                 .rounded(RADIUS)
                 .child(this.heading("name", "Name"))
-                .child(
-                  metadata(t, withSize ? this.heading("size", "Size") : null, this.heading("modified", "Modified")),
+                .when(columns.date !== null, (el) =>
+                  el.child(
+                    metadata(
+                      t,
+                      columns.size ? this.heading("size", "Size") : null,
+                      this.heading("modified", "Modified"),
+                      columns.date!,
+                    ),
+                  ),
                 ),
             )
             .child(
@@ -347,7 +374,7 @@ export class Library {
                 rows,
                 height: ROW_HEIGHT,
                 isOpen: (entry) => !entry.dir && openRel !== null && entry.path === openRel,
-                draw: (entry) => this.row(t, entry, flipped.has(folderKey(entry.path)), withSize),
+                draw: (entry) => this.row(t, entry, flipped.has(folderKey(entry.path)), columns),
                 activate: (entry, cx, doubleClick) => {
                   if (entry.dir) toggle(folderKey(entry.path), cx)
                   else open(entry.path, doubleClick)
@@ -400,7 +427,24 @@ export class Library {
         )
       }
 
-      const detail = this.viewer.render(
+      const room = listBounds(width, this.listWidth).size
+
+      const side =
+        listShown && this.files
+          ? this.listPane(t, label, this.files, flipped, toggle, true, room, openDoc, openFile)
+          : listShown
+            ? paneText(t, member.machine === undefined || bundle?.loadFailed ? "Project folder unavailable" : LOADING)
+            : null
+
+      const line = side === null ? null : panelDivider(t, div().size_full().min_h(0), "left").child(side)
+
+      const under = (page: Element): Element =>
+        besideLayout("library-beside", page, line, width, this.listWidth, (nextWidth, cx) => {
+          this.listWidth = nextWidth
+          cx.notify()
+        })
+
+      return this.viewer.render(
         t,
         openDoc,
         {
@@ -410,26 +454,13 @@ export class Library {
             toggleListPanel("library")
             cx.notify()
           },
+          under,
         },
         onFocus,
         onPress,
         comments,
         openSibling,
       )
-
-      const withSize = listBounds(width, this.listWidth).size >= WIDE_LIST_ROWS
-
-      const side =
-        listShown && this.files
-          ? this.listPane(t, label, this.files, flipped, toggle, true, withSize, openDoc, openFile)
-          : listShown
-            ? paneText(t, member.machine === undefined || bundle?.loadFailed ? "Project folder unavailable" : LOADING)
-            : null
-
-      return besideLayout("library-beside", detail, side, width, this.listWidth, (nextWidth, cx) => {
-        this.listWidth = nextWidth
-        cx.notify()
-      })
     }
 
     const files = this.files
@@ -437,6 +468,6 @@ export class Library {
     if (!files)
       return paneText(t, member.machine === undefined || bundle?.loadFailed ? "Project folder unavailable" : LOADING)
 
-    return this.listPane(t, label, files, flipped, toggle, false, true, null, openFile)
+    return this.listPane(t, label, files, flipped, toggle, false, options.width, null, openFile)
   }
 }
