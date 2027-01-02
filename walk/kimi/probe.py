@@ -103,7 +103,6 @@ def run(name, body, extra=None, argv=()):
     (home / "plugins").mkdir(parents=True, exist_ok=True)
     (home / "plugins" / "installed.json").write_text(json.dumps({"version": 1, "plugins": [entry("somebody", OTHER), entry("vibest", PLUGIN)]}, indent=2))
     env = r.env_base(home, {"VIBEST_SESSION_ID": "ses_probe", **(extra or {})})
-    env.pop("KIMI_CODE_TRUST_WORKSPACE", None)
     term = r.Term([r.kimi_bin(), "--auto", *argv], env, WORK)
     ready = term.wait_for("Welcome to Kimi Code", 50)
     time.sleep(2)
