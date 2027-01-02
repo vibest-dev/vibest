@@ -127,6 +127,7 @@ export const codexTranscript = (lines: ReadonlyArray<ReturnType<typeof codexLine
           at,
           (item.content ?? []).flatMap((part, n): Array<T.Part> => {
             if (part.type === "text") return part.text ? [{ type: "text", text: part.text }] : []
+
             if (part.type !== "image" && part.type !== "local_image") return []
 
             const url = part.image_url ?? part.path
