@@ -277,6 +277,7 @@ const version = Effect.fnUntraced(function* (conversation: string) {
   const [session] = yield* sql<{
     readonly revert: string | null
   }>`SELECT revert FROM session WHERE id = ${conversation}`
+
   const undone = Option.getOrUndefined(decodeRevert(session?.revert))
 
   return row?.version ? `${row.version}:${undone?.messageID ?? ""}` : undefined
