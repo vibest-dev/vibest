@@ -9,6 +9,7 @@ import { SqlClient } from "effect/sql"
 
 import { agyReader } from "../src/agy-transcript.ts"
 import { claudeLine } from "../src/claude-transcript.ts"
+import { codexLine, codexTranscript } from "../src/codex-transcript.ts"
 import { grokReader } from "../src/grok-transcript.ts"
 import { opencodeReader } from "../src/opencode-transcript.ts"
 import { qwenLine, qwenTranscript } from "../src/qwen-transcript.ts"
@@ -103,6 +104,43 @@ describe("conversations recorded from the real programs", () => {
       [read.callProviderMetadata.vibest.startedAt, read.callProviderMetadata.vibest.endedAt],
       [Date.parse("2027-01-02T09:07:54.742Z"), Date.parse("2027-01-02T09:07:54.916Z")],
     )
+  })
+
+  it("Codex 0.180.0", () => {
+    const [user, assistant] = outline(codexTranscript(linesIn("codex-rollout.jsonl").map(codexLine)))
+
+    assert.deepStrictEqual(user, ["user", "WALK_TOOLS look at the stock"])
+    assert.deepStrictEqual(assistant, [
+      "assistant",
+      "reasoning",
+      "command cat stock.js; echo hello-from-codex ended",
+      "edit /home/runner/shop/notes.md ended",
+      "/home/runner/shop/notes.md +1-0",
+      "/home/runner/shop/stock.js +1-1",
+      "command ls; false failed 1",
+      "The tools are done.",
+      "The conversation was compacted",
+    ])
+  })
+
+  it("Codex 0.180.0: a picture it looked at, a command the person typed, a plan, and each step's own times", () => {
+    const messages = codexTranscript(linesIn("codex-rollout-more.jsonl").map(codexLine))
+
+    assert.deepStrictEqual(outline(messages), [
+      ["assistant", "read /home/runner/shop/dot.png ended", "dot.png image/png"],
+      ["user", "!echo typed-by-the-person", "command echo typed-by-the-person ended"],
+      ["assistant", "1. Count the stock twice. 2. Write it down. "],
+    ])
+
+    const times = messages
+      .flatMap(({ parts }) => parts)
+      .flatMap((part) => (part.type === "dynamic-tool" ? [part.callProviderMetadata.vibest] : []))
+      .map(({ startedAt, endedAt }) => [startedAt, endedAt])
+
+    assert.deepStrictEqual(times, [
+      [1798879871807, 1798879871807],
+      [1798879993163, 1798879993189],
+    ])
   })
 
   it("Pi 1.10.0", () => {
