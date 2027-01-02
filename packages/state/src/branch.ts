@@ -61,10 +61,13 @@ export const changesLabel = (c: Pick<WorkContext, "files">): string =>
 export const branchLabel = (c: WorkStatus): string => c.branch ?? `detached at ${c.head}`
 
 export const syncLabel = (c: WorkContext): string => {
-  const arrows = [c.ahead > 0 && `↑${c.ahead}`, c.behind > 0 && `↓${c.behind}`].filter(Boolean).join(" ")
-  const unpushed = c.branch !== null && c.remote && c.commits > 0
-  const upstream = c.upstream !== null ? arrows || "synced" : unpushed ? "no upstream" : ""
-  const base = c.base === null || c.commits === 0 ? "" : `${c.commits} ahead of ${c.base}`
+  const apart = [c.ahead > 0 && `${c.ahead} ahead`, c.behind > 0 && `${c.behind} behind`].filter(Boolean).join(" · ")
 
-  return [upstream, base].filter(Boolean).join(" · ")
+  if (apart !== "") return apart
+
+  if (c.upstream === null && c.branch !== null && c.remote && c.commits > 0) return "not pushed yet"
+
+  if (c.base !== null && c.commits > 0) return `${c.commits} ahead`
+
+  return c.upstream === null ? "" : "synced"
 }

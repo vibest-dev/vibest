@@ -11,7 +11,11 @@ use vibest_state::focus::{OpenAsk, Waiting};
 use vibest_state::model::{Session, is_disconnected, relative_time};
 use vibest_ui::apps::{row_of, tile};
 use vibest_ui::icons;
-use vibest_ui::style::{LIST_ROW_ROUNDED, SIZE_ICON, SIZE_TILE_SM, SPACING_1_5, SPACING_2, TEXT_SM, TEXT_XS};
+use vibest_ui::parts::icon_place;
+use vibest_ui::style::{
+    INLINE_GAP, LIST_ROW_HEIGHT, LIST_ROW_ROUNDED, RADIUS_SM, SIZE_ICON, SIZE_TILE_SM, SPACING_1, SPACING_1_5,
+    SPACING_2, TEXT_SM, TEXT_XS,
+};
 use vibest_ui::theme::Palette;
 
 use super::state::{Known, waiting_key};
@@ -101,6 +105,43 @@ pub(crate) fn row_info<'a>(app: &'a App, waiting: &'a Waiting<'a, 'a>) -> RowInf
         is_away,
         is_closed,
     }
+}
+
+/// One line of what waits, on Overview: what it is about, its state, "Draft", and its age at the end.
+pub(crate) fn waiting_line(app: &App, waiting: &Waiting, on_press: impl Fn(&mut App) + 'static, k: &Kit) -> El {
+    let p = k.ext::<Palette>();
+    let info = row_info(app, waiting);
+    let drafted = app[&ATTENTION].is_drafted(&app[&STORE], &info.key);
+    let age = relative_time(Some(waiting.at() as i64), now());
+    let fact = |words: &str, tone| text(words).font(TEXT_XS).color(tone);
+    let status = info.status().map(|status| {
+        let tone = if info.is_closed { p.blocked } else { p.muted_foreground };
+        fact(status, tone)
+    });
+    row()
+        .key(format!("ask-{}", info.key.1))
+        .role("button")
+        .label(info.title())
+        .w_full()
+        .h(LIST_ROW_HEIGHT)
+        .px(SPACING_1)
+        .gap(INLINE_GAP)
+        .radius(RADIUS_SM)
+        .center_y()
+        .focusable(true)
+        .hover(p.accent)
+        .child(icon_place(info.lead(SIZE_TILE_SM, k)))
+        .child(
+            text(info.title())
+                .font(TEXT_SM)
+                .color(p.foreground)
+                .grow(1.0)
+                .truncate(),
+        )
+        .children(status)
+        .children(drafted.then(|| fact("Draft", p.foreground)))
+        .child(fact(&age, p.muted_foreground))
+        .on_press(on_press)
 }
 
 /// One row of the waiting list: agent tile, two-line summary, agent name + age + optional status, and "Draft".

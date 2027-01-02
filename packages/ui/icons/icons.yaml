@@ -124,6 +124,11 @@ actions:
     hugeicon: Folder01
     ios: folder
     android: folder
+  github:
+    meaning: A repository on GitHub
+    hugeicon: Github
+    ios: chevron.left.forwardslash.chevron.right
+    android: code
   git-branch:
     meaning: Git branch or worktree
     hugeicon: GitBranch

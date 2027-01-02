@@ -125,6 +125,11 @@ impl Session {
         is_waiting && last.map(|turn| &turn.execution_id) == last_now.map(|turn| &turn.execution_id)
     }
 
+    /// When the turn that runs now began; None when none does, or when its vibestd does not say.
+    pub fn turn_started_at(&self) -> Option<f64> {
+        self.session.turn_started_at.as_ref().map(millis)
+    }
+
     pub fn active_at(&self) -> f64 {
         millis(&self.session.active_at)
     }

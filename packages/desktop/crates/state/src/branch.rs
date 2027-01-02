@@ -87,21 +87,23 @@ pub fn branch_label(status: &WorkStatus) -> String {
     }
 }
 
-/// `↑2 ↓1 · 3 ahead of main`.
+/// The one thing to say beside a branch: `2 ahead · 1 behind`, `not pushed yet`, `3 ahead` of its base, or `synced`.
 pub fn sync_label(work: &WorkContext) -> String {
     let status = &work.status;
-    let arrows: Vec<String> = [('↑', status.ahead), ('↓', status.behind)]
+    let apart: Vec<String> = [(status.ahead, "ahead"), (status.behind, "behind")]
         .into_iter()
-        .filter(|(_, count)| *count > 0)
-        .map(|(arrow, count)| format!("{arrow}{count}"))
+        .filter(|(count, _)| *count > 0)
+        .map(|(count, word)| format!("{count} {word}"))
         .collect();
-    let upstream = match (&status.upstream, &status.branch) {
-        (Some(_), _) if arrows.is_empty() => Some("synced".into()),
-        (Some(_), _) => Some(arrows.join(" ")),
-        (None, Some(_)) if work.remote && work.commits > 0 => Some("not pushed yet".into()),
-        (None, _) => None,
-    };
-    let base = work.base.as_ref().filter(|_| work.commits > 0);
-    let base = base.map(|base| format!("{} ahead of {base}", work.commits));
-    upstream.into_iter().chain(base).collect::<Vec<String>>().join(" · ")
+    if !apart.is_empty() {
+        apart.join(" · ")
+    } else if status.upstream.is_none() && status.branch.is_some() && work.remote && work.commits > 0 {
+        "not pushed yet".into()
+    } else if work.base.is_some() && work.commits > 0 {
+        format!("{} ahead", work.commits)
+    } else if status.upstream.is_some() {
+        "synced".into()
+    } else {
+        String::new()
+    }
 }

@@ -18,7 +18,7 @@ describe("work context", () => {
 
     expect(s).toEqual({ branch: "feat/x", head: "1234567", upstream: "origin/feat/x", ahead: 2, behind: 1 })
     expect(syncLabel({ ...s, files: 0, add: 0, del: 0, base: "main", commits: 3, remote: true })).toBe(
-      "↑2 ↓1 · 3 ahead of main",
+      "2 ahead · 1 behind",
     )
   })
 
@@ -28,9 +28,9 @@ describe("work context", () => {
     const rest = { files: 0, add: 0, del: 0, base: "main", commits: 0, remote: true }
 
     expect(syncLabel({ ...branch, ...rest, remote: false })).toBe("")
-    expect(syncLabel({ ...branch, ...rest, remote: false, commits: 2 })).toBe("2 ahead of main")
+    expect(syncLabel({ ...branch, ...rest, remote: false, commits: 2 })).toBe("2 ahead")
     expect(syncLabel({ ...branch, ...rest })).toBe("")
-    expect(syncLabel({ ...branch, ...rest, commits: 2 })).toBe("no upstream · 2 ahead of main")
+    expect(syncLabel({ ...branch, ...rest, commits: 2 })).toBe("not pushed yet")
     expect(branchLabel(detached)).toBe("detached at abcdef1")
     expect(syncLabel({ ...detached, ...rest })).toBe("")
   })

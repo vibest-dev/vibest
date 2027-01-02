@@ -24,6 +24,7 @@ const ON_A_BRANCH: Changed = Changed {
 
 fn pull_of_the_branch(state: PullState, tip: &str) -> BranchPull {
     BranchPull {
+        title: String::new(),
         number: 12,
         url: "https://github.com/shop/web/pull/12".into(),
         state,

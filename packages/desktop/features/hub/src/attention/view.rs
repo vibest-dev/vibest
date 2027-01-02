@@ -11,7 +11,7 @@ use vibest_kernel::App;
 use vibest_state::focus::Waiting;
 use vibest_state::watch::{List, unread_lines};
 use vibest_ui::motion::{self, at_once};
-use vibest_ui::parts::pane;
+use vibest_ui::parts::{group, pane, section_label};
 use vibest_ui::prose::readable;
 use vibest_ui::style::{
     BORDER_LINE, LIST_ROW_HEIGHT, LIST_ROW_PADDING, PANE_GAP, PANE_ROUNDED, SIZE_BAR, SPACING_0_5, SPACING_1,
@@ -21,7 +21,7 @@ use vibest_ui::theme::Palette;
 
 use super::comments;
 use super::head::{list_head, question_title, top_bar};
-use super::list::{question_row, row_info};
+use super::list::{question_row, row_info, waiting_line};
 use super::question;
 use super::stage;
 use super::state::{Flyout, Place, waiting_key};
@@ -68,23 +68,14 @@ pub fn overview_section(app: &App, cx: &Cx<App>) -> Option<El> {
     }
     let k = cx.kit();
     let p = k.ext::<Palette>();
-    let heading = row()
-        .key("overview-needs-you")
-        .h(LIST_ROW_HEIGHT)
-        .px(LIST_ROW_PADDING)
-        .center_y()
-        .child(
-            text(format!("{} waiting for you", listed.len()))
-                .font(TEXT_XS_MEDIUM)
-                .color(p.blocked),
-        );
+    let count = format!("{} waiting for you", listed.len());
+    let heading = section_label(&count, p.blocked).key("overview-needs-you");
     let rows = listed.iter().map(|waiting| {
         let key = waiting_key(waiting);
         let target_project = project.clone();
-        let row_el = question_row(
+        let row_el = waiting_line(
             app,
             waiting,
-            false,
             move |app: &mut App| super::open_project_ask(app, target_project.clone(), key.clone()),
             &k,
         );
@@ -105,7 +96,7 @@ pub fn overview_section(app: &App, cx: &Cx<App>) -> Option<El> {
             None => row_el,
         }
     });
-    Some(col().w_full().gap(SPACING_0_5).child(heading).children(rows))
+    Some(group(heading, col().children(rows), &k))
 }
 
 fn estimated_width(app: &App, cx: &Cx<App>, place: &Place, view_key: &str) -> f32 {

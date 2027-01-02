@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 
 use rune::{El, Tx, col, row, text};
+use rune_kit::Kit;
 use vibest_client::store::{STORE, Store};
 use vibest_client::workflows::Workflows;
 use vibest_kernel::{App, Slot};
@@ -12,7 +13,7 @@ use vibest_state::panel_state::PanelItem;
 use vibest_state::panel_tabs::{PanelFile, WorkflowRef};
 use vibest_state::workflow::{Run, RunWords as _, Status, Step, StepState, counts};
 use vibest_ui::messages;
-use vibest_ui::parts::{raised, section_label, step_mark, step_tone};
+use vibest_ui::parts::{group, section_label, step_mark, step_tone};
 use vibest_ui::style::{INLINE_GAP, LIST_ROW_HEIGHT, RADIUS_SM, SIZE_ICON, SPACING_1, TEXT_SM, TEXT_XS};
 use vibest_ui::theme::Palette;
 
@@ -115,7 +116,8 @@ fn open_run(app: &mut App, at: &WorkflowRef) {
 }
 
 /// None where the conversation in use has started no run.
-pub(crate) fn section(app: &App, p: &Palette) -> Option<El> {
+pub(crate) fn section(app: &App, k: &Kit) -> Option<El> {
+    let p = &k.ext::<Palette>();
     let store = &app[&STORE];
     let session = store.session()?;
     let environment_id = session.environment_id();
@@ -148,19 +150,9 @@ pub(crate) fn section(app: &App, p: &Palette) -> Option<El> {
             )
             .on_press(move |app: &mut App| toggle(app, &key))
     });
-    let card = raised(col(), p)
-        .w_full()
-        .padding(SPACING_1)
-        .children(rows)
-        .children(more);
-    Some(
-        col()
-            .key("overview-workflows")
-            .w_full()
-            .gap(SPACING_1)
-            .child(section_label("Workflows", p.muted_foreground))
-            .child(card),
-    )
+    let heading = section_label("Workflows", p.muted_foreground);
+    let rows = col().children(rows).children(more);
+    Some(group(heading, rows, k).key("overview-workflows"))
 }
 
 fn line(store: &Store, environment_id: &str, run: &Run, now: i64, p: &Palette) -> El {

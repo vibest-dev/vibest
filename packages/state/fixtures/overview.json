@@ -1,0 +1,269 @@
+{
+  "description": "A project on GitHub with three agents at work, each since its own time, and one question waiting.",
+  "steps": [
+    {
+      "inventory": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "data": []
+      }
+    },
+    {
+      "event": {
+        "type": "server.connected",
+        "data": {
+          "stream": "s1"
+        },
+        "eventId": "evt_000000000001FixtureFixture",
+        "createdAt": 1,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 1800000000000
+    },
+    {
+      "lists": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "projects": [
+          {
+            "projectId": "prj_00000000003dFixtureFixture",
+            "directory": "/work/shop",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/work/shop",
+                "identity": "github.com/maple-goods/shop"
+              }
+            ]
+          }
+        ],
+        "sessions": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_00000000003dFixtureFixture",
+            "projectId": "prj_00000000003dFixtureFixture",
+            "parentSessionId": null,
+            "title": "Add gift cards to checkout",
+            "agent": "general",
+            "harness": "claude",
+            "provider": null,
+            "model": "Opus 5.6",
+            "runtime": "hc",
+            "directory": "/work/worktrees/checkout-retry",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t61"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799917260000,
+            "activeAt": 1800000000000,
+            "turnStartedAt": 1799998920000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_00000000003eFixtureFixture",
+            "projectId": "prj_00000000003dFixtureFixture",
+            "parentSessionId": null,
+            "title": "Check the order emails",
+            "agent": "general",
+            "harness": "grok",
+            "provider": null,
+            "model": "Grok 4.7",
+            "runtime": "hc",
+            "directory": "/work/shop",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t62"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799917320000,
+            "activeAt": 1800000000000,
+            "turnStartedAt": 1799999640000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_00000000003fFixtureFixture",
+            "projectId": "prj_00000000003dFixtureFixture",
+            "parentSessionId": null,
+            "title": "Speed up product search",
+            "agent": "general",
+            "harness": "codex",
+            "provider": null,
+            "model": "GPT 6.3",
+            "runtime": "hc",
+            "directory": "/work/shop",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t63"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799917380000,
+            "activeAt": 1800000000000,
+            "turnStartedAt": 1799999880000
+          }
+        ],
+        "statuses": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_00000000003dFixtureFixture",
+            "status": "working",
+            "git": null
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_00000000003eFixtureFixture",
+            "status": "working",
+            "git": null
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_00000000003fFixtureFixture",
+            "status": "working",
+            "git": null
+          }
+        ],
+        "harnesses": []
+      },
+      "now": 1800000000000
+    }
+  ],
+  "issues": {},
+  "attention": {
+    "00000000-0000-4000-8000-000000000001": [
+      {
+        "attentionId": "att_00000000003dFixtureFixture",
+        "projectId": "prj_00000000003dFixtureFixture",
+        "sessionId": "ses_00000000003fFixtureFixture",
+        "issueId": null,
+        "summary": "Which carrier should the cart ask for prices?",
+        "ui": null,
+        "createdAt": 1,
+        "updatedAt": 1,
+        "resolvedAt": null
+      }
+    ]
+  },
+  "expect": {
+    "note": "",
+    "sidebar": [
+      {
+        "key": "github.com/maple-goods/shop",
+        "label": "shop",
+        "mark": {
+          "text": "SP",
+          "color": "#3fae6a"
+        },
+        "members": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "projectId": "prj_00000000003dFixtureFixture",
+            "label": null,
+            "status": "working",
+            "statusLabel": "Working"
+          }
+        ],
+        "tops": [
+          "00000000-0000-4000-8000-000000000001:ses_00000000003dFixtureFixture",
+          "00000000-0000-4000-8000-000000000001:ses_00000000003eFixtureFixture",
+          "00000000-0000-4000-8000-000000000001:ses_00000000003fFixtureFixture"
+        ],
+        "sessions": [
+          "00000000-0000-4000-8000-000000000001:ses_00000000003dFixtureFixture",
+          "00000000-0000-4000-8000-000000000001:ses_00000000003eFixtureFixture",
+          "00000000-0000-4000-8000-000000000001:ses_00000000003fFixtureFixture"
+        ]
+      }
+    ],
+    "projects": {
+      "00000000-0000-4000-8000-000000000001:prj_00000000003dFixtureFixture": {
+        "cards": {
+          "active": [
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_00000000003dFixtureFixture",
+              "status": "working",
+              "role": "general",
+              "startedBy": null,
+              "issues": []
+            },
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_00000000003eFixtureFixture",
+              "status": "working",
+              "role": "general",
+              "startedBy": null,
+              "issues": []
+            },
+            {
+              "session": "00000000-0000-4000-8000-000000000001:ses_00000000003fFixtureFixture",
+              "status": "working",
+              "role": "general",
+              "startedBy": null,
+              "issues": []
+            }
+          ],
+          "finished": []
+        },
+        "focus": {
+          "status": "blocked",
+          "headline": "1 waiting for you",
+          "needsYou": [
+            {
+              "kind": "attention",
+              "id": "att_00000000003dFixtureFixture",
+              "title": "Which carrier should the cart ask for prices?",
+              "detail": "Speed up product search",
+              "session": "00000000-0000-4000-8000-000000000001:ses_00000000003fFixtureFixture"
+            }
+          ],
+          "toReview": [],
+          "working": [
+            {
+              "kind": "session",
+              "id": "00000000-0000-4000-8000-000000000001:ses_00000000003dFixtureFixture",
+              "title": "Add gift cards to checkout",
+              "detail": "",
+              "session": "00000000-0000-4000-8000-000000000001:ses_00000000003dFixtureFixture"
+            },
+            {
+              "kind": "session",
+              "id": "00000000-0000-4000-8000-000000000001:ses_00000000003eFixtureFixture",
+              "title": "Check the order emails",
+              "detail": "",
+              "session": "00000000-0000-4000-8000-000000000001:ses_00000000003eFixtureFixture"
+            }
+          ]
+        }
+      }
+    },
+    "attention": [
+      {
+        "group": "github.com/maple-goods/shop",
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "projectId": "prj_00000000003dFixtureFixture",
+        "attentionId": "att_00000000003dFixtureFixture",
+        "disconnected": false
+      }
+    ],
+    "harnesses": [
+      {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "loading": false,
+        "failed": false,
+        "harnesses": []
+      }
+    ],
+    "replies": []
+  }
+}

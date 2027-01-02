@@ -26,6 +26,7 @@ export type ActionIcon =
   | "files"
   | "filter"
   | "folder"
+  | "github"
   | "git-branch"
   | "git-compare"
   | "git-merge"

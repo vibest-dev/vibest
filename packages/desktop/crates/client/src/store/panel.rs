@@ -11,7 +11,7 @@ use vibest_state::model::{Session, out_of_core};
 use vibest_state::panel_state::{PanelItem, PanelState, project_panel};
 use vibest_state::panel_tabs::{FileMark, FilePull, IssueRef, PanelFile, PanelTab};
 use vibest_state::project_page::StartPlace;
-use vibest_state::pulls::{PullState, github_pull};
+use vibest_state::pulls::{PullState, github_name, github_pull};
 use vibest_state::worktrees::{Place, ProjectPlace, holding, place_in};
 
 use super::{Page, PanelMode, Store, launch};
@@ -121,6 +121,20 @@ impl Store {
         let member = self.member_at(&place.environment_id, &place.project_id)?;
         let mut repositories = member.project.project.repositories.iter();
         repositories.find(|each| *each.path == *repository)?.identity.as_deref()
+    }
+
+    /// `owner/name` on GitHub of the repository a place works in; None without one.
+    pub fn github_of(&self, place: &Place) -> Option<&str> {
+        let member = self.member_at(&place.environment_id, &place.project_id)?;
+        let repositories = &member.project.project.repositories;
+        let folders = repositories.iter().map(|each| &*each.path);
+        // A worktree is outside the folder of its repository, which is clear where the project has only one.
+        let path = match holding(folders, &place.wanted) {
+            Some(path) => path,
+            None if repositories.len() == 1 => &repositories[0].path,
+            None => return None,
+        };
+        github_name(self.remote_of(place, path)?)
     }
 
     /// Has the projects on `environment_id` read once more.

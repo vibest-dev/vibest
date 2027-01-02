@@ -67,6 +67,9 @@ export const Info = Schema.Struct({
   }),
   createdAt: Schema.Number,
   activeAt: Schema.Number,
+  turnStartedAt: Schema.optional(Schema.NullOr(Schema.Number)).annotateKey({
+    description: "When the turn that runs now began; null when none does. A vibestd that does not say it leaves it out",
+  }),
 }).annotate({ identifier: "SessionInfo" })
 
 export type Info = typeof Info.Type

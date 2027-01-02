@@ -47,7 +47,7 @@
     },
     "answer": {
       "branch": "feat/x",
-      "sync": "↑2 ↓1 · 3 ahead of main",
+      "sync": "2 ahead · 1 behind",
       "changes": "1 file changed"
     }
   },
@@ -95,7 +95,7 @@
     },
     "answer": {
       "branch": "feat/x",
-      "sync": "no upstream · 2 ahead of main",
+      "sync": "not pushed yet",
       "changes": "No changes"
     }
   },
@@ -143,7 +143,7 @@
     },
     "answer": {
       "branch": "feat/x",
-      "sync": "2 ahead of main",
+      "sync": "2 ahead",
       "changes": "No changes"
     }
   },

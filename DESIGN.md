@@ -578,6 +578,8 @@ the 50 % that Rune's kit fixes.
 - **Choice.** Checkbox, radio, switch. Empty ones have a `control_border` line; that of coss ui is `input`, hardly seen.
 - **Card.** Page-level cards (`card`) use radius `2xl` and padding `6`; small cards inside narrow panels (`panel-card`) keep radius `lg` and padding `2`. The heading over it begins where its words do, not at its line. In a column
   it stands `1` from the edges. In the chat its words begin `3` from the line at the sides, as in a field.
+- **Group.** Rows of one kind on Overview: a `muted` fill (radius `xl`, padding `1`, no line) with the title in it, and in that a
+  lighter surface for the rows (radius `lg`, padding `1`; `card`, in dark `muted` again).
 - **Chat bubble.** Own messages (`bubble_own`, 12% `foreground`) and incoming agent messages (`bubble_incoming`, 4% `foreground`) are borderless bubbles with radius `2xl`, tighter `md` corner on the sender's upper side, and padding `14`/`10`.
 - **Alert.** Failures, warnings, waiting prompts and empty-state notices use radius `xl` and padding `14`/`12`; error and warning alerts tint their border (`alert_border`) and fill (`alert_fill`) from `destructive` or `warning`, while default alerts use `border` and a subtle `input` fill in dark mode.
 - **Badge.** Tint and word of one colour, optional icon (`icon_xs`). The state of an agent is a coloured word without a ground.
@@ -595,5 +597,6 @@ the 50 % that Rune's kit fixes.
 - Do add a value here first when none fits, with its reason.
 - Don't mark what is chosen in any other way than by its fill. Only the current row of the sidebar also has a shadow.
 - Don't use colour for decoration, or `link` for a state.
-- Don't put a card in a card, or a line around something that is filled.
+- Don't put a card in a card, or a line around something that is filled. The surface for the rows of a group is the one
+  exception.
 - Don't blur what is behind a float.

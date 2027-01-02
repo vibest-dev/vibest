@@ -42682,6 +42682,32 @@
                 ]
               }
             ]
+          },
+          "turnStartedAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "Infinity",
+                  "-Infinity",
+                  "NaN"
+                ]
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "allOf": [
+              {
+                "description": "When the turn that runs now began; null when none does. A vibestd that does not say it leaves it out"
+              }
+            ]
           }
         },
         "required": [

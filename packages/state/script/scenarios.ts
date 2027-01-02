@@ -232,6 +232,10 @@ interface SessionSpec {
   readonly activeAt: number
   readonly hc?: boolean
   readonly state?: WireSession["state"]
+  readonly harness?: string
+  readonly model?: string
+  readonly directory?: string
+  readonly turnStartedAt?: number
 }
 
 const session = (spec: SessionSpec): WireSession =>
@@ -242,11 +246,11 @@ const session = (spec: SessionSpec): WireSession =>
     parentSessionId: spec.parent == null ? null : id("ses", spec.parent),
     title: spec.title,
     agent: spec.agent ?? "general",
-    harness: "pi",
+    harness: spec.harness ?? "pi",
     provider: null,
-    model: null,
+    model: spec.model ?? null,
     runtime: spec.hc === true ? "hc" : "herdr",
-    directory: "/work",
+    directory: spec.directory ?? "/work",
     terminal: spec.hc === true ? { runtime: "hc", target: { address: `t${spec.n}` } } : null,
     to: [],
     task: null,
@@ -254,6 +258,7 @@ const session = (spec: SessionSpec): WireSession =>
     state: spec.state ?? "running",
     createdAt: beganInOrder(spec.n),
     activeAt: spec.activeAt,
+    ...(spec.turnStartedAt !== undefined && { turnStartedAt: spec.turnStartedAt }),
   })
 
 const status = (n: number, value: (typeof Session.Status.Encoded)["status"], branch = "", environmentId = LOCAL) =>
@@ -595,7 +600,56 @@ const attention = (): Fixture => {
   }
 }
 
+const overview = (): Fixture => {
+  const event = eventsOf()
+
+  const agent = (
+    n: number,
+    title: string,
+    harnessId: string,
+    model: string,
+    minutes: number,
+    directory = "/work/shop",
+  ) =>
+    session({
+      n,
+      project: 61,
+      title,
+      harness: harnessId,
+      model,
+      directory,
+      activeAt: NOW,
+      turnStartedAt: ago(minutes),
+      hc: true,
+    })
+
+  return {
+    description: "A project on GitHub with three agents at work, each since its own time, and one question waiting.",
+    steps: [
+      { inventory: { environmentId: LOCAL, data: [] } },
+      connected(event, LOCAL),
+      lists(LOCAL, {
+        projects: [project(61, "/work/shop", ["github.com/maple-goods/shop"])],
+        sessions: [
+          agent(61, "Add gift cards to checkout", "claude", "Opus 5.6", 18, "/work/worktrees/checkout-retry"),
+          agent(62, "Check the order emails", "grok", "Grok 4.7", 6),
+          agent(63, "Speed up product search", "codex", "GPT 6.3", 2),
+        ],
+        statuses: [status(61, "working"), status(62, "working"), status(63, "working")],
+      }),
+    ],
+    issues: {},
+    attention: { [LOCAL]: [ask(61, 61, 63, "Which carrier should the cart ask for prices?")] },
+  }
+}
+
 export const fixtures = () =>
-  ({ machines: machines(), focus: focus(), live: live(), attention: attention() }) satisfies Record<string, Fixture>
+  ({
+    machines: machines(),
+    focus: focus(),
+    live: live(),
+    attention: attention(),
+    overview: overview(),
+  }) satisfies Record<string, Fixture>
 
 export const computed = (fixture: Fixture): Fixture => ({ ...fixture, expect: projections(fixture, run(fixture)) })

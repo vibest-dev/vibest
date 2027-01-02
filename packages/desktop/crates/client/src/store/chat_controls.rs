@@ -14,6 +14,7 @@ use vibest_state::composer::{Attached, Letter};
 use vibest_state::fresh::Fresh;
 use vibest_state::harness::Harness;
 use vibest_state::identity::{Field, RowId};
+use vibest_state::model::Session;
 use vibest_state::runs::{Offers, Runs, Used, in_use, offers, runs, used};
 
 use super::Store;
@@ -47,6 +48,11 @@ impl Default for Models {
 
 /// The model of an agent, those of its harness, and what a change from outside changes there.
 type Has<'a> = (Option<SessionModel>, &'a [HarnessModel], Option<HarnessSwitchModel>);
+
+fn models_of(session: &Session) -> ModelsOf {
+    let of = &session.session;
+    (session.environment_id().into(), of.harness.clone(), of.provider.clone())
+}
 
 impl Store {
     /// What the agent in a pane runs with; None as long as that is not known.
@@ -86,6 +92,25 @@ impl Store {
             models.map_or(&[], |known| known.list.as_slice()),
             switches,
         ))
+    }
+
+    /// What the model of a session is called; its id until the models of its harness are read.
+    pub fn model_name(&self, session: &Session) -> Option<String> {
+        let has = in_use(&session.session)?;
+        let known = self.models.get(&models_of(session));
+        let models = known.map_or(&[][..], |known| known.list.as_slice());
+        runs(Some(&has), models, None, false).model
+    }
+
+    /// Whether the models of the harness of a session were never asked for.
+    pub fn lacks_model_names(&self, session: &Session) -> bool {
+        session.session.model.is_some() && !self.models.contains_key(&models_of(session))
+    }
+
+    pub fn read_model_names(&mut self, sessions: &[Session]) {
+        for session in sessions {
+            self.read_models(models_of(session));
+        }
     }
 
     /// The harness of the agent in a pane, as its machine lists it.
@@ -275,9 +300,7 @@ impl Store {
     }
 
     fn models_key(&self, pane: &RowId) -> Option<ModelsOf> {
-        let session = self.session_at(pane)?;
-        let of = &session.session;
-        Some((session.environment_id().into(), of.harness.clone(), of.provider.clone()))
+        Some(models_of(self.session_at(pane)?))
     }
 
     /// Takes a message that the agent has not taken yet back into the field: `take_returned` has it then.
