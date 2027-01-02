@@ -18,7 +18,7 @@ import struct
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-OUT = Path("walk-out")
+OUT = Path("walk-out").resolve()
 RUN = Path("/tmp/qwen-walk")
 SID = str(uuid.uuid4())
 REDACTIONS = []
@@ -72,6 +72,7 @@ def hook_main():
         ensure_ascii=False,
     )
     if log_path:
+        os.makedirs(os.path.dirname(log_path) or ".", exist_ok=True)
         with open(log_path, "a", encoding="utf-8") as handle:
             fcntl.flock(handle, fcntl.LOCK_EX)
             handle.write(line + "\n")
@@ -426,7 +427,7 @@ class Term:
             env=env,
             cwd=cwd,
             preexec_fn=preexec,
-            start_new_session=True,
+            start_new_session=False,
         )
         os.close(slave)
         self.master = master
@@ -638,6 +639,8 @@ def write_settings(path, hooks, base_url):
         "experimental": {"mods": False},
         "hooks": hooks,
     }
+    if not hooks:
+        body.pop("hooks")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(body, indent=2), encoding="utf-8")
 
@@ -741,8 +744,10 @@ def main():
     probe_home = RUN / "probe-home"
     probe_home.mkdir()
     system = RUN / "system.json"
+    probe_system = RUN / "probe-system.json"
+    write_settings(probe_system, {}, base_url)
+    probe_env = env_for(probe_home, base_url, probe_system)
     write_settings(system, merge_hooks(hook_block("decide", hook_cmd("decide")), hook_block("block", hook_cmd("block"), on_failure="block")), base_url)
-    probe_env = env_for(probe_home, base_url, system)
     Handler.work = probe_home
     for args in (
         ["--help"],
