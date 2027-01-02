@@ -1,0 +1,780 @@
+{
+  "description": "The conversation of chat.json in a window as full as a real one: several projects in the sidebar and several agents in the project.",
+  "steps": [
+    {
+      "inventory": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "data": []
+      }
+    },
+    {
+      "event": {
+        "type": "server.connected",
+        "data": {
+          "stream": "s1"
+        },
+        "eventId": "evt_000000000001FixtureFixture",
+        "createdAt": 1,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      },
+      "now": 1800000000000
+    },
+    {
+      "lists": {
+        "environmentId": "00000000-0000-4000-8000-000000000001",
+        "projects": [
+          {
+            "projectId": "prj_2ab7c0000001ShopShopShopSh",
+            "directory": "/home/me/shop",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/home/me/shop",
+                "identity": "github.com/me/shop"
+              }
+            ]
+          },
+          {
+            "projectId": "prj_2ab7c0000090Shopdocsxxxxxx",
+            "directory": "/home/me/docs",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/home/me/docs",
+                "identity": "github.com/me/docs"
+              }
+            ]
+          },
+          {
+            "projectId": "prj_2ab7c0000091Shopwebsitexxx",
+            "directory": "/home/me/website",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/home/me/website",
+                "identity": "github.com/me/website"
+              }
+            ]
+          },
+          {
+            "projectId": "prj_2ab7c0000092Shoppaymentsxx",
+            "directory": "/home/me/payments",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/home/me/payments",
+                "identity": "github.com/me/payments"
+              }
+            ]
+          },
+          {
+            "projectId": "prj_2ab7c0000093Shopnotebookxx",
+            "directory": "/home/me/notebook",
+            "archivedAt": null,
+            "repositories": [
+              {
+                "path": "/home/me/notebook",
+                "identity": "github.com/me/notebook"
+              }
+            ]
+          }
+        ],
+        "sessions": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+            "projectId": "prj_2ab7c0000001ShopShopShopSh",
+            "parentSessionId": null,
+            "title": "Fix the retry test",
+            "agent": "general",
+            "harness": "claude",
+            "provider": null,
+            "model": "claude-opus-5-6",
+            "variant": "high",
+            "runtime": "hc",
+            "directory": "/home/me/shop",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t1"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799996400000,
+            "activeAt": 1799996400000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "projectId": "prj_2ab7c0000001ShopShopShopSh",
+            "parentSessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+            "title": "Check the retry",
+            "agent": "reviewer",
+            "harness": "claude",
+            "provider": null,
+            "model": null,
+            "runtime": "hc",
+            "directory": "/home/me/shop",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "t2"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799999400000,
+            "activeAt": 1799999400000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c9000001Qm4RtY8uIoPaSd",
+            "projectId": "prj_2ab7c0000001ShopShopShopSh",
+            "parentSessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+            "title": "Round the totals at checkout",
+            "agent": "general",
+            "harness": "claude",
+            "provider": null,
+            "model": "claude-opus-5-6",
+            "variant": "high",
+            "runtime": "hc",
+            "directory": "/home/me/shop",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "x1"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799996399000,
+            "activeAt": 1799996399000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c9000002Qm4RtY8uIoPaSd",
+            "projectId": "prj_2ab7c0000001ShopShopShopSh",
+            "parentSessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+            "title": "Move the footer links",
+            "agent": "general",
+            "harness": "claude",
+            "provider": null,
+            "model": "claude-opus-5-6",
+            "variant": "high",
+            "runtime": "hc",
+            "directory": "/home/me/shop",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "x2"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799996398000,
+            "activeAt": 1799996398000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c9000003Qm4RtY8uIoPaSd",
+            "projectId": "prj_2ab7c0000001ShopShopShopSh",
+            "parentSessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+            "title": "Write the release notes",
+            "agent": "general",
+            "harness": "claude",
+            "provider": null,
+            "model": "claude-opus-5-6",
+            "variant": "high",
+            "runtime": "hc",
+            "directory": "/home/me/shop",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "x3"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799996397000,
+            "activeAt": 1799996397000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c9000004Qm4RtY8uIoPaSd",
+            "projectId": "prj_2ab7c0000001ShopShopShopSh",
+            "parentSessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+            "title": "Speed up the product search",
+            "agent": "general",
+            "harness": "claude",
+            "provider": null,
+            "model": "claude-opus-5-6",
+            "variant": "high",
+            "runtime": "hc",
+            "directory": "/home/me/shop",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "x4"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799996396000,
+            "activeAt": 1799996396000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c9000005Qm4RtY8uIoPaSd",
+            "projectId": "prj_2ab7c0000090Shopdocsxxxxxx",
+            "parentSessionId": null,
+            "title": "Look after docs",
+            "agent": "general",
+            "harness": "claude",
+            "provider": null,
+            "model": "claude-opus-5-6",
+            "variant": "high",
+            "runtime": "hc",
+            "directory": "/home/me/shop",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "x5"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799996395000,
+            "activeAt": 1799996395000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c9000006Qm4RtY8uIoPaSd",
+            "projectId": "prj_2ab7c0000091Shopwebsitexxx",
+            "parentSessionId": null,
+            "title": "Look after website",
+            "agent": "general",
+            "harness": "claude",
+            "provider": null,
+            "model": "claude-opus-5-6",
+            "variant": "high",
+            "runtime": "hc",
+            "directory": "/home/me/shop",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "x6"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799996394000,
+            "activeAt": 1799996394000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c9000007Qm4RtY8uIoPaSd",
+            "projectId": "prj_2ab7c0000092Shoppaymentsxx",
+            "parentSessionId": null,
+            "title": "Look after payments",
+            "agent": "general",
+            "harness": "claude",
+            "provider": null,
+            "model": "claude-opus-5-6",
+            "variant": "high",
+            "runtime": "hc",
+            "directory": "/home/me/shop",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "x7"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799996393000,
+            "activeAt": 1799996393000
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c9000008Qm4RtY8uIoPaSd",
+            "projectId": "prj_2ab7c0000093Shopnotebookxx",
+            "parentSessionId": null,
+            "title": "Look after notebook",
+            "agent": "general",
+            "harness": "claude",
+            "provider": null,
+            "model": "claude-opus-5-6",
+            "variant": "high",
+            "runtime": "hc",
+            "directory": "/home/me/shop",
+            "terminal": {
+              "runtime": "hc",
+              "target": {
+                "address": "x8"
+              }
+            },
+            "to": [],
+            "task": null,
+            "execution": null,
+            "state": "running",
+            "createdAt": 1799996392000,
+            "activeAt": 1799996392000
+          }
+        ],
+        "statuses": [
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c0315001Qm4RtY8uIoPaSd",
+            "status": "working",
+            "git": {
+              "type": "known",
+              "branch": "fix/retry",
+              "pushed": false,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+            "status": "idle",
+            "git": null
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c9000001Qm4RtY8uIoPaSd",
+            "status": "working",
+            "git": {
+              "type": "known",
+              "branch": "fix/retry",
+              "pushed": false,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c9000002Qm4RtY8uIoPaSd",
+            "status": "idle",
+            "git": {
+              "type": "known",
+              "branch": "fix/retry",
+              "pushed": false,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c9000003Qm4RtY8uIoPaSd",
+            "status": "working",
+            "git": {
+              "type": "known",
+              "branch": "fix/retry",
+              "pushed": false,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c9000004Qm4RtY8uIoPaSd",
+            "status": "idle",
+            "git": {
+              "type": "known",
+              "branch": "fix/retry",
+              "pushed": false,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c9000005Qm4RtY8uIoPaSd",
+            "status": "working",
+            "git": {
+              "type": "known",
+              "branch": "fix/retry",
+              "pushed": false,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c9000006Qm4RtY8uIoPaSd",
+            "status": "idle",
+            "git": {
+              "type": "known",
+              "branch": "fix/retry",
+              "pushed": false,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c9000007Qm4RtY8uIoPaSd",
+            "status": "working",
+            "git": {
+              "type": "known",
+              "branch": "fix/retry",
+              "pushed": false,
+              "saved": true,
+              "why": ""
+            }
+          },
+          {
+            "environmentId": "00000000-0000-4000-8000-000000000001",
+            "sessionId": "ses_2ab7c9000008Qm4RtY8uIoPaSd",
+            "status": "idle",
+            "git": {
+              "type": "known",
+              "branch": "fix/retry",
+              "pushed": false,
+              "saved": true,
+              "why": ""
+            }
+          }
+        ],
+        "harnesses": [
+          {
+            "harnessId": "claude",
+            "binary": "claude",
+            "status": {
+              "type": "available"
+            },
+            "listing": {
+              "type": "pending"
+            },
+            "switchModel": "default"
+          }
+        ]
+      }
+    }
+  ],
+  "terminals": {
+    "t1": "\u001b[1m> The retry test fails. Fix it.\u001b[0m\r\n\r\n⏺ I run the test first.\r\n",
+    "t2": "\u001b[1m> Check the retry\u001b[0m\r\n"
+  },
+  "answers": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": {
+      "data": [
+        {
+          "id": "c41:5020",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999931000,
+            "executionId": 5
+          },
+          "parts": [
+            {
+              "type": "dynamic-tool",
+              "toolName": "Read",
+              "toolCallId": "toolu_03",
+              "input": {
+                "path": "test/retry.test.ts"
+              },
+              "state": "input-available",
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:5020",
+                  "size": 34,
+                  "title": "test/retry.test.ts",
+                  "kind": "read",
+                  "startedAt": 1799999928000
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "c41:4096",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999928000,
+            "executionId": 5,
+            "delivered": [
+              {
+                "messageId": 8,
+                "text": "Please also cover a wait of zero.\nIt fails on Linux.",
+                "sender": {
+                  "type": "session",
+                  "environmentId": "00000000-0000-4000-8000-000000000001",
+                  "sessionId": "ses_2ab7c01f4001Kq8ZtW3nXcVbLm",
+                  "agent": "reviewer",
+                  "title": "Check the retry"
+                }
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "Message from @Reviewer · Check the retry (ses_2ab7c01f4001Kq8ZtW3nXcVbLm)\nPlease also cover a wait of zero."
+            }
+          ]
+        },
+        {
+          "id": "idle:4",
+          "role": "system",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999888000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "data-vibest-idle",
+              "data": {
+                "outcome": "completed",
+                "allocatedAt": 1799999868000,
+                "endedAt": 1799999888000,
+                "files": [
+                  {
+                    "path": "src/retry.ts",
+                    "added": 1,
+                    "removed": 1
+                  }
+                ],
+                "commands": {
+                  "total": 1,
+                  "failed": 1
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "c41:612",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999871000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "I run the test first."
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "Bash",
+              "toolCallId": "toolu_01",
+              "input": null,
+              "state": "output-error",
+              "errorText": "failed",
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:1040",
+                  "size": 912,
+                  "title": "Run the retry test",
+                  "kind": "command",
+                  "startedAt": 1799999872000,
+                  "endedAt": 1799999877000,
+                  "exitCode": 1
+                }
+              }
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "Edit",
+              "toolCallId": "toolu_02",
+              "input": {
+                "path": "src/retry.ts"
+              },
+              "state": "output-available",
+              "output": null,
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:2210",
+                  "size": 154,
+                  "title": "src/retry.ts",
+                  "kind": "edit",
+                  "startedAt": 1799999883000,
+                  "endedAt": 1799999884000
+                }
+              }
+            },
+            {
+              "type": "data-vibest-edit",
+              "data": {
+                "toolCallId": "toolu_02",
+                "path": "src/retry.ts",
+                "added": 1,
+                "removed": 1
+              }
+            },
+            {
+              "type": "text",
+              "text": "Fixed: the wait was in **seconds**, not in milliseconds."
+            }
+          ]
+        },
+        {
+          "id": "c41:0",
+          "role": "user",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999868000,
+            "executionId": 4,
+            "delivered": [
+              {
+                "messageId": 7,
+                "text": "The retry test fails. Fix it."
+              }
+            ]
+          },
+          "parts": [
+            {
+              "type": "text",
+              "text": "The retry test fails. Fix it."
+            }
+          ]
+        }
+      ],
+      "cursor": {
+        "previous": "newer:c41:4096",
+        "next": null
+      }
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/inbox": {
+      "data": [
+        {
+          "id": 9,
+          "type": "user",
+          "payload": {
+            "text": "Then open a pull request.",
+            "files": []
+          },
+          "delivery": "queue",
+          "sender": {
+            "type": "user"
+          },
+          "time": {
+            "created": 1799999930000
+          }
+        }
+      ],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/permission": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/form": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/context/usage": {
+      "data": {
+        "window": {
+          "measured": 84300,
+          "limit": 200000
+        },
+        "turn": {
+          "written": 3100,
+          "cached": 88000,
+          "cost": 0.12
+        }
+      }
+    },
+    "GET /api/experimental/command": {
+      "data": [],
+      "cursor": {}
+    },
+    "GET /api/harness/claude/model": {
+      "data": [
+        {
+          "modelId": "claude-opus-5-6",
+          "name": "Opus 5.6",
+          "default": true,
+          "variants": [
+            {
+              "id": "low"
+            },
+            {
+              "id": "medium"
+            },
+            {
+              "id": "high"
+            },
+            {
+              "id": "xhigh"
+            },
+            {
+              "id": "max"
+            }
+          ]
+        },
+        {
+          "modelId": "claude-sonnet-5-6",
+          "name": "Sonnet 5.6",
+          "default": false,
+          "variants": [
+            {
+              "id": "low"
+            },
+            {
+              "id": "medium"
+            },
+            {
+              "id": "high"
+            },
+            {
+              "id": "xhigh"
+            },
+            {
+              "id": "max"
+            }
+          ]
+        },
+        {
+          "modelId": "claude-haiku-5-5",
+          "name": "Haiku 5.5",
+          "default": false,
+          "variants": [
+            {
+              "id": "low"
+            },
+            {
+              "id": "medium"
+            },
+            {
+              "id": "high"
+            },
+            {
+              "id": "xhigh"
+            },
+            {
+              "id": "max"
+            }
+          ]
+        }
+      ],
+      "cursor": {}
+    }
+  }
+}

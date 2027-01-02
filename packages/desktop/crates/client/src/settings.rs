@@ -33,6 +33,7 @@ pub fn theme_label(id: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
+        .replace("Rose Pine", "Rosé Pine")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -287,6 +288,7 @@ mod tests {
         assert_eq!(theme_label("ink"), "Ink");
         assert_eq!(theme_label("moss"), "Moss");
         assert_eq!(theme_label("atom-one-dark"), "Atom One Dark");
+        assert_eq!(theme_label("rose-pine-dawn"), "Rosé Pine Dawn");
         assert_eq!(theme_label("Catppuccin"), "Catppuccin");
     }
 

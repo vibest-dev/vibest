@@ -36,5 +36,9 @@
       "wait_s": 5
     }
   ],
-  "expect": ["any(.elements[]; .key == \"image-preview-zoom-level\")", "any(.elements[]; .text == \"sign.svg\")"]
+  "expect": [
+    "any(.elements[]; .key == \"image-preview-zoom-level\")",
+    "any(.elements[]; .text == \"sign.svg\")",
+    "any(.elements[]; .key == \"picture-veil\" and .backdropBlur > 0)"
+  ]
 }

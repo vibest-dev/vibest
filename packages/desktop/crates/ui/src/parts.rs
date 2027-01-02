@@ -28,11 +28,11 @@ use crate::style::{
     ALERT_PADDING_X, ALERT_PADDING_Y, ALERT_ROUNDED, BADGE_ICON, BADGE_TYPOGRAPHY, BAR_PAD, BORDER_FOCUS, BORDER_LINE,
     BORDER_PANE, BUTTON_ICON_SM_SIZE, CHAT_BUBBLE_PADDING_X, CHAT_BUBBLE_PADDING_Y, CHAT_BUBBLE_ROUNDED,
     CHAT_BUBBLE_TAIL, EDGE, GAP, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
-    OPACITY_ALERT_BORDER, OPACITY_ALERT_DEFAULT_DARK, OPACITY_ALERT_FILL, OPACITY_BUBBLE_INCOMING, OPACITY_BUBBLE_OWN,
-    OPACITY_DISABLED, OPACITY_SIDEBAR_ACTIVE_DARK, OPACITY_SIDEBAR_GROUP_LIGHT, OPACITY_SIDEBAR_HOVER_LIGHT, PANE_GAP,
-    PANE_ROUNDED, PANEL_CARD_PADDING, PANEL_CARD_ROUNDED, SEGMENTED_CONTROL_FORM_ITEM_HEIGHT,
-    SEGMENTED_CONTROL_FORM_ITEM_PADDING, SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SEGMENTED_CONTROL_PADDING,
-    SEGMENTED_CONTROL_ROUNDED, SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING, SIDEBAR_MENU_BUTTON_ROUNDED,
+    OPACITY_ALERT_BORDER, OPACITY_ALERT_DEFAULT_DARK, OPACITY_ALERT_FILL, OPACITY_BUBBLE_OWN, OPACITY_DISABLED,
+    OPACITY_SIDEBAR_ACTIVE_DARK, OPACITY_SIDEBAR_GROUP_LIGHT, OPACITY_SIDEBAR_HOVER_LIGHT, PANE_GAP, PANE_ROUNDED,
+    PANEL_CARD_PADDING, PANEL_CARD_ROUNDED, SEGMENTED_CONTROL_FORM_ITEM_HEIGHT, SEGMENTED_CONTROL_FORM_ITEM_PADDING,
+    SEGMENTED_CONTROL_ITEM_TYPOGRAPHY, SEGMENTED_CONTROL_PADDING, SEGMENTED_CONTROL_ROUNDED,
+    SIDEBAR_MENU_BUTTON_HEIGHT, SIDEBAR_MENU_BUTTON_PADDING, SIDEBAR_MENU_BUTTON_ROUNDED,
     SIDEBAR_MENU_SUB_BUTTON_HEIGHT, SIDEBAR_MENU_SUB_BUTTON_PADDING, SIDEBAR_MENU_SUB_BUTTON_ROUNDED, SIZE_BAR,
     SIZE_ICON, SIZE_ICON_SM, SIZE_TILE_SM, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
     shadow_pane, shadow_row,
@@ -444,6 +444,14 @@ pub fn refused(field: Field, control: El, why: &str, k: &Kit) -> El {
     field.control(control).build(k).child(words)
 }
 
+/// A page to read: a column no wider than `max` in the middle of its place.
+pub fn centred(column: El, max: f32) -> El {
+    row()
+        .w_full()
+        .justify_center()
+        .child(column.w_full().min_w(0.0).max_w(max))
+}
+
 /// A page with nothing to show: what it is, and what to do about it.
 pub fn empty_state(title: &str, description: &str, p: &Palette) -> El {
     let words = |words: &str| text(words).wrap_anywhere().w_full().align(Align::Center);
@@ -488,32 +496,18 @@ pub fn card(p: &Palette) -> El {
     raised(col(), p).padding(PANEL_CARD_PADDING)
 }
 
-/// A chat message bubble: borderless, softly filled from `foreground`, with one tighter corner on the sender's side.
-pub fn chat_bubble(el: El, is_own: bool, p: &Palette) -> El {
-    let (fill, corners) = match is_own {
-        true => (
-            p.foreground.alpha(OPACITY_BUBBLE_OWN),
-            [
-                CHAT_BUBBLE_ROUNDED,
-                CHAT_BUBBLE_TAIL,
-                CHAT_BUBBLE_ROUNDED,
-                CHAT_BUBBLE_ROUNDED,
-            ],
-        ),
-        false => (
-            p.foreground.alpha(OPACITY_BUBBLE_INCOMING),
-            [
-                CHAT_BUBBLE_TAIL,
-                CHAT_BUBBLE_ROUNDED,
-                CHAT_BUBBLE_ROUNDED,
-                CHAT_BUBBLE_ROUNDED,
-            ],
-        ),
-    };
-    el.corners(corners)
-        .px(CHAT_BUBBLE_PADDING_X)
-        .py(CHAT_BUBBLE_PADDING_Y)
-        .fill(fill)
+/// The bubble of the person's message: borderless, softly filled from `foreground`, with one tighter corner on the
+/// sender's side.
+pub fn chat_bubble(el: El, p: &Palette) -> El {
+    el.corners([
+        CHAT_BUBBLE_ROUNDED,
+        CHAT_BUBBLE_TAIL,
+        CHAT_BUBBLE_ROUNDED,
+        CHAT_BUBBLE_ROUNDED,
+    ])
+    .px(CHAT_BUBBLE_PADDING_X)
+    .py(CHAT_BUBBLE_PADDING_Y)
+    .fill(p.foreground.alpha(OPACITY_BUBBLE_OWN))
 }
 
 /// Tone of an alert container.
