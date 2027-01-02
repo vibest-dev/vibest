@@ -71,6 +71,12 @@ export const opencodeLimit = (failure: string, event: Schema.JsonObject): Limit 
   return Predicate.isNumber(event.resetAt) ? { resetAt: event.resetAt } : {}
 }
 
+export const kiloLimit = (failure: string, event: Schema.JsonObject): Limit | undefined => {
+  if (event.status !== 429) return paid(failure) ? NEVER_RESETS : undefined
+
+  return paid(failure) ? NEVER_RESETS : {}
+}
+
 export const limitedEnd =
   (
     classify: (failure: string, event: Schema.JsonObject) => Limit | undefined,

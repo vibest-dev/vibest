@@ -4,6 +4,7 @@ import {
   codexPlugin,
   copilotPlugin,
   grokPlugin,
+  kiloPlugin,
   kimiPlugin,
   ompPlugin,
   opencodePlugin,
@@ -54,6 +55,7 @@ export const pre = (home: string) =>
     const grok = yield* grokPlugin
     const opencode = yield* opencodePlugin
     const copilot = yield* copilotPlugin
+    const kilo = yield* kiloPlugin
     const qwen = yield* qwenPlugin
     const herdrCore = yield* runtimeHerdrCore
     const herdr = yield* runtimeHerdr
@@ -72,6 +74,7 @@ export const pre = (home: string) =>
       builtin(grok),
       builtin(opencode),
       builtin(copilot),
+      builtin(kilo),
       builtin(qwen),
       builtin(herdrCore),
       builtin(herdr),

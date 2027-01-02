@@ -59,6 +59,11 @@ describe("the field of the chat", () => {
   it("knows how full the context is, and which files are too large", () => {
     expect(fillOf({ window: { measured: 50_000, limit: 200_000 } })?.percent).toBe(25)
     expect(fillOf(null)).toBeNull()
+    const window = { measured: 84_000, limit: 200_000 }
+    expect(fillOf({ window })?.lastTurn).toBeNull()
+    expect(fillOf({ window, turn: { written: 3150, cached: 88_000, cost: 0.123 } })?.lastTurn).toBe(
+      "Last turn: 3.1k written, 88k from cache, $0.12",
+    )
     expect(tooLarge(files)).toBeNull()
     expect(tooLarge([{ ...files[0]!, content: new Uint8Array(26 * 1024 * 1024) }])).toContain("25 MB")
   })

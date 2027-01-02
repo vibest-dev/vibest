@@ -10,7 +10,7 @@ import { answerable, type Asked, isDecision, judged, type SubagentCall, subagent
 import { type Queued, takeQueued, withDeliveryContext } from "./delivery.ts"
 import { errorFailure, refusalFailure } from "./failure.ts"
 import { errorOf, type Json, member, parse } from "./json.ts"
-import { type Host, nativeHost } from "./native-host.ts"
+import { type Host, nativeHost, turnOf } from "./native-host.ts"
 import { EFFORT_SET, effortAfter, MODEL_SET, plain, PRINTED, PRINTED_MS } from "./printed.ts"
 
 declare const VIBEST_VERSION: string
@@ -83,6 +83,7 @@ export function register(on: On) {
   let changing: Change | undefined
   let commandBegan = () => {}
   let told: Facts = {}
+  let turn: ReturnType<typeof turnOf>
   let states: Promise<void> = Promise.resolve()
   let printed: string | undefined
   let notCompacted: string | undefined
@@ -235,7 +236,7 @@ export function register(on: On) {
 
   const tellState = async (host: Host, switched?: { readonly switchId: Json; readonly failure: string | null }) => {
     if (!(await identity(host).catch(() => undefined))) return
-    const now = await host.facts(effort).catch((): Facts => ({}))
+    const now = await host.facts(effort, turn).catch((): Facts => ({}))
     const changed = changedFacts(told, now)
 
     if (switched !== undefined || Object.keys(changed).length > 0)
@@ -772,6 +773,7 @@ export function register(on: On) {
       launchTimer?.cancel()
       running = undefined
       live?.clear()
+      turn = turnOf(event.usage)
 
       if (interruptFor === bound) interruptFor = undefined
       submitted.splice(0, submitted.length, ...submitted.filter((item) => steers.has(item)))

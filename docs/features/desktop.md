@@ -227,7 +227,8 @@ yet stands over the field: it is sent now, or taken back into the field with its
 The last three stand there, between the pills and the field; older ones and what agents and Vibest sent are in the "18
 messages waiting" pill above them, whose floating scrolling list wraps messages from others to show their full text. One sent now waits for the next step of the turn, so for the end of a long answer; Grok Build
 stops its answer for it. A menu in the field changes the model and the effort, and says when the harness keeps that for
-later sessions. The ring under it says how full the context is, from the first message on. What a harness does not say or
+later sessions. The ring under it says how full the context is, from the first message on, and what the last finished turn wrote and read
+from the cache, with its cost where the harness names one; what a harness does not say has no line. What a harness does not say or
 cannot change is not there for it. Words that were not sent and attached files whose path still exists are there again
 after a restart, on the start page too, with the harness, the role and the model chosen there, and are forgotten when
 sent, emptied or archived; pasted pictures and files of a message taken back have no path on this disk and are not kept.

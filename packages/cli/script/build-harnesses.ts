@@ -13,7 +13,7 @@ if (names.size === 0) throw new Error("no skills in skills/")
 
 fs.rmSync(outdir, { recursive: true, force: true })
 
-for (const harness of ["pi", "omp", "claude", "codex", "kimi", "agy", "grok", "opencode", "copilot", "qwen"]) {
+for (const harness of ["pi", "omp", "claude", "codex", "kimi", "agy", "grok", "opencode", "copilot", "kilo", "qwen"]) {
   const source = harness === "omp" ? "pi" : harness
   const dir = path.join(app, "node_modules/@vibest", `harness-${source}`)
 

@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 
-import { factsOf, runCommand, switchModel } from "../src/chat.ts"
+import { factsOf, runCommand, switchModel, withStep } from "../src/chat.ts"
 import type { Message, ModelRef } from "../src/opencode.ts"
 
 const answer = (id: string, input: number): Message => ({
@@ -85,6 +85,15 @@ describe("the chat of OpenCode", () => {
     assert.strictEqual(await tokens([answer("a", 90), answer("b", 190)], "b"), 100)
     assert.isUndefined(await tokens([answer("a", 90), compaction]))
     assert.strictEqual(await tokens([answer("a", 90), compaction, answer("b", 40)]), 50)
+  })
+
+  it("adds each step's use, and names a cost only when OpenCode does", () => {
+    const tokens = { input: 7157, output: 1200, reasoning: 0, cache: { read: 64, write: 0 } }
+    const one = withStep(undefined, { tokens, cost: 0 })
+
+    assert.deepStrictEqual(one, { written: 1200, cached: 64 })
+    assert.deepStrictEqual(withStep(one, { tokens, cost: 0.5 }), { written: 2400, cached: 128, cost: 0.5 })
+    assert.isUndefined(withStep(undefined, {}))
   })
 
   it("runs a command with OpenCode's own calls, after the running work", async () => {
