@@ -14,6 +14,7 @@ import { copilotLine, copilotTranscript } from "../src/copilot-transcript.ts"
 import { grokReader } from "../src/grok-transcript.ts"
 import { kimiLine, kimiReader, kimiTranscript } from "../src/kimi-transcript.ts"
 import { opencodeReader } from "../src/opencode-transcript.ts"
+import { ompReader } from "../src/pi-transcript.ts"
 import { qwenLine, qwenTranscript } from "../src/qwen-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
 import { agyMessages, claudeMessages, countsOf, piMessages, readFrom } from "./shown.ts"
@@ -307,6 +308,71 @@ describe("conversations recorded from the real programs", () => {
       ["assistant", "Four plants: Boston fern, Snake plant, Peace lily and String of pearls"],
     ])
   })
+
+  it.effect("oh-my-pi 19.9.2", () =>
+    Effect.gen(function* () {
+      const reader = ompReader(
+        FileSystem.makeNoop({
+          stream: () => Stream.make(new Uint8Array(recording("omp-session.jsonl"))),
+          stat: () => Effect.succeed(fileInfo(0)),
+          readFile: (path) =>
+            Effect.succeed(
+              new Uint8Array(
+                path === "/h/.omp/agent/blobs/7df025ec36207b918e94ba33e5866ef0e6b57e9ff2f0a13b6eb5a10f89669a0d"
+                  ? [1]
+                  : [],
+              ),
+            ),
+        }),
+      )
+
+      const messages = yield* readFrom(reader, "/h/.omp/agent/sessions/shop/a.jsonl", "key", 0)
+      const parts = messages.flatMap((message) => message.parts)
+
+      assert.deepStrictEqual(
+        parts.flatMap((part) =>
+          part.type === "dynamic-tool" && part.toolName === "bash"
+            ? [[part.callProviderMetadata.vibest.startedAt, part.callProviderMetadata.vibest.endedAt]]
+            : [],
+        ),
+        [[Date.parse("2027-01-02T08:36:18.446Z"), Date.parse("2027-01-02T08:36:18.522Z")]],
+      )
+      assert.deepStrictEqual(
+        parts.flatMap((part) =>
+          part.type === "file" ? [[part.filename, part.url, part.providerMetadata.vibest.size]] : [],
+        ),
+        [["noise.png", "data:image/webp;base64,AQ==", 1]],
+      )
+      assert.deepStrictEqual(outline(messages), [
+        ["user", "WALK_TOOLS look at the stock"],
+        [
+          "assistant",
+          "reasoning",
+          "read stock.js ended",
+          "reasoning",
+          "edit stock.js ended",
+          "/home/runner/shop/stock.js +1-1",
+          "reasoning",
+          "command echo hello-from-omp; ls; false failed 1",
+          "reasoning",
+          "edit notes.md ended",
+          "notes.md",
+          "reasoning",
+          "search stock ended",
+          "reasoning",
+          "search *.js ended",
+          "reasoning",
+          "read noise.png ended",
+          "noise.png image/webp",
+          "reasoning",
+          "The tools are done.",
+        ],
+        ["user", "Message from User WALK second message"],
+        ["assistant", "Answer to: WALK second message"],
+        ["assistant", "other sleep 25; echo slept ended", "# Plan"],
+      ])
+    }),
+  )
 
   it("a list keeps less of each line and says the same", () => {
     const summaries = (messages: ReadonlyArray<T.Message>) =>
