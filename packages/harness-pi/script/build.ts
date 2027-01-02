@@ -5,7 +5,7 @@ import { buildArgs } from "@vibest/harness-build/write"
 
 const root = path.dirname(path.dirname(url.fileURLToPath(import.meta.url)))
 const { outdir, version } = buildArgs()
-const entry = process.argv.includes("omp") ? "src/omp.ts" : "src/extension.ts"
+const entry = process.argv.includes("omp") ? "src/omp.ts" : "src/main.ts"
 
 process.chdir(root)
 

@@ -8,7 +8,6 @@ import type {
   ExtensionContext,
   ExtensionUIDialogOptions,
 } from "@earendil-works/pi-coding-agent"
-import { Text } from "@earendil-works/pi-tui"
 import * as NodeFileSystem from "@effect/platform-node-shared/NodeFileSystem"
 import * as NodePath from "@effect/platform-node-shared/NodePath"
 import * as NodeSocket from "@effect/platform-node-shared/NodeSocket"
@@ -55,7 +54,7 @@ import {
 } from "effect"
 
 import { deliveryText } from "./delivery-text.ts"
-import { Host, type HostFacts, PI, Pi } from "./pi.ts"
+import { Host, type HostFacts, Pi } from "./pi.ts"
 import { VERSION } from "./version.ts"
 
 export const skillsDir = path.join(path.dirname(url.fileURLToPath(import.meta.url)), "skills")
@@ -783,19 +782,16 @@ export const services = Layer.mergeAll(
   NodeFileSystem.layer,
 ).pipe(Layer.provideMerge(NodePath.layer))
 
-export const vibestMessage = (message: { readonly details?: unknown }) => {
-  const details = message.details
+export const vibestMessage =
+  <View>(draw: (text: string) => View) =>
+  (message: { readonly details?: unknown }) => {
+    const details = message.details
 
-  if (!Predicate.isObjectOrArray(details) || !Predicate.hasProperty(details, "detail")) return undefined
-  const detail = decodeDetail(details.detail)
+    if (!Predicate.isObjectOrArray(details) || !Predicate.hasProperty(details, "detail")) return undefined
+    const detail = decodeDetail(details.detail)
 
-  return Option.isNone(detail) ? undefined : new Text(deliveryText(detail.value))
-}
+    return Option.isNone(detail) ? undefined : draw(deliveryText(detail.value))
+  }
 
-export const start = (api: ExtensionAPI, host: HostFacts) => {
-  api.registerMessageRenderer("vibest", vibestMessage)
-
-  return Pi.runMain(api, extension.pipe(Layer.provide(services)), host)
-}
-
-export default (api: ExtensionAPI) => start(api, PI)
+export const start = (api: ExtensionAPI, host: HostFacts) =>
+  Pi.runMain(api, extension.pipe(Layer.provide(services)), host)

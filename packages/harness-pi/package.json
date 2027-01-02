@@ -44,7 +44,7 @@
   },
   "pi": {
     "extensions": [
-      "./src/extension.ts"
+      "./src/main.ts"
     ]
   }
 }
