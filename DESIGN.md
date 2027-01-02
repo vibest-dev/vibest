@@ -523,6 +523,7 @@ What a page does when it is used. Each of these was decided after it had been bu
 - A line is for what stands in the page: card, field, button. A shadow is for what is above it: `control` under a button and a
   field, `float` under a float. Nothing has only a shadow.
 - Floats are opaque. A dialog dims the window by `scrim`, without blur.
+- The one exception: behind an opened picture the whole window is blurred and dimmed with `background`.
 - An outlined button and a field also have a hair at an edge: `accent` at the bottom in light, `border` at the top in dark.
 - Panes keep their own thin outline (`pane_border`) and wide soft shadow, whatever coss ui does. No coloured line beside a
   pane.
@@ -599,4 +600,4 @@ the 50 % that Rune's kit fixes.
 - Don't use colour for decoration, or `link` for a state.
 - Don't put a card in a card, or a line around something that is filled. The surface for the rows of a group is the one
   exception.
-- Don't blur what is behind a float.
+- Don't blur what is behind a float, except behind an opened picture.
