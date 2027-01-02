@@ -18,8 +18,9 @@ use vibest_state::pulls::PullState;
 use vibest_ui::beside::open_list_item;
 use vibest_ui::parts::{pill, pull_tile, raised, status_icon, status_mark_tone, tone, working_mark};
 use vibest_ui::style::{
-    BUTTON_SM_ROUNDED, BUTTON_XS_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED, PANEL_CARD_PADDING, RADIUS_SM,
-    SIZE_DOT, SIZE_ICON, SIZE_ICON_SM, SPACING_0_5, SPACING_1, SPACING_3, TEXT_SM, TEXT_XS,
+    BUTTON_SM_ROUNDED, BUTTON_XS_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
+    PANEL_CARD_PADDING, RADIUS_SM, SIZE_DOT, SIZE_ICON, SIZE_ICON_SM, SPACING_0_5, SPACING_1, SPACING_3, TEXT_SM,
+    TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion, prose};
