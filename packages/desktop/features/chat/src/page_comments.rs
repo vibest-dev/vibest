@@ -133,7 +133,7 @@ pub(crate) fn view(draw: &Drawing<'_>, key: &str, parsed: &ParsedPageComments, r
             ))
     });
 
-    chat_bubble(col(), true, p)
+    chat_bubble(col(), p)
         .key(format!("chat-page-notes-{key}"))
         .opacity(opacity)
         .w(width)

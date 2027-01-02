@@ -191,7 +191,6 @@ opacity:
   alert_fill: 0.04 # follows alert.fill
   alert_default_dark: 0.32 # follows alert.default-dark
   bubble_own: 0.12 # ours
-  bubble_incoming: 0.04 # ours
   jump_popover: 0.9 # ours
   sidebar_active_dark: 0.12 # ours
   sidebar_hover_light: 0.67 # ours
@@ -578,7 +577,7 @@ the 50 % that Rune's kit fixes.
 - **Choice.** Checkbox, radio, switch. Empty ones have a `control_border` line; that of coss ui is `input`, hardly seen.
 - **Card.** Page-level cards (`card`) use radius `2xl` and padding `6`; small cards inside narrow panels (`panel-card`) keep radius `lg` and padding `2`. The heading over it begins where its words do, not at its line. In a column
   it stands `1` from the edges. In the chat its words begin `3` from the line at the sides, as in a field.
-- **Chat bubble.** Own messages (`bubble_own`, 12% `foreground`) and incoming agent messages (`bubble_incoming`, 4% `foreground`) are borderless bubbles with radius `2xl`, tighter `md` corner on the sender's upper side, and padding `14`/`10`.
+- **Chat bubble.** The person's messages (`bubble_own`, 12% `foreground`) are borderless bubbles with radius `2xl`, tighter `md` corner on the sender's upper side, and padding `14`/`10`. A message of an agent or of the system is one line that opens, without a fill.
 - **Alert.** Failures, warnings, waiting prompts and empty-state notices use radius `xl` and padding `14`/`12`; error and warning alerts tint their border (`alert_border`) and fill (`alert_fill`) from `destructive` or `warning`, while default alerts use `border` and a subtle `input` fill in dark mode.
 - **Badge.** Tint and word of one colour, optional icon (`icon_xs`). The state of an agent is a coloured word without a ground.
 - **Key cap.** On `accent`, without a line.

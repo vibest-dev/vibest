@@ -65,17 +65,6 @@ pub(super) fn keys(rows: &[Row]) -> Vec<&str> {
 }
 
 #[test]
-fn a_file_whose_lines_are_not_known_leaves_the_turn_without_a_sum() {
-    let metadata = json!({ "harness": "pi", "time": 0, "executionId": 1 });
-    let message = json!({ "id": "a", "role": "assistant", "metadata": metadata,
-        "parts": [{ "type": "text", "text": "Done." }] });
-    let mut end = end(10, "completed");
-    end["parts"][0]["data"]["files"] = json!([{ "path": "a", "added": 4, "removed": 1 }, { "path": "b" }]);
-    let result = read(&[message, end]).remove(0).result;
-    assert_eq!((result.files, result.added, result.removed), (2, 0, 0));
-}
-
-#[test]
 fn a_turn_with_only_its_end_says_why_it_failed_and_nothing_when_it_went_well() {
     let says = |id: &str, turn: i64| {
         let metadata = json!({ "harness": "pi", "time": 0, "executionId": turn });

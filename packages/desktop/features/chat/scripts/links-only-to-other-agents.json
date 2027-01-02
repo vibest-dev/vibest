@@ -47,12 +47,73 @@
                 "outcome": "completed",
                 "allocatedAt": 1799999868000,
                 "endedAt": 1799999888000,
-                "files": [],
+                "files": [
+                  {
+                    "path": "src/retry.ts",
+                    "added": 1,
+                    "removed": 1
+                  }
+                ],
                 "commands": {
                   "total": 0,
                   "failed": 0
                 }
               }
+            }
+          ]
+        },
+        {
+          "id": "c41:1",
+          "role": "assistant",
+          "metadata": {
+            "harness": "claude",
+            "time": 1799999880000,
+            "executionId": 4
+          },
+          "parts": [
+            {
+              "type": "dynamic-tool",
+              "toolName": "Read",
+              "toolCallId": "toolu_a",
+              "input": {
+                "path": "src/retry.ts"
+              },
+              "state": "output-available",
+              "output": "ok",
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:1",
+                  "size": 2,
+                  "title": "src/retry.ts",
+                  "kind": "read",
+                  "startedAt": 1799999870000,
+                  "endedAt": 1799999871000
+                }
+              }
+            },
+            {
+              "type": "dynamic-tool",
+              "toolName": "Read",
+              "toolCallId": "toolu_b",
+              "input": {
+                "path": "test/retry.test.ts"
+              },
+              "state": "output-available",
+              "output": "ok",
+              "callProviderMetadata": {
+                "vibest": {
+                  "ref": "c41:2",
+                  "size": 2,
+                  "title": "test/retry.test.ts",
+                  "kind": "read",
+                  "startedAt": 1799999870000,
+                  "endedAt": 1799999871000
+                }
+              }
+            },
+            {
+              "type": "text",
+              "text": "Both are covered now."
             }
           ]
         },
@@ -65,8 +126,15 @@
             "executionId": 4,
             "delivered": [
               {
+                "messageId": 7,
+                "text": "Check finished",
+                "sender": {
+                  "type": "vibest"
+                }
+              },
+              {
                 "messageId": 8,
-                "text": "Please also cover a wait of zero.",
+                "text": "Please also cover a wait of zero.\n\nThe retry loop sleeps before the first attempt.",
                 "sender": {
                   "type": "session",
                   "environmentId": "00000000-0000-4000-8000-000000000001",
@@ -74,13 +142,28 @@
                   "agent": "reviewer",
                   "title": "Check the retry"
                 }
+              },
+              {
+                "messageId": 10,
+                "text": "The release is ready.",
+                "sender": {
+                  "type": "session",
+                  "environmentId": "00000000-0000-4000-8000-000000000002",
+                  "sessionId": "ses_2ab7c0ffff001Rel3asedAgent",
+                  "agent": "general",
+                  "title": "Ship the release"
+                }
               }
             ]
           },
           "parts": [
             {
               "type": "text",
-              "text": "Please also cover a wait of zero."
+              "text": "Check finished"
+            },
+            {
+              "type": "text",
+              "text": "Please also cover a wait of zero.\n\nThe retry loop sleeps before the first attempt."
             }
           ]
         }
@@ -96,22 +179,65 @@
       "t": 0.1,
       "type": "tap",
       "key": "chat-read"
+    },
+    {
+      "t": 1.4,
+      "type": "tap",
+      "key": "chat-message-8"
+    },
+    {
+      "t": 2.4,
+      "type": "tap",
+      "key": "chat-message-8"
+    },
+    {
+      "t": 3.2,
+      "type": "tap",
+      "key": "chat-sender-message-8"
     }
   ],
   "frames": {
     "1.2": [
-      "any(.elements[]; (.text // \"\") | contains(\"Check the reply before you go on.\"))",
-      "any(.elements[]; (.text // \"\") | contains(\"Please also cover a wait of zero.\"))",
+      "all(.elements[]; (.text // \"\") | contains(\"wait of zero\") or contains(\"before you go on\") | not)",
       "any(.elements[]; .key == \"chat-sender-message-8\")",
       "all(.elements[]; .key != \"chat-sender-message-9\")",
-      "[.elements[] | select(.text == \"to this agent\")] | length == 1"
+      "all(.elements[]; .text != \"to this agent\")",
+      "[.elements[] | select(.text == \"studio\")] | length == 1",
+      "all(.elements[]; (.text // \"\") != \"1 file\")"
+    ],
+    "2.2": [
+      "any(.elements[]; (.text // \"\") | contains(\"wait of zero\") and contains(\"before the first attempt\"))"
+    ],
+    "3.0": [
+      "all(.elements[]; (.text // \"\") | contains(\"wait of zero\") or contains(\"before you go on\") | not)",
+      "any(.elements[]; .key == \"chat-sender-message-8\")",
+      "all(.elements[]; .key != \"chat-sender-message-9\")",
+      "all(.elements[]; .text != \"to this agent\")",
+      "[.elements[] | select(.text == \"studio\")] | length == 1"
     ]
   },
   "expect": [
-    "any(.elements[]; (.text // \"\") | contains(\"Check the reply before you go on.\"))",
-    "any(.elements[]; (.text // \"\") | contains(\"Please also cover a wait of zero.\"))",
-    "any(.elements[]; .key == \"chat-sender-message-8\")",
-    "all(.elements[]; .key != \"chat-sender-message-9\")",
-    "[.elements[] | select(.text == \"to this agent\")] | length == 1"
-  ]
+    "any(.elements[]; (.key // \"\") | startswith(\"chat-field-session:\") and endswith(\"ses_2ab7c01f4001Kq8ZtW3nXcVbLm\"))"
+  ],
+  "after": {
+    "GET /api/experimental/session/ses_2ab7c0315001Qm4RtY8uIoPaSd/message": [
+      {
+        "type": "environment.updated",
+        "data": {
+          "environment": {
+            "name": "studio",
+            "environmentId": "00000000-0000-4000-8000-000000000002",
+            "target": {
+              "type": "ssh",
+              "destination": "me@studio"
+            },
+            "status": "connected"
+          }
+        },
+        "eventId": "evt_0000000000f7FixtureFixture",
+        "createdAt": 1799999999000,
+        "environmentId": "00000000-0000-4000-8000-000000000001"
+      }
+    ]
+  }
 }

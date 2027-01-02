@@ -305,7 +305,7 @@ export const turnRows = (
   const nothingToSay = well ? answer === "" : turn.failure !== null && took === null
   const says = folds || nothingToSay ? null : wentOf(turn, took)
 
-  if (over && (says !== null || answer !== "" || result.files > 0))
+  if (over && (says !== null || answer !== "" || result.failed > 0))
     rows.push({
       key: `${turn.id}/end`,
       line: { type: "ended", took: says, result, answer: answer === "" ? null : answer },

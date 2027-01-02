@@ -512,7 +512,13 @@
     {
       "t": 23.8,
       "type": "tap",
-      "key": "chat-ended-files-turn-4/end",
+      "key": "panel-add-button",
+      "wait_s": 2
+    },
+    {
+      "t": 24.3,
+      "type": "tap",
+      "key": "panel-add-item3",
       "wait_s": 2
     }
   ],
@@ -591,7 +597,7 @@
       "any(.elements[]; .key == \"library:notes.md\" and .itemSelected)",
       "any(.elements[]; .key == \"library\")"
     ],
-    "24.1": [
+    "25": [
       "any(.elements[]; .key == \"tab-changes\" and .itemSelected)",
       "any(.elements[]; .key == \"changes-diff\")",
       "any(.elements[]; .key == \"changes-list\")",
