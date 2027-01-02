@@ -5,6 +5,7 @@ import {
   copilotPlugin,
   grokPlugin,
   kiloPlugin,
+  kimiPlugin,
   ompPlugin,
   opencodePlugin,
   piPlugin,
@@ -50,6 +51,7 @@ export const pre = (home: string) =>
     const omp = yield* ompPlugin
     const claude = yield* claudePlugin
     const codex = yield* codexPlugin
+    const kimi = yield* kimiPlugin
     const agy = yield* agyPlugin
     const grok = yield* grokPlugin
     const opencode = yield* opencodePlugin
@@ -69,6 +71,7 @@ export const pre = (home: string) =>
       builtin(omp),
       builtin(claude),
       builtin(codex),
+      builtin(kimi),
       builtin(agy),
       builtin(grok),
       builtin(opencode),

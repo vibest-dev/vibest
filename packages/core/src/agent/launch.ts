@@ -143,6 +143,9 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
 
   yield* harness.followLoginShell(adapter.id)
 
+  const typedOnly = adapter.takesFirstMessage !== undefined && adapter.promptArgs.length === 0
+  const inArgv = typedOnly ? undefined : message
+
   const launchInput = {
     directory: saved.directory,
     projectDir: layout.project(saved.projectId),
@@ -158,8 +161,9 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
 
   return {
     harness: input.harness,
-    argv: PluginHarness.harnessArgv(adapter, launchInput, message),
-    ...(message !== undefined && { prompt: message }),
+    argv: PluginHarness.harnessArgv(adapter, launchInput, inArgv),
+    ...(inArgv !== undefined && { prompt: inArgv }),
+    ...(inArgv === undefined && message !== undefined && { typed: message }),
     ...PluginHarness.harnessEnv(adapter, launchInput),
   }
 })
