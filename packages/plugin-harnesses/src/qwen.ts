@@ -5,7 +5,7 @@ import { NEVER_RESETS, type Limit, paid } from "./limit.ts"
 import { noProvider, opt } from "./models.ts"
 import { qwenReader } from "./qwen-transcript.ts"
 import { text } from "./subscriptions/index.ts"
-import { claudeToolCall } from "./tool-call.ts"
+import { claudeToolCall, denyPreToolUse } from "./tool-call.ts"
 import { qwenRequest } from "./typed-request.ts"
 
 const RESET_AT = /will reset at (\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:\d\d))/
@@ -98,16 +98,7 @@ const qwenDefinition: Harness.HarnessDefinition = {
   executionEnd: (event) => Effect.succeed(qwenExecutionEnd(event)),
   request: (event) => Effect.succeed(qwenRequest(event)),
   guardCall: qwenGuardCall,
-  guardAnswer: (reason) =>
-    reason
-      ? {
-          hookSpecificOutput: {
-            hookEventName: "PreToolUse",
-            permissionDecision: "deny",
-            permissionDecisionReason: reason,
-          },
-        }
-      : {},
+  guardAnswer: denyPreToolUse,
 }
 
 export const qwen = (fs: FileSystem.FileSystem): Harness.HarnessDefinition => ({

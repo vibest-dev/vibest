@@ -549,6 +549,8 @@ const make = Effect.gen(function* () {
       const sessionId = claimedId
       yield* run(pane, command).pipe(Effect.mapError((error) => new SessionLaunchFailed({ message: error.message })))
 
+      if (command.typed !== undefined) yield* launcher.typeFirst(rt, sessionId, pane, command.typed)
+
       const routingSummary = routingSummaryOf(decision, chosen)
 
       return {
@@ -678,6 +680,8 @@ const make = Effect.gen(function* () {
         const [file, ...args] = yield* Launch.launchLine(command).pipe(
           Effect.mapError((e) => new SessionLaunchFailed({ message: e.message })),
         )
+
+        if (command.typed !== undefined) yield* launcher.typeFirst(rt, claimed.sessionId, terminal, command.typed)
 
         return {
           sessionId: claimed.sessionId,

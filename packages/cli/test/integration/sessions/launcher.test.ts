@@ -3,7 +3,7 @@ import path from "node:path"
 import { assert, describe, it } from "@effect/vitest"
 import { runtimeNode, sessionLayer } from "@vibest/cli/fakes/session"
 import { runInput, runWorking, test } from "@vibest/cli/fakes/sessions-helpers"
-import { harnessIdOf, terminalOf } from "@vibest/core/database/rows"
+import { executionStateOf, harnessIdOf, terminalOf } from "@vibest/core/database/rows"
 import { database, session } from "@vibest/core/fakes/db"
 import { projectOf } from "@vibest/core/fakes/directory"
 import { pathsLayer } from "@vibest/core/fakes/files"
@@ -796,4 +796,76 @@ describe.concurrent("Launcher project near-terminal", () => {
       ),
     )
   })
+})
+
+const READY_BOX = Effect.succeed(() => Effect.succeed(true))
+const NEVER_READY = Effect.succeed(() => Effect.succeed(false))
+const KIMI_LIKE = { ...AGY, id: "kimi", binary: "kimi", promptArgs: [] }
+
+const rootStart = (harness: string) =>
+  Effect.gen(function* () {
+    const repo = yield* makeRepository
+
+    return yield* (yield* SessionLaunch.Service).launch({
+      projectId: yield* projectOf(repo),
+      root: repo,
+      sessionId: undefined,
+      harnessSession: "new",
+      harness,
+      provider: undefined,
+      model: undefined,
+      focus: false,
+      runtime: "herdr",
+      agent: "coordinator",
+      prompt: "THE TASK",
+    })
+  })
+
+describe.concurrent("a root start with a task, on a harness that takes its first message typed", () => {
+  test(
+    "a harness with no argument for a prompt: the task stays out of argv and is typed once",
+    Effect.gen(function* () {
+      const fake = yield* FakeRuntime
+      yield* rootStart(KIMI_LIKE.id)
+
+      const [run] = yield* fake.callsTo("run")
+      assert.notInclude(run!.argv.join("\n"), "THE TASK")
+
+      const typed = Effect.map(fake.callsTo("send"), (calls) =>
+        calls.filter((call) => call.text?.includes("THE TASK") === true),
+      )
+
+      yield* until(typed, (calls) => calls.length > 0)
+      yield* TestClock.adjust("30 seconds")
+      assert.lengthOf(yield* typed, 1)
+    }),
+    { harnesses: [{ ...KIMI_LIKE, takesFirstMessage: READY_BOX }] },
+  )
+
+  test(
+    "a box that never becomes ready ends the execution as not started",
+    Effect.gen(function* () {
+      const store = yield* SessionStore.Service
+      const { sessionId } = yield* rootStart(KIMI_LIKE.id)
+
+      yield* untilVirtual(
+        Effect.map(store.getSession(sessionId), (session) => executionStateOf(session!)),
+        (state) => state === "not_started",
+      )
+    }),
+    { harnesses: [{ ...KIMI_LIKE, takesFirstMessage: NEVER_READY }] },
+  )
+
+  test(
+    "agy takes the task as an argument, so that its trust question stays the person's to answer",
+    Effect.gen(function* () {
+      const fake = yield* FakeRuntime
+      yield* rootStart(AGY.id)
+
+      const [run] = yield* fake.callsTo("run")
+      assert.include(run!.argv.join("\n"), "--prompt-interactive")
+      assert.include(run!.argv.join("\n"), "THE TASK")
+    }),
+    { harnesses: [{ ...AGY, takesFirstMessage: NEVER_READY }] },
+  )
 })
