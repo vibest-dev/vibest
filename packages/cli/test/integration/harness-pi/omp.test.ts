@@ -65,6 +65,7 @@ describe("oh-my-pi", () => {
         assert.deepStrictEqual(yield* executions, [{ input: "typed by hand", status: "completed" }])
 
         yield* inbox.sendOnce(id, "the next one", { type: "vibest" })
+        yield* s.emit("agent_end", { messages: stop }, tuiStart)
         yield* until(
           Effect.sync(() => s.messages.length),
           (n) => n === 1,
