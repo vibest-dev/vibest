@@ -101,6 +101,37 @@ describe("@vibest/harness-copilot, over what Copilot CLI 1.0.129 gave its hooks"
     )
   }, 30_000)
 
+  it("reports a turn's end once, and before the next prompt, while the watcher is still posting it", async () => {
+    recorded.length = 0
+    const events = path.join(dir, "session-state", "slow", "events.jsonl")
+    const posting = path.join(dir, "posting")
+    const slow = path.join(dir, "slow-vibest")
+    fs.mkdirSync(path.dirname(events), { recursive: true })
+    fs.writeFileSync(events, "")
+    fs.writeFileSync(
+      slow,
+      `#!/bin/sh\ncase "$3" in */execution-end) : >"${posting}"; sleep 2 ;; esac\nexec "${binary}" "$@"\n`,
+      { mode: 0o755 },
+    )
+
+    const env = { VIBEST_CLI_PATH: slow, VIBEST_PROCESS_ID: "slow" }
+
+    await run("prompt", '{"sessionId":"slow","timestamp":1}', env)
+    await run("stop", '{"sessionId":"slow","timestamp":2}', env)
+    fs.appendFileSync(events, '{"data":{"hookType":"agentStop","input":{"timestamp":2}}}\n')
+    for (let i = 0; i < 300 && !fs.existsSync(posting); i++) await new Promise((resolve) => setTimeout(resolve, 20))
+    await run("prompt", '{"sessionId":"slow","timestamp":3}', env)
+
+    assert.deepStrictEqual(
+      recorded.map((r) => [r.path.split("/").at(-1), JSON.parse(r.body).timestamp]),
+      [
+        ["prompt", 1],
+        ["execution-end", 2],
+        ["prompt", 3],
+      ],
+    )
+  }, 30_000)
+
   it("posts a question as Copilot asks it", async () => {
     recorded.length = 0
     const body = '{"toolName":"ask_user","toolCallId":"call_1","toolArgs":{"message":"Which color?"}}'
