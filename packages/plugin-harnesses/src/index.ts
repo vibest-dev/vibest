@@ -1,4 +1,4 @@
-import { Config, Effect, FileSystem } from "effect"
+import { Effect, FileSystem } from "effect"
 
 import { agy } from "./agy.ts"
 import { claudeRequests } from "./claude-request.ts"
@@ -46,11 +46,6 @@ export const copilotPlugin = Effect.flatMap(files, (fs) => harnessPlugin(copilot
 
 export const qwenPlugin = Effect.flatMap(files, (fs) => harnessPlugin(qwen(fs)))
 
-export const vibePlugin = Effect.gen(function* () {
-  const fs = yield* files
-  const vibeHome = yield* Config.String("VIBE_HOME").pipe(Config.withDefault(""), Effect.orDie)
-
-  return yield* harnessPlugin({ ...vibe(vibeHome), transcript: vibeReader(fs) })
-})
+export const vibePlugin = Effect.flatMap(files, (fs) => harnessPlugin({ ...vibe, transcript: vibeReader(fs) }))
 
 export { agy, claude, codex, copilot, grok, opencode, pi, qwen, vibe }

@@ -1,9 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Effect, type Schema } from "effect"
 
-import { vibe as vibeWith } from "../src/vibe.ts"
-
-const vibe = vibeWith(undefined)
+import { vibe } from "../src/vibe.ts"
 
 const end = (event: Schema.JsonObject) => Effect.runSync(vibe.executionEnd!(event))
 
@@ -14,6 +12,7 @@ describe("the Mistral Vibe definition", () => {
     const added = vibe.setup!.edit(own, context) as { readonly after: string }
 
     assert.strictEqual(vibe.setup!.file(context), "/home/u/.vibe/hooks.toml")
+    assert.strictEqual(vibe.setup!.file({ ...context, configDir: "/v" }), "/v/hooks.toml")
     assert.isTrue(added.after.startsWith(own))
     assert.lengthOf(added.after.match(/^name = "vibest_/gm)!, 6)
     assert.include(added.after, 'type = "pre_tool"\ncommand = ')

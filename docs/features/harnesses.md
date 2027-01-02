@@ -342,6 +342,8 @@ Limits (Mistral Vibe 3.2.10):
 - A question it asks is refused to a scheduled agent.
 - A `!` command sent with `vibest send` runs, but starts no turn: the send is then reported as not started, and sending
   it again runs the command again.
+- A message sent with `vibest send` that ends in an `@file` mention stays in the input box, where Enter only completes the
+  name: it is reported as not started, and messages queued behind it are typed after it. A mention elsewhere is sent.
 - A rate limit is retried for about five minutes before the turn fails, and no reset time is said.
 - No command lists its models; a run without a model uses Vibe's own.
 - No vibest skills are loaded (`vibest skill get <name>` prints one), and no usage or subscription is read.
