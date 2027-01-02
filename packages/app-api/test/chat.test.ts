@@ -60,9 +60,8 @@ describe("the field of the chat", () => {
     expect(fillOf({ window: { measured: 50_000, limit: 200_000 } })?.percent).toBe(25)
     expect(fillOf(null)).toBeNull()
     const window = { measured: 84_000, limit: 200_000 }
-    expect(fillOf({ window })?.lines).toEqual(["42% of 200k used"])
+    expect(fillOf({ window })?.lines).toEqual([])
     expect(fillOf({ window, turn: { written: 3150, cached: 88_000, cost: 0.123 } })?.lines).toEqual([
-      "42% of 200k used",
       "Last turn: 3.1k written, 88k from cache",
       "Cost: $0.12",
     ])

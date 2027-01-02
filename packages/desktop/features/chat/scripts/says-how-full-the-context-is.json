@@ -26,6 +26,6 @@
     }
   ],
   "expect": [
-    "any(.elements[]; .key == \"chat-context-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\" and .label == \"42% of 200k used\\nLast turn: 3.1k written, 88k from cache\\nCost: $0.12\" and .help == .label)"
+    "any(.elements[]; .key == \"chat-context-session:00000000-0000-4000-8000-000000000001:ses_2ab7c0315001Qm4RtY8uIoPaSd\" and .label == \"42% of the context used · 84k of 200k\\nLast turn: 3.1k written, 88k from cache\\nCost: $0.12\" and .help == .label)"
   ]
 }

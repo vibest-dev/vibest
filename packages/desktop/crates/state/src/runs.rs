@@ -175,9 +175,10 @@ pub fn used(context: &SessionContextUsage) -> Option<Used> {
     if percent == 0 {
         return None;
     }
-    let mut words = format!("{percent}% of {} used", thousands(window.limit));
+    let of = thousands(window.limit);
+    let mut words = format!("{percent}% of the context used · {} of {of}", thousands(tokens));
     if let Some(turn) = &context.turn {
-        let (written, cached) = (thousands(turn.written), thousands(turn.cached));
+        let (written, cached) = (finely(turn.written), finely(turn.cached));
         words += &format!("\nLast turn: {written} written, {cached} from cache");
         if let Some(cost) = turn.cost {
             words += &match cost < 0.01 {
@@ -189,11 +190,18 @@ pub fn used(context: &SessionContextUsage) -> Option<Used> {
     Some(Used { share, words })
 }
 
-/// "840", "3.1k", "84k", "1M", "1.2M".
+/// As `thousands`, with the tenths of a few thousand: "3.1k".
+fn finely(count: i64) -> String {
+    match count {
+        1000..10_000 if count % 1000 >= 100 => format!("{}.{}k", count / 1000, count % 1000 / 100),
+        _ => thousands(count),
+    }
+}
+
+/// "840", "84k", "1M", "1.2M".
 fn thousands(count: i64) -> String {
     match count {
         ..1000 => count.to_string(),
-        1000..10_000 if count % 1000 >= 100 => format!("{}.{}k", count / 1000, count % 1000 / 100),
         1000..1_000_000 => format!("{}k", count / 1000),
         _ if count % 1_000_000 < 100_000 => format!("{}M", count / 1_000_000),
         _ => format!("{}.{}M", count / 1_000_000, count % 1_000_000 / 100_000),
@@ -333,9 +341,9 @@ mod tests {
             used(&serde_json::from_value(context).unwrap()).map(|used| used.words)
         };
         let words = used(84_300, 200_000);
-        assert_eq!(words.as_deref(), Some("42% of 200k used"));
+        assert_eq!(words.as_deref(), Some("42% of the context used · 84k of 200k"));
         let words = used(5_000, 1_000_000);
-        assert_eq!(words.as_deref(), Some("1% of 1M used"));
+        assert_eq!(words.as_deref(), Some("1% of the context used · 5k of 1M"));
         assert_eq!(used(900, 1_000_000), None);
         assert_eq!(used(0, 100_000), None);
         assert_eq!(used(900, 0), None);
@@ -349,11 +357,14 @@ mod tests {
             used(&serde_json::from_value(context).unwrap()).unwrap().words
         };
         let turn = json!({ "written": 3150, "cached": 88_000 });
-        assert_eq!(words(turn), "42% of 200k used\nLast turn: 3.1k written, 88k from cache");
+        assert_eq!(
+            words(turn),
+            "42% of the context used · 84k of 200k\nLast turn: 3.1k written, 88k from cache"
+        );
         let turn = json!({ "written": 12, "cached": 0, "cost": 0.123 });
         assert_eq!(
             words(turn),
-            "42% of 200k used\nLast turn: 12 written, 0 from cache\nCost: $0.12"
+            "42% of the context used · 84k of 200k\nLast turn: 12 written, 0 from cache\nCost: $0.12"
         );
     }
 }

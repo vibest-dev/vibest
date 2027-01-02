@@ -12,6 +12,8 @@ export const MANY_CHOICES = 8
 
 const FITS_ROWS = 6
 
+const thousands = (tokens: number) => `${Math.round(tokens / 1000)}K`
+
 export function Choices({
   setting: { label, value, options },
   onChoose,
@@ -107,7 +109,7 @@ export function SettingsSheet({
 
   const rows =
     settings.reduce((sum, { options }, index) => sum + Math.max(1, options.length) + (index === 0 ? 0 : 1), 0) +
-    (fill === null ? 0 : 1 + fill.lines.length) +
+    (fill === null ? 0 : 2 + fill.lines.length) +
     (note === null ? 0 : 1)
 
   const tall = rows > FITS_ROWS ? "whole" : false
@@ -119,7 +121,11 @@ export function SettingsSheet({
       ))}
       {fill === null ? null : (
         <Section title="Context">
-          <ListRow subtitle={fill.lines.slice(1).join("\n")} title={fill.lines[0] ?? ""} />
+          <ListRow
+            detail={`${fill.percent}%`}
+            subtitle={fill.lines.join("\n")}
+            title={`${thousands(fill.tokens)} of ${thousands(fill.window)} tokens`}
+          />
         </Section>
       )}
       {note === null ? null : <Txt kind="small">{note}</Txt>}
