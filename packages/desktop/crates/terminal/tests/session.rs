@@ -305,6 +305,37 @@ fn command_click_follows_the_link_under_the_pointer() {
 }
 
 #[test]
+fn a_path_the_program_marked_or_wrote_is_a_link_though_it_is_not_found_from_here() {
+    let cmd = Mods {
+        cmd: true,
+        ..Mods::default()
+    };
+    for (name, address, text) in [
+        ("marked", "t7", "\x1b]8;;artifacts/a.png\x07See the picture\x1b]8;;\x07"),
+        (
+            "marked-away",
+            "m1/t7",
+            "\x1b]8;;artifacts/a.png\x07See the picture\x1b]8;;\x07",
+        ),
+        ("plain", "t7", "see artifacts/a.png"),
+    ] {
+        let host = host(name, &[], || Ok(json!({"channel": 5})));
+        let pane = pane_at(&host, address);
+        let core = host.core();
+        core.send(5, hc::DATA, format!("{text}\r\nok").as_bytes());
+        pane.until(|screen| !first_row(screen).is_empty());
+        pane.terminal.send(Command::Move {
+            button: None,
+            at: At { x: 65.0, y: 5.0 },
+            mods: cmd,
+        });
+        pane.until(|screen| !screen.link.is_empty());
+        pane.press(65.0, cmd);
+        assert_eq!(pane.heard(), Event::File(vec!["artifacts/a.png".into()]), "{name}");
+    }
+}
+
+#[test]
 fn a_path_broken_over_lines_on_another_machine_goes_whole_and_by_its_first_line() {
     // Each but the last reaches the right edge of the 100 columns.
     let (start, middle) = (format!("/work/{}", "a".repeat(90)), "b".repeat(96));
