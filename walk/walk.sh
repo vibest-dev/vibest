@@ -55,9 +55,12 @@ vibest send "$ID" -- "WALK_SLOW one"; sleep 6; vibest send "$ID" -- "WALK queued
 say "steer"
 screen before-two; vibest send "$ID" -- "WALK_SLOW two"; sleep 3; screen two-sent; sleep 3; vibest send --steer "$ID" -- "WALK steered in"; await_end 6; screen steer; chat steer
 say "stop"
-vibest send "$ID" -- "WALK_SLOW three"; sleep 6; vibest interrupt "$ID"; await_end 7; screen stop
+vibest send "$ID" -- "WALK_SLOW three"; sleep 6; vibest interrupt "$ID"; await_end 7
+vibest send "$ID" -- "WALK_PARTIAL four"; sleep 7; vibest interrupt "$ID"; await_end 9; screen stop
+say "stop during a tool"
+vibest send "$ID" -- "WALK_SLEEP now"; sleep 7; vibest interrupt "$ID"; screen stop-tool; echo "ended: $(ends)"
 say "send after the stop"
-vibest send "$ID" -- "WALK after the stop"; await_end 8; chat stop
+BASE=$(ends); vibest send "$ID" -- "WALK after the stop"; await_end $((BASE+1)); chat stop
 say "a question, answered through the api"
 vibest send "$ID" -- "WALK_ASK color"; sleep 10; row | jq -c '{state, needs}'; screen asked; forms | tee "$OUT/forms.json"
 FORM=$(jq -r '.data[0] | .id // .formId' "$OUT/forms.json")
