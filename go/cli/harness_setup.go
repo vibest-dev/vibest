@@ -2,26 +2,32 @@ package cli
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 
 	"github.com/vibest-dev/vibest/go/api"
 	"github.com/vibest-dev/vibest/go/sock"
 )
 
-func showPlan(plan api.HarnessSetupPageDataItem, ui Ui) {
-	verb, before := "changes", ""
-	if plan.Before == nil {
-		verb = "creates"
-	} else {
-		before = *plan.Before
+// question says which file outside vibest gets what, before "Add it?".
+func question(plan api.HarnessSetupPageDataItem) string {
+	name, thing := plan.Harness, "entry"
+	for _, installer := range harnessInstallers {
+		if installer.id == plan.Harness {
+			name = installer.name
+		}
 	}
-	lines := []string{
-		plan.Harness + ": " + plan.Description + ".",
-		"This " + verb + " " + plan.File + ":",
-		"--- " + plan.File,
-		"+++ " + plan.File,
+	if plan.Harness == "vibe" {
+		thing = "link"
 	}
-	ui.WriteStdout(strings.Join(append(lines, lineDiff(before, plan.After)...), "\n"))
+	short := func(path string) string {
+		if rest, ok := strings.CutPrefix(path, homes.User+"/"); ok && homes.User != "" {
+			return "~/" + rest
+		}
+		return path
+	}
+	plugin := filepath.Join(homes.Vibest, "harness", "plugins", plan.Harness)
+	return name + " needs one " + thing + " to work with Vibest:\n  " + short(plan.File) + " → " + short(plugin)
 }
 
 func harnessSetupPath(harness string) string {
@@ -66,8 +72,8 @@ func setupHarnesses(client *api.Client, ui Ui, only *string) (int, error) {
 		return 0, errors.New(launchFailed("setting up " + strings.Join(names, ", ") + " changes a file outside vibest and asks first: run vibest harness setup on an interactive terminal"))
 	}
 	for _, plan := range plans {
-		showPlan(plan, ui)
-		if !ui.AskConfirm("Apply this change to "+plan.File+"?", true) {
+		ui.WriteStdout(question(plan))
+		if !ui.AskConfirm("Add it?", false) {
 			ui.WriteStdout(plan.File + " is unchanged; " + plan.Harness + " stays unavailable until you run vibest harness setup " + plan.Harness + ".")
 			continue
 		}

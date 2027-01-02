@@ -302,6 +302,20 @@ export const make = Effect.gen(function* () {
     const file = definition.file(context)
     const unavailable = (message: string) => new HarnessUnavailable({ harness: id, message: `${file}: ${message}` })
     const present = yield* fs.exists(file).pipe(Effect.orElseSucceed(() => false))
+    const plan = { harness: id, description: definition.description, file }
+
+    if ("link" in definition) {
+      const target = yield* fs.readLink(file).pipe(Effect.option, Effect.map(Option.getOrUndefined))
+
+      if (target === context.pluginDir) return undefined
+
+      if (target !== undefined || present)
+        return yield* unavailable(
+          `something else stands there, and vibest leaves it; move it away, then run vibest harness setup ${id}`,
+        )
+
+      return { ...plan, before: null, after: context.pluginDir }
+    }
 
     const before = present
       ? yield* fs.readFileString(file).pipe(Effect.mapError((e) => unavailable(`cannot be read: ${e.message}`)))
@@ -313,7 +327,7 @@ export const make = Effect.gen(function* () {
 
     if ("reason" in change) return yield* unavailable(change.reason)
 
-    return { harness: id, description: definition.description, file, before: before ?? null, after: change.after }
+    return { ...plan, before: before ?? null, after: change.after }
   })
 
   const mayExecute = yield* PlatformNode.FileExecutable
@@ -583,8 +597,17 @@ export const make = Effect.gen(function* () {
         })
 
       const kept = plan.before === null ? undefined : yield* keptTarget(plan.file)
+      const setupOf = harnesses.find(id)?.setup
 
-      yield* writeAtomic(fs, path, kept?.path ?? plan.file, plan.after, kept?.mode).pipe(
+      const write =
+        setupOf !== undefined && "link" in setupOf
+          ? Effect.andThen(
+              fs.makeDirectory(path.dirname(plan.file), { recursive: true }),
+              fs.symlink(plan.after, plan.file),
+            )
+          : writeAtomic(fs, path, kept?.path ?? plan.file, plan.after, kept?.mode)
+
+      yield* write.pipe(
         Effect.mapError(
           (e) => new HarnessUnavailable({ harness: id, message: `${plan.file} was not written: ${e.message}` }),
         ),
@@ -682,7 +705,7 @@ const linkStable = (fs: FileSystem.FileSystem, path: Path.Path, link: string, ta
 
     const staged = path.join(
       path.dirname(link),
-      `.harnesses.${(yield* Clock.currentTimeMillis).toString(36)}.${(yield* Random.next).toString(36).slice(2, 10)}`,
+      `.plugins.${(yield* Clock.currentTimeMillis).toString(36)}.${(yield* Random.next).toString(36).slice(2, 10)}`,
     )
 
     yield* fs.makeDirectory(path.dirname(link), { recursive: true })

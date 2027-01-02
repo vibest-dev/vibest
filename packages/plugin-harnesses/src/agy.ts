@@ -192,7 +192,11 @@ export const agySetup: Harness.Setup = {
 
     if (entries.some((entry) => record(entry)?.path === path)) return undefined
 
-    return { after: `${JSON.stringify({ ...config, entries: [...entries, { path }] }, null, 2)}\n` }
+    const inVibest0013 = path.replace(/harness\/plugins\/agy$/, "harnesses/agy")
+    const at = entries.findIndex((entry) => record(entry)?.path === inVibest0013)
+    const next = at < 0 ? [...entries, { path }] : entries.with(at, { ...record(entries[at]), path })
+
+    return { after: `${JSON.stringify({ ...config, entries: next }, null, 2)}\n` }
   },
 }
 

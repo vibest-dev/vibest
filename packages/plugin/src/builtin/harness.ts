@@ -60,12 +60,11 @@ export interface SetupContext {
 
 export type SetupEdit = { readonly after: string } | { readonly reason: string } | undefined
 
-export interface Setup {
+export type Setup = {
   readonly description: string
   readonly configDirEnv?: string
   readonly file: (context: SetupContext) => string
-  readonly edit: (current: string | undefined, context: SetupContext) => SetupEdit
-}
+} & ({ readonly edit: (current: string | undefined, context: SetupContext) => SetupEdit } | { readonly link: true })
 
 export interface HarnessVersion {
   readonly min: string

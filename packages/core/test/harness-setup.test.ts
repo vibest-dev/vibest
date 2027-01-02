@@ -46,23 +46,30 @@ const fileExecutable = Layer.succeed(PlatformNode.FileExecutable, (file) =>
   ),
 )
 
+const linked: HarnessPlugin.HarnessDefinition = {
+  ...marked,
+  id: "linked",
+  setup: { description: "Link the plugin", file: ({ userHome }) => path.join(userHome, "agent", "vibest"), link: true },
+}
+
 const world = () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-harness-setup-"))
   const shipped = path.join(root, "cache", "1.0", "harnesses")
-  fs.mkdirSync(path.join(shipped, "marked"), { recursive: true })
+
+  for (const id of ["marked", "linked"]) fs.mkdirSync(path.join(shipped, id), { recursive: true })
   const home = path.join(root, "home")
   const file = path.join(home, "harness", "config.txt")
 
   const layer = Harness.layer.pipe(
     Layer.provide(memoryBus),
-    Layer.provideMerge(harnessesLayer([marked])),
+    Layer.provideMerge(harnessesLayer([marked, linked])),
     Layer.provideMerge(Layer.effect(Layout, Layout.make(path.join(root, "vibest")))),
     Layer.provideMerge(Layer.succeed(EmbeddedAssets, () => ({ harnesses: shipped }))),
     Layer.provideMerge(Layer.mergeAll(BunFileSystem.layer, BunPath.layer, fileExecutable, locateSh)),
     Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home, PATH: "/bin" }))),
   )
 
-  return { root, home, file, layer, stable: path.join(root, "vibest", "harnesses", "marked") }
+  return { root, home, file, layer, stable: path.join(root, "vibest", "harness", "plugins", "marked") }
 }
 
 describe("harness setup", () => {
@@ -74,7 +81,7 @@ describe("harness setup", () => {
       return Effect.gen(function* () {
         const harness = yield* Harness.Service
         assert.strictEqual(
-          fs.readlinkSync(path.join(w.root, "vibest", "harnesses")),
+          fs.readlinkSync(path.join(w.root, "vibest", "harness", "plugins")),
           path.join(w.root, "cache", "1.0", "harnesses"),
         )
         const plan = yield* harness.setup("marked")
@@ -127,6 +134,25 @@ describe("harness setup", () => {
       assert.strictEqual(broken.message, `${w.file}: broken`)
       const unknown = yield* Effect.flip(pendingSetups("nope"))
       assert.include(unknown.message, "no plugin provides harness nope")
+    }).pipe(Effect.provide(w.layer))
+  })
+
+  it.effect("adds a link to the plugin folder, and leaves what somebody else put there", () => {
+    const w = world()
+    const file = path.join(w.home, "agent", "vibest")
+
+    return Effect.gen(function* () {
+      const harness = yield* Harness.Service
+      yield* harness.install("linked", null)
+
+      assert.strictEqual(fs.readlinkSync(file), path.join(path.dirname(w.stable), "linked"))
+      assert.isUndefined(yield* harness.setup("linked"))
+
+      fs.unlinkSync(file)
+      fs.mkdirSync(file)
+      const refused = yield* Effect.flip(harness.install("linked", null))
+      assert.include(refused.message, "something else stands there")
+      assert.isTrue(fs.lstatSync(file).isDirectory())
     }).pipe(Effect.provide(w.layer))
   })
 

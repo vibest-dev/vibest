@@ -1,7 +1,7 @@
 # @vibest/harness-kimi: the vibest Kimi Code hooks
 
-Kimi Code (`kimi`) takes no hooks for a single start, so `vibest harness setup kimi` shows one entry for
-`~/.kimi-code/plugins/installed.json` and writes it once you answer yes or press Enter. It names this plugin's folder, whose
+Kimi Code (`kimi`) takes no hooks for a single start, so `vibest harness setup kimi` asks to add one entry to
+`~/.kimi-code/plugins/installed.json` and writes it only when you answer `y` or `yes`. It names this plugin's folder, whose
 `kimi.plugin.json` runs `hook.sh <action>`, which pipes its payload to `"$VIBEST_CLI_PATH" harness hook <route>`:
 
 - **the tool guard**: `PreToolUse` posts to `POST /api/hook/kimi/guard`. When vibestd cannot be reached it exits 2,

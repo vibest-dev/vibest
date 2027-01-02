@@ -62,7 +62,10 @@ func setupServer(t *testing.T, answer func(testkit.Request) (string, string)) st
 	return socket
 }
 
-func TestSetupHarnessesAppliesTheDiffOnlyOnYesAndRefusesNonInteractive(t *testing.T) {
+func TestSetupHarnessesAsksThreeLinesAndWritesOnlyOnYes(t *testing.T) {
+	before := homes
+	homes = Home{User: "/h", Vibest: "/h/.vibest"}
+	t.Cleanup(func() { homes = before })
 	var mu sync.Mutex
 	var installed []string
 	socket := setupServer(t, func(request testkit.Request) (string, string) {
@@ -80,7 +83,7 @@ func TestSetupHarnessesAppliesTheDiffOnlyOnYesAndRefusesNonInteractive(t *testin
 		return "404 Not Found", "{}"
 	})
 	client := api.Unix(socket)
-	for answer, calls := range map[string]int{"n": 0, "": 1, "y": 1} {
+	for answer, calls := range map[string]int{"n": 0, "": 0, "y": 1, "yes": 1} {
 		mu.Lock()
 		installed = nil
 		mu.Unlock()
@@ -97,9 +100,9 @@ func TestSetupHarnessesAppliesTheDiffOnlyOnYesAndRefusesNonInteractive(t *testin
 		if calls == 1 && configJSON(t, got[0]) != `{"reviewed":"{\"entries\":[]}"}` {
 			t.Fatalf("install body %s", got[0])
 		}
-		shown := strings.Join(ui.stdout, "\n")
-		if !strings.Contains(shown, "--- /h/.gemini/config/plugins.json") || !strings.Contains(shown, "+++ /h/.gemini/config/plugins.json") || !strings.Contains(shown, `+{"entries":[{"path":"/p"}]}`) {
-			t.Fatalf("plan not shown: %q", ui.stdout)
+		asked := "Antigravity needs one entry to work with Vibest:\n  ~/.gemini/config/plugins.json → ~/.vibest/harness/plugins/agy"
+		if ui.stdout[0] != asked {
+			t.Fatalf("asked %q", ui.stdout)
 		}
 	}
 	mu.Lock()
