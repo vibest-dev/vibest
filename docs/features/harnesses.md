@@ -1,12 +1,12 @@
 # Harnesses and models
 
 Vibest ships integrations for Claude Code, Codex (`codex`), Pi, Antigravity (`agy`), Grok Build (`grok`), OpenCode (`opencode`),
-GitHub Copilot CLI (`copilot`) and Qwen Code (`qwen`).
+GitHub Copilot CLI (`copilot`), Qwen Code (`qwen`) and Mistral Vibe (`vibe`).
 Install the coding CLIs you want to use separately.
 
 ## H1. Listing harnesses
 
-`vibest harness ls` shows one entry per loaded harness (Claude, Codex, Pi, agy, grok, opencode, copilot and qwen): its id, binary, version, a
+`vibest harness ls` shows one entry per loaded harness (Claude, Codex, Pi, agy, grok, opencode, copilot, qwen and vibe): its id, binary, version, a
 `status` (`available`, or `missing`, `outdated`, `setup` or `plugin` with the message saying why it cannot start) and a
 `listing` (`pending` until its first model listing ends, then `listed` with `listedAt` or `failed` with `listedAt` and the
 reason). A harness whose CLI is missing says so. `status` is worked out again on every read; nothing watches the binary, the plugin files or the harness's config. The event stream sends a `harness.updated` row when a listing ends (start-up, a background listing after the 5 minutes, or a replaced or removed binary), after `vibest harness setup` applies a change, when a read sees that the binary changed (the row then shows `pending`), and when a read sees `status` change kind (for example a plugin folder that disappeared or a config edited outside vibest), so the stream and the list differ for at most one read. A client reads the list after the stream's `server.connected` and applies the rows that arrive after it. A peer's rows arrive on the same stream with its `environmentId`. On its relayed `server.connected`, refresh
@@ -318,3 +318,26 @@ command lists the models without starting a turn, so `vibest harness models qwen
 offer no model to choose; a run without a model uses Qwen Code's own, and a given name is passed to Qwen Code unchecked.
 A machine-wide Qwen Code system settings file is not read in a Vibest session. Qwen
 Code gets no Vibest skills from files; its agents read them with `vibest skill get <name>`.
+
+## H32. Mistral Vibe (vibe)
+
+Mistral Vibe loads no hooks for one start, so `vibest harness setup vibe` shows the entries it would add at the end of
+`~/.vibe/hooks.toml` (`VIBE_HOME` is honoured) and writes only after a yes; what stood there is kept, and the entries do
+nothing outside a vibest session. Until then the harness shows that it needs the setup. `vibest run --harness vibe`
+(3.2.10 or newer) starts `vibe --auto-approve --trust` with vibest's session id (`--session-id`, or `--resume`); the trust
+is for that start only and loads the folder's own Vibe settings and hooks. The task is its first prompt, which also
+carries vibest's system prompt. A message sent while it works is queued, and `vibest interrupt` sends `Esc`.
+Vibe can put a stopped prompt back into its input box: directly before Vibest types the next message after an interrupted
+turn, `Ctrl+C` empties the box, so a draft written there since is cleared too. The chat is
+read from `logs/session/unified/<id>` while it works: messages, that it thought, one step per tool call with counts of
+changed lines, viewed pictures and your own `!` commands. A model error fails the execution with Vibe's text, and a
+429 is a usage limit. vibest's guard is asked before every tool call, also those a program in `run_typescript` makes. See
+the [plugin](../../packages/harness-vibe/README.md).
+
+Limits (Mistral Vibe 3.2.10):
+
+- A turn you stop yourself in the terminal is reported only at your next message.
+- A question it asks is answered only in its terminal, and is refused to a scheduled agent.
+- A rate limit is retried for about five minutes before the turn fails, and no reset time is said.
+- No command lists its models; a run without a model uses Vibe's own.
+- No vibest skills are loaded (`vibest skill get <name>` prints one), and no usage or subscription is read.

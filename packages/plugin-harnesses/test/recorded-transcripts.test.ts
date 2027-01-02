@@ -15,6 +15,7 @@ import { grokReader } from "../src/grok-transcript.ts"
 import { opencodeReader } from "../src/opencode-transcript.ts"
 import { qwenLine, qwenTranscript } from "../src/qwen-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
+import { vibeReader } from "../src/vibe-transcript.ts"
 import { agyMessages, claudeMessages, countsOf, piMessages, readFrom } from "./shown.ts"
 
 const recording = (name: string) => fs.readFileSync(new URL(`fixtures/${name}`, import.meta.url))
@@ -508,4 +509,48 @@ describe("conversations recorded from the real programs", () => {
       [Date.parse("2027-01-02T07:44:37.654Z"), Date.parse("2027-01-02T07:44:37.903Z")],
     )
   })
+
+  it.effect("Mistral Vibe 3.2.10, read while it works", () =>
+    Effect.gen(function* () {
+      const store = JSON.parse(recording("vibe-store.json").toString()) as Record<string, string>
+      const path = (file: string) => file.slice("/store/".length)
+
+      const files = FileSystem.layerNoop({
+        readFileString: (file) => Effect.succeed(store[path(file)]!),
+        stat: (file) => Effect.succeed(fileInfo(store[path(file)]!.length)),
+      })
+
+      const reader = vibeReader(yield* Effect.provide(Effect.service(FileSystem.FileSystem), files))
+      const opened = yield* reader.open("/store/CURRENT", "key")
+      const { messages } = yield* opened.earlier(0)
+
+      assert.deepStrictEqual(outline(messages), [
+        ["user", "[[PING]]"],
+        ["assistant", "reasoning", "pong"],
+        ["user", "[[TOOLS]]"],
+        [
+          "assistant",
+          "command printf RAN_SHELL ended",
+          "read /home/runner/shop/hello.txt ended",
+          "edit /home/runner/shop/hello.txt ended",
+          "/home/runner/shop/hello.txt +1-1",
+          "tools-done",
+        ],
+        ["user", "[[WRITE]]"],
+        ["assistant", "edit /home/runner/shop/new.txt ended", "/home/runner/shop/new.txt +2-0", "write-done"],
+        ["user", "[[PICTURE]]"],
+        ["assistant", "read /home/runner/shop/dot.png ended", "dot.png image/png", "picture-done"],
+        ["user", "!echo typed-by-person", "command echo typed-by-person ended"],
+        ["user", "[[ASK]]"],
+        ["assistant", "other Question ended", "ask-done"],
+        ["user", "[[MULTI]] a b"],
+        ["assistant", "multi-answer"],
+        ["user", "[[SLOW]]"],
+      ])
+
+      const step = messages.flatMap(({ parts }) => parts).find((part) => part.type === "dynamic-tool")!
+
+      assert.isAbove(step.callProviderMetadata.vibest.endedAt!, step.callProviderMetadata.vibest.startedAt!)
+    }),
+  )
 })

@@ -26,7 +26,7 @@ Each on a square of 24 with a line of 2.1, which is 1.4 at 16.
 
 - GitHub Octicons (https://primer.style/octicons), MIT. Full notice: [LICENSE-Octicons.txt](LICENSE-Octicons.txt): `pull-request-open`, `pull-request-draft`, `pull-request-merged`, `pull-request-closed`, `github-issue-open`, `github-issue-closed`.
 
-- Harness marks, copied from herdr-app (`defaults/icons`, Apache-2.0): Simple Icons (CC0 1.0), LobeHub icons (MIT, [LICENSE-LobeHub.txt](LICENSE-LobeHub.txt)), and the agents' own marks. Some are reduced to one shape (`antigravity`, `codex`, `crush`, `kiro`) and some view boxes are cut to their shapes (`kiro`, `pi`, `shell`): `claude`, `codex`, `grok`, `pi`, `qwen`, `opencode`, `antigravity`, `gemini`, `amp`, `goose`, `kimi`, `copilot`, `cursor`, `kiro`, `qoder`, `crush`.
+- Harness marks, copied from herdr-app (`defaults/icons`, Apache-2.0): Simple Icons (CC0 1.0), LobeHub icons (MIT, [LICENSE-LobeHub.txt](LICENSE-LobeHub.txt)), and the agents' own marks. Some are reduced to one shape (`antigravity`, `codex`, `crush`, `kiro`) and some view boxes are cut to their shapes (`kiro`, `pi`, `shell`): `claude`, `codex`, `grok`, `pi`, `qwen`, `opencode`, `antigravity`, `gemini`, `amp`, `goose`, `kimi`, `copilot`, `vibe`, `cursor`, `kiro`, `qoder`, `crush`.
 
 - Lucide (https://lucide.dev), ISC, with MIT-licensed Feather-derived icons. Full notice: [LICENSE-Lucide.txt](LICENSE-Lucide.txt): `shell`, `agent`.
 

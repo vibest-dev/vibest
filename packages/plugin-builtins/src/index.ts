@@ -7,6 +7,7 @@ import {
   opencodePlugin,
   piPlugin,
   qwenPlugin,
+  vibePlugin,
 } from "@vibest/plugin-harnesses"
 import idleStop from "@vibest/plugin-idle-stop"
 import reportReminder from "@vibest/plugin-report-reminder"
@@ -51,6 +52,7 @@ export const pre = (home: string) =>
     const opencode = yield* opencodePlugin
     const copilot = yield* copilotPlugin
     const qwen = yield* qwenPlugin
+    const vibe = yield* vibePlugin
     const herdrCore = yield* runtimeHerdrCore
     const herdr = yield* runtimeHerdr
     const rex = yield* runtimeRex
@@ -67,6 +69,7 @@ export const pre = (home: string) =>
       builtin(opencode),
       builtin(copilot),
       builtin(qwen),
+      builtin(vibe),
       builtin(herdrCore),
       builtin(herdr),
       builtin(rex),
