@@ -39,7 +39,7 @@ pub fn color_mode(app: &App, cx: &rune::Cx<App>) -> Row {
     let chosen = choices
         .iter()
         .find(|(mode, ..)| *mode == now)
-        .map_or("", |(_, name, _)| *name);
+        .map_or("", |(_, name, _, _)| *name);
     let choices = choices.map(|(_, name, face, half)| Choice {
         value: name.into(),
         label: name.into(),
