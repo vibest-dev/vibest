@@ -9,6 +9,7 @@ import { SqlClient } from "effect/sql"
 
 import { agyReader } from "../src/agy-transcript.ts"
 import { claudeLine } from "../src/claude-transcript.ts"
+import { codexLine, codexTranscript } from "../src/codex-transcript.ts"
 import { grokReader } from "../src/grok-transcript.ts"
 import { opencodeReader } from "../src/opencode-transcript.ts"
 import { linesOf } from "../src/transcript-file.ts"
@@ -59,6 +60,23 @@ const outline = (messages: ReadonlyArray<T.Message>) =>
   ])
 
 describe("conversations recorded from the real programs", () => {
+  it("Codex 0.180.0", () => {
+    const [user, assistant] = outline(codexTranscript(linesIn("codex-rollout.jsonl").map(codexLine)))
+
+    assert.deepStrictEqual(user, ["user", "WALK_TOOLS look at the stock"])
+    assert.deepStrictEqual(assistant, [
+      "assistant",
+      "reasoning",
+      "command cat stock.js; echo hello-from-codex ended 0",
+      "edit /home/runner/shop/stock.js ended",
+      "/home/runner/shop/stock.js +1-1",
+      "/home/runner/shop/notes.md +1-0",
+      "command ls; false failed 1",
+      "The tools are done.",
+      "The conversation was compacted",
+    ])
+  })
+
   it("Pi 1.10.0", () => {
     assert.deepStrictEqual(outline(piMessages(linesIn("pi-session.jsonl"))), [
       ["user", "The cart asks for the stock of each plant on its own. Ask for all of t"],

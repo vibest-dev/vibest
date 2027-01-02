@@ -340,6 +340,33 @@ describe("HarnessAdapter", () => {
     ])
   })
 
+  it("codex's turn ends with what its conversation file says of that turn", async () => {
+    const file = "/codex/rollout.jsonl"
+    const recorded = fs.readFileSync(new URL("fixtures/codex-rollout.jsonl", import.meta.url), "utf8")
+    transcripts.set(file, recorded)
+
+    const end = (name: string, turn: string) =>
+      Effect.runPromise(
+        codex.executionEnd!({ hook_event_name: name, session_id: "s1", turn_id: turn, transcript_path: file }),
+      )
+
+    assert.deepStrictEqual(await end("Stop", "01a2d57f-a90b-74f1-9e18-0f329608f04b"), {
+      reply: "The tools are done.",
+      harnessSessionId: "s1",
+    })
+    assert.deepStrictEqual(await end("Interrupt", "01a2d57f-f7f9-7a30-8072-23c21ee0fdbe"), {
+      reply: "",
+      interrupted: true,
+      harnessSessionId: "s1",
+    })
+    assert.deepStrictEqual(await end("PostModelRequest", "01a2d57f-a90b-74f1-9e18-0f329608f04b"), undefined)
+    assert.deepStrictEqual(await end("Stop", "01a2d580-3f7f-7701-afb9-49342eef6828"), {
+      reply: "",
+      failure: '{"error":{"message":"the scripted model is broken","type":"invalid_request_error"}}',
+      harnessSessionId: "s1",
+    })
+  })
+
   it("codex's usage limit ends with the time its text names", () => {
     const now = new Date(2027, 0, 2, 9, 0).getTime()
 

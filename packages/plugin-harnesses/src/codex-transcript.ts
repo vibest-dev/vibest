@@ -68,7 +68,7 @@ export const CODEX: Dialect = { harness: "codex", kinds: KINDS, titleKeys: TITLE
 
 const commandOf = (argv: ReadonlyArray<string>) => (argv[1] === "-lc" ? (argv[2] ?? "") : argv.join(" "))
 
-const codexLine = ({ ref, text }: T.Line) => ({ ref, record: Option.getOrUndefined(decodeRecord(text)) })
+export const codexLine = ({ ref, text }: T.Line) => ({ ref, record: Option.getOrUndefined(decodeRecord(text)) })
 
 export const codexTranscript = (lines: ReadonlyArray<ReturnType<typeof codexLine>>) => {
   const transcript = transcriptBuilder(CODEX)
