@@ -128,7 +128,7 @@ pub fn view(app: &App, cx: &mut Cx<App>, group: &ProjectGroup, at: &StartPlace) 
             .max_w(SIZE_READ + 2.0 * BUTTON_SM_PADDING)
             .px(BUTTON_SM_PADDING)
             .gap(INLINE_GAP)
-            .child(heading(app, group, at, &p))
+            .child(heading(app, group, at, &k, &p))
             .children(chats.map(|chats| (chats.task)(app, cx, &key)))
             .child(choices)
             .children(says),
@@ -175,7 +175,7 @@ fn core_notice(store: &Store, fix: Fix, k: &Kit, p: &Palette) -> El {
 }
 
 /// The project, and the folder the session starts in.
-fn heading(app: &App, group: &ProjectGroup, at: &StartPlace, p: &Palette) -> El {
+fn heading(app: &App, group: &ProjectGroup, at: &StartPlace, k: &Kit, p: &Palette) -> El {
     let store = &app[&STORE];
     let mut members = group.members.iter();
     let here = members.find(|member| member.place.environment_id == at.environment_id);
@@ -197,6 +197,7 @@ fn heading(app: &App, group: &ProjectGroup, at: &StartPlace, p: &Palette) -> El 
         store.project_color(group),
         store.favicon(group),
         SIZE_TILE_SM,
+        k.dark,
     ));
     row()
         .w_full()

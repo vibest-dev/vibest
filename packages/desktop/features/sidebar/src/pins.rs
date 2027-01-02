@@ -41,6 +41,6 @@ pub fn owner(app: &App, group: &ProjectGroup, p: &Palette) -> El {
         .w_full()
         .center_y()
         .gap(INLINE_GAP)
-        .child(tile(app, group, SIZE_TILE_SM))
+        .child(tile(app, group, SIZE_TILE_SM, k.dark))
         .child(name(&group.label, p).font(TEXT_XS).color(p.muted_foreground).grow(1.))
 }

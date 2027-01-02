@@ -165,9 +165,10 @@ spacing:
     bar: 40px # ours
     toolbar: 36px # ours
     dot: 6px # ours
-    tile_sm: 18px # ours
+    tile_xs: 15px # ours
+    tile_sm: 20px # ours
     tile: 22px # ours
-    tile_lg: 36px # ours
+    tile_lg: 40px # ours
     popover: 320px # ours
     list: 320px # ours
     read: 760px # ours
@@ -483,11 +484,15 @@ One icon belongs to one of three kinds, never mixed:
 
 No tile on a button, and no line icon on a coloured tile.
 
-- **Tiles.** One card everywhere: `18` in rows and running text, `14` beside `12` text, `36` in cards; the corner is 28% of
-  the side. A tile's colour names the kind, never a state; pull requests and GitHub issues keep GitHub's four and two colours.
-- **Marks.** Others' marks keep their shape. A mark that is a square itself (TypeScript, JavaScript, CSS) fills the tile;
-  others stand in its middle. Vibest's own marks are the Hugeicons pictures of the line icons, filled; a thing whose place
-  already has a line icon uses that same picture.
+- **Tiles.** One card everywhere, wider than high (5 : 4): `20 × 16` in rows and running text, `15 × 12` beside `12` text,
+  `40 × 32` in cards; a tile token names the width; the corner is a quarter of the height. The colour is lit from above, with
+  a light line inside the upper edge, a dark rim outside and a small shadow. In a dark window a black card is a warm white
+  one with a black mark. A tile's colour names the kind, never a state; pull requests and GitHub issues keep GitHub's four
+  and two colours. A project's favicon stands bare in the place of a card.
+- **Marks.** Others' marks keep their shape and stand in the middle of the card, about `10` across on a `20` card; of a
+  mark that is a square with letters in it (TypeScript, JavaScript, CSS) the card takes the square's colour and the letters
+  stand on it. Vibest's own marks are the Hugeicons pictures of the line icons, filled; a thing whose place already has a
+  line icon uses that same picture.
 - **Lines.** Line icons are `icon`; `icon_sm` in a `button-xs` and beside `xs` text. They are of Hugeicons, stroke rounded,
   and their line is 1.4 at 16, which is 2.1 of 24 points. On the phone, buttons keep the system's symbols (SF Symbols on iOS,
   Material Symbols on Android), mapped in the same index.

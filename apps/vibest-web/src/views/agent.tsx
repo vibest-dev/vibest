@@ -224,7 +224,7 @@ export function AgentHeader({ card, member, issuesOn, edits }: HeaderProps) {
         )}
         {s.local ? null : (
           <Chip>
-            <ThingTile id="machine" size={14} />
+            <ThingTile id="machine" size={15} />
             {member.label ?? s.session.environmentId}
           </Chip>
         )}
@@ -331,7 +331,7 @@ function Helper({ title, child, delegation }: { title: string; child: VibestSess
       rows={
         <TaskRow
           chip={child.session.harness}
-          icon={<HarnessTile harness={child.session.harness} size={18} />}
+          icon={<HarnessTile harness={child.session.harness} size={20} />}
           link={agentLink(delegation.memberOf(child), child.session.sessionId)}
           time={took}
           title={child.session.title}
@@ -378,7 +378,7 @@ function Launched({ launch, where, delegation }: { launch: Schema.Launch; where:
     <>
       <TaskPill>
         <IconSlot>
-          <HarnessTile harness={child?.session.harness ?? ""} size={18} />
+          <HarnessTile harness={child?.session.harness ?? ""} size={20} />
         </IconSlot>
         {title}
       </TaskPill>
@@ -446,7 +446,7 @@ function PartView({ part, role }: { part: Part; role: "user" | "assistant" }) {
       return (
         <ChatLine data-kind="edit">
           <IconSlot>
-            <FileTile path={part.data.path} size={14} />
+            <FileTile path={part.data.path} size={15} />
           </IconSlot>
           <Text mono size="xs" truncate>
             {part.data.path}
@@ -476,7 +476,7 @@ function PartView({ part, role }: { part: Part; role: "user" | "assistant" }) {
       return (
         <ChatLine data-kind="file">
           <IconSlot>
-            <FileTile path={part.filename ?? ""} size={14} />
+            <FileTile path={part.filename ?? ""} size={15} />
           </IconSlot>
           <Text mono size="xs" truncate>
             {part.filename ?? part.mediaType}

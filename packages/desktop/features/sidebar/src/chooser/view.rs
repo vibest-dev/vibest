@@ -487,8 +487,8 @@ fn row_mark(app: &App, chooser: &Chooser, r: &Row, p: &Palette) -> Option<El> {
         ),
         RowMark::Project => {
             let badge = match project_group_at(app, &chooser.state.host_id, &r.path) {
-                Some(group) => projects::tile(app, group, SIZE_TILE_SM),
-                None => project_tile(app, &r.name, None, None, SIZE_TILE_SM),
+                Some(group) => projects::tile(app, group, SIZE_TILE_SM, k.dark),
+                None => project_tile(app, &r.name, None, None, SIZE_TILE_SM, k.dark),
             };
             Some(
                 row()

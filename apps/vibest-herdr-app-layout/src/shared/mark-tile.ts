@@ -2,17 +2,18 @@ import type { ProjectMark } from "@vibest/state/project-mark"
 import { h_flex } from "gpui-base"
 import { type Color, div, type Element, image } from "gpui-kit"
 
-import { tile, tileRadius } from "./tool-tile.ts"
+import { tile, TILE_SM, tileHeight, tileRadius } from "./tool-tile.ts"
 
-export const SIDEBAR_TILE = 18
+export const SIDEBAR_TILE = TILE_SM
 const TILE = SIDEBAR_TILE
-const LETTERS = 0.46
+const LETTERS = 0.425
 const BADGE = 10
 
 export const badged = (size: number, body: Element, badge: Color | null, ring: Color, name?: string): Element =>
   div()
     .relative()
-    .size(size)
+    .w(size)
+    .h(tileHeight(size))
     .flex_none()
     .child(body)
     .when(badge !== null, (el) =>
@@ -50,13 +51,13 @@ export const appTile = (
             .text_color("#ffffff")
             .child(mark.text),
         )
-      : tile(
-          size,
-          "#ffffff",
-          image(picture)
-            .size(size - 2)
-            .rounded(tileRadius(size) - 1),
-        ),
+      : h_flex()
+          .w(size)
+          .h(tileHeight(size))
+          .flex_none()
+          .items_center()
+          .justify_center()
+          .child(image(picture).size(tileHeight(size)).rounded(tileRadius(size))),
     badge,
     ring,
     name,
@@ -64,7 +65,8 @@ export const appTile = (
 
 export const spaceTile = (color: Color, text: string): Element =>
   h_flex()
-    .size(TILE)
+    .w(TILE)
+    .h(tileHeight(TILE))
     .flex_none()
     .items_center()
     .justify_center()

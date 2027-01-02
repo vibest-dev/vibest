@@ -643,7 +643,7 @@ Each on a square of 24 with a line of ${STROKE_WIDTH}, which is 1.4 at 16.
 
 - GitHub Octicons (https://primer.style/octicons), MIT. Full notice: [LICENSE-Octicons.txt](LICENSE-Octicons.txt): ${octiconMarks}.
 
-- Harness marks, copied from herdr-app (\`defaults/icons\`, Apache-2.0): Simple Icons (CC0 1.0), LobeHub icons (MIT, [LICENSE-LobeHub.txt](LICENSE-LobeHub.txt)), and the agents' own marks. Some are reduced to one shape (\`antigravity\`, \`codex\`, \`crush\`, \`kiro\`) and some view boxes are cut to their shapes (\`kiro\`, \`pi\`, \`shell\`): ${brandMarks}.
+- Harness marks, copied from herdr-app (\`defaults/icons\`, Apache-2.0): Simple Icons (CC0 1.0), LobeHub icons (MIT, [LICENSE-LobeHub.txt](LICENSE-LobeHub.txt)), and the agents' own marks. \`claude\` is the Claude starburst and \`codex\` the OpenAI mark, both from LobeHub. Some are reduced to one shape (\`antigravity\`, \`crush\`, \`kiro\`). The view boxes of the agents' marks, \`kiro\` and \`shell\` are cut around their shapes, and \`typescript\`, \`javascript\` and \`css\` keep only their letters: ${brandMarks}.
 - \`kilo\` is Kilo's own mark without its tile, from \`kilo-light.svg\` of Kilo Code (https://github.com/Kilo-Org/kilocode, MIT, Copyright (c) 2026 Kilo Code).
 
 - Lucide (https://lucide.dev), ISC, with MIT-licensed Feather-derived icons. Full notice: [LICENSE-Lucide.txt](LICENSE-Lucide.txt): ${lucideMarks}.

@@ -62,7 +62,7 @@ function ProjectItem({ group, current }: { group: ProjectGroup; current: Current
         render={<Link to="/p/$project" {...projectLink(member)} />}
       >
         <IconSlot>
-          <ProjectTile mark={projectMark(group.name)} size={18} />
+          <ProjectTile mark={projectMark(group.name)} size={20} />
         </IconSlot>
         <span>{fullName(group)}</span>
       </SidebarMenuButton>

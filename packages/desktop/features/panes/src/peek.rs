@@ -20,6 +20,7 @@ use vibest_ui::style::{
     EDGE, INLINE_GAP, INLINE_GAP_TIGHT, RADIUS_LG, RADIUS_XL, SIZE_BAR, SIZE_TILE_SM, TEXT_SM, TEXT_SM_MEDIUM,
 };
 use vibest_ui::theme::Palette;
+use vibest_ui::tile::card_height;
 use vibest_ui::{icons, motion};
 
 use crate::tab_menu::{self, keep_label, open_label};
@@ -175,7 +176,7 @@ fn question(app: &App, session: &Session, k: &Kit) -> Option<El> {
         .key("peek-question")
         .w_full()
         .h(QUESTION_HEIGHT)
-        .pl(bar_lead(SIZE_TILE_SM))
+        .pl(bar_lead(card_height(SIZE_TILE_SM)))
         .pr(EDGE)
         .gap(INLINE_GAP)
         .center_y()
@@ -310,7 +311,7 @@ fn bar(
     let shut = icon_button(&icons::X, "Close", false).on_press(close);
     let shut = shut.build(k).key("peek-close");
     Bar::sheet()
-        .bare(SIZE_TILE_SM)
+        .bare(card_height(SIZE_TILE_SM))
         .gap(INLINE_GAP)
         .child(apps::tile(runs, SIZE_TILE_SM, badge, k))
         .child(title.truncate().shrink().min_w(0.0))

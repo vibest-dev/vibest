@@ -19,8 +19,8 @@ use vibest_ui::beside::open_list_item;
 use vibest_ui::parts::{pill, pull_tile, raised, status_icon, status_mark_tone, tone, working_mark};
 use vibest_ui::style::{
     BUTTON_SM_ROUNDED, BUTTON_XS_ROUNDED, INLINE_GAP, INLINE_GAP_TIGHT, LIST_ROW_PADDING, LIST_ROW_ROUNDED,
-    PANEL_CARD_PADDING, RADIUS_SM, SIZE_DOT, SIZE_ICON, SIZE_ICON_SM, SPACING_0_5, SPACING_1, SPACING_3, TEXT_SM,
-    TEXT_XS,
+    PANEL_CARD_PADDING, RADIUS_SM, SIZE_DOT, SIZE_ICON, SIZE_ICON_SM, SIZE_TILE_XS, SPACING_0_5, SPACING_1, SPACING_3,
+    TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{icons, motion, prose};
@@ -265,7 +265,7 @@ impl Cards<'_> {
             .hover_group()
             .label(name.as_str())
             .help(title)
-            .child(pull_mark(pull, SIZE_ICON_SM, self.k))
+            .child(pull_mark(pull, SIZE_TILE_XS, self.k))
             .child(
                 text(name)
                     .font(TEXT_XS)

@@ -18,7 +18,7 @@ use vibest_ui::parts::{icon_button, icon_place, status_icon};
 use vibest_ui::prose::{self, selectable};
 use vibest_ui::style::{
     BUTTON_SM_HEIGHT, BUTTON_SM_ROUNDED, BUTTON_XS_HEIGHT, BUTTON_XS_PADDING, BUTTON_XS_ROUNDED, RADIUS_SM, SIZE_BAR,
-    SIZE_ICON, SIZE_ICON_SM, SPACING_1, SPACING_1_5, SPACING_2, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD,
+    SIZE_ICON, SIZE_ICON_SM, SIZE_TILE_XS, SPACING_1, SPACING_1_5, SPACING_2, SPACING_3, SPACING_4, TEXT_BASE_SEMIBOLD,
     TEXT_SM_MEDIUM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
@@ -263,7 +263,7 @@ fn who_left(app: &App, place: &Place, waiting: &Waiting, info: &RowInfo<'_>, k: 
         .min_w(0.0)
         .center_y()
         .gap(SPACING_1_5)
-        .child(icon_place(info.lead(SIZE_ICON_SM, k)))
+        .child(icon_place(info.lead(SIZE_TILE_XS, k)))
         .children(who);
     row()
         .grow(1.0)

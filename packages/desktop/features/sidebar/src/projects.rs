@@ -472,7 +472,7 @@ fn summary(app: &App, group: &ProjectGroup, k: &Kit) -> El {
         .w_full()
         .gap(INLINE_GAP)
         .center_y()
-        .child(tile(app, group, SIZE_TILE_SM))
+        .child(tile(app, group, SIZE_TILE_SM, k.dark))
         .child(name(&group.label, &p).grow(1.0))
         .children(status_word(project_status(&group.sessions, 0), &p));
     let agents: Vec<String> = [Some(card.agents), active].into_iter().flatten().collect();
@@ -497,10 +497,10 @@ fn dot(color: &str) -> El {
 }
 
 /// A project's app icon.
-pub(super) fn tile(app: &App, group: &ProjectGroup, size: f32) -> El {
+pub(super) fn tile(app: &App, group: &ProjectGroup, size: f32, dark: bool) -> El {
     let store = &app[&STORE];
     let (chose, favicon) = (store.project_color(group), store.favicon(group));
-    project_tile(app, &group.name, chose, favicon, size)
+    project_tile(app, &group.name, chose, favicon, size, dark)
 }
 
 /// Unfolds or folds the rows of a project. What the window shows stays.

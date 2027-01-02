@@ -15,11 +15,16 @@ import { type JsxAST, parse, SvgAst } from "react-native-svg"
 import { HARNESSES, thingForFile, type ThingIcon, type ThingId, THINGS } from "./icons.ts"
 import { radius, type ToneName, type, useTheme } from "./theme.ts"
 
-const CORNER = 0.28
-const GLYPH = 0.6
+const HEIGHT = 0.8
+const CORNER = 0.2
+const GLYPH = 0.55
 
-export const TILE_SM = 18
-export const TILE_LG = 36
+export const TILE_SM = 20
+export const TILE_LG = 40
+
+const BLACK_CARDS = new Set(["#000000", "#1c1d21"])
+
+const inkOn = (thing: ThingIcon, dark: boolean): string => (dark && BLACK_CARDS.has(thing.tile) ? "#000000" : thing.ink)
 
 const HARNESS_INDEX = new Map<string, ThingId>()
 
@@ -50,35 +55,37 @@ const TONES: Readonly<Record<AgentStatus, ToneName>> = {
 
 export const toneOf = (status: AgentStatus): ToneName => TONES[status]
 
-const PARSED = new Map<ThingId, JsxAST | null>()
+const PARSED = new Map<string, JsxAST | null>()
 
-const parsedMark = (id: ThingId): JsxAST | null => {
-  if (PARSED.has(id)) return PARSED.get(id) ?? null
+const parsedMark = (id: ThingId, ink: string): JsxAST | null => {
+  const key = `${id} ${ink}`
+
+  if (PARSED.has(key)) return PARSED.get(key) ?? null
 
   const thing: ThingIcon = THINGS[id]
-  const ast = parse(thing.svg.replaceAll("currentColor", thing.ink))
+  const ast = parse(thing.svg.replaceAll("currentColor", ink))
 
-  PARSED.set(id, ast)
+  PARSED.set(key, ast)
 
   return ast
 }
 
-function Tile({ size, color, children }: { size: number; color: ColorValue; children: ReactNode }) {
+function Tile({ size, color, children }: { size: number; color: string; children: ReactNode }) {
   const theme = useTheme()
   const corner = Math.round(size * CORNER)
-  const borderColor = theme.dark ? "rgba(255,255,255,0.2)" : "rgba(0,0,0,0.14)"
+  const borderColor = theme.dark ? "rgba(0,0,0,0.6)" : "rgba(0,0,0,0.22)"
+  const backgroundColor = theme.dark && BLACK_CARDS.has(color) ? "#ebe9e7" : color
+  const height = size * HEIGHT
 
   return (
-    <View
-      style={[styles.tile, { width: size, height: size, backgroundColor: color, borderRadius: corner, borderColor }]}
-    >
+    <View style={[styles.tile, { width: size, height, backgroundColor, borderRadius: corner, borderColor }]}>
       {children}
       <View
         pointerEvents="none"
         style={[
           styles.sheen,
           {
-            height: size / 2,
+            height: height / 2,
             borderTopLeftRadius: Math.max(0, corner - 1),
             borderTopRightRadius: Math.max(0, corner - 1),
           },
@@ -90,12 +97,13 @@ function Tile({ size, color, children }: { size: number; color: ColorValue; chil
 
 export const ThingTile = memo(function ThingTile({ id, size = TILE_SM }: { id: ThingId; size?: number }) {
   const thing: ThingIcon = THINGS[id]
-  const side = thing.full ? size : Math.round(size * GLYPH)
+  const ink = inkOn(thing, useTheme().dark)
+  const side = thing.full ? size * HEIGHT : Math.round(size * GLYPH)
 
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID={`tile-${id}`}>
       <Tile color={thing.tile} size={size}>
-        <SvgAst ast={parsedMark(id)} override={{ color: thing.ink, height: side, width: side }} />
+        <SvgAst ast={parsedMark(id, ink)} override={{ color: ink, height: side, width: side }} />
       </Tile>
     </View>
   )
@@ -139,7 +147,7 @@ export function ProjectMark({ name, size = TILE_LG }: { name: string; size?: num
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Tile color={mark.color} size={size}>
-        <Text allowFontScaling={false} style={[styles.mark, { fontSize: size * 0.46 }]}>
+        <Text allowFontScaling={false} style={[styles.mark, { fontSize: size * 0.425 }]}>
           {mark.text}
         </Text>
       </Tile>

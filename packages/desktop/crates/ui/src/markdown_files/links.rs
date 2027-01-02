@@ -24,7 +24,7 @@ use super::{
     indexed_key, picture_button,
 };
 use crate::link_tiles::{TileSpec, tile_el};
-use crate::style::{BORDER_LINE, SIZE_ICON_SM, SIZE_TILE_SM, SPACING_1, TEXT_SM_MEDIUM};
+use crate::style::{BORDER_LINE, SIZE_TILE_SM, SIZE_TILE_XS, SPACING_1, TEXT_SM_MEDIUM};
 use crate::theme::Palette;
 use crate::{apps, parts, still, things, tile};
 
@@ -236,7 +236,7 @@ pub(super) fn attach_links(
 ) -> (Markdown, Vec<InputEdit>) {
     let hooks = app[&HOOKS];
     let p = k.ext::<Palette>();
-    let tile_size = if args.caption { SIZE_ICON_SM } else { SIZE_TILE_SM };
+    let tile_size = if args.caption { SIZE_TILE_XS } else { SIZE_TILE_SM };
     let sessions: Rc<HashMap<String, String>> = Rc::new(if args.words.contains("ses_") {
         match hooks {
             Some(h) => (h.known_sessions)(app, &args.scope),
@@ -384,7 +384,7 @@ pub(super) fn attach_links(
                 let mut tile_box = row()
                     .key(format!("link-tile-{start}"))
                     .w(tile_size + SPACING_1)
-                    .h(tile_size)
+                    .h(tile::card_height(tile_size))
                     .pr(SPACING_1)
                     .center_y()
                     .a11y_hidden()
@@ -400,7 +400,7 @@ pub(super) fn attach_links(
                         }
                     });
                 }
-                let slot = InlineBox::new(tile_size + SPACING_1, tile_size)
+                let slot = InlineBox::new(tile_size + SPACING_1, tile::card_height(tile_size))
                     .align(InlineAlign::TextCenter)
                     .keep_with_next(true);
                 out.push_inline_box(InlineBoxItem::at(*start, slot, tile_box));

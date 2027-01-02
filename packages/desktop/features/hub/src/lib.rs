@@ -30,7 +30,7 @@ use vibest_ui::parts::{empty_state, raised};
 use vibest_ui::prose::{markdown, readable, selectable};
 use vibest_ui::stories::Story;
 use vibest_ui::style::{
-    INLINE_GAP, LIST_ROW_PADDING, SIZE_ICON_SM, SIZE_LIST, SIZE_TILE, SIZE_TILE_SM, SPACING_2, SPACING_3, SPACING_4,
+    INLINE_GAP, LIST_ROW_PADDING, SIZE_LIST, SIZE_TILE, SIZE_TILE_SM, SIZE_TILE_XS, SPACING_2, SPACING_3, SPACING_4,
     TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
@@ -231,7 +231,7 @@ fn sheet(p: &Palette) -> El {
 }
 
 /// The first line of a sheet: the project of the item, and what else places it.
-fn heading(app: &App, group: Option<&ProjectGroup>, facts: &str, p: &Palette) -> El {
+fn heading(app: &App, group: Option<&ProjectGroup>, facts: &str, k: &Kit, p: &Palette) -> El {
     let project = group.map_or("Unknown project", |group| &group.label);
     let facts = text(format!("{project} · {facts}"))
         .font(TEXT_XS)
@@ -240,21 +240,28 @@ fn heading(app: &App, group: Option<&ProjectGroup>, facts: &str, p: &Palette) ->
         .w_full()
         .gap(INLINE_GAP)
         .center_y()
-        .children(group.map(|group| project_mark(app, group, SIZE_ICON_SM)))
+        .children(group.map(|group| project_mark(app, group, SIZE_TILE_XS, k.dark)))
         .child(facts.truncate())
 }
 
-fn project_mark(app: &App, group: &ProjectGroup, size: f32) -> El {
+fn project_mark(app: &App, group: &ProjectGroup, size: f32, dark: bool) -> El {
     let store = &app[&STORE];
-    project_tile(app, &group.name, store.project_color(group), store.favicon(group), size)
+    project_tile(
+        app,
+        &group.name,
+        store.project_color(group),
+        store.favicon(group),
+        size,
+        dark,
+    )
 }
 
-fn tile(app: &App, group: &ProjectGroup) -> El {
+fn tile(app: &App, group: &ProjectGroup, dark: bool) -> El {
     row()
         .w(TILE)
         .shrink_by(0.0)
         .center()
-        .child(project_mark(app, group, SIZE_TILE_SM))
+        .child(project_mark(app, group, SIZE_TILE_SM, dark))
 }
 
 fn part(label: &str, body: El, p: &Palette) -> El {

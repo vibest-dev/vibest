@@ -23,6 +23,7 @@ use vibest_ui::style::{
     SPACING_0_5, SPACING_1_5, TEXT_SM, TEXT_XS,
 };
 use vibest_ui::theme::Palette;
+use vibest_ui::tile::card_height;
 use vibest_ui::{apps, hover, icons};
 
 const INSET: f32 = SPACING_1_5 / 2.;
@@ -246,7 +247,7 @@ fn header(app: &App, project: &ProjectKey, alone: Option<&Item>, hidden: &[Item]
     } else {
         p.foreground
     };
-    let front = tile(app, group, SIZE_TILE_SM);
+    let front = tile(app, group, SIZE_TILE_SM, k.dark);
     let icons = match alone {
         Some(item) => {
             let ring = if is_current { p.card } else { p.sidebar };
@@ -337,9 +338,9 @@ fn stack(front: El, behind: impl Iterator<Item = El>, ring: Color, k: &Kit) -> E
             .outline(1., 0., ring)
     });
     let width = SIZE_TILE_SM + count as f32 * 2.5 + INSET;
-    el().size(width, SIZE_TILE_SM)
+    el().size(width, card_height(SIZE_TILE_SM))
         .children(placed)
-        .child(front.absolute(0., 0.).radius(SIZE_TILE_SM * 0.3).outline(1., 0., ring))
+        .child(front.absolute(0., 0.).outline(1., 0., ring))
 }
 
 /// `front`, with a coloured back for each pane of a joined `item` other than the one on `used`.
@@ -358,6 +359,7 @@ fn joined(app: &App, item: &Item, used: &RowId, front: El, ring: Color, k: &Kit)
             Some(apps::back(
                 (rows.program)(store, store.group_of(owner)?, other),
                 SIZE_TILE_SM,
+                k,
             ))
         });
     Some(stack(front, rest, ring, k))
@@ -396,11 +398,11 @@ fn item_row(app: &App, item: &Item, kind: &Line, k: &Kit) -> Option<El> {
             .map(|g| g.label.as_str())
             .collect::<Vec<_>>()
             .join(" + ");
-        let front = tile(app, projects.first()?, SIZE_TILE_SM);
+        let front = tile(app, projects.first()?, SIZE_TILE_SM, k.dark);
         let rest = projects
             .iter()
             .skip(1)
-            .map(|g| vibest_ui::tile::project_back(&g.name, store.project_color(g), SIZE_TILE_SM));
+            .map(|g| vibest_ui::tile::project_back(&g.name, store.project_color(g), SIZE_TILE_SM, k.dark));
         (stack(front, rest, ring, k), names)
     } else {
         let front = apps::tile(program, SIZE_TILE_SM, None, k);

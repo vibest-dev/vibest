@@ -29,8 +29,8 @@ use vibest_ui::parts::{link_icon, status_icon, tone};
 use vibest_ui::prose::markdown;
 use vibest_ui::still::{self, Shown};
 use vibest_ui::style::{
-    BORDER_LINE, PANE_ROUNDED, RADIUS_MD, SIZE_ICON_SM, SPACING_0_5, SPACING_1, SPACING_1_5, SPACING_2, SPACING_3,
-    TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
+    BORDER_LINE, PANE_ROUNDED, RADIUS_MD, SIZE_ICON_SM, SIZE_TILE_XS, SPACING_0_5, SPACING_1, SPACING_1_5, SPACING_2,
+    SPACING_3, TEXT_SM, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use vibest_ui::theme::Palette;
 use vibest_ui::{apps, icons, tile};
@@ -366,7 +366,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     };
     let shared_foot_mark = || {
         link_tile_spec(app, &shown.scope, &shown.url, override_state)
-            .map(|spec| tile_el(&spec, SIZE_ICON_SM, &k))
+            .map(|spec| tile_el(&spec, SIZE_TILE_XS, &k))
             .unwrap_or_else(|| icon(link_icon(link.kind), SIZE_ICON_SM).color(p.muted_foreground))
     };
     let (inside, foot_mark, foot_label) = match link.kind {
@@ -402,7 +402,7 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
             };
             (
                 agent(app, session, fetched, p),
-                apps::mark(apps::row_of(&session.session.harness), SIZE_ICON_SM, &k),
+                apps::mark(apps::row_of(&session.session.harness), SIZE_TILE_XS, &k),
                 label,
             )
         }

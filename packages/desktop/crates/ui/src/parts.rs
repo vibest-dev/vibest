@@ -696,13 +696,14 @@ pub fn pane_text(words: &str, tone: Color) -> El {
 mod tests {
     use super::bar_lead;
     use crate::style::{BAR_PAD, BUTTON_ICON_SM_SIZE, BUTTON_ICON_XS_SIZE, EDGE, SIZE_TILE_SM, TAB_HEIGHT, TEXT_SM};
+    use crate::tile::card_height;
 
     #[test]
     fn bar_lead_matches_vertical_centring() {
         assert_eq!(bar_lead(TAB_HEIGHT), BAR_PAD);
         assert_eq!(bar_lead(BUTTON_ICON_SM_SIZE), BAR_PAD);
         assert_eq!(bar_lead(BUTTON_ICON_XS_SIZE), EDGE);
-        assert_eq!(bar_lead(SIZE_TILE_SM), 11.0);
+        assert_eq!(bar_lead(card_height(SIZE_TILE_SM)), 12.0);
         assert_eq!(bar_lead(TEXT_SM.line_height), 10.0);
     }
 }

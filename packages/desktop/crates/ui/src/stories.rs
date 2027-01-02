@@ -23,7 +23,7 @@ use crate::parts::{
 };
 use crate::split::shade;
 use crate::style::{
-    INLINE_GAP, INPUT_HEIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, SIZE_ICON, SIZE_ICON_SM, SIZE_TILE_LG, SIZE_TILE_SM,
+    INLINE_GAP, INPUT_HEIGHT, LIST_ROW_HEIGHT, LIST_ROW_PADDING, SIZE_ICON, SIZE_TILE_LG, SIZE_TILE_SM, SIZE_TILE_XS,
     SPACING_6, TEXT_BASE_SEMIBOLD, TEXT_SM, TEXT_SM_MEDIUM, TEXT_SM_MONO, TEXT_SM_PROSE, TEXT_XS, TEXT_XS_MEDIUM,
 };
 use crate::theme::Palette;
@@ -396,7 +396,7 @@ fn marks(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
         .into_iter()
         .map(|state| pull_tile(state, SIZE_TILE_SM, &k));
     let sizes = vec![
-        file_tile("index.ts", SIZE_ICON_SM, &k),
+        file_tile("index.ts", SIZE_TILE_XS, &k),
         file_tile("index.ts", SIZE_TILE_SM, &k),
         file_tile("index.ts", SIZE_TILE_LG, &k),
         file_tile("README.md", SIZE_TILE_LG, &k),
@@ -460,7 +460,7 @@ fn app_icons(_: &App, cx: &mut Cx<App>, _: &mut Vec<El>) -> El {
         group(
             "In a row",
             &k,
-            vec![apps::tile(row_of("codex"), SIZE_ICON_SM, None, &k)],
+            vec![apps::tile(row_of("codex"), SIZE_TILE_XS, None, &k)],
         ),
     ])
 }
