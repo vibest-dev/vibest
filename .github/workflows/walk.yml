@@ -1,0 +1,25 @@
+# The desktop tests of one package on GitHub's macos-26 runner. Never merged.
+name: Walk
+on:
+  push:
+    branches: ["walk/attention-asker-mac"]
+permissions:
+  contents: read
+jobs:
+  walk:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.16.0
+          use-cache: false
+      - run: rustup toolchain install
+        working-directory: packages/desktop
+      - run: echo "ZIG_GLOBAL_CACHE_DIR=$PWD/packages/desktop/target/zig" >> "$GITHUB_ENV"
+      - run: cargo test --locked --no-fail-fast -p vibest-desktop --no-default-features
+        working-directory: packages/desktop
