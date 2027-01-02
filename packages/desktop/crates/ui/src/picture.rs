@@ -3,11 +3,15 @@
 //!
 //! A picture over the window, such as the open file or one of a conversation.
 
-use rune::{Cx, El, Image, Tx, el};
+use rune::{Cx, El, Image, Spring, SpringPair, Transition, Tx, el};
 use rune_kit::{ImageZoom, KitCx as _, Preview};
 use vibest_kernel::{App, Slot};
 
+use crate::motion::BASE;
 use crate::theme::Palette;
+
+/// So far that rows behind the picture stay rows and no word can be read.
+const BLUR: f32 = 10.0;
 
 pub(crate) static OPEN: Slot<Zoomed> = Slot::new();
 
@@ -23,6 +27,15 @@ pub fn open(app: &mut App, image: Image) {
         image: Some(image),
         zoom: ImageZoom::new(),
     };
+}
+
+/// Whether a picture is over the window. What the veil cannot blur, such as a web view, leaves it meanwhile.
+pub fn is_open(app: &App) -> bool {
+    app[&OPEN].image.is_some()
+}
+
+pub fn close(app: &mut App) {
+    app[&OPEN].image = None;
 }
 
 /// Whether the picture still moves.
@@ -44,13 +57,24 @@ pub(crate) fn draw(app: &App, cx: &mut Cx<App>, over: &mut Vec<El>) {
     let still = cx.system_reduced_motion();
     let picture = Preview::new(|app: &mut App| &mut app[&OPEN].zoom, size, el().pixels(image.pixels()))
         .label("Picture")
-        .on_close(|app: &mut App, _: &mut Tx| app[&OPEN].image = None);
+        .on_close(|app: &mut App, _: &mut Tx| close(app));
     let k = cx.kit();
-    // Thicker than the scrim of a dialog: what is below would be read as part of the picture.
+    // Without the blur, which the system's "Reduce transparency" takes away, only a thick ground hides the words.
+    let ground = match (cx.system_reduced_transparency(), k.dark) {
+        (true, _) => 0.9,
+        (false, true) => 0.5,
+        (false, false) => 0.45,
+    };
+    let spring = Spring::new(BASE, 0.0);
+    let fade = Transition::opacity().springs(SpringPair::new(spring, spring));
+    // The one float that blurs: what is below would be read as part of the picture.
     over.push(
-        el().absolute(0.0, 0.0)
+        el().key("picture-veil")
+            .absolute(0.0, 0.0)
             .size(wide, high)
-            .fill(k.ext::<Palette>().background.alpha(0.9)),
+            .backdrop_blur(BLUR)
+            .fill(k.ext::<Palette>().background.alpha(ground))
+            .transition(fade),
     );
-    over.push(picture.build(&open.zoom, &k, [wide, high], still));
+    over.push(picture.build(&open.zoom, &k, [wide, high], still).transition(fade));
 }

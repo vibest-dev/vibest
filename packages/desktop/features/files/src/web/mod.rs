@@ -29,6 +29,9 @@ mod still_tests;
 #[cfg(test)]
 #[cfg(all(not(target_os = "macos"), feature = "tooling"))]
 mod tests;
+#[cfg(test)]
+#[cfg(all(not(target_os = "macos"), feature = "tooling"))]
+mod tests_picture;
 
 use std::collections::HashMap;
 

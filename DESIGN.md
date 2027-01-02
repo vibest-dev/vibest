@@ -528,6 +528,7 @@ What a page does when it is used. Each of these was decided after it had been bu
   `muted_foreground` and `dim` are one grey, which moves toward `foreground` by the sidebar's share, and the state colours by
   half of it. Terminals, menus, popovers, dialogs, tooltips, the floating sidebar and the message field stay solid, and
   with "Reduce transparency" everything is. One material view lies behind the whole window.
+- The one exception: behind an opened picture the whole window is blurred and dimmed with `background`.
 - An outlined button and a field also have a hair at an edge: `accent` at the bottom in light, `border` at the top in dark.
 - Panes keep their own thin outline (`pane_border`) and wide soft shadow, whatever coss ui does. No coloured line beside a
   pane.
@@ -602,4 +603,4 @@ the 50 % that Rune's kit fixes.
   chosen picture of the window has a ring, since its fill is the theme it shows.
 - Don't use colour for decoration, or `link` for a state.
 - Don't put a card in a card, or a line around something that is filled.
-- Don't blur what is behind a float.
+- Don't blur what is behind a float, except behind an opened picture.
