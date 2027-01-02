@@ -19,9 +19,8 @@ collect() {
   cp -f /tmp/kilo-walk/hooks.jsonl "$OUT/hooks.jsonl" 2>/dev/null || true
   cp -f /tmp/kilo-walk/model.log "$OUT/model.log" 2>/dev/null || true
   find /tmp/kilo-home -type f 2>/dev/null | sed 's|/tmp/kilo-home|HOME|' | sort > "$OUT/config-after.txt" || true
-  latest=$(ls -t /tmp/kilo-home/.local/share/kilo/log/*.log 2>/dev/null | head -1 || true)
-  if [ -n "$latest" ]; then
-    tail -c 60000 "$latest" | sed 's|/home/runner|RUNNER_HOME|g; s|/tmp/kilo-home|HOME|g' > "$OUT/kilo-log.txt" || true
+  if ls /tmp/kilo-home/.local/share/kilo/log/*.log >/dev/null 2>&1; then
+    cat /tmp/kilo-home/.local/share/kilo/log/*.log | tail -c 80000 | sed 's|/home/runner|RUNNER_HOME|g; s|/tmp/kilo-home|HOME|g' > "$OUT/kilo-log.txt" || true
   fi
   python3 - "$OUT" << 'PY'
 import pathlib, re, sys
@@ -86,7 +85,7 @@ cfg = {
     "fake": {
       "npm": "@ai-sdk/openai-compatible",
       "name": "Fake",
-      "options": {"baseURL": f"http://127.0.0.1:{port}/v1", "apiKey": "test", "timeout": 20000, "headerTimeout": False},
+      "options": {"baseURL": f"http://127.0.0.1:{port}/v1", "apiKey": "test", "timeout": 60000, "headerTimeout": False},
       "models": {
         "m": {
           "name": "m",

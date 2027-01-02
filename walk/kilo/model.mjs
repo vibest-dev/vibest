@@ -56,10 +56,6 @@ function sleep(ms, req) {
 let call = 0
 
 async function stream(req, res, parts, gap) {
-  if (req.destroyed) {
-    log({ sent: false, reason: "request already closed" })
-    return
-  }
   const body = []
   for (const part of parts) {
     body.push(
@@ -126,16 +122,32 @@ function toolParts(name, args) {
 function readBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = []
-    req.on("data", (chunk) => chunks.push(chunk))
+    let settled = false
+    const finish = (value) => {
+      if (settled) return
+      settled = true
+      resolve(value)
+    }
+    req.on("data", (chunk) => {
+      chunks.push(chunk)
+      const raw = Buffer.concat(chunks).toString("utf8")
+      try {
+        finish(JSON.parse(raw))
+      } catch {
+        // the body is not complete yet
+      }
+    })
     req.on("end", () => {
       const raw = Buffer.concat(chunks).toString("utf8")
       try {
-        resolve(JSON.parse(raw))
+        finish(JSON.parse(raw))
       } catch {
-        resolve({ unparsed: raw.slice(0, 300) })
+        finish({ unparsed: raw.slice(0, 300) })
       }
     })
-    req.on("error", reject)
+    req.on("error", (error) => {
+      if (!settled) reject(error)
+    })
   })
 }
 
