@@ -41,7 +41,7 @@ export interface CompactionEvent {
     readonly sessionID: string
     readonly reason: "auto" | "manual"
     readonly error?: { readonly message: string }
-  }
+  } & Step
 }
 
 interface Located {

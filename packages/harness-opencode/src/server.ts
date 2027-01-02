@@ -465,9 +465,12 @@ export const integration = (ctx: Context, sessionId: string) =>
           Effect.flatMap((failure) => reportState({ switchId, failure })),
         )
 
-      const compacted = ({ data: { sessionID, reason, error } }: CompactionEvent) =>
+      const compacted = ({ data }: CompactionEvent) =>
         Effect.gen(function* () {
+          const { sessionID, reason, error } = data
+
           if (sessionID !== (yield* Ref.get(current))) return
+          yield* Ref.update(stepped, (turn) => withStep(turn, data))
 
           if (reason === "manual") yield* Ref.set(uncompacted, error?.message)
           yield* reportState()

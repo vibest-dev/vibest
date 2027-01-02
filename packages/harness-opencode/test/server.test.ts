@@ -418,7 +418,15 @@ describe("@vibest/harness-opencode server", () => {
 
       yield* h.emitPrompt({ sessionID: "ses_1", messageID: "m1", prompt: { text: "first" } })
       yield* h.emitEvent(step(0.5))
-      yield* h.emitEvent({ type: "session.compaction.ended", data: { sessionID: "ses_1", reason: "auto" } })
+      yield* h.emitEvent({
+        type: "session.compaction.ended",
+        data: {
+          sessionID: "ses_1",
+          reason: "auto",
+          cost: 0.125,
+          tokens: { input: 9000, output: 300, reasoning: 0, cache: { read: 32, write: 0 } },
+        },
+      })
       yield* h.flush
       h.setContext("a3")
       yield* h.emitEvent(step(0.25))
@@ -426,7 +434,7 @@ describe("@vibest/harness-opencode server", () => {
       yield* h.flush
 
       assert.deepInclude(h.states.at(-1), {
-        usage: { window: { measured: 8421, limit: 200_000 }, turn: bothSteps },
+        usage: { window: { measured: 8421, limit: 200_000 }, turn: { written: 2700, cached: 160, cost: 0.875 } },
       })
 
       yield* h.close()
