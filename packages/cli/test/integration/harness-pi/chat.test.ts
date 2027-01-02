@@ -117,9 +117,13 @@ test(
     assert.isEmpty(yield* executions, "a command is not done before Pi's turn")
     assert.isEmpty(s.messages, "a command is not handed over as a message")
     yield* s.emit("message_start", { message: { role: "user", content: "Fix it: the test" } }, ctx)
-    yield* s.emit("agent_end", { messages: [{ role: "assistant", content: [{ type: "text", text: "Fixed" }] }] }, ctx)
+    const usage = { input: 1200, output: 80, cacheRead: 0, cacheWrite: 0, totalTokens: 1280, cost: { total: 0 } }
+    const answer = { role: "assistant", content: [{ type: "text", text: "Fixed" }], usage }
+    yield* s.emit("agent_end", { messages: [answer] }, ctx)
     yield* s.emit("agent_settled", { aborted: false }, ctx)
     yield* until(executions, ([first]) => first === "completed")
+    yield* until(contextUsage, (data) => data?.turn !== undefined)
+    assert.deepStrictEqual((yield* contextUsage)?.turn, { written: 80, cached: 0 }, "a cost of nothing has no line")
 
     yield* s.emit("session_compact", {}, { ...ctx, getContextUsage: () => ({ tokens: null, contextWindow: 200_000 }) })
     yield* until(contextUsage, (data) => data === null)

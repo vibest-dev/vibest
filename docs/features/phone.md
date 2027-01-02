@@ -110,7 +110,7 @@ be taken back to change it, or sent now into the running turn. All others that w
 (_18 messages waiting_), which opens a floating list of at most five rows above the pill without moving the conversation
 or the field; Escape, Back or a tap elsewhere closes it. One that could not be sent is in the field again. Below the text
 stand the model with its effort, which open a sheet to change them when another choice exists, and a ring that shows how
-full the context is once above 0 %, opening the sheet with the exact percentage and token counts.
+full the context is once above 0 %, opening the sheet with the same lines as the desktop's ring.
 
 While agents started by a main agent work or need somebody, one of its to-dos is open, or messages from others wait, one
 row of pills stands over the field in that order: agents (_3 agents · 2 working · 1 needs you_), the to-do (_Run the tests
