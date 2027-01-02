@@ -120,6 +120,8 @@ vibest send "$ID" -- "WALK_ASK again"; sleep 10; row | jq -c '{state, needs}'
 vibest api experimental.session.form.list --session-id "$ID" | tee "$OUT/forms.json"
 FORM=$(jq -r '[.. | .id? // empty | select(startswith("req_"))][0]' "$OUT/forms.json")
 N=$(ends); vibest api experimental.session.form.reply --session-id "$ID" --form-id "$FORM" --data '{"answer":{"q0":"B"}}'; await_end $((N+2)) 60; screen answered; chat answered
+say "an interrupt while a question stands"
+vibest send "$ID" -- "WALK_ASK once more"; sleep 10; N=$(ends); vibest interrupt "$ID"; sleep 15; screen ask-interrupt; row | jq -c '{state, needs, outcome: .execution.outcome}'
 say "a shell that exits with 1"
 next_end "WALK_EXIT please"; screen exit; chat exit
 say "a file written over"
